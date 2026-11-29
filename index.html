@@ -2376,7 +2376,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.78</p>
+      <p class="sub">clickVenice · versione 4.79</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -12456,6 +12456,31 @@ const gmInWater = p => { const b = gmBits(p); return b !== null && !!(b & 1) && 
 // punto più vicino dove si può stare (a piedi o in barca) entro un raggio
 function gmFind(p, ok, rMax){ for (let r = 0; r <= (rMax || 25); r += 1.5) for (let a = 0; a < 360; a += r ? Math.max(12, 90 / r) : 360){ const q = gmOff(p, a, r); if (ok(q)) return Object.assign(q, { a }); } return null; }
 
+/* punto libero più vicino: a piedi su calle/campo/fondamenta collegati al resto della città
+   (non un cortile chiuso o lo spazio tra due muri dentro un edificio, dove l'omino resterebbe intrappolato) */
+function gmFreeSpot(p){
+  const t = gmTileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
+  const S = GMT_S, x0 = Math.min(S - 1, Math.floor((t.fx - t.tx) * S)), y0 = Math.min(S - 1, Math.floor((t.fy - t.ty) * S));
+  const pass = b => (b & 4) || !(b & 2), walk = b => (b & 4) || !(b & 3);
+  const comp = new Uint8Array(S * S), Q = new Int32Array(S * S);   // comp: 1 = zona chiusa, 2 = zona libera
+  const libera = i0 => {   // allargo la zona dove si può andare (anche a nuoto): se è grande o tocca il bordo, è libera
+    const vis = []; let h = 0, n = 0, ok = false; Q[n++] = i0; comp[i0] = 3; vis.push(i0);
+    while (h < n){ const i = Q[h++], x = i % S, y = (i / S) | 0;
+      if (x === 0 || y === 0 || x === S - 1 || y === S - 1 || n > 9000){ ok = true; break; }
+      for (const j of [i - 1, i + 1, i - S, i + S]) if (!comp[j] && pass(m[j])){ comp[j] = 3; Q[n++] = j; vis.push(j); } }
+    const v = ok ? 2 : 1; vis.forEach(i => comp[i] = v); return ok; };
+  // cerco a cerchi sempre più larghi (fino a ~400 m) il primo punto a terra in una zona libera
+  const R = 250, seen = new Uint8Array(S * S), B = new Int32Array(S * S); let h = 0, n = 0;
+  const i0 = y0 * S + x0; B[n++] = i0; seen[i0] = 1;
+  while (h < n){ const i = B[h++], x = i % S, y = (i / S) | 0;
+    if (walk(m[i]) && comp[i] !== 1 && (comp[i] === 2 || libera(i))){
+      const n2 = 1 << GMT_Z, fx = t.tx + (x + .5) / S, fy = t.ty + (y + .5) / S;
+      return { lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * fy / n2))) * 180 / Math.PI, lng: fx / n2 * 360 - 180, moved: i !== i0 }; }
+    for (const [j, xx, yy] of [[i - 1, x - 1, y], [i + 1, x + 1, y], [i - S, x, y - 1], [i + S, x, y + 1]])
+      if (xx >= 0 && yy >= 0 && xx < S && yy < S && !seen[j] && Math.abs(xx - x0) <= R && Math.abs(yy - y0) <= R){ seen[j] = 1; B[n++] = j; } }
+  return null;
+}
+
 function gmStart(){
   if (GM || !map) return;
   try{ if (typeof stopNav === "function" && document.body.classList.contains("nav")) stopNav(); }catch(e){}
@@ -12483,9 +12508,11 @@ function gmStart(){
   // dopo un attimo le tessere sono pronte: se sei in acqua parti in barca (la tua), se sei dentro una casa esci in calle
   const settle = n => { if (!GM) return; gmNeed(true);
     if (!gmKnown(GM)){ if (n < 20) setTimeout(() => settle(n + 1), 500); return; }   // aspetto che la mappa del posto sia pronta
-    if (GM.restored){ gmPaintUi(); return; }
+    const libera = () => { let q = null; try{ q = gmFreeSpot(GM); }catch(e){} if (!q && !gmWalkable(GM)) q = gmFind(GM, gmWalkable, 40);
+      if (q && q.moved !== false){ GM.lat = q.lat; GM.lng = q.lng; GM.v = 0; try{ map.jumpTo({ center: [GM.lng, GM.lat] }); }catch(e){} } };
+    if (GM.restored){ if (GM.mode !== "boat") libera(); gmPaintUi(); return; }   // anche ripartendo: mai chiuso dentro un edificio
     if (gmWater(GM) && !gmWalkable(GM)){ GM.mode = "boat"; GM.using = { kind: "mine" }; GM.mine = null; }
-    else if (!gmWalkable(GM)){ const q = gmFind(GM, gmWalkable, 40); if (q){ GM.lat = q.lat; GM.lng = q.lng; } }
+    else libera();
     gmPaintUi(); };
   setTimeout(() => settle(0), 700);
   rpc("shop_list", {}).then(j => { if (GM && j && Array.isArray(j.miei)) GM.tickets = ((j.miei.find(m => m.id === "biglietto") || {}).qty) | 0; }).catch(() => {});
