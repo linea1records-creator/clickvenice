@@ -2376,7 +2376,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.81</p>
+      <p class="sub">clickVenice · versione 4.82</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -5620,14 +5620,14 @@ function dispTick(){
 }
 // un aggiornamento dell'avatar alla volta: la telecamera va dove l'avatar è stato davvero disegnato,
 // così sullo schermo l'avatar resta fermo nel suo punto anche quando il telefono è lento
-let manPend = null, manShown = null;
+let manPend = null, manShown = null, manHShown = null;   // manHShown: direzione con cui l'avatar è disegnato adesso
 function drawMan(force){
   if (!map || !lastPos || !map.getSource("meman")) return;
   if (manPend && Date.now() - manPend.t < 400) return;
   const P = disp || lastPos;
-  const key = [P.lat.toFixed(6), P.lng.toFixed(6), Math.round(heading / 4)].join();
+  const key = [P.lat.toFixed(6), P.lng.toFixed(6), Math.round(heading / (view3d ? 1.5 : 4))].join();
   if (!force && key === manKey) return; manKey = key;
-  manPend = { P: { lat: P.lat, lng: P.lng }, t: Date.now() };
+  manPend = { P: { lat: P.lat, lng: P.lng }, h: heading, t: Date.now() };
   if (map.getSource("medot")) map.getSource("medot").setData({ type: "Point", coordinates: [P.lng, P.lat] });
   manWat = onWater(P.lat, P.lng);
   manTiltLast = planeTilt(); map.getSource("meman").setData(manFeatures(P.lat, P.lng, heading, myAvatar(), null, manTiltLast));
@@ -5635,7 +5635,7 @@ function drawMan(force){
 // quando la mappa ha finito di caricare ricontrollo se sei sull'acqua (la barchetta compare o sparisce)
 let manWat = null, manWatHook = false, manTiltLast = 0;
 function hookManWater(){ if (manWatHook || !map) return; manWatHook = true;
-  map.on("sourcedata", e => { if (e.sourceId === "meman" && manPend && map.isSourceLoaded("meman")){ manShown = manPend.P; manPend = null; } });
+  map.on("sourcedata", e => { if (e.sourceId === "meman" && manPend && map.isSourceLoaded("meman")){ manShown = manPend.P; manHShown = manPend.h; manPend = null; } });
   map.on("idle", () => { if (!lastPos) return; WATER_AT.delete(lastPos.lat.toFixed(4) + "," + lastPos.lng.toFixed(4));
     if (onWater(lastPos.lat, lastPos.lng) !== manWat){ manKey = ""; drawMan(true); drawFriends(); } }); }
 // la scritta "Sei qui" sta sopra la testa dell'omino (più la mappa è inclinata, più l'omino è alto sullo schermo)
@@ -5744,6 +5744,10 @@ function startOrientSensor(){
   }catch(e){ CMPD.sens = "errore: " + e.name + " " + e.message; startOrientSensor.s = null; }
 }
 let compassAsked = false, compassOk = false;
+// Chrome su Android accende i sensori solo dopo un tocco: al primo tocco (e al ritorno nell'app) riprovo da solo
+["pointerdown", "touchstart", "click"].forEach(t => document.addEventListener(t, function cmpWake(){
+  if (Date.now() - sensAt > 3000 && Date.now() - compassAt > 3000){ if (!CMPD.ev){ compassAsked = false; compassOk = false; } try{ askCompass(); startOrientSensor(); }catch(e){} } }, { passive: true, capture: true }));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && startOrientSensor.s && Date.now() - sensAt > 3000){ try{ startOrientSensor.s.stop(); }catch(e){} startOrientSensor.s = null; try{ startOrientSensor(); }catch(e){} } });
 $("#cmpTest").onclick = async () => {
   if (!CMPD.ev){ compassAsked = false; compassOk = false; } askCompass(); startOrientSensor(); haptic();
   const perm = {}; for (const n of ["accelerometer", "gyroscope", "magnetometer"]){ try{ perm[n] = (await navigator.permissions.query({ name: n })).state; }catch(e){ perm[n] = "?"; } }
@@ -5837,12 +5841,12 @@ function frame(){
   requestAnimationFrame(frame);
   if (!map) return;
   if (GM){ try{ gmTick(); }catch(e){}   // modalità gioco: comanda lei la telecamera, ma il tuo omino vero (GPS) resta sulla mappa
-    try{ dispTick(); if (manPend && Date.now() - manPend.t >= 400){ manShown = manPend.P; manPend = null; } const D = manShown || disp; if (D && meMarker) meMarker.setLngLat([D.lng, D.lat]);
+    try{ dispTick(); if (manPend && Date.now() - manPend.t >= 400){ manShown = manPend.P; manHShown = manPend.h; manPend = null; } const D = manShown || disp; if (D && meMarker) meMarker.setLngLat([D.lng, D.lat]);
       frame.n = (frame.n || 0) + 1; if (frame.n % 12 === 0) drawMan(); }catch(e){}
     return; }
   const t = targetHeading();
   if (t !== null) heading = (heading + angDiff(heading, t) * 0.22 + 360) % 360;
-  dispTick(); if (manPend && Date.now() - manPend.t >= 400){ manShown = manPend.P; manPend = null; }
+  dispTick(); if (manPend && Date.now() - manPend.t >= 400){ manShown = manPend.P; manHShown = manPend.h; manPend = null; }
   const D = (map.getZoom() >= MAN_MINZ && manShown) || disp; if (D && meMarker) meMarker.setLngLat([D.lng, D.lat]);
   frame.n = (frame.n || 0) + 1;
   rotMe(); if (frame.n % 2 === 0) drawMan(manTiltLast || (manWat && speedMs * 3.6 > 10));   // avatar ridisegnato insieme alla mappa
@@ -5854,7 +5858,9 @@ function frame(){
     return;
   }
   const o = {};
-  if (view3d && Math.abs(angDiff(map.getBearing(), heading)) > 0.4) o.bearing = heading;
+  // in prima persona la telecamera gira insieme all'avatar disegnato (non prima): resta sempre dietro le sue spalle
+  const hb = manHShown !== null && map.getZoom() >= MAN_MINZ ? manHShown : heading;
+  if (view3d && Math.abs(angDiff(map.getBearing(), hb)) > 0.2) o.bearing = hb;
   if ((follow || view3d) && lastPos){   // in prima persona la mappa segue sempre l'avatar
     const P = D || lastPos;   // telecamera esattamente sull'avatar
     const c = map.getCenter();
