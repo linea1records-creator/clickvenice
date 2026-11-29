@@ -2376,7 +2376,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.80</p>
+      <p class="sub">clickVenice · versione 4.81</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -2392,6 +2392,8 @@
         <h4>Direzione della mappa</h4>
         <div class="boatpick" id="hsrc"><button data-hs="phone">🧭 Dove punta il telefono</button><button data-hs="course">🛥️ Direzione di marcia (GPS)</button></div>
         <p class="muted" style="line-height:1.45">Con la bussola la mappa gira quando giri il telefono. Tienilo lontano da motore e parti in ferro, che disturbano la bussola.</p>
+        <div id="cmpDiag" style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(127,127,127,.12);font:600 13px/1.5 ui-monospace,monospace;white-space:pre-wrap">Bussola: tocca «Prova bussola»</div>
+        <button class="btn" id="cmpTest" style="margin-top:8px;width:100%">🧭 Prova bussola</button>
       </div>
       <div class="card">
         <h4>Imparare i tragitti</h4>
@@ -5715,7 +5717,9 @@ function fpLock(on){ if (!map) return;
 function setFollow(v){ if (v) droneStop(); if (!v && view3d) setFirstPerson(false); follow = v; $("#fabGps").classList.toggle("follow", v && watchId !== null); if (!v) camC = null; }
 function screenAngle(){ try{ return (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0); }catch(e){ return 0; } }
 let sensAt = 0;   // ultima lettura del sensore di orientamento di Android (piu' affidabile dell'evento)
+const CMPD = { ev: 0, abs: 0, alpha: null, wk: 0, sens: "–", sn: 0 };
 function onOrient(ev){
+  CMPD.ev++; if (ev.absolute || ev.type === "deviceorientationabsolute") CMPD.abs++; if (typeof ev.webkitCompassHeading === "number") CMPD.wk++; CMPD.alpha = ev.alpha; CMPD.tipo = ev.type;
   if (Date.now() - sensAt < 1500) return;
   let h = null;
   if (typeof ev.webkitCompassHeading === "number" && !isNaN(ev.webkitCompassHeading)) h = ev.webkitCompassHeading;   // iPhone
@@ -5727,18 +5731,34 @@ function onOrient(ev){
    Il quaternione porta gli assi dello schermo in Est-Nord-Su: la direzione e' dove punta la parte alta
    del telefono se e' sdraiato, o il retro (fotocamera) se e' tenuto in piedi. */
 function startOrientSensor(){
-  if (!("AbsoluteOrientationSensor" in window) || startOrientSensor.s) return;
+  if (!("AbsoluteOrientationSensor" in window)){ CMPD.sens = "non disponibile in questo browser"; return; }
+  if (startOrientSensor.s) return;
   try{
-    const s = new AbsoluteOrientationSensor({ frequency: 20, referenceFrame: "screen" }); startOrientSensor.s = s;
-    s.addEventListener("reading", () => { const q = s.quaternion; if (!q) return; const [x, y, z, w] = q;
+    const s = new AbsoluteOrientationSensor({ frequency: 20, referenceFrame: "screen" }); startOrientSensor.s = s; CMPD.sens = "avviato, in attesa";
+    s.addEventListener("reading", () => { const q = s.quaternion; CMPD.sn++; CMPD.sens = "ok"; if (!q) return; const [x, y, z, w] = q;
       const tE = 2 * (x * y - w * z), tN = 1 - 2 * (x * x + z * z), bE = -2 * (x * z + w * y), bN = -2 * (y * z - w * x);
       const [E, N] = Math.hypot(tE, tN) >= Math.hypot(bE, bN) ? [tE, tN] : [bE, bN]; if (Math.hypot(E, N) < 0.2) return;
       compassHeading = (Math.atan2(E, N) * 180 / Math.PI + 360) % 360; compassAt = sensAt = Date.now(); });
-    s.addEventListener("error", () => { try{ s.stop(); }catch(e){} startOrientSensor.s = null; });
+    s.addEventListener("error", ev => { CMPD.sens = "errore: " + ((ev.error && (ev.error.name + " " + ev.error.message)) || "?"); try{ s.stop(); }catch(e){} startOrientSensor.s = null; });
     s.start();
-  }catch(e){ startOrientSensor.s = null; }
+  }catch(e){ CMPD.sens = "errore: " + e.name + " " + e.message; startOrientSensor.s = null; }
 }
 let compassAsked = false, compassOk = false;
+$("#cmpTest").onclick = async () => {
+  if (!CMPD.ev){ compassAsked = false; compassOk = false; } askCompass(); startOrientSensor(); haptic();
+  const perm = {}; for (const n of ["accelerometer", "gyroscope", "magnetometer"]){ try{ perm[n] = (await navigator.permissions.query({ name: n })).state; }catch(e){ perm[n] = "?"; } }
+  clearInterval(CMPD.t); const t0 = Date.now(), e0 = CMPD.ev, s0 = CMPD.sn;
+  CMPD.t = setInterval(() => { const el = $("#cmpDiag"); if (!el || !el.offsetParent){ clearInterval(CMPD.t); return; }
+    const sec = Math.max(1, (Date.now() - t0) / 1000);
+    el.textContent = `Versione ${(document.body.innerHTML.match(/versione (4\.\d+)/) || [])[1] || "?"}
+Sensore Android: ${CMPD.sens} (${((CMPD.sn - s0) / sec).toFixed(0)}/s)
+Eventi orientamento: ${((CMPD.ev - e0) / sec).toFixed(0)}/s · assoluti ${CMPD.abs} · tipo ${CMPD.tipo || "–"}
+alpha: ${CMPD.alpha == null ? "vuoto" : Math.round(CMPD.alpha)}
+Permessi: accel ${perm.accelerometer} · giro ${perm.gyroscope} · magn ${perm.magnetometer}
+Bussola: ${compassHeading == null ? "nessun dato" : Math.round(compassHeading) + "°"} (${compassAt ? ((Date.now() - compassAt) / 1000).toFixed(1) + " s fa" : "mai"})
+Direzione mappa: ${headingSrc === "phone" ? "telefono" : "GPS"} · usata ${Math.round(heading)}°
+Sicuro: ${window.isSecureContext ? "sì" : "NO"}`; }, 300);
+};
 function askCompass(){
   if (compassOk) return;
   try{
