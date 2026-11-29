@@ -2376,7 +2376,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.79</p>
+      <p class="sub">clickVenice · versione 4.80</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -5714,12 +5714,29 @@ function fpLock(on){ if (!map) return;
   try{ on ? map.touchZoomRotate.disableRotation() : map.touchZoomRotate.enableRotation(); }catch(e){} }
 function setFollow(v){ if (v) droneStop(); if (!v && view3d) setFirstPerson(false); follow = v; $("#fabGps").classList.toggle("follow", v && watchId !== null); if (!v) camC = null; }
 function screenAngle(){ try{ return (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0); }catch(e){ return 0; } }
+let sensAt = 0;   // ultima lettura del sensore di orientamento di Android (piu' affidabile dell'evento)
 function onOrient(ev){
+  if (Date.now() - sensAt < 1500) return;
   let h = null;
   if (typeof ev.webkitCompassHeading === "number" && !isNaN(ev.webkitCompassHeading)) h = ev.webkitCompassHeading;   // iPhone
   else if ((ev.absolute || ev.type === "deviceorientationabsolute") && typeof ev.alpha === "number") h = 360 - ev.alpha; // Android
   if (h === null) return;
   compassHeading = (h + screenAngle() + 360) % 360; compassAt = Date.now();
+}
+/* Android (Chrome): sensore di orientamento assoluto (magnetometro + giroscopio), letture regolari anche da fermo.
+   Il quaternione porta gli assi dello schermo in Est-Nord-Su: la direzione e' dove punta la parte alta
+   del telefono se e' sdraiato, o il retro (fotocamera) se e' tenuto in piedi. */
+function startOrientSensor(){
+  if (!("AbsoluteOrientationSensor" in window) || startOrientSensor.s) return;
+  try{
+    const s = new AbsoluteOrientationSensor({ frequency: 20, referenceFrame: "screen" }); startOrientSensor.s = s;
+    s.addEventListener("reading", () => { const q = s.quaternion; if (!q) return; const [x, y, z, w] = q;
+      const tE = 2 * (x * y - w * z), tN = 1 - 2 * (x * x + z * z), bE = -2 * (x * z + w * y), bN = -2 * (y * z - w * x);
+      const [E, N] = Math.hypot(tE, tN) >= Math.hypot(bE, bN) ? [tE, tN] : [bE, bN]; if (Math.hypot(E, N) < 0.2) return;
+      compassHeading = (Math.atan2(E, N) * 180 / Math.PI + 360) % 360; compassAt = sensAt = Date.now(); });
+    s.addEventListener("error", () => { try{ s.stop(); }catch(e){} startOrientSensor.s = null; });
+    s.start();
+  }catch(e){ startOrientSensor.s = null; }
 }
 let compassAsked = false, compassOk = false;
 function askCompass(){
@@ -5734,6 +5751,7 @@ function askCompass(){
       window.addEventListener("deviceorientationabsolute", onOrient, true);
       window.addEventListener("deviceorientation", onOrient, true);
       compassOk = true;
+      startOrientSensor();
     }
   }catch(e){}
   if (!compassAsked){
@@ -5789,7 +5807,7 @@ function onPos(pos){
 }
 // direzione da seguire in questo momento
 function targetHeading(){
-  const compassFresh = compassHeading !== null && Date.now() - compassAt < 2000;
+  const compassFresh = compassHeading !== null && Date.now() - compassAt < 30000;   // Android manda la bussola solo quando il telefono si muove: da fermo vale l'ultima
   if (headingSrc === "phone" && compassFresh) return compassHeading;
   if (courseHeading !== null) return courseHeading;
   return compassFresh ? compassHeading : null;
