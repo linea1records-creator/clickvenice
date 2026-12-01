@@ -2,7 +2,8 @@ import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
 // Laguna Nav — dati pubblici preparati dal server e tenuti in cache
 // ?tipo=canali  → rete dei canali OpenStreetMap (30 giorni)
 // ?tipo=locali  → ristoranti, bar, fast food OpenStreetMap (7 giorni)
-// ?tipo=marea   → livello di marea attuale (Comune di Venezia, 5 minuti; se il Comune blocca, stima dalla previsione ufficiale)
+// ?tipo=marea   → livello di marea attuale (Comune di Venezia, 5 minuti; se il Comune blocca, stima dalla previsione ufficiale
+//                 e, se manca anche quella, dal modello del mare Open-Meteo tarato sulle ultime misure ufficiali)
 // ?tipo=previsione → previsione di marea delle prossime ore (Comune di Venezia, 30 minuti)
 // ?tipo=ponti   → ponti sui canali (OpenStreetMap, 30 giorni)
 // ?tipo=pontili → pontili pubblici del Comune (lista ufficiale, 30 giorni)
@@ -66,7 +67,7 @@ const KINDS: Record<string, Kind> = {
     async fetch(log) {
       for (const u of PREV_URLS) {
         try {
-          const r = await fetch(u, { headers: { Accept: '*/*', 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
+          const r = await fetch(u, { headers: { Accept: '*/*', 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
           if (!r.ok) { log.push(u + ' ' + r.status); continue; }
           const j = await r.json();
           const rows: any[] = Array.isArray(j) ? j : (j.data || j.previsioni || j.records || []);
@@ -119,7 +120,7 @@ const KINDS: Record<string, Kind> = {
     async fetch(log) {
       for (const u of MAREA_URLS) {
         try {
-          const r = await fetch(u, { headers: { Accept: 'application/json', 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
+          const r = await fetch(u, { headers: { Accept: 'application/json', 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
           if (!r.ok) { log.push(u + ' ' + r.status); continue; }
           const j = await r.json();
           const rows: any[] = Array.isArray(j) ? j : (j.data || j.stazioni || j.records || []);
@@ -164,7 +165,65 @@ async function stimaMarea(url: string, H: Record<string, string>, log: string[])
     }
     log.push('la previsione non copre adesso');
   } catch (e) { log.push('stima ' + String(e)); }
+  // ultima risorsa: modello del mare (Open-Meteo) tarato su Punta Salute
+  try {
+    const M = await modello(url, H, log), C = await taratura(url, H), now = Date.now();
+    const v = M && valoreModello(M, now - C.lag * 60000);
+    if (v != null) return { t: now, cm: Math.round(v * 100 + C.off), stazione: 'Punta Salute (stima dal modello del mare)', stimata: true, size: 1 };
+  } catch (e) { log.push('modello ' + String(e)); }
   return null;
+}
+
+/* ---------- modello del mare Open-Meteo (livello orario, include marea astronomica e vento) ----------
+   I valori sono riferiti al livello medio del mare: per passare allo zero di Punta Salute serve uno scarto (off, cm)
+   e un ritardo (lag, minuti: la marea entra in laguna dopo il mare aperto). Lo scarto si corregge da solo
+   ogni volta che arriva una misura vera del Comune. */
+const OM_URL = 'https://marine-api.open-meteo.com/v1/marine?latitude=45.42&longitude=12.43&hourly=sea_level_height_msl&past_days=2&forecast_days=4&timezone=UTC';
+const getCache = async (url: string, H: Record<string, string>, key: string) => { const r = await (await fetch(`${url}/rest/v1/data_cache?key=eq.${key}&select=pack,updated_at`, { headers: H })).json(); return Array.isArray(r) && r[0] ? r[0] : null; };
+const putCache = (url: string, H: Record<string, string>, key: string, pack: unknown) => fetch(`${url}/rest/v1/data_cache`, { method: 'POST', headers: { ...H, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, pack, updated_at: new Date().toISOString() }) });
+async function modello(url: string, H: Record<string, string>, log: string[]) {
+  const row = await getCache(url, H, 'mareamod');
+  if (row && Date.now() - Date.parse(row.updated_at) < 3 * 3600e3) return row.pack;
+  try {
+    const r = await fetch(OM_URL, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('open-meteo ' + r.status);
+    const j = await r.json(), T: string[] = j.hourly?.time || [], V: number[] = j.hourly?.sea_level_height_msl || [];
+    const pts = T.map((t, i) => [Date.parse(t + 'Z'), V[i]]).filter((x) => typeof x[1] === 'number');
+    if (pts.length > 24){ const pack = { t: Date.now(), pts }; await putCache(url, H, 'mareamod', pack); return pack; }
+    throw new Error('open-meteo vuoto');
+  } catch (e) { log.push(String(e)); return row ? row.pack : null; }
+}
+function valoreModello(M: any, ms: number) {
+  const P = M.pts; for (let i = 0; i < P.length - 1; i++) if (P[i][0] <= ms && ms <= P[i + 1][0]) { const f = (ms - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * f; }
+  return null;
+}
+async function taratura(url: string, H: Record<string, string>) { const r = await getCache(url, H, 'mareacal'); return (r && r.pack) || { off: 86, lag: 50, n: 0 }; }
+// misura vera arrivata: correggo lo scarto del modello (media mobile, scarta valori assurdi)
+async function aggiornaTaratura(url: string, H: Record<string, string>, cm: number) {
+  try {
+    const M = await modello(url, H, []), C = await taratura(url, H); if (!M) return;
+    const v = valoreModello(M, Date.now() - C.lag * 60000); if (v == null) return;
+    const off = cm - v * 100; if (Math.abs(off - C.off) > 60) return;
+    const k = C.n < 10 ? 0.3 : 0.05;
+    await putCache(url, H, 'mareacal', { off: Math.round((C.off + (off - C.off) * k) * 10) / 10, lag: C.lag, n: (C.n || 0) + 1, at: Date.now() });
+  } catch (_) { /* niente */ }
+}
+// previsione di riserva: massimi e minimi presi dal modello, nello stesso formato del Comune (ora di Venezia)
+const romaStr = (ms: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)).replace('T', ' ') + ':00';
+async function previsioneModello(url: string, H: Record<string, string>, log: string[]) {
+  const M = await modello(url, H, log); if (!M) return null; const C = await taratura(url, H);
+  const P = M.pts.map((x: number[]) => [x[0] + C.lag * 60000, x[1] * 100 + C.off]), pts: any[] = [];
+  for (let i = 1; i < P.length - 1; i++) {
+    const a = P[i - 1][1], b = P[i][1], c = P[i + 1][1];
+    if ((b > a && b >= c) || (b < a && b <= c)) {
+      const den = a - 2 * b + c, d = den ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * den))) : 0;   // vertice della parabola tra le tre ore
+      pts.push({ when: romaStr(P[i][0] + d * 3600e3), cm: Math.round(b - (a - c) * d / 4), tipo: b > a ? 'max' : 'min' });
+    }
+  }
+  return pts.length ? { t: Date.now(), pts, size: pts.length, stimata: true } : null;
+}
+function copre(pack: any, oreAvanti: number) {
+  const ms = ((pack && pack.pts) || []).map((p: any) => romaMs(String(p.when))).filter((x: number) => !isNaN(x));
+  return ms.length && Math.min(...ms) <= Date.now() && Math.max(...ms) >= Date.now() + oreAvanti * 3600e3;
 }
 
 const json = (b: unknown, s = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'content-type': 'application/json', ...extra } });
@@ -176,13 +235,23 @@ Deno.serve(async (req) => {
   const H = { apikey: srv, Authorization: 'Bearer ' + srv, 'content-type': 'application/json' };
   const maxAge = tipo === 'marea' || tipo === 'previsione' ? 'public, max-age=120' : tipo === 'fondogrid' || tipo === 'fondali' ? 'public, max-age=604800' : 'public, max-age=21600';
   try {
+    if (p.get('prova') === 'modello') {   // controllo della stima di riserva, senza salvare niente
+      const log: string[] = [];
+      if (tipo === 'previsione') return json({ ...(await previsioneModello(url, H, log)), cal: await taratura(url, H), log });
+      if (tipo === 'marea') { const M = await modello(url, H, log), C = await taratura(url, H), v = M && valoreModello(M, Date.now() - C.lag * 60000);
+        return json({ cm: v == null ? null : Math.round(v * 100 + C.off), cal: C, log }); }
+    }
     const rows = await (await fetch(`${url}/rest/v1/data_cache?key=eq.${tipo}&select=pack,updated_at`, { headers: H })).json();
     const row = Array.isArray(rows) ? rows[0] : null;
     if (row && p.get('aggiorna') !== '1' && Date.now() - Date.parse(row.updated_at) < k.days * 864e5)
       return json(row.pack, 200, { 'cache-control': maxAge });
     const log: string[] = [];
     let pack = await k.fetch(log);
+    if (pack && tipo === 'marea' && !pack.stimata) {   // misura vera: taro il modello senza far aspettare la risposta
+      const job = aggiornaTaratura(url, H, pack.cm); try { (globalThis as any).EdgeRuntime?.waitUntil(job); } catch (_) { /* */ }
+    }
     if (!pack && tipo === 'marea') pack = await stimaMarea(url, H, log);
+    if (!pack && tipo === 'previsione' && !copre(row && row.pack, 6)) pack = await previsioneModello(url, H, log);
     if (!pack) return row ? json({ ...row.pack, vecchio: true }, 200, { 'cache-control': 'public, max-age=60' }) : json({ error: 'fonte_non_raggiungibile', log }, 502);
     await fetch(`${url}/rest/v1/data_cache`, { method: 'POST', headers: { ...H, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: tipo, pack, updated_at: new Date().toISOString() }) });
     return json(pack, 200, { 'cache-control': maxAge });

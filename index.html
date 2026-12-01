@@ -2376,7 +2376,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.82</p>
+      <p class="sub">clickVenice · versione 4.83</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -7405,27 +7405,30 @@ $("#goBoat").onclick = () => showView("boat");
 let TIDE = store.get("ln_tide", null), tideManual = null;
 function tideNow(){
   if (tideManual !== null) return tideManual;
-  return TIDE && Date.now() - TIDE.t < 40 * 60000 ? TIDE.cm : null;
+  if (TIDE && Date.now() - TIDE.t < 40 * 60000) return TIDE.cm;
+  let e = null; try{ e = tideAt(Date.now()); }catch(_){} return e == null ? null : Math.round(e);   // niente misura recente: curva della previsione
 }
 async function loadTide(){
   if (TIDE && Date.now() - TIDE.t < 4 * 60000) return paintTide();
   try{
     const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=marea", {}, 12000);
     const j = await r.json();
-    if (typeof j.cm === "number"){ TIDE = { cm: j.cm, t: j.vecchio ? (j.t || Date.now() - 3600000) : Date.now(), st: j.stazione || "Punta Salute" }; store.set("ln_tide", TIDE); }
-  }catch(e){}
+    if (typeof j.cm === "number"){ TIDE = { cm: j.cm, t: j.vecchio ? (j.t || Date.now() - 3600000) : Date.now(), st: j.stazione || "Punta Salute", stima: !!j.stimata }; store.set("ln_tide", TIDE); }
+    if (j.vecchio || typeof j.cm !== "number") throw 0;
+  }catch(e){ clearTimeout(loadTide.rt); loadTide.rt = setTimeout(loadTide, 60000); }   // non è arrivata: riprovo fra un minuto, non fra cinque
   paintTide();
 }
 function paintTide(){
   drawTideCurve(); if (INST.water) drawChart();
   const v = tideNow();
   $("#tVal").textContent = v === null ? "–" : (v > 0 ? "+" : "") + v;
-  $("#tSub").textContent = v === null ? "tocca per inserirla" : "cm · " + (tideManual !== null ? "a mano" : "P. Salute");
+  const fresco = TIDE && Date.now() - TIDE.t < 40 * 60000;
+  $("#tSub").textContent = v === null ? "tocca per inserirla" : "cm · " + (tideManual !== null ? "a mano" : fresco && !TIDE.stima ? "P. Salute" : "stima");
 }
 $("#i-tide").onclick = () => {
   openSheet(`<h3>Marea</h3>
     ${tideForecastHtml()}
-    <p class="muted">${TIDE ? "Ultimo dato ufficiale: " + (TIDE.cm > 0 ? "+" : "") + TIDE.cm + " cm (" + new Date(TIDE.t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ")" : "Dato ufficiale non disponibile in questo momento."}</p>
+    <p class="muted">${TIDE ? (TIDE.stima ? "Stima (il Comune non risponde): " : "Ultimo dato ufficiale: ") + (TIDE.cm > 0 ? "+" : "") + TIDE.cm + " cm (" + new Date(TIDE.t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ")" : "Dato ufficiale non disponibile in questo momento: riprovo da solo ogni minuto."}</p>
     <div class="field"><label>Marea a mano (cm, rispetto allo zero di Punta Salute)</label><input id="tm" type="number" inputmode="numeric" placeholder="es. 40" value="${tideManual ?? ""}"></div>
     <button class="btn" id="tOk">Usa questo valore</button>
     <button class="btn ghost" style="margin-top:10px" id="tAuto">Usa il dato ufficiale</button>`);
@@ -8093,7 +8096,7 @@ let TFC = store.get("ln_tfc", null);
 async function loadForecast(){
   if (TFC && Date.now() - TFC.t < 25 * 60000) return;
   try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=previsione", {}, 12000); const j = await r.json();
-    if (Array.isArray(j.pts) && j.pts.length){ TFC = { t: Date.now(), pts: j.pts.map(p => ({ ts: Date.parse(p.when.replace(" ", "T")), cm: p.cm, tipo: p.tipo })) }; store.set("ln_tfc", TFC); } }catch(e){}
+    if (Array.isArray(j.pts) && j.pts.length){ TFC = { t: Date.now(), stima: !!j.stimata, pts: j.pts.map(p => ({ ts: Date.parse(p.when.replace(" ", "T")), cm: p.cm, tipo: p.tipo })) }; store.set("ln_tfc", TFC); } }catch(e){}
   drawTideCurve();
 }
 // curva tra i picchi (andamento a coseno tra un massimo e un minimo)
@@ -8125,7 +8128,7 @@ function drawTideCurve(){
 function tideForecastHtml(){
   if (!TFC) return "";
   const now = Date.now();
-  return `<div class="card" style="margin-bottom:12px"><h4>Prossime maree</h4>` + TFC.pts.filter(p => p.ts > now - 3600e3).slice(0, 8).map(p =>
+  return `<div class="card" style="margin-bottom:12px"><h4>Prossime maree${TFC.stima ? " <small style=\"font-weight:400\">(stima dal modello del mare)</small>" : ""}</h4>` + TFC.pts.filter(p => p.ts > now - 3600e3).slice(0, 8).map(p =>
     `<div class="list-row"><span>${new Date(p.ts).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span><b style="color:${p.cm >= 110 ? "#d95f26" : p.tipo === "max" ? "#5bc0eb" : "#ccc"}">${p.tipo === "max" ? "▲" : "▼"} ${p.cm > 0 ? "+" : ""}${p.cm} cm</b></div>`).join("") + `</div>`;
 }
 setInterval(() => { if (instOn("tide")) loadForecast(); }, 30 * 60000);
