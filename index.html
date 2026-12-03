@@ -536,6 +536,9 @@
   #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2}
   #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
   #corrLbl i{font-style:normal;color:#7fd3ff}
+  #corrLbl{display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:auto;border-radius:16px;padding:6px 10px}
+  #corrLbl .crOff{display:flex;gap:4px} #corrLbl .crOff b{padding:3px 9px;border-radius:999px;background:#1d2228;color:#cfe8ff;font-size:12px;cursor:pointer}
+  #corrLbl .crOff b.on{background:#7fd3ff;color:#06131c} #corrLbl .crOff b.wait{opacity:.35}
   #taTP .crHot{display:flex;flex-direction:column;gap:6px} #taTP .crHot button{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;text-align:left;border-radius:12px;padding:8px 10px;background:#0b0c0e;border:1px solid #2a2d31;color:#eef1f4;font:inherit}
   #taTP .crHot i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;color:#111;background:#ffd23f}
   #taTP .crHot span{font-size:13.5px;font-weight:700;line-height:1.25} #taTP .crHot small{display:block;font-size:11.5px;color:#9aa3ad;font-weight:600}
@@ -2469,7 +2472,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.89</p>
+      <p class="sub">clickVenice · versione 4.90</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -14434,84 +14437,191 @@ $("#taTmp").addEventListener("click", taMeteoOpen); $("#taTmp").setAttribute("ro
 $("#taHum").addEventListener("click", taUmidOpen); $("#taHum").setAttribute("role", "button"); $("#taHum").setAttribute("title", "Tocca per le previsioni dell'umidità");
 $("#taWind").addEventListener("click", () => taVentoOpen()); $("#taFish").addEventListener("click", taFishOpen); $("#taStop").addEventListener("click", taStopOpen);
 $("#swConn2").onclick = () => $("#swConn").click();
-/* ---------- correnti di marea: il campo si calcola dal fondale vero e dalla marea di adesso ----------
-   Fisica: con la marea che cresce l'acqua entra dalle tre bocche di porto e riempie la laguna; con la marea che cala esce.
-   Ogni cella della laguna si alza o si abbassa alla stessa velocità della marea; la portata la porta la rete dei canali,
-   che conduce tanto più quanto è profonda (Manning, h^5/3). Si risolve la continuità sulla griglia dei fondali (150 m)
-   e la velocità è portata / profondità: forte alle bocche e nei canali profondi, debole sui bassifondi, con gli spartiacque
-   tra i bacini che vengono fuori da soli. Il verso e l'intensità seguono la marea prevista minuto per minuto. */
-// risolve il campo della corrente di marea: continuità con ritenzione uniforme, conduttanza ∝ h^(5/3) (Manning)
-function corrSolve(P){
-  const { W, H, z, tide, inlets, dx } = P, N = W * H, h = new Float32Array(N), wet = new Uint8Array(N);
-  // 1) acqua: celle con fondale noto e bagnate con la marea di adesso (terra e buchi già sistemati con la maschera dell'acqua)
-  for (let i = 0; i < N; i++){ const v = z[i]; if (v === v){ h[i] = v + tide; wet[i] = h[i] > 0.05 ? 1 : 0; } }
-  // 2) bocche di porto: livello del mare fisso (condizione al contorno); oltre la bocca, verso il mare, niente
-  const D = new Uint8Array(N);
-  for (const b of inlets){ let n = 0;
-    const mark = (cx, cy, r) => { for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(W - 1, cx + r); x++){
-      const i = y * W + x; if (!wet[i]) continue; const d2 = (x - cx) ** 2 + (y - cy) ** 2;
-      if (x > cx + 1 && Math.abs(y - cy) <= r * 1.5 && d2 < (r * 3) ** 2 && d2 > r * r) wet[i] = 0;   // il mare oltre la bocca
-      else if (d2 <= r * r){ D[i] = 1; n++; } } };
+/* ---------- correnti di marea: simulazione delle acque basse (shallow water 2D) su tutta la laguna ----------
+   Ogni cella da 150 m ha il suo livello dell'acqua e la sua velocità, calcolati ogni 8 secondi di tempo simulato con le leggi del moto:
+   - l'acqua accelera dove il livello scende (gravità) e ha inerzia (termini di avvezione: getti alle bocche, vortici dietro isole e curve);
+   - il fondo frena (attrito di Manning, n = 0,023): sui bassifondi molto, nei canali profondi poco;
+   - il vento trascina la superficie (stress del vento, coefficiente di Wu) con i venti veri e previsti in 25 punti della laguna;
+   - le barene si bagnano e si asciugano con la marea;
+   - alle tre bocche di porto il livello è quello del mare (previsione del Comune, anticipata di 20 minuti rispetto alla Salute),
+     così il ritardo e l'attenuazione della marea verso l'interno vengono fuori da soli.
+   Si parte da 3 ore fa (poi lo stato si salva sul telefono e si riprende da lì) e si prosegue fino a 3 ore avanti per la previsione. */
+// clickVenice · modello delle acque basse (shallow water 2D) per la laguna, griglia sfalsata, passo esplicito con attrito semi-implicito
+function sweInit(P){
+  // P: W,H,z (profondità sotto lo zero, NaN = terra),inlets [{x,y,r}], dx
+  const { W, H, z, inlets, dx } = P, N = W * H, has = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (z[i] === z[i]) has[i] = 1;
+  const D = new Uint8Array(N), bn = new Int8Array(N).fill(-1);
+  inlets.forEach((b, k) => { let n = 0;
+    const mark = (cx, cy, r) => { for (let y = Math.max(0, cy - 3 * r); y <= Math.min(H - 1, cy + 3 * r); y++) for (let x = Math.max(0, cx - 3 * r); x <= Math.min(W - 1, cx + 3 * r); x++){
+      const i = y * W + x; if (!has[i]) continue; const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+      if (x > cx + 1 && Math.abs(y - cy) <= r * 1.5 && d2 < (r * 3) ** 2 && d2 > r * r) has[i] = 0;
+      else if (d2 <= r * r){ D[i] = 1; bn[i] = k; n++; } } };
     mark(b.x, b.y, b.r);
-    if (!n){ let best = -1, bd = 1e9;   // la bocca cade fuori dai dati: la cella d'acqua più vicina
-      for (let y = Math.max(0, b.y - 25); y <= Math.min(H - 1, b.y + 25); y++) for (let x = Math.max(0, b.x - 25); x <= Math.min(W - 1, b.x + 25); x++){ const i = y * W + x; if (!wet[i]) continue; const d = (x - b.x) ** 2 + (y - b.y) ** 2; if (d < bd){ bd = d; best = i; } }
-      if (best >= 0) mark(best % W, (best / W) | 0, b.r); } }
-  // 3) solo l'acqua collegata a una bocca
-  const keep = new Uint8Array(N), st = []; for (let i = 0; i < N; i++) if (D[i] && wet[i]){ keep[i] = 1; st.push(i); }
-  while (st.length){ const i = st.pop(), x = i % W; for (const j of [i - 1, i + 1, i - W, i + W]){ if (j < 0 || j >= N || keep[j] || !wet[j]) continue; if ((j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue; keep[j] = 1; if (!D[j]) st.push(j); } }
-  // 4) conduttanza e soluzione (SOR rosso-nero); sorgente: ogni cella si riempie alla stessa velocità (1 m/s, poi si scala)
-  const k = new Float32Array(N); for (let i = 0; i < N; i++) if (keep[i]) k[i] = Math.pow(Math.max(0.1, h[i]), 5 / 3);
-  const kf = (a, b) => keep[b] ? 2 * k[a] * k[b] / (k[a] + k[b]) : 0;
-  const idx = []; for (let i = 0; i < N; i++) if (keep[i] && !D[i]) idx.push(i);
-  const M = idx.length, I = new Int32Array(idx), KE = new Float32Array(M), KW = new Float32Array(M), KN = new Float32Array(M), KS = new Float32Array(M), KT = new Float32Array(M), col = new Uint8Array(M);
-  for (let m = 0; m < M; m++){ const i = I[m], x = i % W, y = (i / W) | 0;
-    KE[m] = x < W - 1 ? kf(i, i + 1) : 0; KW[m] = x > 0 ? kf(i, i - 1) : 0; KS[m] = y < H - 1 ? kf(i, i + W) : 0; KN[m] = y > 0 ? kf(i, i - W) : 0;
-    KT[m] = KE[m] + KW[m] + KS[m] + KN[m]; col[m] = (x + y) & 1; }
-  // gradiente coniugato con precondizionatore diagonale: A·phi = -S (A simmetrica, definita positiva grazie alle bocche)
-  const S = dx * dx, NB = new Int32Array(M * 4).fill(-1), pos = new Int32Array(N).fill(-1);
-  for (let m = 0; m < M; m++) pos[I[m]] = m;
-  for (let m = 0; m < M; m++){ const i = I[m]; NB[m * 4] = KE[m] ? pos[i + 1] : -1; NB[m * 4 + 1] = KW[m] ? pos[i - 1] : -1; NB[m * 4 + 2] = KS[m] ? pos[i + W] : -1; NB[m * 4 + 3] = KN[m] ? pos[i - W] : -1; }
-  const KK = [KE, KW, KS, KN];
-  const Ax = (p, out) => { for (let m = 0; m < M; m++){ let s = KT[m] * p[m]; for (let q = 0; q < 4; q++){ const n = NB[m * 4 + q]; if (n >= 0) s -= KK[q][m] * p[n]; } out[m] = s; } };
-  const x = new Float64Array(M), r = new Float64Array(M), zz = new Float64Array(M), p = new Float64Array(M), Ap = new Float64Array(M);
-  for (let m = 0; m < M; m++){ r[m] = -S; zz[m] = KT[m] ? r[m] / KT[m] : 0; p[m] = zz[m]; }
-  let rz = 0; for (let m = 0; m < M; m++) rz += r[m] * zz[m]; const r0 = Math.sqrt(M) * S, iters = P.iters || 2000;
-  for (let it = 0; it < iters; it++){
-    Ax(p, Ap); let pAp = 0; for (let m = 0; m < M; m++) pAp += p[m] * Ap[m]; if (!pAp) break; const al = rz / pAp; let rr = 0;
-    for (let m = 0; m < M; m++){ x[m] += al * p[m]; r[m] -= al * Ap[m]; rr += r[m] * r[m]; }
-    if (Math.sqrt(rr) < 1e-5 * r0) break;
-    let rz2 = 0; for (let m = 0; m < M; m++){ zz[m] = KT[m] ? r[m] / KT[m] : 0; rz2 += r[m] * zz[m]; } const be = rz2 / rz; rz = rz2;
-    for (let m = 0; m < M; m++) p[m] = zz[m] + be * p[m];
+    if (!n){ let best = -1, bd = 1e9; for (let y = Math.max(0, b.y - 25); y <= Math.min(H - 1, b.y + 25); y++) for (let x = Math.max(0, b.x - 25); x <= Math.min(W - 1, b.x + 25); x++){ const i = y * W + x; if (!has[i]) continue; const d = (x - b.x) ** 2 + (y - b.y) ** 2; if (d < bd){ bd = d; best = i; } }
+      if (best >= 0) mark(best % W, (best / W) | 0, b.r); } });
+  const keep = new Uint8Array(N), st = []; for (let i = 0; i < N; i++) if (D[i] && has[i]){ keep[i] = 1; st.push(i); }
+  while (st.length){ const i = st.pop(), x = i % W; for (const j of [i - 1, i + 1, i - W, i + W]){ if (j < 0 || j >= N || keep[j] || !has[j]) continue; if ((j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue; keep[j] = 1; if (!D[j]) st.push(j); } }
+  const b = new Float32Array(N); for (let i = 0; i < N; i++) b[i] = keep[i] ? -z[i] : 50;
+  const cells = [], fx = [], fy = [];
+  for (let i = 0; i < N; i++){ if (!keep[i]) continue; if (!D[i]) cells.push(i); const x = i % W;
+    if (x < W - 1 && keep[i + 1]) fx.push(i); if (i + W < N && keep[i + W]) fy.push(i); }
+  return { W, H, N, dx, keep, D, bn, b, C: Int32Array.from(cells), FX: Int32Array.from(fx), FY: Int32Array.from(fy),
+    eta: new Float32Array(N), U: new Float32Array(N), V: new Float32Array(N), qx: new Float32Array(N), qy: new Float32Array(N), t: 0 };
+}
+// S: stato; sea(k, t) livello del mare (m) alla bocca k; wind(t) → { tx, ty } funzioni dello stress del vento (N/m², est e SUD) per cella
+function sweRun(S, t0, t1, sea, windAt, opt){
+  const { W, dx, b, C, FX, FY, eta, U, V, qx, qy, D, bn, keep } = S, g = 9.81, n2 = (opt.n || 0.022) ** 2, nu = 5, hd = 0.04, rho = 1025;
+  const dt = opt.dt || 8, inv = 1 / dx, DL = S.DL || (S.DL = Int32Array.from([...Array(S.N).keys()].filter(i => D[i] && keep[i])));
+  let tx = null, ty = null, tw = -Infinity;
+  for (let t = t0; t < t1; t += dt * 1000){
+    if (t - tw >= 600e3){ const w = windAt(t); tx = w.tx; ty = w.ty; tw = t; }
+    // livello alle bocche
+    for (let k = 0; k < DL.length; k++){ const i = DL[k]; eta[i] = Math.max(b[i], sea(bn[i], t)); }
+    // velocità sulle facce est
+    for (let k = 0; k < FX.length; k++){ const i = FX[k], j = i + 1, ei = eta[i], ej = eta[j], bf = b[i] > b[j] ? b[i] : b[j], Hf = (ei > ej ? ei : ej) - bf;
+      if (Hf < hd){ U[i] = 0; continue; }
+      const u = U[i], vv = 0.25 * (V[i] + V[j] + (i - W >= 0 ? V[i - W] + V[j - W] : 0));
+      const ue = keep[j + 1] && j + 1 < S.N ? U[j] : u, uw = keep[i - 1] ? U[i - 1] : u, un = i - W >= 0 && keep[i - W] && keep[j - W] ? U[i - W] : u, us = i + W < S.N && keep[i + W] && keep[j + W] ? U[i + W] : u;
+      const adv = (u > 0 ? u * (u - uw) : u * (ue - u)) * inv + (vv > 0 ? vv * (u - un) : vv * (us - u)) * inv;
+      const vis = nu * (ue + uw + un + us - 4 * u) * inv * inv;
+      const sp = Math.sqrt(u * u + vv * vv), fr = g * n2 * sp / Math.pow(Hf, 4 / 3);
+      let un2 = (u + dt * (-g * (ej - ei) * inv - adv + vis + 0.5 * (tx[i] + tx[j]) / (rho * Hf))) / (1 + dt * fr);
+      if (un2 > 4) un2 = 4; else if (un2 < -4) un2 = -4;
+      const Hup = (un2 > 0 ? ei : ej) - bf; U[i] = Hup < hd ? 0 : un2; }
+    // velocità sulle facce sud (positivo verso sud)
+    for (let k = 0; k < FY.length; k++){ const i = FY[k], j = i + W, ei = eta[i], ej = eta[j], bf = b[i] > b[j] ? b[i] : b[j], Hf = (ei > ej ? ei : ej) - bf;
+      if (Hf < hd){ V[i] = 0; continue; }
+      const v = V[i], uu = 0.25 * (U[i] + U[j] + (keep[i - 1] ? U[i - 1] : 0) + (keep[j - 1] ? U[j - 1] : 0));
+      const vs = j + W < S.N && keep[j + W] ? V[j] : v, vn = i - W >= 0 && keep[i - W] ? V[i - W] : v, ve = keep[i + 1] && keep[j + 1] ? V[i + 1] : v, vw = keep[i - 1] && keep[j - 1] ? V[i - 1] : v;
+      const adv = (v > 0 ? v * (v - vn) : v * (vs - v)) * inv + (uu > 0 ? uu * (v - vw) : uu * (ve - v)) * inv;
+      const vis = nu * (vs + vn + ve + vw - 4 * v) * inv * inv;
+      const sp = Math.sqrt(v * v + uu * uu), fr = g * n2 * sp / Math.pow(Hf, 4 / 3);
+      let vn2 = (v + dt * (-g * (ej - ei) * inv - adv + vis + 0.5 * (ty[i] + ty[j]) / (rho * Hf))) / (1 + dt * fr);
+      if (vn2 > 4) vn2 = 4; else if (vn2 < -4) vn2 = -4;
+      const Hup = (vn2 > 0 ? ei : ej) - bf; V[i] = Hup < hd ? 0 : vn2; }
+    // portate con la profondità a monte e continuità
+    for (let k = 0; k < FX.length; k++){ const i = FX[k], u = U[i]; if (!u){ qx[i] = 0; continue; } const bf = b[i] > b[i + 1] ? b[i] : b[i + 1]; qx[i] = u * ((u > 0 ? eta[i] : eta[i + 1]) - bf); }
+    for (let k = 0; k < FY.length; k++){ const i = FY[k], v = V[i]; if (!v){ qy[i] = 0; continue; } const bf = b[i] > b[i + W] ? b[i] : b[i + W]; qy[i] = v * ((v > 0 ? eta[i] : eta[i + W]) - bf); }
+    const f = dt * inv;
+    for (let k = 0; k < C.length; k++){ const i = C[k]; let e = eta[i] - f * (qx[i] - qx[i - 1] + qy[i] - qy[i - W]); if (e < b[i]) e = b[i]; eta[i] = e; }
   }
-  const phi = new Float64Array(N); for (let m = 0; m < M; m++) phi[I[m]] = x[m];
-  // 5) velocità (m/s per 1 m/s di variazione del livello): flusso per unità di larghezza / profondità
-  const u = new Float32Array(N), v = new Float32Array(N);
-  for (let i = 0; i < N; i++){ if (!keep[i]) continue; const x = i % W, y = (i / W) | 0;
-    const fe = x < W - 1 && keep[i + 1] ? kf(i, i + 1) * (phi[i] - phi[i + 1]) / dx : 0, fw = x > 0 && keep[i - 1] ? kf(i, i - 1) * (phi[i - 1] - phi[i]) / dx : 0;
-    const fs = y < H - 1 && keep[i + W] ? kf(i, i + W) * (phi[i] - phi[i + W]) / dx : 0, fn = y > 0 && keep[i - W] ? kf(i, i - W) * (phi[i - W] - phi[i]) / dx : 0;
-    const hh = Math.max(0.2, h[i]); u[i] = (fe + fw) / 2 / hh; v[i] = -(fs + fn) / 2 / hh; }   // v positivo = verso nord
-  return { u, v, keep };
+  S.t = t1;
+}
+// fotografia delle velocità al centro delle celle (m/s, est e nord) e del livello
+function sweFrame(S){
+  const { W, N, U, V, keep, eta, b } = S, u = new Float32Array(N), v = new Float32Array(N), h = new Float32Array(N);
+  for (let i = 0; i < N; i++){ if (!keep[i]) continue; const hh = eta[i] - b[i]; h[i] = hh; if (hh < 0.05) continue;
+    u[i] = 0.5 * (U[i] + (keep[i - 1] ? U[i - 1] : 0)); v[i] = -0.5 * (V[i] + (i - W >= 0 && keep[i - W] ? V[i - W] : 0)); }
+  return { u, v, h };
 }
 const CORR_BOCCHE = [{ n: "Lido", lat: 45.4195, lng: 12.4325 }, { n: "Malamocco", lat: 45.3345, lng: 12.3435 }, { n: "Chioggia", lat: 45.2330, lng: 12.3160 }];
 const CORR = { f: null, busy: false, at: 0, tide: null, rate: 0, rateAt: 0, cv: null, g: null, P: [], raf: 0, last: 0, moved: true };
+const SWE_LEAD = 20 * 60000, SWE_SPIN = 3 * 3600e3, SWE_FC = 3 * 3600e3;
+// livello alla Salute in un istante qualsiasi: previsione, e fuori dai dati la stessa fase un ciclo (12 h 25') prima o dopo
+function seaSalute(t){ const P = 12.42 * 3600e3; let v = tideAt(t); if (v == null) v = tideAt(t + P); if (v == null) v = tideAt(t - P); if (v == null) v = tideAt(t + 2 * P); if (v == null) v = tideNow() ?? 30; return v / 100; }
+// venti orari in 25 punti: da 4 ore fa a 4 ore avanti
+let VWS = null, vwsAt = 0;
+async function loadVentoSerie(){
+  if (VWS && Date.now() - vwsAt < 30 * 60000) return VWS;
+  const la = [], lo = []; VLAT.forEach(a => VLNG.forEach(b => { la.push(a); lo.push(b); }));
+  try{ const j = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${la.join(",")}&longitude=${lo.join(",")}&hourly=wind_speed_10m,wind_direction_10m&past_hours=4&forecast_hours=5&timezone=GMT`, {}, 15000).then(r => r.json());
+    const A = Array.isArray(j) ? j : [j]; if (!A[0] || !A[0].hourly) throw 0;
+    VWS = { t: A[0].hourly.time.map(x => Date.parse(x + "Z")), la, lo, sp: A.map(x => x.hourly.wind_speed_10m.map(v => (v || 0) / 3.6)), dir: A.map(x => x.hourly.wind_direction_10m.map(v => v || 0)) }; vwsAt = Date.now();
+  }catch(e){ VWS = VWS || null; }
+  return VWS;
+}
+// il codice del modello gira in un worker; questo è il pezzo che riceve i comandi
+const SWE_WK = `
+let S = null, A = null, WT = null, LV = null;
+const snapSave = () => ({ t: S.t, eta: S.eta.slice(), U: S.U.slice(), V: S.V.slice() });
+const snapLoad = a => { S.eta.set(a.eta); S.U.set(a.U); S.V.set(a.V); S.t = a.t; };
+function sea(k, t){ if (!LV) return 0.3; const f = (t - LV.t0) / LV.dt, i = Math.max(0, Math.min(LV.v.length - 2, Math.floor(f))), r = Math.max(0, Math.min(1, f - i)); return LV.v[i] + (LV.v[i + 1] - LV.v[i]) * r; }
+// stress del vento in ogni cella: media pesata (1/d²) dei 25 punti, Cd di Wu (1982)
+function windAt(t){
+  const N = S.N; if (!S.tx){ S.tx = new Float32Array(N); S.ty = new Float32Array(N); }
+  if (!WT){ S.tx.fill(0); S.ty.fill(0); return { tx: S.tx, ty: S.ty }; }
+  const f = (t - WT.t[0]) / 3600e3, h = Math.max(0, Math.min(WT.t.length - 2, Math.floor(f))), r = Math.max(0, Math.min(1, f - h));
+  const P = WT.la.map((la, k) => { const s = WT.sp[k][h] + (WT.sp[k][h + 1] - WT.sp[k][h]) * r, d = (WT.dir[k][h] + 180) * Math.PI / 180, cd = (0.8 + 0.065 * s) * 1e-3, ta = 1.25 * cd * s * s;
+    return [la, WT.lo[k], ta * Math.sin(d), -ta * Math.cos(d)]; });   // est, sud
+  if (!S.wW){ S.wW = []; for (let i = 0; i < N; i++){ if (!S.keep[i]) continue; const x = i % S.W, y = (i / S.W) | 0, la = S.lat0 - (y + .5) * S.dLat, lo = S.lng0 + (x + .5) * S.dLng;
+      let ws = 0; const w = P.map(p => { const d2 = ((la - p[0]) * 111) ** 2 + ((lo - p[1]) * 78) ** 2 + 1; const q = 1 / d2; ws += q; return q; }); S.wW.push([i, w.map(q => q / ws)]); } }
+  for (const [i, w] of S.wW){ let a = 0, b = 0; for (let k = 0; k < w.length; k++){ a += w[k] * P[k][2]; b += w[k] * P[k][3]; } S.tx[i] = a; S.ty[i] = b; }
+  return { tx: S.tx, ty: S.ty };
+}
+function frame(t){ const F = sweFrame(S); postMessage({ cmd: "frame", t, u: F.u, v: F.v }, [F.u.buffer, F.v.buffer]); }
+onmessage = e => { const m = e.data;
+  if (m.cmd === "init"){ S = sweInit(m); Object.assign(S, { lat0: m.lat0, lng0: m.lng0, dLat: m.dLat, dLng: m.dLng }); A = null;
+    if (m.snap && m.snap.n === S.C.length && m.snap.eta.length === S.N){ A = { t: m.snap.t, eta: new Float32Array(m.snap.eta), U: new Float32Array(m.snap.U), V: new Float32Array(m.snap.V) }; }
+    postMessage({ cmd: "ready", keep: S.keep.slice(), n: S.C.length }); return; }
+  if (m.cmd === "run"){ LV = m.sea; WT = m.wind; const now = m.now, opt = { n: 0.023, dt: 8 };
+    // stato di partenza: quello salvato se recente, altrimenti acqua piatta 3 ore fa
+    if (A && A.t <= now && now - A.t < 6 * 3600e3) snapLoad(A);
+    else { const t0 = now - m.spin; for (let i = 0; i < S.N; i++) if (S.keep[i]) S.eta[i] = Math.max(S.b[i], sea(0, t0)); S.U.fill(0); S.V.fill(0); S.t = t0; }
+    const tot = now - S.t, step = 15 * 60000;
+    while (S.t < now){ const t1 = Math.min(now, S.t + step); sweRun(S, S.t, t1, sea, windAt, opt); postMessage({ cmd: "prog", p: tot ? 1 - (now - S.t) / tot : 1 }); }
+    A = snapSave(); frame(now);
+    postMessage({ cmd: "snap", t: A.t, n: S.C.length, eta: A.eta, U: A.U, V: A.V });
+    // previsione: un fotogramma ogni 30 minuti fino a 3 ore avanti, poi si torna allo stato di adesso
+    for (let k = 1; k <= m.fc / 1800e3; k++){ sweRun(S, S.t, now + k * 1800e3, sea, windAt, opt); frame(now + k * 1800e3); }
+    snapLoad(A); postMessage({ cmd: "done" }); }
+};`;
 function corrBuild(){
   if (CORR.busy) return;
   if (!FG.ready){ if (!FG.busy) buildFondoGrid(corrBuild); else setTimeout(corrBuild, 1500); return; }
   if (!WMASK.m){ if (!WMASK.busy) buildWaterMask(corrBuild); else setTimeout(corrBuild, 1500); return; }
-  CORR.busy = true;
-  const zf = corrDepths(), W = Math.floor(FG.W / 2), H = Math.floor(FG.H / 2), z = new Float32Array(W * H);   // griglia da 150 m
+  if (!TFC){ loadForecast().then(() => setTimeout(corrBuild, 300)); if (!corrBuild.tf){ corrBuild.tf = 1; return; } }
+  CORR.busy = true; CORR.prog = 0;
+  const W = Math.floor(FG.W / 2), H = Math.floor(FG.H / 2), dLat = (FG.lat0 - FG.lat1) / H, dLng = (FG.lng1 - FG.lng0) / W;
+  const go = async () => {
+    const wind = await loadVentoSerie(), now = Date.now(), t0 = now - 6.5 * 3600e3, dt = 5 * 60000, v = [];
+    for (let t = t0; t <= now + SWE_FC + 3600e3; t += dt) v.push(seaSalute(t + SWE_LEAD));
+    CORR.newRun = true; CORR.wk.postMessage({ cmd: "run", now, spin: SWE_SPIN, fc: SWE_FC, sea: { t0, dt, v }, wind });
+  };
+  if (CORR.wk) return go();
+  const zf = corrDepths(), z = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ let s = 0, n = 0;
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]){ const v = zf[(2 * y + b) * FG.W + 2 * x + a]; if (v === v){ s += v; n++; } }
     z[y * W + x] = n >= 3 ? s / n : NaN; }
-  const tide = ((tideNow() ?? 30) / 100), dLat = (FG.lat0 - FG.lat1) / H, dLng = (FG.lng1 - FG.lng0) / W;
   const inlets = CORR_BOCCHE.map(b => ({ x: Math.floor((b.lng - FG.lng0) / dLng), y: Math.floor((FG.lat0 - b.lat) / dLat), r: 5 }));
-  const P = { W, H, z, tide, inlets, dx: 150, iters: 2500 }, P2 = Object.assign({}, P, { z: z.slice() });   // copia per il calcolo senza worker
-  const fine = r => { CORR.f = { W, H, u: r.u, v: r.v, keep: r.keep, dLat, dLng }; CORR.tide = tide; CORR.at = Date.now(); CORR.busy = false; CORR.P = []; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){} };
+  let snap = null; try{ const c = store.get("ln_swe1", null); if (c && Date.now() - c.t < 6 * 3600e3){ const dec = (b, k) => { const bin = atob(b), a = new Int16Array(bin.length / 2), dv = new DataView(new ArrayBuffer(bin.length)); for (let i = 0; i < bin.length; i++) dv.setUint8(i, bin.charCodeAt(i)); for (let i = 0; i < a.length; i++) a[i] = dv.getInt16(i * 2, true); return a; };
+      const N = W * H, ix = dec(c.i), e = new Float32Array(N), U = new Float32Array(N), V = new Float32Array(N), qe = dec(c.e), qu = dec(c.u), qv = dec(c.v);
+      // gli indici sono a 16 bit con lo scarto dal precedente
+      let p = 0; for (let k = 0; k < ix.length; k++){ p += ix[k] & 0xffff; e[p] = qe[k] / 1000; U[p] = qu[k] / 1000; V[p] = qv[k] / 1000; }
+      snap = { t: c.t, n: c.n, eta: e, U, V }; } }catch(e){ snap = null; }
   try{
-    const wk = new Worker(URL.createObjectURL(new Blob([corrSolve.toString() + "\nonmessage = e => { const r = corrSolve(e.data); postMessage(r, [r.u.buffer, r.v.buffer, r.keep.buffer]); };"], { type: "text/javascript" })));
-    wk.onmessage = e => { fine(e.data); wk.terminate(); }; wk.onerror = () => { wk.terminate(); fine(corrSolve(P2)); };
-    wk.postMessage(P, [z.buffer]);
-  }catch(e){ setTimeout(() => fine(corrSolve(P2)), 50); }
+    const wk = new Worker(URL.createObjectURL(new Blob([[sweInit, sweRun, sweFrame].map(f => f.toString()).join("\n") + SWE_WK], { type: "text/javascript" })));
+    CORR.wk = wk; CORR.frames = [];
+    wk.onmessage = e => { const m = e.data;
+      if (m.cmd === "ready"){ CORR.keep = m.keep; CORR.n = m.n; go(); }
+      else if (m.cmd === "prog"){ CORR.prog = m.p; }
+      else if (m.cmd === "frame"){ const fr = { t: m.t, u: m.u, v: m.v }; if (CORR.newRun){ CORR.frames = []; CORR.newRun = false; }
+        CORR.frames = CORR.frames.concat([fr]).sort((a, b) => a.t - b.t);
+        CORR.at = Date.now(); CORR.prog = 1; corrView(); }
+      else if (m.cmd === "snap") corrSnapSave(m, W * H);
+      else if (m.cmd === "done") CORR.busy = false; };
+    wk.onerror = () => { CORR.busy = false; toast("Il calcolo delle correnti non è riuscito su questo telefono."); };
+    wk.postMessage(Object.assign({ cmd: "init", W, H, z, inlets, dx: 150, lat0: FG.lat0, lng0: FG.lng0, dLat, dLng, snap }), [z.buffer]);
+    CORR.geo = { W, H, dLat, dLng };
+  }catch(e){ CORR.busy = false; }
+}
+// lo stato di adesso si salva sul telefono (16 bit: livello e velocità in mm e mm/s), così la prossima volta riparte da lì
+function corrSnapSave(m, N){
+  try{ const ix = [], qe = [], qu = [], qv = []; let p = 0;
+    for (let i = 0; i < N; i++){ if (!CORR.keep[i]) continue; let d = i - p; while (d > 65535){ ix.push(65535); qe.push(m.eta[p + 65535] * 1000 | 0); qu.push(0); qv.push(0); p += 65535; d -= 65535; }
+      ix.push(d); qe.push(Math.round(m.eta[i] * 1000)); qu.push(Math.round(m.U[i] * 1000)); qv.push(Math.round(m.V[i] * 1000)); p = i; }
+    const enc = (a, un) => { const b = new Uint8Array(a.length * 2), dv = new DataView(b.buffer); a.forEach((v, k) => un ? dv.setUint16(k * 2, v, true) : dv.setInt16(k * 2, Math.max(-32768, Math.min(32767, v)), true)); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); };
+    store.set("ln_swe1", { t: m.t, n: m.n, i: enc(ix, 1), e: enc(qe), u: enc(qu), v: enc(qv) }); }catch(e){}
+}
+// il campo mostrato: adesso o fino a 3 ore avanti (CORR.off in ore), interpolato tra due fotogrammi
+function corrView(){
+  const L = CORR.frames || [], G = CORR.geo; if (!L.length || !G) return;
+  const t = Date.now() + (CORR.off || 0) * 3600e3; let a = L[0], b = L[0];
+  for (let k = 0; k < L.length; k++){ if (L[k].t <= t) a = L[k]; if (L[k].t >= t){ b = L[k]; break; } b = L[k]; }
+  const r = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0, N = G.W * G.H;
+  if (!CORR.f || CORR.f.u.length !== N) CORR.f = { W: G.W, H: G.H, dLat: G.dLat, dLng: G.dLng, keep: CORR.keep, u: new Float32Array(N), v: new Float32Array(N) };
+  const F = CORR.f; F.keep = CORR.keep; for (let i = 0; i < N; i++){ F.u[i] = a.u[i] + (b.u[i] - a.u[i]) * r; F.v[i] = a.v[i] + (b.v[i] - a.v[i]) * r; }
+  F.t = t; CORR.P = []; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){}
 }
 // quanto sale (positivo) o scende la marea adesso, in m/s
 function corrRate(){
@@ -14527,7 +14637,7 @@ function corrAt(lat, lng){
   if (wmLand(lat, lng)) return null;
   const tx = fx - x, ty = fy - y, w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], ii = [i, i + 1, i + F.W, i + F.W + 1];
   let u = 0, v = 0, ws = 0; for (let k = 0; k < 4; k++) if (F.keep[ii[k]]){ u += F.u[ii[k]] * w[k]; v += F.v[ii[k]] * w[k]; ws += w[k]; }
-  if (!ws) return null; const r = corrRate(); u = u / ws * r; v = v / ws * r; const s = Math.hypot(u, v);
+  if (!ws) return null; u /= ws; v /= ws; const s = Math.hypot(u, v);
   if (s > 2.5){ u *= 2.5 / s; v *= 2.5 / s; } return [u, v];
 }
 function corrOn(){ return LY.correnti === true && appMode === "nautica" && !GM && !!map; }
@@ -14547,7 +14657,8 @@ function corrLoop(){
     if (cv.width !== Math.round(Wc * dpr) || cv.height !== Math.round(Hc * dpr)){ cv.width = Math.round(Wc * dpr); cv.height = Math.round(Hc * dpr); CORR.moved = true; }
     cv.style.display = "block";
     // ogni 20 minuti, o se la marea è cambiata di 25 cm, il campo si ricalcola (cambiano le profondità)
-    if (!CORR.busy && (!CORR.f || Date.now() - CORR.at > 20 * 60000 || Math.abs(((tideNow() ?? 30) / 100) - CORR.tide) > 0.25)) corrBuild();
+    if (!CORR.busy && (!CORR.f || Date.now() - CORR.at > 10 * 60000)) corrBuild();
+    if (CORR.f && Date.now() - (CORR.vAt || 0) > 30000){ CORR.vAt = Date.now(); corrView(); }
     corrLabel();
     const g = CORR.g; if (!CORR.f) return;
     const dt = Math.min(0.05, (t - (CORR.last || t)) / 1000); CORR.last = t;
@@ -14578,10 +14689,14 @@ function corrLoop(){
   CORR.raf = requestAnimationFrame(frame);
 }
 function corrLabel(){
-  let l = $("#corrLbl"); if (!l){ l = document.createElement("div"); l.id = "corrLbl"; $("#v-map").appendChild(l); }
-  l.style.display = "block"; const r = corrRate(), cmh = Math.round(Math.abs(r) * 360000);
-  const t = !CORR.f ? "Calcolo le correnti…" : Math.abs(r) < 0.000014 ? "Marea stanca · corrente quasi ferma" : r > 0 ? `<i>▲</i> Marea che cresce (${cmh} cm/h) · l'acqua entra dalle bocche` : `<i>▼</i> Marea che cala (${cmh} cm/h) · l'acqua esce dalle bocche`;
-  if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = t; }
+  let l = $("#corrLbl"); if (!l){ l = document.createElement("div"); l.id = "corrLbl"; $("#v-map").appendChild(l);
+    l.addEventListener("click", e => { const b = e.target.closest("[data-off]"); if (!b) return; haptic(); CORR.off = +b.dataset.off; l.dataset.t = ""; corrView(); }); }
+  l.style.display = "block"; const off = CORR.off || 0, tv = Date.now() + off * 3600e3, hm = new Date(tv).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  let r = 0; try{ const a = tideAt(tv - 5 * 60000), b = tideAt(tv + 5 * 60000); if (a != null && b != null) r = (b - a) / 600; }catch(e){}
+  const cmh = Math.round(Math.abs(r) * 3600), maxT = CORR.frames && CORR.frames.length ? CORR.frames[CORR.frames.length - 1].t : 0;
+  const head = !CORR.f ? `Simulo la laguna… ${Math.round((CORR.prog || 0) * 100)}%` : `${off ? "Alle " + hm : "Adesso"} · ${Math.abs(r) < 0.05 ? "marea stanca" : r > 0 ? `<i>▲</i> marea che cresce ${cmh} cm/h` : `<i>▼</i> marea che cala ${cmh} cm/h`}`;
+  const chips = CORR.f ? `<span class="crOff">${[0, 1, 2, 3].map(h => `<b data-off="${h}" class="${h === off ? "on" : ""}${Date.now() + h * 3600e3 > maxT + 60000 && h ? " wait" : ""}">${h ? "+" + h + "h" : "ora"}</b>`).join("")}</span>` : "";
+  const t = head + chips; if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = `<span>${head}</span>${chips}`; }
 }
 setTimeout(() => { if (LY.correnti) corrToggle(); }, 6000);
 /* ---------- maschera dell'acqua per le correnti: i poligoni dell'acqua di OpenStreetMap su tutta la laguna ----------
@@ -14692,8 +14807,8 @@ function corrHeat(){
     map.addLayer({ id: "corrheat", type: "raster", source: "corrheat", paint: { "raster-opacity": 0.8, "raster-resampling": "linear", "raster-fade-duration": 0 } }, firstSym ? firstSym.id : undefined);
   }
   if (!crCanvas){ crCanvas = document.createElement("canvas"); } crCanvas.width = F.W; crCanvas.height = F.H;
-  const g = crCanvas.getContext("2d"), img = g.createImageData(F.W, F.H), D = img.data, a = Math.abs(r);
-  for (let i = 0; i < F.W * F.H; i++){ if (!F.keep[i]) continue; const c = crColor(Math.min(2.5, Math.hypot(F.u[i], F.v[i]) * a)); if (!c) continue; D.set(c, i * 4); }
+  const g = crCanvas.getContext("2d"), img = g.createImageData(F.W, F.H), D = img.data;
+  for (let i = 0; i < F.W * F.H; i++){ if (!F.keep[i]) continue; const c = crColor(Math.min(2.5, Math.hypot(F.u[i], F.v[i]))); if (!c) continue; D.set(c, i * 4); }
   g.putImageData(img, 0, 0);
   map.getSource("corrheat").updateImage({ url: crCanvas.toDataURL("image/png"), coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
   map.setLayoutProperty("corrheat", "visibility", "visible"); crHeatAt = Date.now();
@@ -14706,18 +14821,19 @@ function corrHeatHide(){ try{ if (map && map.getLayer("corrheat")) map.setLayout
 const DIR8 = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
 // celle più veloci adesso, distanti almeno 1,2 km tra loro, col nome del posto più vicino
 function corrHot(n){
-  const F = CORR.f; if (!F) return []; const a = Math.abs(corrRate()), sgn = Math.sign(corrRate()) || 1, L = [];
+  const F = CORR.f; if (!F) return []; const L = [];
   for (let i = 0; i < F.W * F.H; i++) if (F.keep[i]) L.push([Math.hypot(F.u[i], F.v[i]), i]);
   L.sort((x, y) => y[0] - x[0]); const out = [], R = 8, bocDone = new Set(); let altri = 0;
   const idx = (() => { try{ return navIndex(); }catch(e){ return []; } })();
   for (const [sp, i] of L){ if (out.length >= n) break; const x = i % F.W, y = (i / F.W) | 0;
     if (out.some(o => (o.x - x) ** 2 + (o.y - y) ** 2 < R * R)) continue;
-    const lat = FG.lat0 - (y + .5) * F.dLat, lng = FG.lng0 + (x + .5) * F.dLng, ms = Math.min(2.5, sp * a);
+    const lat = FG.lat0 - (y + .5) * F.dLat, lng = FG.lng0 + (x + .5) * F.dLng, ms = Math.min(2.5, sp);
+    if (ms < 0.05) break;
     let nome = "", bd = 1500; for (const p of idx){ if (p.k > 4) continue; const d = hav(lat, lng, p.lat, p.lng); if (d < bd){ bd = d; nome = p.name; } }
     const bocca = CORR_BOCCHE.find(b => hav(lat, lng, b.lat, b.lng) < 2500);
     // una sola voce per bocca di porto, poi i punti più forti dentro la laguna
     if (bocca){ if (bocDone.has(bocca.n)) continue; bocDone.add(bocca.n); } else { if (altri >= n - 2) continue; altri++; }
-    const ang = (Math.atan2(F.u[i] * sgn, F.v[i] * sgn) * 180 / Math.PI + 360) % 360;
+    const ang = (Math.atan2(F.u[i], F.v[i]) * 180 / Math.PI + 360) % 360;
     out.push({ x, y, lat, lng, ms, kn: (ms * 1.944).toFixed(1).replace(".", ","), nome: bocca ? "Bocca di porto di " + bocca.n : nome ? "vicino a " + nome : "laguna aperta", verso: "va verso " + DIR8[Math.round(ang / 45) % 8] }); }
   return out;
 }
@@ -14738,10 +14854,10 @@ function taCorrBox(){
   if (!box){ box = document.createElement("div"); box.className = "tpBox"; box.id = "crBox"; B.insertBefore(box, B.querySelector(".tpSrc")); }
   if (!CORR.f){ if (!CORR.busy) corrBuild(); box.innerHTML = `<div class="tpScr"><div class="tpLab">CORRENTE</div><p class="tpSrc" style="text-align:left">Calcolo le correnti dal fondale…</p></div>`; setTimeout(() => { if ($("#crBox")) taCorrBox(); }, 2000); return; }
   const hm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), r = corrRate(), H = corrHot(6), P = corrPeaks();
-  const forza = Math.abs(r) < 0.000014 ? "quasi ferma (stanca)" : H[0] && H[0].ms > 0.8 ? "forte" : H[0] && H[0].ms > 0.4 ? "media" : "debole";
-  box.innerHTML = `<div class="tpScr"><div class="tpLab">CORRENTE · ADESSO ${esc(forza.toUpperCase())}${Math.abs(r) >= 0.000014 ? (r > 0 ? " · ENTRA" : " · ESCE") : ""}</div>
+  const forza = !H.length ? "quasi ferma" : H[0].ms > 0.8 ? "forte" : H[0].ms > 0.4 ? "media" : "debole";
+  box.innerHTML = `<div class="tpScr"><div class="tpLab">CORRENTE · ${CORR.off ? "TRA " + CORR.off + " ORE" : "ADESSO"} ${esc(forza.toUpperCase())}</div>
     <div class="crPk">${P.map(p => `<span>${p.tipo === "stanca" ? "Stanca" : p.tipo === "entra" ? "Più forte in entrata" : "Più forte in uscita"}<b>${hm(p.t)}</b></span>`).join("")}</div>
-    ${Math.abs(r) >= 0.000014 ? `<div class="tpLab">DOVE CORRE DI PIÙ</div><div class="crHot">${H.map((h, k) => `<button data-cr="${k}"><i>${k + 1}</i><span>${esc(h.nome)}<small>${esc(h.verso)}</small></span><b>${h.kn} kn</b></button>`).join("")}</div>` : `<p class="tpSrc" style="text-align:left">In stanca la corrente è quasi ferma ovunque: guarda sopra quando riparte.</p>`}
+    ${H.length ? `<div class="tpLab">DOVE CORRE DI PIÙ</div><div class="crHot">${H.map((h, k) => `<button data-cr="${k}"><i>${k + 1}</i><span>${esc(h.nome)}<small>${esc(h.verso)}</small></span><b>${h.kn} kn</b></button>`).join("")}</div>` : `<p class="tpSrc" style="text-align:left">Adesso la corrente è quasi ferma ovunque: guarda sopra quando riparte.</p>`}
     <button class="fshAll" id="crMap" style="width:100%;margin-top:10px">Mostra le correnti sulla mappa</button></div>`;
   box.querySelectorAll("[data-cr]").forEach(b => b.onclick = () => { const h = H[+b.dataset.cr]; corrShow(); map.flyTo({ center: [h.lng, h.lat], zoom: 14, duration: 900 }); });
   $("#crMap").onclick = () => corrShow();
