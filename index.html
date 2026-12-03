@@ -524,7 +524,14 @@
   /* correnti di marea sulla mappa */
   #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2}
   #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-  #corrLbl i{font-style:normal;color:#7fd3ff} body.nav #corrLbl,body.zen #corrLbl{display:none}
+  #corrLbl i{font-style:normal;color:#7fd3ff}
+  #taTP .crHot{display:flex;flex-direction:column;gap:6px} #taTP .crHot button{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;text-align:left;border-radius:12px;padding:8px 10px;background:#0b0c0e;border:1px solid #2a2d31;color:#eef1f4;font:inherit}
+  #taTP .crHot i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;color:#111;background:#ffd23f}
+  #taTP .crHot span{font-size:13.5px;font-weight:700;line-height:1.25} #taTP .crHot small{display:block;font-size:11.5px;color:#9aa3ad;font-weight:600}
+  #taTP .crHot b{font-size:15px;font-weight:900;white-space:nowrap}
+  #taTP .crPk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px} #taTP .crPk span{flex:1 1 45%;border-radius:10px;padding:7px 9px;background:#0b0c0e;border:1px solid #2a2d31;font-size:12px;color:#9aa3ad;font-weight:700}
+  #taTP .crPk span b{display:block;font-size:15px;color:#eef1f4}
+  .crMk{width:26px;height:26px;border-radius:50%;background:#ffd23f;color:#111;font-weight:900;font-size:13px;display:grid;place-items:center;border:2px solid #111;box-shadow:0 0 0 2px #ffd23f88,0 2px 6px rgba(0,0,0,.5);cursor:pointer} body.nav #corrLbl,body.zen #corrLbl{display:none}
   /* senza pannello: niente tasti, più strumenti (fermata, vento, pesca) */
   #swp #taExtra{flex:2.4 1 0;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
   #swp.conn #taExtra,#swp.conn .taConnSm,#swp:not(.conn) #swGrid,#swp:not(.conn) .taBody>.swSt,#swp:not(.conn) .taBody>.swBtns:not(.taConnSm){display:none}
@@ -2451,7 +2458,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.86</p>
+      <p class="sub">clickVenice · versione 4.87</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -14147,9 +14154,9 @@ function taTideOpen(){
     </div>`;
   $("#swp").appendChild(P);
   $("#tpX").onclick = () => { haptic(); P.remove(); clearInterval(taTideOpen.t); };
-  taTidePaint();
-  Promise.resolve().then(() => loadForecast()).then(taTidePaint).catch(() => {});
-  clearInterval(taTideOpen.t); taTideOpen.t = setInterval(() => { if (!$("#taTP") || $("#swp").classList.contains("hidden")) return clearInterval(taTideOpen.t); taTidePaint(); }, 60000);
+  taTidePaint(); taCorrBox();
+  Promise.resolve().then(() => loadForecast()).then(() => { taTidePaint(); taCorrBox(); }).catch(() => {});
+  clearInterval(taTideOpen.t); taTideOpen.t = setInterval(() => { if (!$("#taTP") || $("#swp").classList.contains("hidden")) return clearInterval(taTideOpen.t); taTidePaint(); taCorrBox(); }, 60000);
 }
 $("#taTide").addEventListener("click", taTideOpen);
 $("#taTide").setAttribute("role", "button"); $("#taTide").setAttribute("title", "Tocca per la previsione delle prossime 24 ore");
@@ -14495,7 +14502,7 @@ function corrBuild(){
   const tide = ((tideNow() ?? 30) / 100), dLat = (FG.lat0 - FG.lat1) / H, dLng = (FG.lng1 - FG.lng0) / W;
   const inlets = CORR_BOCCHE.map(b => ({ x: Math.floor((b.lng - FG.lng0) / dLng), y: Math.floor((FG.lat0 - b.lat) / dLat), r: 5 }));
   const P = { W, H, z, tide, inlets, dx: 150, iters: 2500 }, P2 = Object.assign({}, P, { z: z.slice() });   // copia per il calcolo senza worker
-  const fine = r => { CORR.f = { W, H, u: r.u, v: r.v, keep: r.keep, dLat, dLng }; CORR.tide = tide; CORR.at = Date.now(); CORR.busy = false; CORR.P = []; };
+  const fine = r => { CORR.f = { W, H, u: r.u, v: r.v, keep: r.keep, dLat, dLng }; CORR.tide = tide; CORR.at = Date.now(); CORR.busy = false; CORR.P = []; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){} };
   try{
     const wk = new Worker(URL.createObjectURL(new Blob([corrSolve.toString() + "\nonmessage = e => { const r = corrSolve(e.data); postMessage(r, [r.u.buffer, r.v.buffer, r.keep.buffer]); };"], { type: "text/javascript" })));
     wk.onmessage = e => { fine(e.data); wk.terminate(); }; wk.onerror = () => { wk.terminate(); fine(corrSolve(P2)); };
@@ -14520,10 +14527,10 @@ function corrAt(lat, lng){
 }
 function corrOn(){ return LY.correnti === true && appMode === "nautica" && !GM && !!map; }
 function corrToggle(){
-  if (LY.correnti){ if (!CORR.f) { toast("Calcolo le correnti dal fondale della laguna…"); corrBuild(); } corrLoop(); }
+  if (LY.correnti){ if (!CORR.f) { toast("Calcolo le correnti dal fondale della laguna…"); corrBuild(); } else setTimeout(() => { try{ corrHeat(); }catch(e){} }, 100); corrLoop(); }
   else corrHide();
 }
-function corrHide(){ cancelAnimationFrame(CORR.raf); CORR.raf = 0; if (CORR.cv) CORR.cv.style.display = "none"; const l = $("#corrLbl"); if (l) l.remove(); }
+function corrHide(){ cancelAnimationFrame(CORR.raf); CORR.raf = 0; try{ corrHeatHide(); }catch(e){} if (CORR.cv) CORR.cv.style.display = "none"; const l = $("#corrLbl"); if (l) l.remove(); }
 function corrLoop(){
   if (CORR.raf) return;
   const frame = t => {
@@ -14572,6 +14579,77 @@ function corrLabel(){
   if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = t; }
 }
 setTimeout(() => { if (LY.correnti) corrToggle(); }, 6000);
+/* ---------- dove corre di più l'acqua: mappa colorata della velocità, punti più forti e orari dei picchi ---------- */
+const CR_COL = [[0.15, [40, 120, 255, 0]], [0.25, [40, 140, 255, 110]], [0.45, [0, 210, 230, 160]], [0.7, [255, 220, 60, 185]], [1.0, [255, 120, 30, 205]], [1.5, [230, 30, 30, 220]]];
+function crColor(sp){ if (sp < CR_COL[0][0]) return null; for (let k = 1; k < CR_COL.length; k++) if (sp < CR_COL[k][0]){ const [a, ca] = CR_COL[k - 1], [b, cb] = CR_COL[k], f = (sp - a) / (b - a); return ca.map((c, i) => Math.round(c + (cb[i] - c) * f)); } return CR_COL[CR_COL.length - 1][1]; }
+let crCanvas = null, crMarks = [], crHeatAt = 0;
+function corrHeat(){
+  const F = CORR.f; if (!F || !map) return; const r = corrRate();
+  if (!map.getSource("corrheat")){
+    const firstSym = (map.getStyle().layers || []).find(l => l.type === "symbol");
+    map.addSource("corrheat", { type: "image", url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
+    map.addLayer({ id: "corrheat", type: "raster", source: "corrheat", paint: { "raster-opacity": 0.8, "raster-resampling": "linear", "raster-fade-duration": 0 } }, firstSym ? firstSym.id : undefined);
+  }
+  if (!crCanvas){ crCanvas = document.createElement("canvas"); } crCanvas.width = F.W; crCanvas.height = F.H;
+  const g = crCanvas.getContext("2d"), img = g.createImageData(F.W, F.H), D = img.data, a = Math.abs(r);
+  for (let i = 0; i < F.W * F.H; i++){ if (!F.keep[i]) continue; const c = crColor(Math.min(2.5, Math.hypot(F.u[i], F.v[i]) * a)); if (!c) continue; D.set(c, i * 4); }
+  g.putImageData(img, 0, 0);
+  map.getSource("corrheat").updateImage({ url: crCanvas.toDataURL("image/png"), coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
+  map.setLayoutProperty("corrheat", "visibility", "visible"); crHeatAt = Date.now();
+  // i punti più forti, numerati sulla mappa
+  crMarks.forEach(m => m.remove()); crMarks = corrHot(6).map((h, k) => { const el = document.createElement("div"); el.className = "crMk"; el.textContent = k + 1; el.title = h.nome;
+    el.onclick = e => { e.stopPropagation(); toast(`${k + 1}. ${h.nome} · ${h.ms.toFixed(1).replace(".", ",")} m/s (${h.kn} nodi) · ${h.verso}`); };
+    return new maplibregl.Marker({ element: el }).setLngLat([h.lng, h.lat]).addTo(map); });
+}
+function corrHeatHide(){ try{ if (map && map.getLayer("corrheat")) map.setLayoutProperty("corrheat", "visibility", "none"); }catch(e){} crMarks.forEach(m => m.remove()); crMarks = []; }
+const DIR8 = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
+// celle più veloci adesso, distanti almeno 1,2 km tra loro, col nome del posto più vicino
+function corrHot(n){
+  const F = CORR.f; if (!F) return []; const a = Math.abs(corrRate()), sgn = Math.sign(corrRate()) || 1, L = [];
+  for (let i = 0; i < F.W * F.H; i++) if (F.keep[i]) L.push([Math.hypot(F.u[i], F.v[i]), i]);
+  L.sort((x, y) => y[0] - x[0]); const out = [], R = 8, bocDone = new Set(); let altri = 0;
+  const idx = (() => { try{ return navIndex(); }catch(e){ return []; } })();
+  for (const [sp, i] of L){ if (out.length >= n) break; const x = i % F.W, y = (i / F.W) | 0;
+    if (out.some(o => (o.x - x) ** 2 + (o.y - y) ** 2 < R * R)) continue;
+    const lat = FG.lat0 - (y + .5) * F.dLat, lng = FG.lng0 + (x + .5) * F.dLng, ms = Math.min(2.5, sp * a);
+    let nome = "", bd = 1500; for (const p of idx){ if (p.k > 4) continue; const d = hav(lat, lng, p.lat, p.lng); if (d < bd){ bd = d; nome = p.name; } }
+    const bocca = CORR_BOCCHE.find(b => hav(lat, lng, b.lat, b.lng) < 2500);
+    // una sola voce per bocca di porto, poi i punti più forti dentro la laguna
+    if (bocca){ if (bocDone.has(bocca.n)) continue; bocDone.add(bocca.n); } else { if (altri >= n - 2) continue; altri++; }
+    const ang = (Math.atan2(F.u[i] * sgn, F.v[i] * sgn) * 180 / Math.PI + 360) % 360;
+    out.push({ x, y, lat, lng, ms, kn: (ms * 1.944).toFixed(1).replace(".", ","), nome: bocca ? "Bocca di porto di " + bocca.n : nome ? "vicino a " + nome : "laguna aperta", verso: "va verso " + DIR8[Math.round(ang / 45) % 8] }); }
+  return out;
+}
+// prossimi picchi di corrente (quando la marea sale o scende più in fretta) e momenti di stanca
+function corrPeaks(){
+  const now = Date.now(), R = []; let prev = null, pprev = null;
+  for (let t = now - 20 * 60000; t <= now + 24 * 3600e3; t += 10 * 60000){
+    let r = null; try{ const a = tideAt(t - 5 * 60000), b = tideAt(t + 5 * 60000); if (a != null && b != null) r = (b - a) / 600; }catch(e){}
+    if (r == null){ prev = pprev = null; continue; }
+    if (prev && pprev && t - 10 * 60000 > now){ const m = prev.r;
+      if (Math.abs(m) >= Math.abs(pprev.r) && Math.abs(m) > Math.abs(r)) R.push({ t: prev.t, tipo: m > 0 ? "entra" : "esce", r: m });
+      if (Math.sign(prev.r) !== Math.sign(r) && Math.sign(r) !== 0) R.push({ t: t - 5 * 60000, tipo: "stanca", r: 0 }); }
+    pprev = prev; prev = { t, r }; }
+  return R.slice(0, 6);
+}
+function taCorrBox(){
+  const B = $("#taTP .tpBody"); if (!B || !$("#tpV")) return; let box = $("#crBox");
+  if (!box){ box = document.createElement("div"); box.className = "tpBox"; box.id = "crBox"; B.insertBefore(box, B.querySelector(".tpSrc")); }
+  if (!CORR.f){ if (!CORR.busy) corrBuild(); box.innerHTML = `<div class="tpScr"><div class="tpLab">CORRENTE</div><p class="tpSrc" style="text-align:left">Calcolo le correnti dal fondale…</p></div>`; setTimeout(() => { if ($("#crBox")) taCorrBox(); }, 2000); return; }
+  const hm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), r = corrRate(), H = corrHot(6), P = corrPeaks();
+  const forza = Math.abs(r) < 0.000014 ? "quasi ferma (stanca)" : H[0] && H[0].ms > 0.8 ? "forte" : H[0] && H[0].ms > 0.4 ? "media" : "debole";
+  box.innerHTML = `<div class="tpScr"><div class="tpLab">CORRENTE · ADESSO ${esc(forza.toUpperCase())}${Math.abs(r) >= 0.000014 ? (r > 0 ? " · ENTRA" : " · ESCE") : ""}</div>
+    <div class="crPk">${P.map(p => `<span>${p.tipo === "stanca" ? "Stanca" : p.tipo === "entra" ? "Più forte in entrata" : "Più forte in uscita"}<b>${hm(p.t)}</b></span>`).join("")}</div>
+    ${Math.abs(r) >= 0.000014 ? `<div class="tpLab">DOVE CORRE DI PIÙ</div><div class="crHot">${H.map((h, k) => `<button data-cr="${k}"><i>${k + 1}</i><span>${esc(h.nome)}<small>${esc(h.verso)}</small></span><b>${h.kn} kn</b></button>`).join("")}</div>` : `<p class="tpSrc" style="text-align:left">In stanca la corrente è quasi ferma ovunque: guarda sopra quando riparte.</p>`}
+    <button class="fshAll" id="crMap" style="width:100%;margin-top:10px">Mostra le correnti sulla mappa</button></div>`;
+  box.querySelectorAll("[data-cr]").forEach(b => b.onclick = () => { const h = H[+b.dataset.cr]; corrShow(); map.flyTo({ center: [h.lng, h.lat], zoom: 14, duration: 900 }); });
+  $("#crMap").onclick = () => corrShow();
+}
+// accende le correnti (scie + colori + punti) ed esce dal cruscotto sulla mappa
+function corrShow(){ if (!LY.correnti){ LY.correnti = true; store.set("ln_layers", LY); paintSet(); corrToggle(); } closeTA(); if (appMode !== "nautica") setMode("nautica"); setTimeout(corrHeat, 300); }
+// colori e punti seguono la marea: si aggiornano ogni minuto mentre le correnti sono accese
+setInterval(() => { if (LY.correnti && CORR.f && corrOn() && !document.hidden) corrHeat(); else if (!LY.correnti) corrHeatHide(); }, 60000);
+
 
 
 // impostazioni (colore luci, ordine tasti): tieni premuto il logo
