@@ -23,6 +23,12 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+  // solo iPhone/iPad: classi per le correzioni di schermo intero e barra in basso (Android resta com'è)
+  (function(){ var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios) return; var h = document.documentElement; h.classList.add("ios");
+    if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
+</script>
 <title>clickVenice</title>
 <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script crossorigin="anonymous" src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -146,6 +152,11 @@
   .fab.rec{background:#d32f2f;color:#fff;animation:pulse 1.2s infinite}
   .fab.on{background:#050706;color:#fff}
   nav#dock{flex:0 0 auto;position:relative;z-index:40;display:flex;justify-content:center;align-items:center;padding:8px 10px calc(8px + var(--safe-b));background:#0b0f17;border-top:1px solid var(--line)}
+  /* iPhone: la barra della home è alta 34 px; i tasti stanno appena sopra, come nelle app native (Android invariato) */
+  html.ios nav#dock{padding-bottom:max(6px,calc(var(--safe-b) - 18px))}
+  /* iPhone installata sulla schermata Home: l'app occupa tutto lo schermo, anche sotto la barra di stato e in fondo */
+  html.ios-pwa,html.ios-pwa body{height:100vh;height:100lvh;overflow:hidden}
+  html.ios-pwa #app{bottom:auto;height:100vh;height:100lvh}
   #dial{display:flex;align-items:center;background:#050706;transition:background .25s;border-radius:30px;box-shadow:0 3px 14px rgba(0,0,0,.45);touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden}
   #dial button{color:#fff;background:none;border:0}
   #dPrev,#dNext{width:46px;height:52px;font-size:26px;font-weight:300;opacity:.75}
@@ -2458,7 +2469,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.87</p>
+      <p class="sub">clickVenice · versione 4.88</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
