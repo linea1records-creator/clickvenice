@@ -521,6 +521,29 @@
   #swp .taDisp .taVal{font-size:min(58cqh,27cqw);max-width:100%;overflow:hidden}
   /* marea: tocca il display per la previsione completa delle prossime 24 ore */
   #swp #taTide{cursor:pointer} #swp #taTide:active{transform:translateY(3px) scale(.965)}
+  /* senza pannello: niente tasti, più strumenti (fermata, vento, pesca) */
+  #swp #taExtra{flex:2.4 1 0;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
+  #swp.conn #taExtra,#swp.conn .taConnSm,#swp:not(.conn) #swGrid,#swp:not(.conn) .taBody>.swSt,#swp:not(.conn) .taBody>.swBtns:not(.taConnSm){display:none}
+  #swp .taConnSm{flex:0 0 auto;margin:0 4px 2px} #swp .taConnSm button{padding:8px;font-size:13px;flex:0 1 auto;margin:0 auto;min-width:60%}
+  #swp .taWide{grid-column:span 2}
+  #swp #taTmp,#swp #taHum,#swp #taExtra .taDisp{cursor:pointer} #swp #taTmp:active,#swp #taHum:active,#swp #taExtra .taDisp:active{transform:translateY(3px) scale(.965)}
+  #swp .taK{font-size:10px;font-weight:800;letter-spacing:.14em;color:#9aa3ad}
+  #swp .taName{font-size:min(30cqh,9cqw,26px);font-weight:900;line-height:1.05;color:#eef1f4;text-shadow:0 0 8px rgba(var(--tr),.45),0 2px 1px #000;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #swp #taExtra .taDisp .taVal{font-size:min(46cqh,24cqw)}
+  #swp .taArr{display:inline-block;font-style:normal;color:var(--tc);text-shadow:0 0 6px var(--tc);transition:transform .6s}
+  #swp #taExtra .taDisp:not(.on) .taName{opacity:.5}
+  #taTP .wxNow{display:flex;align-items:center;gap:12px} #taTP .wxNow .taMet{font-size:52px} #taTP .wxNow .taVal{font-size:clamp(44px,15vw,66px)}
+  #taTP .wxNow small{display:block;font-size:13px;font-weight:700;color:#c9d0d7;line-height:1.4}
+  #taTP .tpPk.wxD{grid-template-columns:1fr}
+  #taTP .tpPk .wxRow{display:grid;grid-template-columns:64px 30px 1fr auto;align-items:center;gap:8px}
+  #taTP .tpPk .wxRow>span:nth-child(3){font-size:11.5px;line-height:1.3} #taTP .tpPk .wxRow>b{font-size:16px;white-space:nowrap}
+  #taTP .wxRow em{font-style:normal;font-size:12px;color:#7fb4ff;font-weight:800}
+  #taTP .tpH i{display:block;font-style:normal;font-size:18px;line-height:1.2} #taTP .tpH small{display:block;font-size:10px;color:#7fb4ff;font-weight:800}
+  #taTP .fsh{display:flex;flex-direction:column;gap:8px}
+  #taTP .fsh div{border-radius:12px;padding:9px 11px;background:#0b0c0e;border:1px solid #2a2d31}
+  #taTP .fsh div.ok{border-color:var(--tc);box-shadow:0 0 8px rgba(var(--tr),.5)}
+  #taTP .fsh b{font-size:16px;color:#eef1f4} #taTP .fsh span{display:block;font-size:12.5px;color:#aab3bc;line-height:1.4;margin-top:2px}
+  #taTP .fsh em{float:right;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--tc)}
   #taTP{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;gap:10px;padding:calc(8px + var(--safe-t)) 10px calc(10px + var(--safe-b));
     background:inherit;background-color:#0c0d0f;box-shadow:inset 0 0 0 3px #2a2d31,inset 0 0 0 5px #0a0b0c;animation:taTPin .22s ease-out}
   @keyframes taTPin{from{opacity:0;transform:translateY(14px)}}
@@ -1153,6 +1176,7 @@
   #hudAdm{padding:0 11px!important;background:#0a8f4e!important;font-size:13px!important;position:relative}
   #hudAdm i{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#e5322d;color:#fff;font:800 11px/18px system-ui;font-style:normal;text-align:center;padding:0 4px;box-sizing:border-box}
   #hudCoin.pop{animation:schPop .5s ease}
+  body:not(.gm) #hudCoin{display:none!important}   /* gli schei si vedono solo nel videogioco */
   @keyframes schPop{40%{transform:scale(1.18)}}
   .schPlus{position:fixed;z-index:4500;transform:translateX(-50%);color:#f2b738;font:900 20px system-ui;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.5);pointer-events:none;animation:schUp 1.5s ease-out forwards}
   @keyframes schUp{to{transform:translate(-50%,40px);opacity:0}}
@@ -2174,6 +2198,13 @@
     <div class="swSt" id="swSt"><i></i><span>Non collegato</span></div>
     <div class="swBtns"><button class="pri" id="swConn">Collega</button></div>
     <div class="taGrid swGrid" id="swGrid"></div>
+    <!-- senza pannello collegato: altri strumenti al posto dei tasti -->
+    <div class="taGrid" id="taExtra">
+      <div class="taDisp taWide" id="taStop" role="button" aria-label="Prossima fermata" title="Prossima fermata"><div class="taScr"><small class="taK">PROSSIMA FERMATA</small><b class="taName" id="taStopN">Nessuna</b><small class="taMetT" id="taStopS">tocca per caricare le consegne</small></div></div>
+      <div class="taDisp" id="taWind" role="button" aria-label="Vento" title="Vento"><div class="taScr"><b class="taVal"><span id="taWindV">–</span><em>km/h</em></b><small class="taMetT"><i class="taArr" id="taWindA">↓</i> <span id="taWindN">vento</span></small></div></div>
+      <div class="taDisp" id="taFish" role="button" aria-label="Pesca" title="Pesca"><div class="taScr"><small class="taK">PESCA ADESSO</small><b class="taName" id="taFishN">–</b><small class="taMetT" id="taFishS"></small></div></div>
+    </div>
+    <div class="swBtns taConnSm"><button id="swConn2">Collega il pannello</button></div>
   </div>
   <select id="swN" hidden><option>12</option></select>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -2397,7 +2428,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.84</p>
+      <p class="sub">clickVenice · versione 4.85</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -8603,7 +8634,11 @@ function drawCantieri(){
    Sull'icona il prezzo del carburante della barca attiva: gasolio se è diesel, altrimenti benzina. ---------- */
 let FUEL = store.get("ln_fuel2", { at: 0, s: [] }).s || [];
 function fuelKind(){ const b = (typeof BOATS !== "undefined" && BOATS.find(x => x.id === boatId)) || {}; return b.fuel === "Diesel" ? "d" : "b"; }
-function fuelPrice(s, k){ const p = s.p || {}; return p[k] || p[k + "s"] || p[k + "2"] || p[k + "2s"] || null; }
+// prezzi corretti a mano da tropss: valgono finché il distributore non comunica al Ministero un prezzo più nuovo
+let FUEL_OVR = store.get("ln_fuel_ovr", []);
+const fuelDt = s => { const m = String(s.dt || "").match(/^(\d\d)\/(\d\d)\/(\d{4})\s+(\d\d):(\d\d)/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] - 1, +m[5]) : 0; };
+const fuelOvr = s => { const o = (FUEL_OVR || []).find(x => x.hk === s._hk); return o && Date.parse(o.at) > fuelDt(s) ? o : null; };
+function fuelPrice(s, k){ const o = fuelOvr(s); if (o && o[k] != null) return +o[k]; const p = s.p || {}; return p[k] || p[k + "s"] || p[k + "2"] || p[k + "2s"] || null; }
 function fuelImg(txt, k, terra){
   const id = "fz-" + k + txt + (terra ? "t" : ""); if (map.hasImage(id)) return id;
   const R = 2, w = 74, h = terra ? 52 : 40, c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R);
@@ -8627,25 +8662,50 @@ function drawFuel(){
   map.getSource("benzinai").setData({ type: "FeatureCollection", features: FUEL_ALL.map((s, i) => { const pr = fuelPrice(s, k);
     return { type: "Feature", properties: { i, hk: s._hk, nome: s.nome || s.marca || "Distributore", img: fuelImg(pr ? pr.toFixed(3).replace(".", ",") : "—", k, s.terra) }, geometry: { type: "Point", coordinates: [s.lng, s.lat] } }; }) });
 }
-async function loadFuel(){
-  const c = store.get("ln_fuel2", { at: 0 }); if (Date.now() - c.at < 3 * 3600e3 && FUEL.length) return;
-  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/carburanti", {}, 60000), j = await r.json();
-    if (j && Array.isArray(j.s)){ FUEL = j.s.filter(x => !/bunker/i.test(x.nome || "")); store.set("ln_fuel2", { at: Date.now(), s: FUEL, agg: j.at }); drawFuel(); } }catch(e){}
+async function loadFuel(force){
+  try{ const o = await api("rpc/fuel_overrides", { method: "POST", body: {} }); if (Array.isArray(o)){ FUEL_OVR = o; store.set("ln_fuel_ovr", o); } }catch(e){}
+  const c = store.get("ln_fuel2", { at: 0 }); if (!force && Date.now() - c.at < 3600e3 && FUEL.length){ drawFuel(); return; }
+  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/carburanti?v=" + Math.floor(Date.now() / 600000), { cache: "no-store" }, 60000), j = await r.json();
+    if (j && Array.isArray(j.s)){ FUEL = j.s.filter(x => !/bunker/i.test(x.nome || "")); store.set("ln_fuel2", { at: Date.now(), s: FUEL, agg: j.at }); } }catch(e){}
+  drawFuel();
 }
+// i prezzi si riprendono ogni mezz'ora e quando riapri l'app (non solo all'avvio)
+setInterval(() => { if (!document.hidden) loadFuel(); }, 30 * 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (store.get("ln_fuel2", { at: 0 }).at || 0) > 3600e3) loadFuel(); });
 function openFuel(s){
   { const E = typeof EDITS !== "undefined" && EDITS.get("benzinai|hk=" + s._hk); if (E) s = Object.assign({}, s, E.n ? { nome: E.n } : {}, E.lat != null ? { lat: E.lat, lng: E.lng } : {}); }   // nome e posto decisi da tropss
   const k = fuelKind(), b = (BOATS.find(x => x.id === boatId) || {}), eur = v => v ? v.toFixed(3).replace(".", ",") + " €/l" : "—";
-  const riga = (n, key, on) => `<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;margin:6px 0;background:${on ? "#111" : "#eceef1"};color:${on ? "#fff" : "#111"}"><b>${n}</b><span>${eur(fuelPrice(s, key))}${s.p[key + "s"] && s.p[key] && s.p[key + "s"] !== s.p[key] ? ` <small style="opacity:.7">(self ${eur(s.p[key + "s"])})</small>` : ""}</span></div>`;
+  const ov = fuelOvr(s), dtMs = fuelDt(s), vecchio = !ov && dtMs && Date.now() - dtMs > 7 * 864e5;
+  const riga = (n, key, on) => `<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;margin:6px 0;background:${on ? "#111" : "#eceef1"};color:${on ? "#fff" : "#111"}"><b>${n}</b><span>${eur(fuelPrice(s, key))}${!ov && s.p[key + "s"] && s.p[key] && s.p[key + "s"] !== s.p[key] ? ` <small style="opacity:.7">(self ${eur(s.p[key + "s"])})</small>` : ""}</span></div>`;
   openSheet(`<h3>⛽ ${esc(s.nome || s.marca || "Distributore")}</h3>
     <p class="muted" style="margin:-6px 0 10px">${esc([s.marca, s.ind].filter(Boolean).join(" · "))}</p>
     ${riga("Benzina", "b", k === "b")}${riga("Gasolio", "d", k === "d")}
     ${s.terra ? `<p style="margin:8px 0;padding:9px 12px;border-radius:12px;background:#fff4d6;color:#5a4300;font-size:13px">🚶 Distributore a terra: ormeggia vicino e scendi con la tanica, la pompa non è sulla riva.</p>` : `<p style="margin:8px 0;font-size:13px">⚓ Pompa sulla riva: ci arrivi direttamente in barca.</p>`}
-    <p class="muted" style="font-size:12px;margin:8px 0">${!Object.keys(s.p).length ? "Prezzi non disponibili (aggiunto a mano) · " : ""}${b.fuel ? "La tua barca va a " + esc(b.fuel.toLowerCase()) : "Nessuna barca registrata: mostro la benzina"} · prezzi comunicati al Ministero${s.dt ? " il " + esc(String(s.dt).slice(0, 10)) : ""}</p>
+    ${vecchio ? `<p style="margin:8px 0;padding:9px 12px;border-radius:12px;background:#fff4d6;color:#5a4300;font-size:13px">Il distributore non comunica un prezzo nuovo dal ${esc(String(s.dt).slice(0, 10))}: alla pompa potrebbe essere diverso.</p>` : ""}
+    <p class="muted" style="font-size:12px;margin:8px 0">${!Object.keys(s.p).length && !ov ? "Prezzi non disponibili (aggiunto a mano) · " : ""}${b.fuel ? "La tua barca va a " + esc(b.fuel.toLowerCase()) : "Nessuna barca registrata: mostro la benzina"} · ${ov ? "prezzo aggiornato da @" + esc(ov.by) + " il " + esc(new Date(ov.at).toLocaleDateString("it-IT")) : "prezzi comunicati al Ministero" + (s.dt ? " il " + esc(String(s.dt).slice(0, 10)) : "")}</p>
+    ${isTropss() ? `<button class="btn ghost" style="margin-top:4px" id="fuelFix">Correggi i prezzi</button>` : ""}
     <div class="row" style="margin-top:12px"><button class="btn" id="fuelGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" onclick="closeSheet()">Chiudi</button></div>
     ${s.extra && isTropss() ? `<button class="btn ghost" style="margin-top:10px;color:#d32f2f" id="fuelDel">Togli questo distributore</button>` : ""}`);
   const fd = $("#fuelDel"); if (fd) fd.onclick = async () => { const j = await rpc("luogo_del", { p_id: s.extra }).catch(() => null);
     if (j && j.ok){ EXTRA = EXTRA.filter(x => x.id !== s.extra); store.set("ln_extra", EXTRA); closeSheet(); drawFuel(); toast("Tolto"); } else toast("Non riuscito"); };
   $("#fuelGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: s.nome || "Distributore", lat: s.lat, lng: s.lng }); };
+  const ff = $("#fuelFix"); if (ff) ff.onclick = () => fuelFix(s);
+}
+// tropss: prezzo visto alla pompa, vale per tutti finché il Ministero non ha un dato più nuovo
+function fuelFix(s){
+  const v = k => { const p = fuelPrice(s, k); return p ? p.toFixed(3).replace(".", ",") : ""; };
+  openSheet(`<h3>Prezzi alla pompa</h3><p class="muted" style="margin:-4px 0 10px">${esc(s.nome || s.marca || "Distributore")}</p>
+    <div class="field"><label>Benzina €/l</label><input id="ffB" inputmode="decimal" placeholder="es. 2,184" value="${v("b")}"></div>
+    <div class="field"><label>Gasolio €/l</label><input id="ffD" inputmode="decimal" placeholder="es. 2,514" value="${v("d")}"></div>
+    <p class="muted" style="font-size:12px">Lascia vuoto un carburante se non lo vende. Se il distributore comunica al Ministero un prezzo più nuovo, torna quello.</p>
+    <div class="row" style="gap:8px"><button class="btn" id="ffOk" style="flex:1">Salva</button>${fuelOvr(s) ? `<button class="btn ghost" id="ffDel" style="flex:1">Torna al Ministero</button>` : ""}</div>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Annulla</button>`);
+  const num = id => { const t = $(id).value.trim().replace(",", "."); return t ? +t : null; };
+  const send = async (b, d) => { try{ const r = await rpc("fuel_override_set", { p_hk: s._hk, p_b: b, p_d: d });
+      if (!r || r.errore) return toast(r && r.errore === "dati" ? "Prezzo non valido." : "Non salvato, riprova."); }catch(e){ return toast("Non salvato: controlla la connessione."); }
+    await loadFuel(); closeSheet(); toast("Prezzi aggiornati ✓"); };
+  $("#ffOk").onclick = () => { const b = num("#ffB"), d = num("#ffD"); if ((b != null && !(b > .5 && b < 5)) || (d != null && !(d > .5 && d < 5)) || (b == null && d == null)) return toast("Scrivi un prezzo valido, es. 2,184"); send(b, d); };
+  const fd = $("#ffDel"); if (fd) fd.onclick = () => send(null, null);
 }
 function openCantiere(c){
   const chips = (c.lavori || []).map(k => `<span class="pill" style="background:#eceef1;color:#111">${CANT_L[k] || esc(k)}</span>`).join(" ");
@@ -10905,7 +10965,7 @@ const WMO = c => c === 0 ? ["☀️", "sereno"] : c <= 2 ? ["🌤️", "poco nuv
 async function loadMeteo(){
   if (Date.now() - meteoAt < 10 * 60000) return; meteoAt = Date.now();
   const p = lastPos || { lat: 45.4371, lng: 12.3326 };
-  try{ const j = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,rain,showers,snowfall,visibility&minutely_15=precipitation,snowfall&past_minutely_15=2&forecast_minutely_15=8&timezone=GMT`, {}, 12000).then(r => r.json());
+  try{ const j = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,rain,showers,snowfall,visibility&minutely_15=precipitation,snowfall&past_minutely_15=2&forecast_minutely_15=8&timezone=GMT`, {}, 12000).then(r => r.json());
     if (j && j.current){
       const cu = j.current, M = j.minutely_15 || {}, T = (M.time || []).map(t => Date.parse(t + ":00Z"));
       // fascia di 15 minuti in corso: quella iniziata da meno di 15 minuti
@@ -10913,7 +10973,7 @@ async function loadMeteo(){
       const mm15 = i >= 0 && M.precipitation ? +M.precipitation[i] || 0 : (cu.precipitation || 0) / 4;
       const sn15 = i >= 0 && M.snowfall ? +M.snowfall[i] || 0 : (cu.snowfall || 0) / 4;
       let fra = null; if (M.precipitation) for (let k = i + 1; k < M.precipitation.length; k++){ if ((+M.precipitation[k] || 0) >= .1){ fra = Math.max(5, Math.round((T[k] - now) / 60000)); break; } }
-      METEO = { t: cu.temperature_2m, h: cu.relative_humidity_2m, c: cu.weather_code, w: cu.wind_speed_10m, mmh: Math.round(mm15 * 4 * 10) / 10, neve: sn15 > 0, vis: cu.visibility, fra };
+      METEO = { t: cu.temperature_2m, h: cu.relative_humidity_2m, c: cu.weather_code, w: cu.wind_speed_10m, wd: cu.wind_direction_10m, wg: cu.wind_gusts_10m, mmh: Math.round(mm15 * 4 * 10) / 10, neve: sn15 > 0, vis: cu.visibility, fra };
     } }catch(e){ meteoAt = Date.now() - 8 * 60000; }
 }
 const pioveOra = () => METEO && METEO.mmh >= .1;
@@ -13977,6 +14037,7 @@ function taTick(){
   // ecoscandaglio: acqua sotto la barca (fondale + marea)
   let w = null; try{ if (fresh){ const fd = fondaleAt(lastPos.lat, lastPos.lng); if (fd) w = (fd.z * 100 + (td == null ? 30 : td)) / 100; } }catch(e){}
   taSet("taEcoV", w != null ? w.toFixed(1).replace(".", ",") : "–"); taOn("taEco", w != null);
+  if (!SWP.chr) try{ taExtraTick(M, fresh); }catch(e){}
 }
 // impostazioni: colore delle luci e ordine dei tasti
 function taImpost(){
@@ -14069,6 +14130,154 @@ function taTideOpen(){
 }
 $("#taTide").addEventListener("click", taTideOpen);
 $("#taTide").setAttribute("role", "button"); $("#taTide").setAttribute("title", "Tocca per la previsione delle prossime 24 ore");
+/* ---------- cruscotto senza pannello collegato: prossima fermata, vento, pesca. Temperatura e umidità aprono le previsioni ---------- */
+const VENTI = [["Tramontana", "N"], ["Bora", "NE"], ["Levante", "E"], ["Scirocco", "SE"], ["Ostro", "S"], ["Libeccio", "SO"], ["Ponente", "O"], ["Maestrale", "NO"]];
+const ventoNome = d => d == null ? "" : VENTI[Math.round(((d % 360) + 360) % 360 / 45) % 8][0];
+// alba e tramonto (formula solare NOAA semplificata), in millisecondi
+function sunTimes(day, lat, lng){
+  const rad = Math.PI / 180, n = Math.round(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 12) / 864e5 + 2440587.5 - 2451545);
+  const Js = n - lng / 360, M = (357.5291 + 0.98560028 * Js) % 360, C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+  const dec = Math.asin(Math.sin(L * rad) * Math.sin(23.44 * rad)), cosw = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+  const w = Math.acos(Math.max(-1, Math.min(1, cosw))) / rad / 360, toMs = jd => (jd - 2440587.5) * 864e5;
+  return { alba: toMs(Jt - w), tramonto: toMs(Jt + w) };
+}
+// pesci della laguna e delle bocche di porto: stagione, momento della giornata e marea (indicativo)
+const PESCI = [
+  { n: "Branzino", m: [10, 11, 12, 1, 2, 3], ora: "luce", mar: 1, dove: "bocche di porto, canali con corrente e briccole", come: "esca viva o artificiale quando la marea gira" },
+  { n: "Calamaro", m: [10, 11, 12, 1, 2], ora: "notte", dove: "dighe e bocche di porto, acqua chiara", come: "totanara, meglio con poca luna" },
+  { n: "Seppia", m: [3, 4, 5, 10, 11], ora: "giorno", dove: "velme e fondali bassi della laguna", come: "traina lenta con la seppiola" },
+  { n: "Orata", m: [5, 6, 7, 8, 9, 10], ora: "giorno", mar: 1, dove: "canali lagunari e vicino ai mitili", come: "granchio o cozza a fondo" },
+  { n: "Go", m: [4, 5, 6, 7, 8, 9], ora: "giorno", dove: "fondali fangosi della laguna", come: "a fondo con il verme" },
+  { n: "Cefalo", m: [4, 5, 6, 7, 8, 9, 10, 11], ora: "giorno", dove: "canali e rive", come: "pane o pastella a galla" },
+  { n: "Sgombro", m: [6, 7, 8, 9], ora: "luce", dove: "in mare, fuori dalle bocche", come: "traina o piume" },
+  { n: "Passera", m: [12, 1, 2, 3, 4], ora: "giorno", dove: "fondali sabbiosi e fangosi", come: "a fondo con il verme" },
+  { n: "Sogliola", m: [11, 12, 1, 2], ora: "notte", dove: "fondali sabbiosi verso le bocche", come: "a fondo con il verme" },
+  { n: "Mormora", m: [6, 7, 8, 9], ora: "notte", dove: "spiagge del Lido e di Pellestrina", come: "surfcasting con il verme" }
+];
+function pescaOra(){
+  const now = Date.now(), d = new Date(), mese = d.getMonth() + 1, p = lastPos || { lat: 45.43, lng: 12.34 };
+  const st = sunTimes(d, p.lat, p.lng), luce = Math.abs(now - st.alba) < 90 * 60000 || Math.abs(now - st.tramonto) < 90 * 60000;
+  const notte = now > st.tramonto + 3600e3 || now < st.alba - 3600e3, giorno = now > st.alba && now < st.tramonto;
+  let mov = null; try{ const a = tideAt(now), b = tideAt(now + 30 * 60000); if (a != null && b != null) mov = Math.abs(b - a) >= 3; }catch(e){}
+  return PESCI.map(x => { let sc = 0, perche = [];
+    if (!x.m.includes(mese)) return Object.assign({ sc: -9, perche: ["fuori stagione"] }, x);
+    sc += 2; perche.push("è la stagione");
+    if (x.ora === "luce" && luce){ sc += 3; perche.push(now < st.tramonto - 5 * 3600e3 ? "è l'alba" : "è il tramonto"); }
+    else if (x.ora === "notte" && notte){ sc += 3; perche.push("è notte"); }
+    else if (x.ora === "giorno" && giorno){ sc += 1; perche.push("è giorno"); }
+    else sc -= 1;
+    if (x.mar && mov === true){ sc += 1; perche.push("la marea si muove"); } else if (x.mar && mov === false){ sc -= 1; perche.push("marea stanca"); }
+    return Object.assign({ sc, perche }, x); }).sort((a, b) => b.sc - a.sc);
+}
+// programma delle consegne di oggi: fermate in ordine, si passa alla successiva arrivando a 70 m
+let PROG = store.get("ln_prog", null);
+if (PROG && PROG.day !== romeYmd()) PROG = null;
+function progNext(){
+  if (!PROG || !PROG.stops.length) return null;
+  while (PROG.i < PROG.stops.length && lastPos && dist(lastPos, PROG.stops[PROG.i]) < 70){ PROG.i++; store.set("ln_prog", PROG); haptic(); }
+  return PROG.stops[PROG.i] || null;
+}
+const fmtM = m => m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km";
+function taExtraTick(M, fresh){
+  // prossima fermata: la destinazione del navigatore, altrimenti il programma delle consegne
+  let nm = "Nessuna", sub = "tocca per caricare le consegne", on = false;
+  if (NAV && NAV.dest){ nm = NAV.dest.name || "Destinazione"; on = true;
+    sub = lastPos ? fmtM(dist(lastPos, NAV.dest)) + ((($("#eta") || {}).textContent || "").trim() && $("#eta").textContent !== "–" ? " · " + $("#eta").textContent.trim() : "") : "navigatore"; }
+  else { const n = progNext(); if (n){ nm = n.name; on = true; sub = (lastPos ? fmtM(dist(lastPos, n)) + " · " : "") + (PROG.i + 1) + " di " + PROG.stops.length; }
+    else if (PROG && PROG.stops.length){ nm = "Giro finito"; sub = PROG.stops.length + " fermate fatte"; } }
+  taSet("taStopN", nm); taSet("taStopS", sub); taOn("taStop", on);
+  // vento: intensità, direzione da cui soffia e nome
+  const w = M && M.w != null; taSet("taWindV", w ? String(Math.round(M.w)) : "–"); taOn("taWind", w);
+  taSet("taWindN", w ? (ventoNome(M.wd) || "vento") + (M.wg && M.wg - M.w >= 8 ? " · raff. " + Math.round(M.wg) : "") : "vento");
+  const A = $("#taWindA"); if (A && M && M.wd != null) A.style.transform = `rotate(${Math.round(M.wd)}deg)`;
+  // pesca: il pesce migliore per questo momento
+  if (!taExtraTick.f || Date.now() - taExtraTick.f.t > 60000) taExtraTick.f = { t: Date.now(), L: pescaOra() };
+  const top = taExtraTick.f.L[0]; taSet("taFishN", top && top.sc > 0 ? top.n : "Pausa"); taSet("taFishS", top && top.sc > 0 ? top.perche.slice(1).join(" · ") || "è la stagione" : "nessun pesce ideale adesso"); taOn("taFish", top && top.sc > 0);
+}
+// pannello a schermo intero dentro il cruscotto (stesso stile della marea)
+function taPanel(title, body){
+  haptic(); clearInterval(taTideOpen.t); let P = $("#taTP"); if (P) P.remove();
+  P = document.createElement("div"); P.id = "taTP"; P.setAttribute("role", "dialog"); P.setAttribute("aria-label", title);
+  P.innerHTML = `<div class="tpTop"><b>${esc(title)}</b><button class="swX" id="tpX" aria-label="Chiudi">✕</button></div><div class="tpBody" id="tpB">${body}</div>`;
+  $("#swp").appendChild(P); $("#tpX").onclick = () => { haptic(); P.remove(); }; return P;
+}
+// previsioni orarie e di 7 giorni (Open-Meteo), tenute 20 minuti
+let WXF = null, wxfAt = 0;
+async function loadWxf(){
+  if (WXF && Date.now() - wxfAt < 20 * 60000) return WXF;
+  const p = lastPos || { lat: 45.4371, lng: 12.3326 };
+  const j = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant,relative_humidity_2m_max,relative_humidity_2m_min&forecast_days=7&timezone=Europe%2FRome`, {}, 15000).then(r => r.json());
+  if (j && j.hourly){ WXF = j; wxfAt = Date.now(); } return WXF;
+}
+const wxIdx = J => { const now = Date.now(); let i = 0; (J.hourly.time || []).forEach((t, k) => { if (Date.parse(t) <= now + 1) i = k; }); return i; };   // ore locali lette dal telefono (Italia)
+const wxDay = t => { const d = new Date(t + "T12:00"), o = romeYmd(), dm = romeYmd(new Date(Date.now() + 864e5)); return t === o ? "Oggi" : t === dm ? "Domani" : d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric" }); };
+function wxChart(id, vals, col, fmt){
+  const c = $("#" + id); if (!c) return; const dpr = Math.min(devicePixelRatio || 1, 3), W = c.clientWidth, H = c.clientHeight; if (!W || vals.length < 2) return;
+  c.width = W * dpr; c.height = H * dpr; const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const mn = Math.min(...vals), mx = Math.max(...vals), pad = 18, X = i => pad + i * (W - 2 * pad) / (vals.length - 1), Y = v => H - 22 - (mx === mn ? .5 : (v - mn) / (mx - mn)) * (H - 44);
+  g.strokeStyle = col; g.lineWidth = 2.5; g.shadowColor = col; g.shadowBlur = 8; g.beginPath(); vals.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke(); g.shadowBlur = 0;
+  g.fillStyle = "#eef1f4"; g.font = "800 11px system-ui"; g.textAlign = "center";
+  const iMx = vals.indexOf(mx), iMn = vals.indexOf(mn); g.fillText(fmt(mx), X(iMx), Y(mx) - 7); g.fillText(fmt(mn), X(iMn), Y(mn) + 15);
+  g.fillStyle = "#9aa3ad"; g.font = "700 10px system-ui"; [0, 6, 12, 18, 24].forEach(k => { if (k < vals.length) g.fillText(k ? "+" + k + "h" : "ora", X(k), H - 4); });
+}
+async function taMeteoOpen(){
+  taPanel("METEO", `<p class="tpSrc">Carico le previsioni…</p>`);
+  let J; try{ J = await loadWxf(); }catch(e){ J = null; }
+  const B = $("#tpB"); if (!B) return; if (!J){ B.innerHTML = `<p class="tpSrc">Previsioni non disponibili: controlla la connessione.</p>`; return; }
+  const cu = J.current || {}, H = J.hourly, D = J.daily, i0 = wxIdx(J), [ic, nm] = WMO(cu.weather_code ?? H.weather_code[i0]);
+  let hh = ""; for (let k = i0; k < Math.min(i0 + 25, H.time.length); k++){ const [ii] = WMO(H.weather_code[k]);
+    hh += `<div class="${k === i0 ? "cur" : ""}"><span>${k === i0 ? "ora" : H.time[k].slice(11, 13) + ":00"}</span><i>${ii}</i><b>${Math.round(H.temperature_2m[k])}°</b><small>${H.precipitation_probability[k] ? H.precipitation_probability[k] + "%" : "&nbsp;"}</small></div>`; }
+  const dd = D.time.map((t, k) => { const [di] = WMO(D.weather_code[k]);
+    return `<div class="wxRow"><span><b>${esc(wxDay(t))}</b></span><i style="font-style:normal;font-size:20px">${di}</i><span>${D.precipitation_probability_max[k] ? `<em>${D.precipitation_probability_max[k]}% pioggia</em><br>` : ""}vento ${Math.round(D.wind_speed_10m_max[k])} km/h ${ventoNome(D.wind_direction_10m_dominant[k])}</span><b>${Math.round(D.temperature_2m_min[k])}° / ${Math.round(D.temperature_2m_max[k])}°</b></div>`; }).join("");
+  B.innerHTML = `<div class="tpBox"><div class="tpScr"><div class="wxNow"><span class="taMet">${ic}</span><b class="taVal"><span>${Math.round(cu.temperature_2m)}</span><em>°C</em></b><small>${esc(nm)}<br>percepita ${Math.round(cu.apparent_temperature)}°<br>vento ${Math.round(cu.wind_speed_10m)} km/h ${esc(ventoNome(cu.wind_direction_10m))}${cu.wind_gusts_10m ? " · raffiche " + Math.round(cu.wind_gusts_10m) : ""}<br>umidità ${Math.round(cu.relative_humidity_2m)}% · ${Math.round(cu.pressure_msl)} hPa</small></div></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">TEMPERATURA · PROSSIME 24 ORE</div><canvas id="wxC"></canvas></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">ORA PER ORA</div><div class="tpH">${hh}</div></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">PROSSIMI 7 GIORNI</div><div class="tpPk wxD">${dd}</div></div></div>
+    <p class="tpSrc">Previsioni Open-Meteo per il punto in cui sei</p>`;
+  wxChart("wxC", H.temperature_2m.slice(i0, i0 + 25), getComputedStyle($("#swp")).getPropertyValue("--tc").trim() || "#ff2a1f", v => Math.round(v) + "°");
+}
+async function taUmidOpen(){
+  taPanel("UMIDITÀ", `<p class="tpSrc">Carico le previsioni…</p>`);
+  let J; try{ J = await loadWxf(); }catch(e){ J = null; }
+  const B = $("#tpB"); if (!B) return; if (!J){ B.innerHTML = `<p class="tpSrc">Previsioni non disponibili: controlla la connessione.</p>`; return; }
+  const H = J.hourly, D = J.daily, i0 = wxIdx(J), cu = J.current || {}, u = Math.round(cu.relative_humidity_2m ?? H.relative_humidity_2m[i0]);
+  const dew = H.dew_point_2m[i0], t = cu.temperature_2m ?? H.temperature_2m[i0], nebbia = t - dew < 2;
+  let hh = ""; for (let k = i0; k < Math.min(i0 + 25, H.time.length); k++) hh += `<div class="${k === i0 ? "cur" : ""} ${H.relative_humidity_2m[k] >= 95 ? "al" : ""}"><span>${k === i0 ? "ora" : H.time[k].slice(11, 13) + ":00"}</span><b>${Math.round(H.relative_humidity_2m[k])}%</b></div>`;
+  const dd = D.time.map((x, k) => `<div><span>${esc(wxDay(x))}<b>${Math.round(D.relative_humidity_2m_min[k])}–${Math.round(D.relative_humidity_2m_max[k])}%</b></span></div>`).join("");
+  // prossime ore con rischio di nebbia: aria quasi satura (temperatura vicina al punto di rugiada)
+  let nb = null; for (let k = i0; k < Math.min(i0 + 24, H.time.length); k++) if (H.temperature_2m[k] - H.dew_point_2m[k] < 1.5 && H.relative_humidity_2m[k] >= 94){ nb = k; break; }
+  B.innerHTML = `<div class="tpBox"><div class="tpScr"><div class="tpNow"><b class="taVal"><span>${u}</span><em>%</em></b><small><b>${u >= 90 ? "Aria molto umida" : u >= 70 ? "Umida" : u >= 40 ? "Normale" : "Secca"}</b><br>punto di rugiada ${Math.round(dew)}°<br>${nb != null ? (nb === i0 ? "<b>possibile nebbia adesso</b>" : "possibile nebbia verso le <b>" + H.time[nb].slice(11, 16) + "</b>") : nebbia ? "possibile foschia" : "niente nebbia prevista"}</small></div></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">UMIDITÀ · PROSSIME 24 ORE</div><canvas id="wxC"></canvas></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">ORA PER ORA</div><div class="tpH">${hh}</div></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">PROSSIMI 7 GIORNI · MIN–MAX</div><div class="tpPk">${dd}</div></div></div>
+    <p class="tpSrc">Previsioni Open-Meteo per il punto in cui sei · la nebbia è una stima</p>`;
+  wxChart("wxC", H.relative_humidity_2m.slice(i0, i0 + 25), "#4ea3ff", v => Math.round(v) + "%");
+}
+function taFishOpen(){
+  const L = pescaOra(), p = lastPos || { lat: 45.43, lng: 12.34 }, st = sunTimes(new Date(), p.lat, p.lng), hm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  taPanel("PESCA", `<div class="tpBox"><div class="tpScr"><div class="tpLab">ALBA ${hm(st.alba)} · TRAMONTO ${hm(st.tramonto)}</div><div class="fsh">${L.filter(x => x.sc > -9).map((x, k) => `<div class="${k === 0 && x.sc > 0 ? "ok" : ""}">${k === 0 && x.sc > 0 ? "<em>ADESSO</em>" : ""}<b>${esc(x.n)}</b><span>${esc(x.perche.join(" · "))}</span><span>Dove: ${esc(x.dove)} · ${esc(x.come)}</span></div>`).join("") || `<div><span>Nessun pesce di stagione in questo periodo.</span></div>`}</div></div></div>
+    <p class="tpSrc">Indicazioni di massima per la laguna. Rispetta i fermi pesca, le misure minime e le zone vietate.</p>`);
+}
+function taStopOpen(){
+  if (NAV && NAV.dest) return toast("Stai navigando verso " + (NAV.dest.name || "la destinazione"));
+  const sel = PROG && PROG.stops.length ? PROG.stops.map(x => x.name) : [];
+  const paint = () => { $("#prgSel").innerHTML = sel.length ? sel.map((n, k) => `<span class="pill" style="margin:3px">${k + 1}. ${esc(n)}</span>`).join("") : `<span class="muted">Tocca le fermate nell'ordine del giro.</span>`; };
+  openSheet(`<h3>Consegne di oggi</h3><div id="prgSel" style="margin:6px 0 10px"></div>
+    <div class="qo" style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(SMB_STOPS).map(n => `<button class="btn small ghost" data-st="${esc(n)}" style="flex:0 0 auto">${esc(n)}</button>`).join("")}</div>
+    <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="prgOk" style="flex:1">Carica il giro</button><button class="btn ghost" id="prgClr" style="flex:1">Svuota</button></div>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`);
+  paint();
+  document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { sel.push(b.dataset.st); haptic(); paint(); });
+  $("#prgClr").onclick = () => { sel.length = 0; PROG = null; store.set("ln_prog", null); paint(); };
+  $("#prgOk").onclick = () => { if (!sel.length) return toast("Scegli almeno una fermata.");
+    PROG = { day: romeYmd(), i: 0, stops: sel.map(n => ({ name: n, lat: SMB_STOPS[n][0], lng: SMB_STOPS[n][1] })) }; store.set("ln_prog", PROG); closeSheet(); toast("Giro caricato: prossima " + sel[0]); };
+}
+$("#taTmp").addEventListener("click", taMeteoOpen); $("#taTmp").setAttribute("role", "button"); $("#taTmp").setAttribute("title", "Tocca per il meteo e le previsioni");
+$("#taHum").addEventListener("click", taUmidOpen); $("#taHum").setAttribute("role", "button"); $("#taHum").setAttribute("title", "Tocca per le previsioni dell'umidità");
+$("#taWind").addEventListener("click", taMeteoOpen); $("#taFish").addEventListener("click", taFishOpen); $("#taStop").addEventListener("click", taStopOpen);
+$("#swConn2").onclick = () => $("#swConn").click();
+
 // impostazioni (colore luci, ordine tasti): tieni premuto il logo
 (function(){ const L = $("#swp .taLogo"); let t = null;
   L.addEventListener("pointerdown", () => { t = setTimeout(() => { haptic(); taImpost(); }, 700); });

@@ -1,0 +1,2 @@
+-- clickVenice · prezzi del carburante corretti a mano da tropss (valgono finché il Ministero non ha un prezzo più nuovo)
+-- applicato con la migrazione "fuel_override": tabella fuel_override, funzioni fuel_overrides() e fuel_override_set(p_token, p_hk, p_b, p_d)
