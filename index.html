@@ -534,11 +534,14 @@
   #swp #taTide{cursor:pointer} #swp #taTide:active{transform:translateY(3px) scale(.965)}
   /* correnti di marea sulla mappa */
   #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2;transition:opacity .25s}
-  #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:10px;max-width:172px;padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
   #corrLbl i{font-style:normal;color:#7fd3ff}
-  #corrLbl{display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:auto;border-radius:16px;padding:6px 10px}
-  #corrLbl .crOff{display:flex;gap:4px} #corrLbl .crOff b{padding:3px 9px;border-radius:999px;background:#1d2228;color:#cfe8ff;font-size:12px;cursor:pointer}
+  #corrLbl{display:flex;flex-direction:column;align-items:stretch;gap:5px;white-space:normal!important;pointer-events:auto;border-radius:16px;padding:6px 10px}
+  #corrLbl .crOff{display:flex;gap:3px;justify-content:center} #corrLbl .crOff b{padding:3px 7px;border-radius:999px;background:#1d2228;color:#cfe8ff;font-size:12px;cursor:pointer}
   #corrLbl .crOff b.on{background:#7fd3ff;color:#06131c} #corrLbl .crOff b.wait{opacity:.35}
+  #corrLbl .crLeg{display:flex;flex-direction:column;width:150px;gap:2px;margin:0 auto}
+  #corrLbl .crLeg i{display:block;height:7px;border-radius:4px;background:linear-gradient(90deg,rgba(60,140,255,0) 2.5%,rgba(60,140,255,.5) 7.5%,#00c8dc 15%,#3cd25a 25%,#ffe132 35%,#ff821e 50%,#e61e28 70%,#aa005a 100%)}
+  #corrLbl .crLeg em{position:relative;height:12px;font-style:normal;font-size:10px;color:#cfe8ff;font-weight:700} #corrLbl .crLeg em b{position:absolute;transform:translateX(-50%);white-space:nowrap}
   #taTP .crHot{display:flex;flex-direction:column;gap:6px} #taTP .crHot button{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;text-align:left;border-radius:12px;padding:8px 10px;background:#0b0c0e;border:1px solid #2a2d31;color:#eef1f4;font:inherit}
   #taTP .crHot i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;color:#111;background:#ffd23f}
   #taTP .crHot span{font-size:13.5px;font-weight:700;line-height:1.25} #taTP .crHot small{display:block;font-size:11.5px;color:#9aa3ad;font-weight:600}
@@ -2472,7 +2475,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.91</p>
+      <p class="sub">clickVenice · versione 4.92</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -14621,7 +14624,7 @@ function corrView(){
   const r = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0, N = G.W * G.H;
   if (!CORR.f || CORR.f.u.length !== N) CORR.f = { W: G.W, H: G.H, dLat: G.dLat, dLng: G.dLng, keep: CORR.keep, u: new Float32Array(N), v: new Float32Array(N) };
   const F = CORR.f; F.keep = CORR.keep; for (let i = 0; i < N; i++){ F.u[i] = a.u[i] + (b.u[i] - a.u[i]) * r; F.v[i] = a.v[i] + (b.v[i] - a.v[i]) * r; }
-  F.t = t; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){}
+  F.t = t; CORR.moved = true; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){}
 }
 // quanto sale (positivo) o scende la marea adesso, in m/s
 function corrRate(){
@@ -14656,7 +14659,7 @@ function corrLoop(){
       // Quando ti fermi ripartono, già sparse su tutta la zona che stai guardando
       map.on("movestart", e => { if (!e.originalEvent) return; CORR.dragging = true; CORR.cv.style.opacity = "0"; });   // solo quando la muovi tu, non quando la mappa segue la barca
       map.on("move", () => { CORR.moved = true; });
-      map.on("moveend", () => { if (!CORR.dragging) return; CORR.dragging = false; CORR.moved = true; CORR.P = []; setTimeout(() => { if (CORR.cv && !CORR.dragging) CORR.cv.style.opacity = "1"; }, 120); }); }
+      map.on("moveend", () => { CORR.moved = true; if (!CORR.dragging) return; CORR.dragging = false; setTimeout(() => { if (CORR.cv && !CORR.dragging) CORR.cv.style.opacity = "1"; }, 120); }); }
     const cv = CORR.cv, dpr = Math.min(devicePixelRatio || 1, 2), Wc = map.getContainer().clientWidth, Hc = map.getContainer().clientHeight;
     if (cv.width !== Math.round(Wc * dpr) || cv.height !== Math.round(Hc * dpr)){ cv.width = Math.round(Wc * dpr); cv.height = Math.round(Hc * dpr); CORR.moved = true; }
     cv.style.display = "block";
@@ -14665,31 +14668,15 @@ function corrLoop(){
     if (CORR.f && Date.now() - (CORR.vAt || 0) > 30000){ CORR.vAt = Date.now(); corrView(); }
     corrLabel();
     const g = CORR.g; if (!CORR.f) return;
-    if (CORR.dragging){ CORR.last = t; return; }
-    const dt = Math.min(0.05, (t - (CORR.last || t)) / 1000); CORR.last = t;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (CORR.moved){ g.clearRect(0, 0, Wc, Hc); CORR.moved = false; }
-    else { g.globalCompositeOperation = "destination-in"; g.fillStyle = "rgba(0,0,0,0.93)"; g.fillRect(0, 0, Wc, Hc); g.globalCompositeOperation = "source-over"; }
-    // particelle: si muovono sul campo; 1 m/s = circa 40 pixel al secondo a qualsiasi zoom
-    const b = map.getBounds(), c = map.getCenter(), mpp = 40075016.7 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom())), A = 40 * mpp;
-    const N = Math.min(2600, Math.round(Wc * Hc / 260));
-    while (CORR.P.length < N) CORR.P.push({ age: 999 });
-    if (CORR.P.length > N) CORR.P.length = N;
-    g.lineCap = "round";
-    for (const p of CORR.P){
-      if (p.age > p.max || p.lat == null){ p.max = 40 + Math.random() * 70; p.age = p.lat === undefined || p.age === 999 && !p.lng ? Math.floor(Math.random() * p.max * .6) : 0; p.lat = null;
-        for (let k = 0; k < 12; k++){ const la = b.getSouth() + Math.random() * (b.getNorth() - b.getSouth()), lo = b.getWest() + Math.random() * (b.getEast() - b.getWest()), q = corrAt(la, lo);
-          if (q && Math.hypot(q[0], q[1]) > 0.008){ p.lat = la; p.lng = lo; break; } }
-        if (p.lat == null){ p.age = p.max - 5; continue; } }
-      const q = corrAt(p.lat, p.lng); if (!q){ p.age = 999; continue; }
-      const s = Math.hypot(q[0], q[1]), a0 = map.project([p.lng, p.lat]);
-      p.lat += q[1] * A * dt / 111320; p.lng += q[0] * A * dt / (111320 * Math.cos(p.lat * Math.PI / 180)); p.age++;
-      const a1 = map.project([p.lng, p.lat]);
-      // colore dalla velocità: azzurro tenue sotto 10 cm/s, poi sempre più bianco e spesso fino a 1 m/s e oltre
-      const f = Math.min(1, s / 1.0), al = Math.min(1, p.age / 8, (p.max - p.age) / 10) * (0.35 + 0.6 * f);
-      g.strokeStyle = `rgba(${Math.round(120 + 135 * f)},${Math.round(200 + 55 * f)},255,${al.toFixed(2)})`; g.lineWidth = 1 + 1.6 * f;
-      g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(a1.x, a1.y); g.stroke();
-    }
+    if (CORR.dragging || !CORR.moved) return;
+    // niente animazione: solo piccole frecce ferme che dicono il verso, sopra i colori della velocità
+    CORR.moved = false; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wc, Hc);
+    const STEP = 64; g.lineCap = "round"; g.lineJoin = "round";
+    for (let y = STEP / 2; y < Hc; y += STEP) for (let x = STEP / 2 + ((y / STEP) % 2 ? STEP / 2 : 0); x < Wc; x += STEP){
+      const ll = map.unproject([x, y]), q = corrAt(ll.lat, ll.lng); if (!q) continue; const sp = Math.hypot(q[0], q[1]); if (sp < 0.1) continue;
+      const p2 = map.project([ll.lng + q[0] / sp * 0.0004, ll.lat + q[1] / sp * 0.0003]), ang = Math.atan2(p2.y - y, p2.x - x), L = 9 + Math.min(9, sp * 8);
+      g.save(); g.translate(x, y); g.rotate(ang); g.strokeStyle = "rgba(10,14,20,.75)"; g.lineWidth = 2.2;
+      g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(L / 2, 0); g.moveTo(L / 2 - 5, -4); g.lineTo(L / 2, 0); g.lineTo(L / 2 - 5, 4); g.stroke(); g.restore(); }
   };
   CORR.raf = requestAnimationFrame(frame);
 }
@@ -14701,7 +14688,8 @@ function corrLabel(){
   const cmh = Math.round(Math.abs(r) * 3600), maxT = CORR.frames && CORR.frames.length ? CORR.frames[CORR.frames.length - 1].t : 0;
   const head = !CORR.f ? `Simulo la laguna… ${Math.round((CORR.prog || 0) * 100)}%` : `${off ? "Alle " + hm : "Adesso"} · ${Math.abs(r) < 0.05 ? "marea stanca" : r > 0 ? `<i>▲</i> marea che cresce ${cmh} cm/h` : `<i>▼</i> marea che cala ${cmh} cm/h`}`;
   const chips = CORR.f ? `<span class="crOff">${[0, 1, 2, 3].map(h => `<b data-off="${h}" class="${h === off ? "on" : ""}${Date.now() + h * 3600e3 > maxT + 60000 && h ? " wait" : ""}">${h ? "+" + h + "h" : "ora"}</b>`).join("")}</span>` : "";
-  const t = head + chips; if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = `<span>${head}</span>${chips}`; }
+  const leg = CORR.f ? `<span class="crLeg"><i></i><em>${[[0.5, "0,5"], [1, "1"], [2, "2"], [3, "3 nodi"]].map(([k, t]) => `<b style="left:${(k * 0.5144 / 2 * 100).toFixed(1)}%">${t}</b>`).join("")}</em></span>` : "";
+  const t = head + chips; if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = `<span>${head}</span>${leg}${chips}`; }
 }
 setTimeout(() => { if (LY.correnti) corrToggle(); }, 6000);
 /* ---------- maschera dell'acqua per le correnti: i poligoni dell'acqua di OpenStreetMap su tutta la laguna ----------
@@ -14801,7 +14789,7 @@ function vwDraw(){
 }
 
 /* ---------- dove corre di più l'acqua: mappa colorata della velocità, punti più forti e orari dei picchi ---------- */
-const CR_COL = [[0.15, [40, 120, 255, 0]], [0.25, [40, 140, 255, 110]], [0.45, [0, 210, 230, 160]], [0.7, [255, 220, 60, 185]], [1.0, [255, 120, 30, 205]], [1.5, [230, 30, 30, 220]]];
+const CR_COL = [[0.05, [60, 140, 255, 0]], [0.15, [60, 140, 255, 90]], [0.3, [0, 200, 220, 150]], [0.5, [60, 210, 90, 175]], [0.7, [255, 225, 50, 195]], [1.0, [255, 130, 30, 210]], [1.4, [230, 30, 40, 225]], [2.0, [170, 0, 90, 235]]];
 function crColor(sp){ if (sp < CR_COL[0][0]) return null; for (let k = 1; k < CR_COL.length; k++) if (sp < CR_COL[k][0]){ const [a, ca] = CR_COL[k - 1], [b, cb] = CR_COL[k], f = (sp - a) / (b - a); return ca.map((c, i) => Math.round(c + (cb[i] - c) * f)); } return CR_COL[CR_COL.length - 1][1]; }
 let crCanvas = null, crMarks = [], crHeatAt = 0;
 function corrHeat(){
@@ -14809,7 +14797,7 @@ function corrHeat(){
   if (!map.getSource("corrheat")){
     const firstSym = (map.getStyle().layers || []).find(l => l.type === "symbol");
     map.addSource("corrheat", { type: "image", url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
-    map.addLayer({ id: "corrheat", type: "raster", source: "corrheat", paint: { "raster-opacity": 0.8, "raster-resampling": "linear", "raster-fade-duration": 0 } }, firstSym ? firstSym.id : undefined);
+    map.addLayer({ id: "corrheat", type: "raster", source: "corrheat", paint: { "raster-opacity": 0.85, "raster-resampling": "linear", "raster-fade-duration": 0 } }, firstSym ? firstSym.id : undefined);
   }
   if (!crCanvas){ crCanvas = document.createElement("canvas"); } crCanvas.width = F.W; crCanvas.height = F.H;
   const g = crCanvas.getContext("2d"), img = g.createImageData(F.W, F.H), D = img.data;
