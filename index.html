@@ -533,7 +533,7 @@
   /* marea: tocca il display per la previsione completa delle prossime 24 ore */
   #swp #taTide{cursor:pointer} #swp #taTide:active{transform:translateY(3px) scale(.965)}
   /* correnti di marea sulla mappa */
-  #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2}
+  #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2;transition:opacity .25s}
   #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
   #corrLbl i{font-style:normal;color:#7fd3ff}
   #corrLbl{display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:auto;border-radius:16px;padding:6px 10px}
@@ -2472,7 +2472,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.90</p>
+      <p class="sub">clickVenice · versione 4.91</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -14621,7 +14621,7 @@ function corrView(){
   const r = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0, N = G.W * G.H;
   if (!CORR.f || CORR.f.u.length !== N) CORR.f = { W: G.W, H: G.H, dLat: G.dLat, dLng: G.dLng, keep: CORR.keep, u: new Float32Array(N), v: new Float32Array(N) };
   const F = CORR.f; F.keep = CORR.keep; for (let i = 0; i < N; i++){ F.u[i] = a.u[i] + (b.u[i] - a.u[i]) * r; F.v[i] = a.v[i] + (b.v[i] - a.v[i]) * r; }
-  F.t = t; CORR.P = []; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){}
+  F.t = t; try{ if (LY.correnti && corrOn()) corrHeat(); if ($("#crBox")) taCorrBox(); }catch(e){}
 }
 // quanto sale (positivo) o scende la marea adesso, in m/s
 function corrRate(){
@@ -14652,7 +14652,11 @@ function corrLoop(){
     CORR.raf = requestAnimationFrame(frame);
     if (!corrOn() || document.hidden){ if (CORR.cv) CORR.cv.style.display = "none"; const l = $("#corrLbl"); if (l) l.style.display = "none"; if (!LY.correnti) corrHide(); return; }
     if (!CORR.cv){ const c = document.createElement("canvas"); c.id = "corrCv"; map.getContainer().appendChild(c); CORR.cv = c; CORR.g = c.getContext("2d");
-      map.on("move", () => { CORR.moved = true; }); }
+      // mentre sposti la mappa le scie si nascondono (come Windy): ridisegnarle durante il trascinamento sembrava farle scivolare.
+      // Quando ti fermi ripartono, già sparse su tutta la zona che stai guardando
+      map.on("movestart", e => { if (!e.originalEvent) return; CORR.dragging = true; CORR.cv.style.opacity = "0"; });   // solo quando la muovi tu, non quando la mappa segue la barca
+      map.on("move", () => { CORR.moved = true; });
+      map.on("moveend", () => { if (!CORR.dragging) return; CORR.dragging = false; CORR.moved = true; CORR.P = []; setTimeout(() => { if (CORR.cv && !CORR.dragging) CORR.cv.style.opacity = "1"; }, 120); }); }
     const cv = CORR.cv, dpr = Math.min(devicePixelRatio || 1, 2), Wc = map.getContainer().clientWidth, Hc = map.getContainer().clientHeight;
     if (cv.width !== Math.round(Wc * dpr) || cv.height !== Math.round(Hc * dpr)){ cv.width = Math.round(Wc * dpr); cv.height = Math.round(Hc * dpr); CORR.moved = true; }
     cv.style.display = "block";
@@ -14661,6 +14665,7 @@ function corrLoop(){
     if (CORR.f && Date.now() - (CORR.vAt || 0) > 30000){ CORR.vAt = Date.now(); corrView(); }
     corrLabel();
     const g = CORR.g; if (!CORR.f) return;
+    if (CORR.dragging){ CORR.last = t; return; }
     const dt = Math.min(0.05, (t - (CORR.last || t)) / 1000); CORR.last = t;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (CORR.moved){ g.clearRect(0, 0, Wc, Hc); CORR.moved = false; }
@@ -14672,7 +14677,7 @@ function corrLoop(){
     if (CORR.P.length > N) CORR.P.length = N;
     g.lineCap = "round";
     for (const p of CORR.P){
-      if (p.age > p.max || p.lat == null){ p.age = 0; p.max = 40 + Math.random() * 70; p.lat = null;
+      if (p.age > p.max || p.lat == null){ p.max = 40 + Math.random() * 70; p.age = p.lat === undefined || p.age === 999 && !p.lng ? Math.floor(Math.random() * p.max * .6) : 0; p.lat = null;
         for (let k = 0; k < 12; k++){ const la = b.getSouth() + Math.random() * (b.getNorth() - b.getSouth()), lo = b.getWest() + Math.random() * (b.getEast() - b.getWest()), q = corrAt(la, lo);
           if (q && Math.hypot(q[0], q[1]) > 0.008){ p.lat = la; p.lng = lo; break; } }
         if (p.lat == null){ p.age = p.max - 5; continue; } }
