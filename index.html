@@ -521,6 +521,10 @@
   #swp .taDisp .taVal{font-size:min(58cqh,27cqw);max-width:100%;overflow:hidden}
   /* marea: tocca il display per la previsione completa delle prossime 24 ore */
   #swp #taTide{cursor:pointer} #swp #taTide:active{transform:translateY(3px) scale(.965)}
+  /* correnti di marea sulla mappa */
+  #corrCv{position:absolute;inset:0;pointer-events:none;z-index:2}
+  #corrLbl{position:absolute;z-index:17;top:calc(66px + var(--safe-t));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(5,7,6,.85);color:#e6f6ff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  #corrLbl i{font-style:normal;color:#7fd3ff} body.nav #corrLbl,body.zen #corrLbl{display:none}
   /* senza pannello: niente tasti, più strumenti (fermata, vento, pesca) */
   #swp #taExtra{flex:2.4 1 0;min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
   #swp.conn #taExtra,#swp.conn .taConnSm,#swp:not(.conn) #swGrid,#swp:not(.conn) .taBody>.swSt,#swp:not(.conn) .taBody>.swBtns:not(.taConnSm){display:none}
@@ -544,6 +548,24 @@
   #taTP .fsh div.ok{border-color:var(--tc);box-shadow:0 0 8px rgba(var(--tr),.5)}
   #taTP .fsh b{font-size:16px;color:#eef1f4} #taTP .fsh span{display:block;font-size:12.5px;color:#aab3bc;line-height:1.4;margin-top:2px}
   #taTP .fsh em{float:right;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--tc)}
+  #taTP .fsh div{cursor:pointer} #taTP .fsh small{font-size:11px;color:#8d96a0;font-weight:700}
+  #taTP .fshNow{display:grid;grid-template-columns:1fr 1fr;gap:6px} #taTP .fshNow span{font-size:12px;color:#9aa3ad;font-weight:700} #taTP .fshNow b{display:block;font-size:15px;color:#eef1f4}
+  #taTP .fshWarn{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(217,95,38,.18);border:1px solid #d95f26;color:#ffb98a;font-size:12.5px;line-height:1.4}
+  #taTP .fshOk{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(34,197,94,.14);border:1px solid #22c55e;color:#9ff0bd;font-size:12.5px;line-height:1.4}
+  #taTP .fshMeh{margin:8px 0 0;font-size:12.5px;color:#9aa3ad}
+  #taTP .fshAll{flex:0 0 auto;border-radius:999px;padding:12px;font:inherit;font-weight:800;font-size:15px;color:color-mix(in srgb,var(--tc) 22%,#fff);background:linear-gradient(#2e3135,#141517);border:2px solid var(--tc);box-shadow:0 0 12px rgba(var(--tr),.45)}
+  #taTP .fshCal{display:grid;grid-template-columns:96px repeat(12,1fr);gap:2px;align-items:center;width:100%;background:none;border:0;padding:4px 0;font:inherit;color:inherit;text-align:left;border-bottom:1px solid #1d2023}
+  #taTP .fshCal span b{display:block;font-size:13px;color:#eef1f4} #taTP .fshCal span small{display:block;font-size:10px;color:#8d96a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #taTP .fshCal i{height:14px;border-radius:3px;background:#16181b;font-style:normal;font-size:9px;font-weight:800;color:#8d96a0;text-align:center;line-height:14px}
+  #taTP .fshCal i.s{background:rgba(var(--tr),.35)} #taTP .fshCal i.b{background:var(--tc);box-shadow:0 0 5px rgba(var(--tr),.7)} #taTP .fshCal i.pr{background:repeating-linear-gradient(45deg,#3a3d42 0 3px,#1a1c1f 3px 6px)}
+  #taTP .fshCal i.cur{outline:1.5px solid #fff;outline-offset:1px}
+  #taTP .fshHd i{background:none;height:auto} #taTP .fshHd{border-bottom:1px solid #2a2d31}
+  #taTP .fshOne{grid-template-columns:repeat(12,1fr);margin-top:10px;border:0} #taTP .fshOne i{height:22px;line-height:22px;color:#fff}
+  #taTP .fshLeg{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:#9aa3ad} #taTP .fshLeg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  #taTP .fshLeg i.b{background:var(--tc)} #taTP .fshLeg i.s{background:rgba(var(--tr),.35)} #taTP .fshLeg i.pr{background:repeating-linear-gradient(45deg,#3a3d42 0 3px,#1a1c1f 3px 6px)}
+  #taTP .fshTop b{display:block;font-size:24px;font-weight:900;color:#eef1f4} #taTP .fshTop small{font-size:12.5px;color:#9aa3ad}
+  #taTP .fshP{margin:0 0 6px;font-size:13.5px;line-height:1.45;color:#d6dbe0}
+  #taTP .fshR{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:6px 0;border-top:1px solid #1d2023} #taTP .fshR span{font-size:12px;color:#9aa3ad;font-weight:700} #taTP .fshR b{font-size:13.5px;font-weight:600;color:#eef1f4;line-height:1.4}
   #taTP{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;gap:10px;padding:calc(8px + var(--safe-t)) 10px calc(10px + var(--safe-b));
     background:inherit;background-color:#0c0d0f;box-shadow:inset 0 0 0 3px #2a2d31,inset 0 0 0 5px #0a0b0c;animation:taTPin .22s ease-out}
   @keyframes taTPin{from{opacity:0;transform:translateY(14px)}}
@@ -2139,6 +2161,7 @@
       <button class="srow" data-set="rive"><svg viewBox="0 0 24 24"><path d="M4 18h16M6 18V9M18 18V9"/><path d="M12 3.5v9M12 12.5a3 3 0 0 1-3-3M12 12.5a3 3 0 0 0 3-3M10 5.5h4"/></svg><span>Rive sosta diporto</span><i class="sw"></i></button>
       <button class="srow" data-set="cantieri"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5l-5.6 5.6a1.6 1.6 0 0 0 2.3 2.3l5.6-5.6a4 4 0 0 0 5-5.4l-2.4 2.4-2.1-.4-.4-2.1z"/></svg><span>Cantieri nautici</span><i class="sw"></i></button>
       <button class="srow" data-set="benzinai"><svg viewBox="0 0 24 24"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M7 8h5"/><path d="M14 10h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8l-2.5-2.5"/></svg><span>Benzinai</span><i class="sw"></i></button>
+      <button class="srow" data-set="correnti"><svg viewBox="0 0 24 24"><path d="M3 8c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M3 13c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></svg><span>Correnti di marea</span><i class="sw"></i></button>
       <button class="srow" data-set="water"><svg viewBox="0 0 24 24"><path d="M12 3.5c3.5 4.3 6 7.6 6 10.5a6 6 0 0 1-12 0c0-2.9 2.5-6.2 6-10.5z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg><span>Secca</span><i class="sw"></i></button>
       <button class="srow" data-set="d3"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Vista 3D</span><i class="sw"></i></button>
       <button class="srow" data-set="sat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.8 5.4 3.8 8.5s-1.3 5.9-3.8 8.5c-2.5-2.6-3.8-5.4-3.8-8.5S9.5 6.1 12 3.5z"/></svg><span>Satellitare</span><i class="sw"></i></button>
@@ -2428,7 +2451,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.85</p>
+      <p class="sub">clickVenice · versione 4.86</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -7428,7 +7451,7 @@ let INST = Object.assign({ speed: true, depth: false, tide: false, head: false, 
 Object.assign(INST, { speed: true, velox: true, tide: true, depth: true }); INST.bridge = false; INST.head = false;
 // cosa si vede sulla mappa in Nautica (finestrella delle impostazioni)
 // impostazioni di chi apre il sito la prima volta (poi valgono le sue scelte)
-let LY = Object.assign({ bricole: true, velox: true, boat: true, d3: true, cantieri: true, canali: true, benzinai: true, tesori: true, webcam: true, actv: false, alilaguna: false, rive: false, esperienze: false, gondole: false, segnal: false }, store.get("ln_layers", {}));
+let LY = Object.assign({ correnti: false, bricole: true, velox: true, boat: true, d3: true, cantieri: true, canali: true, benzinai: true, tesori: true, webcam: true, actv: false, alilaguna: false, rive: false, esperienze: false, gondole: false, segnal: false }, store.get("ln_layers", {}));
 function paintInst(){
   document.querySelectorAll("#toggles button[data-inst]").forEach(b => b.classList.toggle("on", !!INST[b.dataset.inst]));
   $("#i-speed").classList.toggle("hidden", !INST.speed);
@@ -8527,7 +8550,7 @@ document.querySelectorAll("#setPanel [data-set]").forEach(b => b.onclick = () =>
   const k = b.dataset.set;
   if (k === "water"){ INST.water = !INST.water; store.set("ln_inst", INST); paintInst(); applyMapMode(); if (INST.water){ loadTide(); loadChart(); drawFondo(); } }
   else if (k === "sat"){ mapMode = mapMode === "sat" ? "simple" : "sat"; store.set("ln_mapmode", mapMode); applyMapMode(); }
-  else { LY[k] = !setGet(k); store.set("ln_layers", LY); if (k === "d3") apply3d(true); else layerVis(); mkVis();
+  else { LY[k] = !setGet(k); store.set("ln_layers", LY); if (k === "d3") apply3d(true); else if (k === "correnti") corrToggle(); else layerVis(); mkVis();
     if (k === "actv" || k === "alilaguna"){ if (appMode === "nautica" && (LY.actv || LY.alilaguna)){ if (LY.actv) loadFermate(); actvStart(); } else actvStop(); setBattelliFilter(); } }
   paintSet(); try{ haptic(); }catch(e){}
 });
@@ -14142,18 +14165,99 @@ function sunTimes(day, lat, lng){
   const w = Math.acos(Math.max(-1, Math.min(1, cosw))) / rad / 360, toMs = jd => (jd - 2440587.5) * 864e5;
   return { alba: toMs(Jt - w), tramonto: toMs(Jt + w) };
 }
-// pesci della laguna e delle bocche di porto: stagione, momento della giornata e marea (indicativo)
+// pesci della laguna di Venezia e delle bocche di porto (indicativo). m = mesi in cui c'è, best = mesi migliori
 const PESCI = [
-  { n: "Branzino", m: [10, 11, 12, 1, 2, 3], ora: "luce", mar: 1, dove: "bocche di porto, canali con corrente e briccole", come: "esca viva o artificiale quando la marea gira" },
-  { n: "Calamaro", m: [10, 11, 12, 1, 2], ora: "notte", dove: "dighe e bocche di porto, acqua chiara", come: "totanara, meglio con poca luna" },
-  { n: "Seppia", m: [3, 4, 5, 10, 11], ora: "giorno", dove: "velme e fondali bassi della laguna", come: "traina lenta con la seppiola" },
-  { n: "Orata", m: [5, 6, 7, 8, 9, 10], ora: "giorno", mar: 1, dove: "canali lagunari e vicino ai mitili", come: "granchio o cozza a fondo" },
-  { n: "Go", m: [4, 5, 6, 7, 8, 9], ora: "giorno", dove: "fondali fangosi della laguna", come: "a fondo con il verme" },
-  { n: "Cefalo", m: [4, 5, 6, 7, 8, 9, 10, 11], ora: "giorno", dove: "canali e rive", come: "pane o pastella a galla" },
-  { n: "Sgombro", m: [6, 7, 8, 9], ora: "luce", dove: "in mare, fuori dalle bocche", come: "traina o piume" },
-  { n: "Passera", m: [12, 1, 2, 3, 4], ora: "giorno", dove: "fondali sabbiosi e fangosi", come: "a fondo con il verme" },
-  { n: "Sogliola", m: [11, 12, 1, 2], ora: "notte", dove: "fondali sabbiosi verso le bocche", come: "a fondo con il verme" },
-  { n: "Mormora", m: [6, 7, 8, 9], ora: "notte", dove: "spiagge del Lido e di Pellestrina", come: "surfcasting con il verme" }
+  { id: "branzino", n: "Branzino", ven: "Branzin", sci: "Dicentrarchus labrax", g: "pesce", m: [1,2,3,4,5,6,7,8,9,10,11,12], best: [10,11,12,1,2,3], ora: "luce", mar: 1, misura: "25 cm",
+    descr: "Corpo slanciato e argenteo, dorso grigio-blu, due pinne dorsali separate e una macchia scura sull'opercolo. Predatore, segue le correnti.",
+    taglia: "di solito 30–60 cm, fino a oltre 5 kg", dove: "Bocche di porto, dighe, canali con corrente, briccole e pali dove l'acqua gira; d'inverno anche nei canali profondi.",
+    quando: "Alba e tramonto, di notte con l'acqua torbida dopo la pioggia; i momenti migliori sono quando la marea gira o corre forte.",
+    come: "Spinning con artificiali (minnow, siliconi), pesca a fondo o a galleggiante con esca viva.", esca: "Gamberetto vivo, cefalotto, verme coreano, sardina",
+    cucina: "Al forno con patate, alla griglia o al sale.", nota: "Pesce molto pescato: rilascia quelli sotto misura bagnandoti le mani prima di toccarli." },
+  { id: "orata", n: "Orata", ven: "Orada", sci: "Sparus aurata", g: "pesce", m: [4,5,6,7,8,9,10,11], best: [9,10,11], ora: "giorno", mar: 1, misura: "20 cm",
+    descr: "Corpo alto e compresso, fascia dorata tra gli occhi e macchia nera sull'opercolo. Denti forti per rompere i gusci.",
+    taglia: "di solito 25–40 cm, fino a 3 kg", dove: "Canali lagunari, vicino agli allevamenti di cozze, ai pali e ai fondali di conchiglie. In autunno esce verso il mare dalle bocche.",
+    quando: "Di giorno, con la marea che si muove. L'autunno, quando esce dalla laguna, è il periodo migliore.",
+    come: "Pesca a fondo con piombo scorrevole, o a galleggiante vicino ai pali.", esca: "Granchio, cozza, bibi, gamberetto",
+    cucina: "Al forno o alla griglia, semplice con olio e limone." },
+  { id: "cefalo", n: "Cefalo", ven: "Cievolo · Bosega · Lotregan", sci: "Chelon, Mugil, Liza spp.", g: "pesce", m: [3,4,5,6,7,8,9,10,11], best: [5,6,7,8,9], ora: "giorno", misura: "20 cm",
+    descr: "Corpo cilindrico grigio-argento con righe scure lungo i fianchi, testa larga e bocca piccola. In laguna ce ne sono diverse specie.",
+    taglia: "di solito 25–45 cm", dove: "Ovunque: rive, canali di Venezia, valli da pesca, foci; spesso in branco in superficie.",
+    quando: "Di giorno, soprattutto con il caldo; mangia volentieri a galla.", come: "Galleggiante leggero o bombarda con pastella o pane, a pasturare.",
+    esca: "Pane, pastella di pane e formaggio, bigattino", cucina: "Alla griglia o in saor; la bottarga si fa con le uova del cefalo." },
+  { id: "go", n: "Go", ven: "Go", sci: "Zosterisessor ophiocephalus", g: "pesce", m: [3,4,5,6,7,8,9,10], best: [4,5,6,9,10], ora: "giorno", misura: "nessuna nazionale (in alcune regioni 12 cm)",
+    descr: "Ghiozzo grande della laguna: testa larga, corpo marrone screziato, pinne ventrali unite a ventosa. Vive nelle tane sul fondo.",
+    taglia: "15–25 cm", dove: "Fondali fangosi e di alghe della laguna interna, vicino alle barene e alle velme.",
+    quando: "Di giorno; abbocca bene con la marea in calo.", come: "A fondo con amo piccolo, quasi fermo sul fondo.", esca: "Verme, pezzetto di gamberetto",
+    cucina: "Il risotto de go, piatto tipico di Burano." },
+  { id: "passera", n: "Passera", ven: "Passera", sci: "Platichthys flesus", g: "pesce", m: [11,12,1,2,3,4], best: [12,1,2,3], ora: "giorno", misura: "nessuna nazionale (in alcune regioni 12 cm)",
+    descr: "Pesce piatto con gli occhi sul lato destro, dorso marrone con puntini arancioni e una fila di tubercoli lungo la linea laterale.",
+    taglia: "20–35 cm", dove: "Fondali sabbiosi e fangosi della laguna e vicino alle bocche.",
+    quando: "D'inverno, di giorno; meglio con la marea che entra.", come: "Pesca a fondo con terminale lungo.", esca: "Verme, cozza",
+    cucina: "Fritta o in tecia." },
+  { id: "sogliola", n: "Sogliola", ven: "Sfogio", sci: "Solea solea", g: "pesce", m: [10,11,12,1,2,3], best: [11,12,1,2], ora: "notte", misura: "20 cm",
+    descr: "Pesce piatto ovale, occhi sul lato destro, pelle marrone con una macchia nera sulla pinna pettorale.",
+    taglia: "20–35 cm", dove: "Fondali sabbiosi verso le bocche di porto e in mare davanti al Lido.",
+    quando: "Di notte, d'inverno.", come: "A fondo con piombo, dalla diga o dalla barca ferma.", esca: "Verme",
+    cucina: "I sfogi in saor, piatto veneziano." },
+  { id: "seppia", n: "Seppia", ven: "Sepa", sci: "Sepia officinalis", g: "cefalopode", m: [3,4,5,6,9,10,11], best: [3,4,5,10,11], ora: "giorno", misura: "nessuna",
+    descr: "Corpo ovale con un osso interno, pinna che corre tutto intorno, 8 braccia e 2 tentacoli. Cambia colore in un attimo e spruzza nero.",
+    taglia: "15–25 cm di mantello", dove: "In primavera entra in laguna per deporre le uova sulle velme, tra le alghe e vicino ai pali; d'autunno vicino alle bocche.",
+    quando: "Di giorno, con acqua limpida e calma.", come: "Traina lentissima o recupero lento con la seppiola o la totanara.", esca: "Seppiola artificiale, pesciolino",
+    cucina: "Seppie al nero con la polenta, o in umido coi piselli.", nota: "In primavera depone le uova: lascia stare i grappoli di uova attaccati ai pali e alle reti." },
+  { id: "calamaro", n: "Calamaro", ven: "Calamaro", sci: "Loligo vulgaris", g: "cefalopode", m: [10,11,12,1,2,3], best: [11,12,1], ora: "notte", misura: "nessuna",
+    descr: "Corpo lungo e affusolato, pinne a forma di rombo in fondo, pelle trasparente a puntini rossi.",
+    taglia: "15–40 cm", dove: "Dighe e bocche di porto, vicino alle luci dei moli, acqua chiara.",
+    quando: "Di notte o al tramonto, meglio con poca luna e mare calmo.", come: "Eging con totanara, a strappi lenti.", esca: "Totanara, pesciolino",
+    cucina: "Fritti, ripieni o alla griglia." },
+  { id: "anguilla", n: "Anguilla", ven: "Bisato", sci: "Anguilla anguilla", g: "pesce", m: [5,6,7,8,9,10], best: [], ora: "notte", misura: "specie protetta",
+    descr: "Corpo a serpente, pelle viscida. Nasce nel Mar dei Sargassi e risale in laguna.",
+    taglia: "40–80 cm", dove: "Canali e fondali fangosi.", quando: "Notti calde d'estate.", come: "—", esca: "—",
+    cucina: "Il bisato sull'ara di Murano, tradizione di Natale.", nota: "Specie in pericolo critico in tutta Europa: la pesca è fortemente limitata o vietata. Verifica le regole prima di pescarla.", protetta: true },
+  { id: "sarago", n: "Sarago", ven: "Sparo", sci: "Diplodus sargus, D. vulgaris", g: "pesce", m: [1,2,3,4,5,6,7,8,9,10,11,12], best: [9,10,11,12], ora: "luce", mar: 1, misura: "23 cm (sarago maggiore), 18 cm (fasciato)",
+    descr: "Corpo alto argenteo con fasce verticali scure e una macchia nera vicino alla coda.",
+    taglia: "20–35 cm", dove: "Massi delle dighe alle bocche di porto e scogliere del Lido e di Pellestrina.",
+    quando: "Alba e tramonto, con il mare un po' mosso che smuove il fondo.", come: "Bolognese o a fondo tra i massi.", esca: "Cozza, granchio, verme",
+    cucina: "Alla griglia o al forno." },
+  { id: "sgombro", n: "Sgombro", ven: "Scombro", sci: "Scomber scombrus", g: "pesce", m: [5,6,7,8,9,10], best: [6,7,8,9], ora: "luce", misura: "18 cm",
+    descr: "Dorso verde-blu con righe ondulate nere, ventre argenteo, corpo a fuso.", taglia: "20–35 cm",
+    dove: "In mare fuori dalle bocche, in branchi che inseguono il pesce piccolo.", quando: "Alba e tramonto, d'estate.",
+    come: "Traina lenta o canna con le piume (sabiki).", esca: "Piume, striscia di pesce", cucina: "Alla griglia o sott'olio." },
+  { id: "mormora", n: "Mormora", ven: "Mormora", sci: "Lithognathus mormyrus", g: "pesce", m: [5,6,7,8,9,10], best: [6,7,8,9], ora: "notte", misura: "20 cm",
+    descr: "Corpo argenteo con fasce verticali grigie sottili, muso appuntito.", taglia: "20–30 cm",
+    dove: "Spiagge del Lido, di Pellestrina e di Sottomarina, sulla sabbia.", quando: "Al tramonto e di notte, con un po' di onda.",
+    come: "Surfcasting dalla spiaggia.", esca: "Verme, bibi", cucina: "Alla griglia o in guazzetto." },
+  { id: "sardina", n: "Sardina", ven: "Sardela", sci: "Sardina pilchardus", g: "pesce", m: [4,5,6,7,8,9,10], best: [5,6,7,8], ora: "notte", misura: "11 cm",
+    descr: "Pesce azzurro piccolo, dorso blu-verde e fianchi argentei con puntini scuri.", taglia: "12–20 cm",
+    dove: "In mare e vicino alle bocche, in grandi branchi; d'estate anche dentro le bocche.", quando: "Notte e prime ore del mattino.",
+    come: "Sabiki dalle dighe o con la lampara (professionisti).", esca: "Sabiki", cucina: "Le sarde in saor, il piatto più veneziano che ci sia." },
+  { id: "acciuga", n: "Acciuga", ven: "Sardon", sci: "Engraulis encrasicolus", g: "pesce", m: [4,5,6,7,8,9], best: [5,6,7], ora: "notte", misura: "9 cm",
+    descr: "Pesce azzurro snello, bocca grande che arriva oltre l'occhio, fascia argentea sui fianchi.", taglia: "10–15 cm",
+    dove: "In mare aperto davanti alle bocche.", quando: "Notte e alba, in primavera ed estate.", come: "Sabiki.", esca: "Sabiki",
+    cucina: "Fritti, marinati o in saor." },
+  { id: "triglia", n: "Triglia", ven: "Barbon", sci: "Mullus barbatus", g: "pesce", m: [6,7,8,9,10,11], best: [8,9,10], ora: "giorno", misura: "11 cm",
+    descr: "Corpo rosato con due barbigli sotto il mento con cui fruga il fondo.", taglia: "12–25 cm",
+    dove: "Fondali sabbiosi e fangosi vicino alle bocche e in mare.", quando: "Di giorno, fine estate e autunno.",
+    come: "A fondo con amo piccolo.", esca: "Verme", cucina: "Fritte o alla livornese." },
+  { id: "sugarello", n: "Sugarello", ven: "Suro", sci: "Trachurus trachurus", g: "pesce", m: [5,6,7,8,9,10], best: [7,8,9], ora: "luce", misura: "15 cm",
+    descr: "Pesce azzurro con una fila di scaglie dure (scudetti) lungo il fianco e occhi grandi.", taglia: "15–30 cm",
+    dove: "Dighe delle bocche e in mare, spesso con gli sgombri.", quando: "Alba e tramonto, d'estate.",
+    come: "Sabiki o piccoli artificiali.", esca: "Sabiki, striscia di pesce", cucina: "Fritti o in saor." },
+  { id: "ombrina", n: "Ombrina", ven: "Ombrina", sci: "Umbrina cirrosa", g: "pesce", m: [5,6,7,8,9,10,11], best: [9,10,11], ora: "notte", mar: 1, misura: "nessuna nell'elenco UE (in alcune regioni ci sono limiti)",
+    descr: "Corpo argenteo con linee oblique dorate, un barbiglio corto sotto il mento.", taglia: "30–60 cm",
+    dove: "Dighe e spiagge vicino alle bocche, acqua mossa e torbida.", quando: "Di notte e con le mareggiate.",
+    come: "A fondo o surfcasting.", esca: "Granchio, bibi, verme", cucina: "Al forno o al cartoccio." },
+  { id: "pesceserra", n: "Pesce serra", ven: "Pesce serra", sci: "Pomatomus saltatrix", g: "pesce", m: [7,8,9,10,11], best: [9,10], ora: "luce", mar: 1, misura: "nessuna",
+    descr: "Predatore veloce e aggressivo, dorso verde-azzurro, denti taglienti: attenzione alle mani.", taglia: "30–70 cm",
+    dove: "Bocche di porto e dighe, insegue i branchi di cefali e acciughe; a volte entra in laguna.", quando: "Alba e tramonto, fine estate e autunno.",
+    come: "Spinning veloce con artificiali di superficie, cavetto d'acciaio.", esca: "Artificiali, pesce vivo", cucina: "Va mangiato fresco: al forno o alla griglia." },
+  { id: "latterino", n: "Latterino", ven: "Anguela", sci: "Atherina boyeri", g: "pesce", m: [1,2,3,4,5,6,7,8,9,10,11,12], best: [3,4,5,6], ora: "giorno", misura: "nessuna",
+    descr: "Pesciolino trasparente con una striscia argentea lungo il fianco, sempre in branco.", taglia: "5–10 cm",
+    dove: "Rive e canali di tutta la laguna, a pelo d'acqua.", quando: "Di giorno, tutto l'anno; in primavera i branchi sono grandi.",
+    come: "Canna fissa con amo piccolissimo, o bilancia.", esca: "Pastella, bigattino", cucina: "Fritti, come i bianchetti." },
+  { id: "scorfano", n: "Scorfano", ven: "Scarpena", sci: "Scorpaena porcus", g: "pesce", m: [1,2,3,4,5,6,7,8,9,10,11,12], best: [4,5,6,7,8,9], ora: "notte", misura: "nessuna",
+    descr: "Testa grossa piena di spine e pelle mimetica marrone-rossastra. Le spine della pinna dorsale sono velenose.", taglia: "15–30 cm",
+    dove: "Massi delle dighe e delle scogliere alle bocche di porto.", quando: "Di notte o al crepuscolo.",
+    come: "A fondo tra i sassi, amo robusto.", esca: "Gamberetto, pezzo di pesce", cucina: "In brodetto o per la zuppa di pesce.", nota: "Le spine pungono e fanno molto male: usa la pinza." }
 ];
 function pescaOra(){
   const now = Date.now(), d = new Date(), mese = d.getMonth() + 1, p = lastPos || { lat: 45.43, lng: 12.34 };
@@ -14161,8 +14265,8 @@ function pescaOra(){
   const notte = now > st.tramonto + 3600e3 || now < st.alba - 3600e3, giorno = now > st.alba && now < st.tramonto;
   let mov = null; try{ const a = tideAt(now), b = tideAt(now + 30 * 60000); if (a != null && b != null) mov = Math.abs(b - a) >= 3; }catch(e){}
   return PESCI.map(x => { let sc = 0, perche = [];
-    if (!x.m.includes(mese)) return Object.assign({ sc: -9, perche: ["fuori stagione"] }, x);
-    sc += 2; perche.push("è la stagione");
+    if (!x.m.includes(mese) || x.protetta) return Object.assign({ sc: -9, perche: [x.protetta ? "specie protetta" : "fuori stagione"] }, x);
+    sc += 2; perche.push("è la stagione"); if ((x.best || []).includes(mese)){ sc += 1; perche[0] = "è il periodo migliore"; }
     if (x.ora === "luce" && luce){ sc += 3; perche.push(now < st.tramonto - 5 * 3600e3 ? "è l'alba" : "è il tramonto"); }
     else if (x.ora === "notte" && notte){ sc += 3; perche.push("è notte"); }
     else if (x.ora === "giorno" && giorno){ sc += 1; perche.push("è giorno"); }
@@ -14254,10 +14358,45 @@ async function taUmidOpen(){
     <p class="tpSrc">Previsioni Open-Meteo per il punto in cui sei · la nebbia è una stima</p>`;
   wxChart("wxC", H.relative_humidity_2m.slice(i0, i0 + 25), "#4ea3ff", v => Math.round(v) + "%");
 }
+const MESI = ["G", "F", "M", "A", "M", "G", "L", "A", "S", "O", "N", "D"];
+const PESCA_REG = "Pesca sportiva in mare: al massimo 5 kg di pescato al giorno a persona (salvo un singolo pesce più pesante). Rispetta le misure minime, i fermi e le zone vietate (canali di navigazione, allevamenti, aree portuali).";
 function taFishOpen(){
   const L = pescaOra(), p = lastPos || { lat: 45.43, lng: 12.34 }, st = sunTimes(new Date(), p.lat, p.lng), hm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-  taPanel("PESCA", `<div class="tpBox"><div class="tpScr"><div class="tpLab">ALBA ${hm(st.alba)} · TRAMONTO ${hm(st.tramonto)}</div><div class="fsh">${L.filter(x => x.sc > -9).map((x, k) => `<div class="${k === 0 && x.sc > 0 ? "ok" : ""}">${k === 0 && x.sc > 0 ? "<em>ADESSO</em>" : ""}<b>${esc(x.n)}</b><span>${esc(x.perche.join(" · "))}</span><span>Dove: ${esc(x.dove)} · ${esc(x.come)}</span></div>`).join("") || `<div><span>Nessun pesce di stagione in questo periodo.</span></div>`}</div></div></div>
-    <p class="tpSrc">Indicazioni di massima per la laguna. Rispetta i fermi pesca, le misure minime e le zone vietate.</p>`);
+  let mov = ""; try{ const a = tideAt(Date.now()), b = tideAt(Date.now() + 30 * 60000); if (a != null && b != null) mov = Math.abs(b - a) < 3 ? "marea stanca" : b > a ? "marea che cresce" : "marea che cala"; }catch(e){}
+  const M = typeof METEO !== "undefined" && METEO, vento = M && M.w != null ? Math.round(M.w) + " km/h " + ventoNome(M.wd) : "";
+  const ok = L.filter(x => x.sc > -9);
+  taPanel("PESCA", `<div class="tpBox"><div class="tpScr"><div class="tpLab">ADESSO</div><div class="fshNow"><span>Alba <b>${hm(st.alba)}</b></span><span>Tramonto <b>${hm(st.tramonto)}</b></span>${mov ? `<span>Marea <b>${esc(mov)}</b></span>` : ""}${vento ? `<span>Vento <b>${esc(vento)}</b></span>` : ""}</div>
+      ${M && M.w >= 30 ? `<p class="fshWarn">Vento forte: in mare e alle bocche è pericoloso, meglio la laguna interna.</p>` : ""}</div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">I PESCI DI QUESTO MOMENTO</div><div class="fsh">${ok.map((x, k) => `<div class="${k === 0 && x.sc > 0 ? "ok" : ""}" data-fish="${x.id}">${k === 0 && x.sc > 0 ? "<em>ADESSO</em>" : ""}<b>${esc(x.n)}</b> <small>${esc(x.ven)}</small><span>${esc(x.perche.join(" · "))}</span><span>${esc(x.dove)}</span></div>`).join("") || `<div><span>Nessun pesce di stagione in questo periodo.</span></div>`}</div></div></div>
+    <button class="fshAll" id="fshAll">Tutti i pesci della laguna durante l'anno ›</button>
+    <p class="tpSrc">Indicazioni di massima. ${esc(PESCA_REG)}</p>`);
+  $("#tpB").querySelectorAll("[data-fish]").forEach(d => d.onclick = () => taFishCard(d.dataset.fish, taFishOpen));
+  $("#fshAll").onclick = taFishAll;
+}
+// calendario di tutto l'anno: per ogni pesce i mesi in cui c'è (chiaro) e quelli migliori (pieno)
+function taFishAll(){
+  const mese = new Date().getMonth() + 1;
+  taPanel("PESCI DELLA LAGUNA", `<div class="tpBox"><div class="tpScr"><div class="fshCal fshHd"><span></span>${MESI.map((m, k) => `<i class="${k + 1 === mese ? "cur" : ""}">${m}</i>`).join("")}</div>
+    ${PESCI.map(x => `<button class="fshCal" data-fish="${x.id}"><span><b>${esc(x.n)}</b><small>${esc(x.ven)}</small></span>${MESI.map((_, k) => `<i class="${x.protetta ? "pr" : (x.best || []).includes(k + 1) ? "b" : x.m.includes(k + 1) ? "s" : ""}${k + 1 === mese ? " cur" : ""}"></i>`).join("")}</button>`).join("")}
+    <div class="fshLeg"><span><i class="b"></i>periodo migliore</span><span><i class="s"></i>c'è</span><span><i class="pr"></i>protetta</span></div></div></div>
+    <button class="fshAll" id="fshBack">‹ Torna alla pesca di adesso</button>`);
+  $("#tpB").querySelectorAll("[data-fish]").forEach(d => d.onclick = () => taFishCard(d.dataset.fish, taFishAll));
+  $("#fshBack").onclick = taFishOpen;
+}
+function taFishCard(id, back){
+  const x = PESCI.find(p => p.id === id); if (!x) return; const mese = new Date().getMonth() + 1, now = pescaOra().find(p => p.id === id);
+  const ORA = { luce: "alba e tramonto", notte: "di notte", giorno: "di giorno" };
+  const riga = (k, v) => v && v !== "—" ? `<div class="fshR"><span>${k}</span><b>${esc(v)}</b></div>` : "";
+  taPanel(x.n.toUpperCase(), `<div class="tpBox"><div class="tpScr"><div class="fshTop"><b>${esc(x.n)}</b><small>${esc(x.ven)} · <i>${esc(x.sci)}</i></small>
+      ${x.protetta ? `<p class="fshWarn">${esc(x.nota)}</p>` : now && now.sc > 0 ? `<p class="fshOk">Buon momento adesso: ${esc(now.perche.join(", "))}</p>` : `<p class="fshMeh">${x.m.includes(mese) ? "C'è in questo periodo, ma non è il momento migliore della giornata" : "Adesso non è la sua stagione"}</p>`}</div>
+      <div class="fshCal fshOne">${MESI.map((m, k) => `<i class="${x.protetta ? "pr" : (x.best || []).includes(k + 1) ? "b" : x.m.includes(k + 1) ? "s" : ""}${k + 1 === mese ? " cur" : ""}">${m}</i>`).join("")}</div></div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">COME RICONOSCERLO</div><p class="fshP">${esc(x.descr)}</p>${riga("Taglia", x.taglia)}${riga("Misura minima", x.misura)}</div></div>
+    ${x.protetta ? "" : `<div class="tpBox"><div class="tpScr"><div class="tpLab">DOVE E QUANDO</div>${riga("Dove", x.dove)}${riga("Momento", (ORA[x.ora] || "") + (x.mar ? ", con la marea che si muove" : ""))}${riga("Quando", x.quando)}</div></div>
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">COME PESCARLO</div>${riga("Tecnica", x.come)}${riga("Esche", x.esca)}</div></div>`}
+    <div class="tpBox"><div class="tpScr"><div class="tpLab">IN CUCINA</div><p class="fshP">${esc(x.cucina)}</p>${x.nota && !x.protetta ? `<p class="fshWarn">${esc(x.nota)}</p>` : ""}</div></div>
+    <button class="fshAll" id="fshBack">‹ Indietro</button>
+    <p class="tpSrc">Misure minime: Reg. (CE) 1967/2006 per il Mediterraneo. Le regole possono cambiare: in caso di dubbio chiedi alla Capitaneria di porto.</p>`);
+  $("#fshBack").onclick = back || taFishOpen;
 }
 function taStopOpen(){
   if (NAV && NAV.dest) return toast("Stai navigando verso " + (NAV.dest.name || "la destinazione"));
@@ -14277,6 +14416,163 @@ $("#taTmp").addEventListener("click", taMeteoOpen); $("#taTmp").setAttribute("ro
 $("#taHum").addEventListener("click", taUmidOpen); $("#taHum").setAttribute("role", "button"); $("#taHum").setAttribute("title", "Tocca per le previsioni dell'umidità");
 $("#taWind").addEventListener("click", taMeteoOpen); $("#taFish").addEventListener("click", taFishOpen); $("#taStop").addEventListener("click", taStopOpen);
 $("#swConn2").onclick = () => $("#swConn").click();
+/* ---------- correnti di marea: il campo si calcola dal fondale vero e dalla marea di adesso ----------
+   Fisica: con la marea che cresce l'acqua entra dalle tre bocche di porto e riempie la laguna; con la marea che cala esce.
+   Ogni cella della laguna si alza o si abbassa alla stessa velocità della marea; la portata la porta la rete dei canali,
+   che conduce tanto più quanto è profonda (Manning, h^5/3). Si risolve la continuità sulla griglia dei fondali (150 m)
+   e la velocità è portata / profondità: forte alle bocche e nei canali profondi, debole sui bassifondi, con gli spartiacque
+   tra i bacini che vengono fuori da soli. Il verso e l'intensità seguono la marea prevista minuto per minuto. */
+// risolve il campo della corrente di marea: continuità con ritenzione uniforme, conduttanza ∝ h^(5/3) (Manning)
+function corrSolve(P){
+  const { W, H, z, tide, inlets, dx } = P, N = W * H, h = new Float32Array(N), wet = new Uint8Array(N);
+  // 1) acqua: celle con fondale noto e bagnate con la marea di adesso; buchi piccoli dei dati riempiti come bassofondo
+  for (let i = 0; i < N; i++){ const v = z[i]; if (v === v){ h[i] = v + tide; wet[i] = h[i] > 0.05 ? 1 : 0; } }
+  const R = 3, near = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const i = y * W + x; if (z[i] === z[i]) continue; let n = 0, t = 0;
+    for (let yy = Math.max(0, y - R); yy <= Math.min(H - 1, y + R) && !n; yy++) for (let xx = Math.max(0, x - R); xx <= Math.min(W - 1, x + R); xx++){ const j = yy * W + xx; if (z[j] === z[j]){ n++; break; } }
+    if (!n) continue;
+    // riempi solo se c'è acqua da almeno due lati opposti (un buco, non la costa)
+    const side = (dx_, dy_) => { for (let k = 1; k <= R; k++){ const xx = x + dx_ * k, yy = y + dy_ * k; if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false; const j = yy * W + xx; if (z[j] === z[j]) return true; } return false; };
+    if ((side(1, 0) && side(-1, 0)) || (side(0, 1) && side(0, -1))) near[i] = 1; }
+  for (let i = 0; i < N; i++) if (near[i]){ h[i] = 0.3 + tide; wet[i] = h[i] > 0.05 ? 1 : 0; }
+  // 2) bocche di porto: livello del mare fisso (condizione al contorno); oltre la bocca, verso il mare, niente
+  const D = new Uint8Array(N);
+  for (const b of inlets){ let n = 0;
+    const mark = (cx, cy, r) => { for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(W - 1, cx + r); x++){
+      const i = y * W + x; if (!wet[i]) continue; const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+      if (x > cx + 1 && Math.abs(y - cy) <= r * 1.5 && d2 < (r * 3) ** 2 && d2 > r * r) wet[i] = 0;   // il mare oltre la bocca
+      else if (d2 <= r * r){ D[i] = 1; n++; } } };
+    mark(b.x, b.y, b.r);
+    if (!n){ let best = -1, bd = 1e9;   // la bocca cade fuori dai dati: la cella d'acqua più vicina
+      for (let y = Math.max(0, b.y - 25); y <= Math.min(H - 1, b.y + 25); y++) for (let x = Math.max(0, b.x - 25); x <= Math.min(W - 1, b.x + 25); x++){ const i = y * W + x; if (!wet[i]) continue; const d = (x - b.x) ** 2 + (y - b.y) ** 2; if (d < bd){ bd = d; best = i; } }
+      if (best >= 0) mark(best % W, (best / W) | 0, b.r); } }
+  // 3) solo l'acqua collegata a una bocca
+  const keep = new Uint8Array(N), st = []; for (let i = 0; i < N; i++) if (D[i] && wet[i]){ keep[i] = 1; st.push(i); }
+  while (st.length){ const i = st.pop(), x = i % W; for (const j of [i - 1, i + 1, i - W, i + W]){ if (j < 0 || j >= N || keep[j] || !wet[j]) continue; if ((j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue; keep[j] = 1; if (!D[j]) st.push(j); } }
+  // 4) conduttanza e soluzione (SOR rosso-nero); sorgente: ogni cella si riempie alla stessa velocità (1 m/s, poi si scala)
+  const k = new Float32Array(N); for (let i = 0; i < N; i++) if (keep[i]) k[i] = Math.pow(Math.max(0.1, h[i]), 5 / 3);
+  const kf = (a, b) => keep[b] ? 2 * k[a] * k[b] / (k[a] + k[b]) : 0;
+  const idx = []; for (let i = 0; i < N; i++) if (keep[i] && !D[i]) idx.push(i);
+  const M = idx.length, I = new Int32Array(idx), KE = new Float32Array(M), KW = new Float32Array(M), KN = new Float32Array(M), KS = new Float32Array(M), KT = new Float32Array(M), col = new Uint8Array(M);
+  for (let m = 0; m < M; m++){ const i = I[m], x = i % W, y = (i / W) | 0;
+    KE[m] = x < W - 1 ? kf(i, i + 1) : 0; KW[m] = x > 0 ? kf(i, i - 1) : 0; KS[m] = y < H - 1 ? kf(i, i + W) : 0; KN[m] = y > 0 ? kf(i, i - W) : 0;
+    KT[m] = KE[m] + KW[m] + KS[m] + KN[m]; col[m] = (x + y) & 1; }
+  // gradiente coniugato con precondizionatore diagonale: A·phi = -S (A simmetrica, definita positiva grazie alle bocche)
+  const S = dx * dx, NB = new Int32Array(M * 4).fill(-1), pos = new Int32Array(N).fill(-1);
+  for (let m = 0; m < M; m++) pos[I[m]] = m;
+  for (let m = 0; m < M; m++){ const i = I[m]; NB[m * 4] = KE[m] ? pos[i + 1] : -1; NB[m * 4 + 1] = KW[m] ? pos[i - 1] : -1; NB[m * 4 + 2] = KS[m] ? pos[i + W] : -1; NB[m * 4 + 3] = KN[m] ? pos[i - W] : -1; }
+  const KK = [KE, KW, KS, KN];
+  const Ax = (p, out) => { for (let m = 0; m < M; m++){ let s = KT[m] * p[m]; for (let q = 0; q < 4; q++){ const n = NB[m * 4 + q]; if (n >= 0) s -= KK[q][m] * p[n]; } out[m] = s; } };
+  const x = new Float64Array(M), r = new Float64Array(M), zz = new Float64Array(M), p = new Float64Array(M), Ap = new Float64Array(M);
+  for (let m = 0; m < M; m++){ r[m] = -S; zz[m] = KT[m] ? r[m] / KT[m] : 0; p[m] = zz[m]; }
+  let rz = 0; for (let m = 0; m < M; m++) rz += r[m] * zz[m]; const r0 = Math.sqrt(M) * S, iters = P.iters || 2000;
+  for (let it = 0; it < iters; it++){
+    Ax(p, Ap); let pAp = 0; for (let m = 0; m < M; m++) pAp += p[m] * Ap[m]; if (!pAp) break; const al = rz / pAp; let rr = 0;
+    for (let m = 0; m < M; m++){ x[m] += al * p[m]; r[m] -= al * Ap[m]; rr += r[m] * r[m]; }
+    if (Math.sqrt(rr) < 1e-5 * r0) break;
+    let rz2 = 0; for (let m = 0; m < M; m++){ zz[m] = KT[m] ? r[m] / KT[m] : 0; rz2 += r[m] * zz[m]; } const be = rz2 / rz; rz = rz2;
+    for (let m = 0; m < M; m++) p[m] = zz[m] + be * p[m];
+  }
+  const phi = new Float64Array(N); for (let m = 0; m < M; m++) phi[I[m]] = x[m];
+  // 5) velocità (m/s per 1 m/s di variazione del livello): flusso per unità di larghezza / profondità
+  const u = new Float32Array(N), v = new Float32Array(N);
+  for (let i = 0; i < N; i++){ if (!keep[i]) continue; const x = i % W, y = (i / W) | 0;
+    const fe = x < W - 1 && keep[i + 1] ? kf(i, i + 1) * (phi[i] - phi[i + 1]) / dx : 0, fw = x > 0 && keep[i - 1] ? kf(i, i - 1) * (phi[i - 1] - phi[i]) / dx : 0;
+    const fs = y < H - 1 && keep[i + W] ? kf(i, i + W) * (phi[i] - phi[i + W]) / dx : 0, fn = y > 0 && keep[i - W] ? kf(i, i - W) * (phi[i - W] - phi[i]) / dx : 0;
+    const hh = Math.max(0.2, h[i]); u[i] = (fe + fw) / 2 / hh; v[i] = -(fs + fn) / 2 / hh; }   // v positivo = verso nord
+  return { u, v, keep };
+}
+const CORR_BOCCHE = [{ n: "Lido", lat: 45.4195, lng: 12.4325 }, { n: "Malamocco", lat: 45.3345, lng: 12.3435 }, { n: "Chioggia", lat: 45.2330, lng: 12.3160 }];
+const CORR = { f: null, busy: false, at: 0, tide: null, rate: 0, rateAt: 0, cv: null, g: null, P: [], raf: 0, last: 0, moved: true };
+function corrBuild(){
+  if (CORR.busy) return;
+  if (!FG.ready){ if (!FG.busy) buildFondoGrid(corrBuild); else setTimeout(corrBuild, 1500); return; }
+  CORR.busy = true;
+  const W = Math.floor(FG.W / 2), H = Math.floor(FG.H / 2), z = new Float32Array(W * H);   // griglia da 150 m
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ let s = 0, n = 0;
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]){ const v = FG.z[(2 * y + b) * FG.W + 2 * x + a]; if (v === v){ s += v; n++; } }
+    z[y * W + x] = n >= 2 ? s / n : NaN; }
+  const tide = ((tideNow() ?? 30) / 100), dLat = (FG.lat0 - FG.lat1) / H, dLng = (FG.lng1 - FG.lng0) / W;
+  const inlets = CORR_BOCCHE.map(b => ({ x: Math.floor((b.lng - FG.lng0) / dLng), y: Math.floor((FG.lat0 - b.lat) / dLat), r: 5 }));
+  const P = { W, H, z, tide, inlets, dx: 150, iters: 2500 }, P2 = Object.assign({}, P, { z: z.slice() });   // copia per il calcolo senza worker
+  const fine = r => { CORR.f = { W, H, u: r.u, v: r.v, keep: r.keep, dLat, dLng }; CORR.tide = tide; CORR.at = Date.now(); CORR.busy = false; CORR.P = []; };
+  try{
+    const wk = new Worker(URL.createObjectURL(new Blob([corrSolve.toString() + "\nonmessage = e => { const r = corrSolve(e.data); postMessage(r, [r.u.buffer, r.v.buffer, r.keep.buffer]); };"], { type: "text/javascript" })));
+    wk.onmessage = e => { fine(e.data); wk.terminate(); }; wk.onerror = () => { wk.terminate(); fine(corrSolve(P2)); };
+    wk.postMessage(P, [z.buffer]);
+  }catch(e){ setTimeout(() => fine(corrSolve(P2)), 50); }
+}
+// quanto sale (positivo) o scende la marea adesso, in m/s
+function corrRate(){
+  if (Date.now() - CORR.rateAt < 30000) return CORR.rate; CORR.rateAt = Date.now();
+  let r = 0; try{ const a = tideAt(Date.now() - 5 * 60000), b = tideAt(Date.now() + 5 * 60000); if (a != null && b != null) r = (b - a) / 100 / 600; }catch(e){}
+  CORR.rate = r; return r;
+}
+// velocità della corrente (m/s, est e nord) in un punto, interpolata
+function corrAt(lat, lng){
+  const F = CORR.f; if (!F) return null; const fx = (lng - FG.lng0) / F.dLng - .5, fy = (FG.lat0 - lat) / F.dLat - .5, x = Math.floor(fx), y = Math.floor(fy);
+  if (x < 0 || y < 0 || x >= F.W - 1 || y >= F.H - 1) return null; const i = y * F.W + x;
+  if (!F.keep[i] && !F.keep[i + 1] && !F.keep[i + F.W] && !F.keep[i + F.W + 1]) return null;
+  const tx = fx - x, ty = fy - y, w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], ii = [i, i + 1, i + F.W, i + F.W + 1];
+  let u = 0, v = 0, ws = 0; for (let k = 0; k < 4; k++) if (F.keep[ii[k]]){ u += F.u[ii[k]] * w[k]; v += F.v[ii[k]] * w[k]; ws += w[k]; }
+  if (!ws) return null; const r = corrRate(); u = u / ws * r; v = v / ws * r; const s = Math.hypot(u, v);
+  if (s > 2.5){ u *= 2.5 / s; v *= 2.5 / s; } return [u, v];
+}
+function corrOn(){ return LY.correnti === true && appMode === "nautica" && !GM && !!map; }
+function corrToggle(){
+  if (LY.correnti){ if (!CORR.f) { toast("Calcolo le correnti dal fondale della laguna…"); corrBuild(); } corrLoop(); }
+  else corrHide();
+}
+function corrHide(){ cancelAnimationFrame(CORR.raf); CORR.raf = 0; if (CORR.cv) CORR.cv.style.display = "none"; const l = $("#corrLbl"); if (l) l.remove(); }
+function corrLoop(){
+  if (CORR.raf) return;
+  const frame = t => {
+    CORR.raf = requestAnimationFrame(frame);
+    if (!corrOn() || document.hidden){ if (CORR.cv) CORR.cv.style.display = "none"; const l = $("#corrLbl"); if (l) l.style.display = "none"; if (!LY.correnti) corrHide(); return; }
+    if (!CORR.cv){ const c = document.createElement("canvas"); c.id = "corrCv"; map.getContainer().appendChild(c); CORR.cv = c; CORR.g = c.getContext("2d");
+      map.on("move", () => { CORR.moved = true; }); }
+    const cv = CORR.cv, dpr = Math.min(devicePixelRatio || 1, 2), Wc = map.getContainer().clientWidth, Hc = map.getContainer().clientHeight;
+    if (cv.width !== Math.round(Wc * dpr) || cv.height !== Math.round(Hc * dpr)){ cv.width = Math.round(Wc * dpr); cv.height = Math.round(Hc * dpr); CORR.moved = true; }
+    cv.style.display = "block";
+    // ogni 20 minuti, o se la marea è cambiata di 25 cm, il campo si ricalcola (cambiano le profondità)
+    if (!CORR.busy && (!CORR.f || Date.now() - CORR.at > 20 * 60000 || Math.abs(((tideNow() ?? 30) / 100) - CORR.tide) > 0.25)) corrBuild();
+    corrLabel();
+    const g = CORR.g; if (!CORR.f) return;
+    const dt = Math.min(0.05, (t - (CORR.last || t)) / 1000); CORR.last = t;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (CORR.moved){ g.clearRect(0, 0, Wc, Hc); CORR.moved = false; }
+    else { g.globalCompositeOperation = "destination-in"; g.fillStyle = "rgba(0,0,0,0.93)"; g.fillRect(0, 0, Wc, Hc); g.globalCompositeOperation = "source-over"; }
+    // particelle: si muovono sul campo; 1 m/s = circa 40 pixel al secondo a qualsiasi zoom
+    const b = map.getBounds(), c = map.getCenter(), mpp = 40075016.7 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom())), A = 40 * mpp;
+    const N = Math.min(2600, Math.round(Wc * Hc / 260));
+    while (CORR.P.length < N) CORR.P.push({ age: 999 });
+    if (CORR.P.length > N) CORR.P.length = N;
+    g.lineCap = "round";
+    for (const p of CORR.P){
+      if (p.age > p.max || p.lat == null){ p.age = 0; p.max = 40 + Math.random() * 70; p.lat = null;
+        for (let k = 0; k < 12; k++){ const la = b.getSouth() + Math.random() * (b.getNorth() - b.getSouth()), lo = b.getWest() + Math.random() * (b.getEast() - b.getWest()), q = corrAt(la, lo);
+          if (q && Math.hypot(q[0], q[1]) > 0.008){ p.lat = la; p.lng = lo; break; } }
+        if (p.lat == null){ p.age = p.max - 5; continue; } }
+      const q = corrAt(p.lat, p.lng); if (!q){ p.age = 999; continue; }
+      const s = Math.hypot(q[0], q[1]), a0 = map.project([p.lng, p.lat]);
+      p.lat += q[1] * A * dt / 111320; p.lng += q[0] * A * dt / (111320 * Math.cos(p.lat * Math.PI / 180)); p.age++;
+      const a1 = map.project([p.lng, p.lat]);
+      // colore dalla velocità: azzurro tenue sotto 10 cm/s, poi sempre più bianco e spesso fino a 1 m/s e oltre
+      const f = Math.min(1, s / 1.0), al = Math.min(1, p.age / 8, (p.max - p.age) / 10) * (0.35 + 0.6 * f);
+      g.strokeStyle = `rgba(${Math.round(120 + 135 * f)},${Math.round(200 + 55 * f)},255,${al.toFixed(2)})`; g.lineWidth = 1 + 1.6 * f;
+      g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(a1.x, a1.y); g.stroke();
+    }
+  };
+  CORR.raf = requestAnimationFrame(frame);
+}
+function corrLabel(){
+  let l = $("#corrLbl"); if (!l){ l = document.createElement("div"); l.id = "corrLbl"; $("#v-map").appendChild(l); }
+  l.style.display = "block"; const r = corrRate(), cmh = Math.round(Math.abs(r) * 360000);
+  const t = !CORR.f ? "Calcolo le correnti…" : Math.abs(r) < 0.000014 ? "Marea stanca · corrente quasi ferma" : r > 0 ? `<i>▲</i> Marea che cresce (${cmh} cm/h) · l'acqua entra dalle bocche` : `<i>▼</i> Marea che cala (${cmh} cm/h) · l'acqua esce dalle bocche`;
+  if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = t; }
+}
+setTimeout(() => { if (LY.correnti) corrToggle(); }, 6000);
+
 
 // impostazioni (colore luci, ordine tasti): tieni premuto il logo
 (function(){ const L = $("#swp .taLogo"); let t = null;
