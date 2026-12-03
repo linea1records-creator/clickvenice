@@ -2469,7 +2469,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.88</p>
+      <p class="sub">clickVenice · versione 4.89</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -14432,7 +14432,7 @@ function taStopOpen(){
 }
 $("#taTmp").addEventListener("click", taMeteoOpen); $("#taTmp").setAttribute("role", "button"); $("#taTmp").setAttribute("title", "Tocca per il meteo e le previsioni");
 $("#taHum").addEventListener("click", taUmidOpen); $("#taHum").setAttribute("role", "button"); $("#taHum").setAttribute("title", "Tocca per le previsioni dell'umidità");
-$("#taWind").addEventListener("click", taMeteoOpen); $("#taFish").addEventListener("click", taFishOpen); $("#taStop").addEventListener("click", taStopOpen);
+$("#taWind").addEventListener("click", () => taVentoOpen()); $("#taFish").addEventListener("click", taFishOpen); $("#taStop").addEventListener("click", taStopOpen);
 $("#swConn2").onclick = () => $("#swConn").click();
 /* ---------- correnti di marea: il campo si calcola dal fondale vero e dalla marea di adesso ----------
    Fisica: con la marea che cresce l'acqua entra dalle tre bocche di porto e riempie la laguna; con la marea che cala esce.
@@ -14443,16 +14443,8 @@ $("#swConn2").onclick = () => $("#swConn").click();
 // risolve il campo della corrente di marea: continuità con ritenzione uniforme, conduttanza ∝ h^(5/3) (Manning)
 function corrSolve(P){
   const { W, H, z, tide, inlets, dx } = P, N = W * H, h = new Float32Array(N), wet = new Uint8Array(N);
-  // 1) acqua: celle con fondale noto e bagnate con la marea di adesso; buchi piccoli dei dati riempiti come bassofondo
+  // 1) acqua: celle con fondale noto e bagnate con la marea di adesso (terra e buchi già sistemati con la maschera dell'acqua)
   for (let i = 0; i < N; i++){ const v = z[i]; if (v === v){ h[i] = v + tide; wet[i] = h[i] > 0.05 ? 1 : 0; } }
-  const R = 3, near = new Uint8Array(N);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const i = y * W + x; if (z[i] === z[i]) continue; let n = 0, t = 0;
-    for (let yy = Math.max(0, y - R); yy <= Math.min(H - 1, y + R) && !n; yy++) for (let xx = Math.max(0, x - R); xx <= Math.min(W - 1, x + R); xx++){ const j = yy * W + xx; if (z[j] === z[j]){ n++; break; } }
-    if (!n) continue;
-    // riempi solo se c'è acqua da almeno due lati opposti (un buco, non la costa)
-    const side = (dx_, dy_) => { for (let k = 1; k <= R; k++){ const xx = x + dx_ * k, yy = y + dy_ * k; if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false; const j = yy * W + xx; if (z[j] === z[j]) return true; } return false; };
-    if ((side(1, 0) && side(-1, 0)) || (side(0, 1) && side(0, -1))) near[i] = 1; }
-  for (let i = 0; i < N; i++) if (near[i]){ h[i] = 0.3 + tide; wet[i] = h[i] > 0.05 ? 1 : 0; }
   // 2) bocche di porto: livello del mare fisso (condizione al contorno); oltre la bocca, verso il mare, niente
   const D = new Uint8Array(N);
   for (const b of inlets){ let n = 0;
@@ -14505,11 +14497,12 @@ const CORR = { f: null, busy: false, at: 0, tide: null, rate: 0, rateAt: 0, cv: 
 function corrBuild(){
   if (CORR.busy) return;
   if (!FG.ready){ if (!FG.busy) buildFondoGrid(corrBuild); else setTimeout(corrBuild, 1500); return; }
+  if (!WMASK.m){ if (!WMASK.busy) buildWaterMask(corrBuild); else setTimeout(corrBuild, 1500); return; }
   CORR.busy = true;
-  const W = Math.floor(FG.W / 2), H = Math.floor(FG.H / 2), z = new Float32Array(W * H);   // griglia da 150 m
+  const zf = corrDepths(), W = Math.floor(FG.W / 2), H = Math.floor(FG.H / 2), z = new Float32Array(W * H);   // griglia da 150 m
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ let s = 0, n = 0;
-    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]){ const v = FG.z[(2 * y + b) * FG.W + 2 * x + a]; if (v === v){ s += v; n++; } }
-    z[y * W + x] = n >= 2 ? s / n : NaN; }
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]){ const v = zf[(2 * y + b) * FG.W + 2 * x + a]; if (v === v){ s += v; n++; } }
+    z[y * W + x] = n >= 3 ? s / n : NaN; }
   const tide = ((tideNow() ?? 30) / 100), dLat = (FG.lat0 - FG.lat1) / H, dLng = (FG.lng1 - FG.lng0) / W;
   const inlets = CORR_BOCCHE.map(b => ({ x: Math.floor((b.lng - FG.lng0) / dLng), y: Math.floor((FG.lat0 - b.lat) / dLat), r: 5 }));
   const P = { W, H, z, tide, inlets, dx: 150, iters: 2500 }, P2 = Object.assign({}, P, { z: z.slice() });   // copia per il calcolo senza worker
@@ -14530,7 +14523,8 @@ function corrRate(){
 function corrAt(lat, lng){
   const F = CORR.f; if (!F) return null; const fx = (lng - FG.lng0) / F.dLng - .5, fy = (FG.lat0 - lat) / F.dLat - .5, x = Math.floor(fx), y = Math.floor(fy);
   if (x < 0 || y < 0 || x >= F.W - 1 || y >= F.H - 1) return null; const i = y * F.W + x;
-  if (!F.keep[i] && !F.keep[i + 1] && !F.keep[i + F.W] && !F.keep[i + F.W + 1]) return null;
+  const cx = Math.round(fx), cy = Math.round(fy); if (!F.keep[cy * F.W + cx]) return null;   // la cella più vicina deve essere acqua
+  if (wmLand(lat, lng)) return null;
   const tx = fx - x, ty = fy - y, w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], ii = [i, i + 1, i + F.W, i + F.W + 1];
   let u = 0, v = 0, ws = 0; for (let k = 0; k < 4; k++) if (F.keep[ii[k]]){ u += F.u[ii[k]] * w[k]; v += F.v[ii[k]] * w[k]; ws += w[k]; }
   if (!ws) return null; const r = corrRate(); u = u / ws * r; v = v / ws * r; const s = Math.hypot(u, v);
@@ -14590,6 +14584,102 @@ function corrLabel(){
   if (l.dataset.t !== t){ l.dataset.t = t; l.innerHTML = t; }
 }
 setTimeout(() => { if (LY.correnti) corrToggle(); }, 6000);
+/* ---------- maschera dell'acqua per le correnti: i poligoni dell'acqua di OpenStreetMap su tutta la laguna ----------
+   La carta dei fondali è interpolata dai punti scandagliati e "sborda" fino a 480 m sulla terra (isole, rive, Venezia).
+   Per sapere dove c'è davvero acqua si apre per un attimo una mappa invisibile su tutta la laguna (livello 11),
+   si prendono i poligoni dell'acqua e si disegnano su una griglia da 75 m, la stessa dei fondali. Tenuta in memoria sul telefono. */
+const WMASK = { m: null, busy: false };
+(() => { try{ const c = store.get("ln_wmask1", null); if (c && c.n === 491 * 619){ const bin = atob(c.b), m = new Uint8Array(c.n); for (let i = 0; i < c.n; i++) m[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1; WMASK.m = m; } }catch(e){} })();
+function buildWaterMask(done){
+  if (WMASK.busy) return; WMASK.busy = true;
+  const W = 491, H = 619, lat0 = 45.6, lat1 = 45.18, lng0 = 12.15, lng1 = 12.62;
+  const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:1400px;height:1720px;opacity:0;pointer-events:none;z-index:-1";
+  document.body.appendChild(box);
+  let mm = null, fatto = false;
+  const fine = ok => { if (fatto) return; fatto = true; try{
+      if (ok){ const F = mm.querySourceFeatures("openmaptiles", { sourceLayer: "water" });
+        if (F.length){ const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.fillStyle = "#000";
+          const px = lo => (lo - lng0) / (lng1 - lng0) * W, py = la => (lat0 - la) / (lat0 - lat1) * H;
+          F.forEach(f => { const geo = f.geometry, P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+            P.forEach(rings => { g.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la)))); g.closePath(); g.fill("evenodd"); }); });
+          const D = g.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) m[i] = D[i * 4 + 3] > 127 ? 1 : 0;
+          WMASK.m = m;
+          try{ const by = new Uint8Array(Math.ceil(m.length / 8)); for (let i = 0; i < m.length; i++) if (m[i]) by[i >> 3] |= 1 << (i & 7);
+            let b = ""; for (let i = 0; i < by.length; i += 8192) b += String.fromCharCode.apply(null, by.subarray(i, i + 8192)); store.set("ln_wmask1", { n: m.length, b: btoa(b) }); }catch(e){} } } }catch(e){}
+    try{ mm.remove(); }catch(e){} box.remove(); WMASK.busy = false;
+    if (!WMASK.m){ WMASK.m = new Uint8Array(W * H).fill(255); }   // non riuscita: si usa solo la carta dei fondali
+    done && done(); };
+  try{ mm = new maplibregl.Map({ container: box, style: STYLE_VECTOR, bounds: [[lng0, lat1], [lng1, lat0]], pixelRatio: 1, interactive: false, attributionControl: false, fadeDuration: 0 });
+    mm.once("idle", () => fine(true)); setTimeout(() => fine(mm && mm.loaded()), 25000);
+  }catch(e){ fine(false); }
+}
+// la terra secondo la maschera (o la maschera precisa da 2 m dove le tessere sono già scaricate)
+function wmLand(lat, lng){
+  try{ const w = wmAt(lat, lng); if (w === false) return true; if (w === true) return false; }catch(e){}
+  const m = WMASK.m; if (!m) return false; const y = Math.floor((45.6 - lat) / 0.42 * 619), x = Math.floor((lng - 12.15) / 0.47 * 491);
+  if (x < 0 || y < 0 || x >= 491 || y >= 619) return false; return m[y * 491 + x] === 0;
+}
+// profondità per il calcolo: niente terra; dove la maschera dice acqua ma la carta non ha dati, bassofondo (0,5 m)
+// solo se il buco è chiuso tra acqua nota (così non si riempie il mare fuori dai litorali)
+function corrDepths(){
+  const W = FG.W, H = FG.H, m = WMASK.m, z = new Float32Array(FG.z), K = 25;
+  if (!m || m.length !== W * H) return z;
+  for (let i = 0; i < W * H; i++) if (m[i] === 0) z[i] = NaN;
+  const known = i => FG.z[i] === FG.z[i];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const i = y * W + x; if (m[i] !== 1 || known(i)) continue;
+    let e = 0, w = 0, n = 0, s = 0;
+    for (let k = 1; k <= K && !(e && w); k++){ if (!e && x + k < W && known(i + k)) e = 1; if (!w && x - k >= 0 && known(i - k)) w = 1; }
+    if (!(e && w)) for (let k = 1; k <= K && !(n && s); k++){ if (!s && y + k < H && known(i + k * W)) s = 1; if (!n && y - k >= 0 && known(i - k * W)) n = 1; }
+    if ((e && w) || (n && s)) z[i] = 0.5; }
+  return z;
+}
+
+/* ---------- vento sulla laguna: mappa minimale con i venti di adesso in 25 punti ---------- */
+const VLAT = [45.22, 45.30, 45.38, 45.46, 45.54], VLNG = [12.22, 12.30, 12.38, 12.46, 12.54];
+let VW = null, vwAt = 0;
+async function loadVentoGrid(){
+  if (VW && Date.now() - vwAt < 10 * 60000) return VW;
+  const la = [], lo = []; VLAT.forEach(a => VLNG.forEach(b => { la.push(a); lo.push(b); }));
+  const j = await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${la.join(",")}&longitude=${lo.join(",")}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FRome`, {}, 15000).then(r => r.json());
+  const A = Array.isArray(j) ? j : [j]; if (!A.length || !A[0].current) throw new Error("vento");
+  VW = A.map((x, k) => ({ lat: la[k], lng: lo[k], w: x.current.wind_speed_10m, d: x.current.wind_direction_10m, g: x.current.wind_gusts_10m })); vwAt = Date.now(); return VW;
+}
+const VCOL = [[3, "#8d96a0", "calma"], [12, "#4ea3ff", "debole"], [20, "#22c55e", "moderato"], [30, "#ffd23f", "teso"], [40, "#ff8a1f", "forte"], [999, "#ff2a1f", "burrasca"]];
+const vCol = w => VCOL.find(c => w < c[0]);
+async function taVentoOpen(){
+  taPanel("VENTO SULLA LAGUNA", `<div class="tpBox"><div class="tpScr"><div class="tpLab" id="vwHd">Carico i venti…</div><canvas id="vwC" style="width:100%;aspect-ratio:491/619;display:block;border-radius:10px"></canvas>
+    <div class="fshLeg" id="vwLeg">${VCOL.map(c => `<span><i style="background:${c[1]}"></i>${c[2]}</span>`).join("")}</div></div></div>
+    <p class="tpSrc">Vento a 10 m in 25 punti della laguna · Open-Meteo, aggiornato ogni 10 minuti</p>`);
+  if (!WMASK.m && !WMASK.busy) buildWaterMask(() => { if ($("#vwC")) vwDraw(); });
+  try{ await loadVentoGrid(); }catch(e){ const h = $("#vwHd"); if (h) h.textContent = "Vento non disponibile: controlla la connessione."; return; }
+  vwDraw();
+}
+function vwDraw(){
+  const c = $("#vwC"); if (!c || !VW) return; const dpr = Math.min(devicePixelRatio || 1, 2), Wc = c.clientWidth, Hc = Math.round(Wc * 619 / 491); c.style.height = Hc + "px"; c.width = Wc * dpr; c.height = Hc * dpr;
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const X = lo => (lo - 12.15) / 0.47 * Wc, Y = la => (45.6 - la) / 0.42 * Hc;
+  // mappa minimale: solo acqua e terra
+  g.fillStyle = "#16181b"; g.fillRect(0, 0, Wc, Hc);
+  const m = WMASK.m && WMASK.m[0] !== 255 ? WMASK.m : null, sx = Wc / 491, sy = Hc / 619;
+  g.fillStyle = "#1f3a4d";
+  for (let y = 0; y < 619; y++) for (let x = 0; x < 491; x++){ const i = y * 491 + x; if (m ? m[i] === 1 : FG.z && FG.z[i] === FG.z[i]) g.fillRect(x * sx, y * sy, sx + .6, sy + .6); }
+  // frecce: puntano dove va il vento; lunghe e spesse quanto è forte
+  let sw = 0, sx2 = 0, sy2 = 0, gm = 0;
+  VW.forEach(p => { const x = X(p.lng), y = Y(p.lat), [lim, col] = vCol(p.w); sw += p.w; gm = Math.max(gm, p.g || 0);
+    const r = (p.d + 180) * Math.PI / 180; sx2 += Math.sin(p.d * Math.PI / 180) * p.w; sy2 += Math.cos(p.d * Math.PI / 180) * p.w;
+    g.save(); g.translate(x, y);
+    if (p.w < 3){ g.fillStyle = col; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill(); g.restore(); return; }
+    g.rotate(r); const L = 10 + Math.min(34, p.w * 0.9), Wd = 2 + Math.min(4, p.w / 10);
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = Wd; g.shadowColor = col; g.shadowBlur = 6; g.lineCap = "round";
+    g.beginPath(); g.moveTo(0, L / 2); g.lineTo(0, -L / 2 + 4); g.stroke();
+    g.beginPath(); g.moveTo(0, -L / 2 - 4); g.lineTo(-Wd - 3, -L / 2 + 5); g.lineTo(Wd + 3, -L / 2 + 5); g.closePath(); g.fill();
+    g.restore();
+    g.fillStyle = "#eef1f4"; g.font = "800 11px system-ui"; g.textAlign = "center"; g.shadowBlur = 0; g.fillText(Math.round(p.w), x, y + L / 2 + 14 > Hc ? y - 18 : y + 22 + Math.min(17, p.w * .45));
+  });
+  const md = (Math.atan2(sx2, sy2) * 180 / Math.PI + 360) % 360, avg = sw / VW.length;
+  const h = $("#vwHd"); if (h) h.textContent = avg < 3 ? "CALMA SULLA LAGUNA" : `${ventoNome(md).toUpperCase()} · MEDIA ${Math.round(avg)} KM/H${gm ? " · RAFFICHE FINO A " + Math.round(gm) : ""}`;
+}
+
 /* ---------- dove corre di più l'acqua: mappa colorata della velocità, punti più forti e orari dei picchi ---------- */
 const CR_COL = [[0.15, [40, 120, 255, 0]], [0.25, [40, 140, 255, 110]], [0.45, [0, 210, 230, 160]], [0.7, [255, 220, 60, 185]], [1.0, [255, 120, 30, 205]], [1.5, [230, 30, 30, 220]]];
 function crColor(sp){ if (sp < CR_COL[0][0]) return null; for (let k = 1; k < CR_COL.length; k++) if (sp < CR_COL[k][0]){ const [a, ca] = CR_COL[k - 1], [b, cb] = CR_COL[k], f = (sp - a) / (b - a); return ca.map((c, i) => Math.round(c + (cb[i] - c) * f)); } return CR_COL[CR_COL.length - 1][1]; }
