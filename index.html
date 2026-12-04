@@ -23,6 +23,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
   // solo iPhone/iPad: classi per le correzioni di schermo intero e barra in basso (Android resta com'è)
   (function(){ var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1658,6 +1659,166 @@
   .spcard.sv small{display:block;font-size:12.5px;line-height:1.35;color:#13294b;opacity:.72;margin-top:1px}
   .spcard.sv .svLink{font-style:normal;color:#d96b43;font-weight:700;opacity:1}
   .spcard.sv .svPrice{flex:0 0 auto;font-style:normal;font-size:12px;font-weight:800;color:#13294b;background:#f4f1ea;border-radius:99px;padding:5px 9px;white-space:nowrap}
+  #v-ship,#v-ship #shipScroll.lightv{
+      --brand:#FF5500; --brand-2:#FF7A33; --brand-ink:#fff;
+      --r-xl:26px; --r-lg:20px; --r-md:14px; --r-sm:10px;
+      --ease:cubic-bezier(.2,.8,.2,1);
+      --font:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    }
+    #v-ship[data-theme="dark"],#v-ship[data-theme="dark"] #shipScroll.lightv{
+      --bg:#0B0C0E; --page:#050506; --surface:#15171B; --surface-2:#1C1F24; --surface-3:#24282E;
+      --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
+      --text:#F4F5F7; --text-2:#A3A9B3; --text-3:#6E747E;
+      --brand-soft:rgba(255,85,0,.14); --shadow:0 18px 40px rgba(0,0,0,.45);
+      --scrim:rgba(0,0,0,.55); --nav:rgba(13,14,17,.86);
+      --ok:#3DD68C; --ok-soft:rgba(61,214,140,.13); --wait:#F5B83D; --wait-soft:rgba(245,184,61,.13); --info:#62A8FF; --info-soft:rgba(98,168,255,.14);
+    }
+    #v-ship[data-theme="light"],#v-ship[data-theme="light"] #shipScroll.lightv{
+      --bg:#F4F4F2; --page:#E7E7E4; --surface:#FFFFFF; --surface-2:#F1F1EE; --surface-3:#E6E6E2;
+      --line:rgba(16,18,22,.07); --line-2:rgba(16,18,22,.12);
+      --text:#121418; --text-2:#5A606B; --text-3:#8D929B;
+      --brand-soft:rgba(255,85,0,.10); --shadow:0 14px 34px rgba(20,22,26,.12);
+      --scrim:rgba(18,20,24,.38); --nav:rgba(255,255,255,.88);
+      --ok:#12A361; --ok-soft:rgba(18,163,97,.11); --wait:#C98A06; --wait-soft:rgba(201,138,6,.12); --info:#2A72D8; --info-soft:rgba(42,114,216,.10);
+    }
+  
+    
+  #v-ship .sv5 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+  #v-ship .sv5 .brand{font-weight:800;font-size:19px;letter-spacing:-.03em}
+  #v-ship .sv5 .brand span{color:var(--brand)}
+  #v-ship .sv5 .top-r{display:flex;gap:8px;align-items:center}
+  #v-ship .sv5 .icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--text-2);transition:transform .2s var(--ease),background .2s,color .2s}
+  #v-ship .sv5 .icon-btn:active{transform:scale(.92)}
+  #v-ship .sv5 .icon-btn .ic{width:19px;height:19px}
+  #v-ship .sv5 .theme .sun{display:none}
+  #v-ship[data-theme="light"] .sv5 .theme .sun{display:block}
+  #v-ship[data-theme="light"] .sv5 .theme .moon{display:none}
+  #v-ship .sv5 .title-row{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+  #v-ship .sv5 h1{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.04em}
+  #v-ship .sv5 .sub{margin-top:8px;font-size:13.5px;color:var(--text-2);font-weight:500}
+  #v-ship .sv5 .badge-live{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--text-2);white-space:nowrap}
+  #v-ship .sv5 .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+  #v-ship .sv5 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -18px 20px;padding:2px 18px;scroll-padding-inline:18px;scrollbar-width:none;scroll-snap-type:x proximity}
+  #v-ship .sv5 .chips::-webkit-scrollbar{display:none}
+  #v-ship .sv5 .chip{flex:none;scroll-snap-align:start;height:38px;padding:0 16px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--text-2);transition:background .25s var(--ease),color .25s,border-color .25s,transform .15s}
+  #v-ship .sv5 .chip:active{transform:scale(.96)}
+  #v-ship .sv5 .chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:transparent}
+  #v-ship .sv5 .chip em{font-style:normal;margin-left:6px;font-size:12px;opacity:.55;font-weight:700}
+  #v-ship .sv5 .bento{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #v-ship .sv5 .card{position:relative;text-align:left;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;
+      transition:transform .25s var(--ease),opacity .35s var(--ease),filter .35s var(--ease),background .25s,border-color .25s,box-shadow .25s}
+  #v-ship .sv5 .card:active{transform:scale(.975)}
+  @media (hover:hover){#v-ship .sv5 .card:hover{border-color:var(--line-2)}}
+  #v-ship .sv5 .card.off{opacity:.28;filter:grayscale(1);transform:scale(.985)}
+  #v-ship .sv5 .card.off:active{transform:scale(.97)}
+  #v-ship .sv5 .span2{grid-column:span 2}
+  #v-ship .sv5 .ico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--surface-2);color:var(--text)}
+  #v-ship .sv5 .ico.brand{background:var(--brand-soft);color:var(--brand)}
+  #v-ship .sv5 .go{position:absolute;top:16px;right:16px;color:var(--text-3);transition:transform .25s var(--ease),color .25s}
+  #v-ship .sv5 .go .ic{width:18px;height:18px}
+  #v-ship .sv5 .card:hover .go{color:var(--text-2);transform:translate(2px,-2px)}
+  #v-ship .sv5 .c-t{font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+  #v-ship .sv5 .c-d{font-size:13px;line-height:1.4;color:var(--text-2);margin-top:4px}
+  #v-ship .sv5 .tag{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--surface-2);color:var(--text-2);width:max-content}
+  #v-ship .sv5 .tag.brand{background:var(--brand-soft);color:var(--brand)}
+  #v-ship .sv5 .hero{background:linear-gradient(150deg,#FF6A1A 0%,var(--brand) 45%,#E84A00 100%);border:0;color:#fff;padding:20px;gap:0;min-height:236px;box-shadow:0 20px 40px -18px rgba(255,85,0,.65)}
+  #v-ship .sv5 .hero::after{content:"";position:absolute;right:-70px;bottom:-90px;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.09);pointer-events:none}
+  #v-ship .sv5 .hero .ico{background:rgba(255,255,255,.18);color:#fff}
+  #v-ship .sv5 .hero-top{display:flex;justify-content:space-between;align-items:center}
+  #v-ship .sv5 .eta{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;background:rgba(0,0,0,.18);font-size:12.5px;font-weight:700}
+  #v-ship .sv5 .eta .ic{width:15px;height:15px}
+  #v-ship .sv5 .hero h2{margin-top:22px;font-size:27px;line-height:1.05;font-weight:800;letter-spacing:-.035em}
+  #v-ship .sv5 .hero p{margin-top:6px;font-size:14px;opacity:.88;font-weight:500}
+  #v-ship .sv5 .seg{position:relative;z-index:1;margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #v-ship .sv5 .seg button{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:14.5px;transition:background .2s,transform .15s}
+  #v-ship .sv5 .seg button small{display:block;font-size:11.5px;font-weight:500;opacity:.8;margin-top:1px}
+  #v-ship .sv5 .seg button:active{transform:scale(.96)}
+  #v-ship .sv5 .seg button.primary{background:#fff;color:var(--brand)}
+  #v-ship .sv5 .seg .ic{width:20px;height:20px}
+  #v-ship .sv5 .seg span{text-align:left;line-height:1.15}
+  #v-ship .sv5 .band{flex-direction:row;align-items:center;gap:14px;padding:16px 16px 16px 16px;background:var(--surface)}
+  #v-ship .sv5 .band .ico{width:52px;height:52px;border-radius:15px}
+  #v-ship .sv5 .band .body{flex:1;min-width:0}
+  #v-ship .sv5 .band .body .c-d{margin-top:3px}
+  #v-ship .sv5 .band .row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  #v-ship .sv5 .arrow-pill{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);color:var(--text)}
+  #v-ship .sv5 .arrow-pill .ic{width:18px;height:18px}
+  #v-ship .sv5 .tall{min-height:170px;justify-content:space-between}
+  #v-ship .sv5 .mini-meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3);font-weight:600}
+  #v-ship .sv5 .mini-meta .ic{width:14px;height:14px}
+  #v-ship .sv5 .vc{background:linear-gradient(160deg,var(--surface) 0%,var(--surface) 55%,var(--brand-soft) 140%)}
+  #v-ship .sv5 .vc-card{height:44px;border-radius:9px;background:linear-gradient(120deg,#20232A,#30343C);position:relative;overflow:hidden;border:1px solid var(--line-2)}
+  #v-ship[data-theme="light"] .sv5 .vc-card{background:linear-gradient(120deg,#1E2127,#3A3F48)}
+  #v-ship .sv5 .vc-card::before{content:"";position:absolute;left:10px;top:10px;width:18px;height:13px;border-radius:3px;background:linear-gradient(135deg,#FFB27A,var(--brand))}
+  #v-ship .sv5 .vc-card::after{content:"VENICECARD";position:absolute;right:10px;bottom:8px;font-size:8.5px;letter-spacing:.18em;color:rgba(255,255,255,.55);font-weight:800}
+  #v-ship .sv5 .pros .avatars{display:flex}
+  #v-ship .sv5 .pros .avatars i{width:30px;height:30px;border-radius:50%;border:2px solid var(--surface);margin-left:-8px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;color:#fff}
+  #v-ship .sv5 .pros .avatars i:first-child{margin-left:0}
+  #v-ship .sv5 .section-h{display:flex;align-items:center;justify-content:space-between;margin:26px 2px 12px}
+  #v-ship .sv5 .section-h h3{font-size:17px;font-weight:800;letter-spacing:-.02em}
+  #v-ship .sv5 .section-h a{font-size:13px;color:var(--text-2);font-weight:600;text-decoration:none}
+  #v-ship .sv5 .req{border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);overflow:hidden}
+  #v-ship .sv5 .req-h{width:100%;display:flex;align-items:center;gap:12px;padding:16px;text-align:left}
+  #v-ship .sv5 .req-h .ico{width:40px;height:40px}
+  #v-ship .sv5 .req-h b{display:block;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+  #v-ship .sv5 .req-h small{display:block;font-size:12.5px;color:var(--text-2);margin-top:2px}
+  #v-ship .sv5 .count{min-width:26px;height:26px;padding:0 8px;border-radius:999px;background:var(--brand);color:#fff;font-size:13px;font-weight:800;display:grid;place-items:center;margin-left:auto}
+  #v-ship .sv5 .chev{color:var(--text-3);transition:transform .3s var(--ease)}
+  #v-ship .sv5 .req[data-open="true"] .chev{transform:rotate(180deg)}
+  #v-ship .sv5 .req-b{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s var(--ease)}
+  #v-ship .sv5 .req[data-open="true"] .req-b{grid-template-rows:1fr}
+  #v-ship .sv5 .req-b>div{overflow:hidden}
+  #v-ship .sv5 .req-list{border-top:1px solid var(--line);padding:6px}
+  #v-ship .sv5 .ri{width:100%;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:12px 10px;border-radius:12px;text-align:left;transition:background .2s}
+  #v-ship .sv5 .ri:active,#v-ship .sv5 .ri[aria-expanded="true"]{background:var(--surface-2)}
+  #v-ship .sv5 .ri b{font-size:14px;font-weight:700}
+  #v-ship .sv5 .ri small{grid-column:1;font-size:12.5px;color:var(--text-2)}
+  #v-ship .sv5 .ri .st{grid-row:span 2;align-self:center}
+  #v-ship .sv5 .ri .det{grid-column:span 2;display:none;font-size:12.5px;color:var(--text-2);line-height:1.5;padding-top:6px}
+  #v-ship .sv5 .ri[aria-expanded="true"] .det{display:block}
+  #v-ship .sv5 .ri .det .acts{display:flex;gap:8px;margin-top:10px}
+  #v-ship .sv5 .st{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700}
+  #v-ship .sv5 .st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  #v-ship .sv5 .st.wait{background:var(--wait-soft);color:var(--wait)}
+  #v-ship .sv5 .st.ok{background:var(--ok-soft);color:var(--ok)}
+  #v-ship .sv5 .st.info{background:var(--info-soft);color:var(--info)}
+  #v-ship .sv5 .btn-s{height:34px;padding:0 13px;border-radius:10px;background:var(--surface-3);font-size:13px;font-weight:700;color:var(--text)}
+  #v-ship .sv5 .btn-s.brand{background:var(--brand);color:#fff}
+  /* ---------- Servizi (nuovo): pagina a blocchi con tema scuro/chiaro; la barra in basso segue il tema solo qui ---------- */
+  #v-ship #shipScroll{background:var(--bg)!important;color:var(--text);font-family:var(--font);padding:calc(var(--safe-t) + 22px) 18px 40px!important;transition:background .35s}
+  #v-ship #shipScroll h4.svH2{display:none}
+  #v-ship .sv5 .card.shmine{flex-direction:row;align-items:center;gap:10px;padding:13px 14px;margin:0 0 8px;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:16px}
+  #v-ship .sv5 .card.shmine small{color:var(--text-2)} #v-ship .sv5 .card.shmine b{font-size:14.5px}
+  #v-ship .sv5 .card.shadm{display:block;background:var(--surface-2);border:1px solid var(--line);color:var(--text);border-radius:14px;margin:0 0 8px;padding:12px}
+  #v-ship .sv5 .card.shadm .shtxt{color:var(--text-2);background:none;white-space:pre-wrap;font:inherit;font-size:12.5px}
+  #v-ship .sv5 #shipMine .muted{color:var(--text-3);font-size:13.5px;padding:6px 2px}
+  #v-ship .sv5 .btn.small.ghost{background:var(--surface-3);color:var(--text);border:0}
+  #v-ship[data-theme="dark"] .sv5 .shmine em,#v-ship[data-theme="dark"] .sv5 .shadm em{filter:saturate(1.1) brightness(.95)}
+  /* basi della pagina Servizi: niente ereditato dagli stili generali dell'app */
+  #v-ship .sv5 svg{display:block}
+  #v-ship .sv5 .ic{width:22px;height:22px;fill:none!important;stroke:currentColor!important;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block;font-size:0}
+  #v-ship .sv5 .chips{flex-wrap:nowrap!important;margin-top:0} #v-ship .sv5 .chip{width:auto;white-space:nowrap}
+  #v-ship .sv5 h1,#v-ship .sv5 h3,#v-ship .sv5 .c-t,#v-ship .sv5 .req-h b,#v-ship .sv5 .brand{color:var(--text);-webkit-text-fill-color:currentColor;background:none;margin:0}
+  #v-ship .sv5 .card{color:var(--text);margin:0;width:auto}
+  #v-ship .sv5 .hero,#v-ship .sv5 .hero h2,#v-ship .sv5 .hero p{color:#fff!important;-webkit-text-fill-color:#fff}
+  #v-ship .sv5 .hero h2{margin:22px 0 0}
+  #v-ship .sv5 .hero .eta{color:#fff!important;font-size:12.5px!important;font-weight:700!important}
+  #v-ship .sv5 .seg button{background:rgba(255,255,255,.16)!important;color:#fff!important;border:0!important;width:auto;margin:0;box-shadow:none!important}
+  #v-ship .sv5 .seg button.primary{background:#fff!important;color:var(--brand)!important}
+  #v-ship .sv5 .req-h{width:100%;background:none;border:0;color:var(--text)}
+  #v-ship .sv5 .seg{background:none!important;padding:0!important;border-radius:0;margin-bottom:0}
+  #v-ship .sv5 .seg button span{display:block!important;color:inherit!important;-webkit-text-fill-color:currentColor}
+  #v-ship .sv5 .tag{display:inline-flex!important;width:max-content!important;margin:0}
+  #v-ship .sv5 .band .row{display:flex;gap:6px;flex-wrap:wrap} #v-ship .sv5 .band .row>*{flex:0 0 auto!important}
+  #v-ship .sv5 .section-h h3{font-size:17px}
+  body.srvDark nav#dock{background:#0E0F12!important;border-top:1px solid rgba(255,255,255,.07)!important}
+  body.srvDark #tabs button{color:#7E848E!important}
+  body.srvDark #tabs button.on,body.srvDark #tabs button.mid span{color:#F4F5F7!important}
+  body.srvDark #tabPill{background:rgba(255,255,255,.09)!important}
+  body.srvDark #tabs button.mid:not(.on) .logoTab{filter:grayscale(1) invert(1) opacity(.62)!important}
+  body.srvDark #tabs button[data-pm="shop"]:not(.on) svg{filter:grayscale(1) invert(1)!important;opacity:.6!important}
+  nav#dock,#tabs button,#tabs span{transition:background .35s,color .35s,border-color .35s}
+
   #shipScroll .srvSoon{background:#fff;border-color:#e6e0d6} #shipScroll .srvSoon summary{color:#13294b} #shipScroll .srvOff em{color:#d96b43}
   .svH2{margin:22px 0 8px;color:#13294b}
   /* ---------- Servizi: lista minimale ad alto contrasto (solo servizi a pagamento) ---------- */
@@ -2343,8 +2504,37 @@
   </section>
 
   <!-- SERVIZI (prima: Spedisci) -->
-  <section class="view hidden" id="v-ship">
-    <div class="scroll lightv" id="shipScroll">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sv5-boat" viewBox="0 0 24 24"><path d="M3 15.5l1.6 3.2c.3.5.8.8 1.4.8h12c.6 0 1.1-.3 1.4-.8l1.6-3.2"/><path d="M4 15.5h16l-2-5H6z"/><path d="M8 10.5V7h6l2 3.5"/><path d="M11 7V4.5"/></symbol>
+  <symbol id="sv5-car" viewBox="0 0 24 24"><path d="M5 17h14v-4.5l-1.8-4.6A2 2 0 0 0 15.3 6.5H8.7a2 2 0 0 0-1.9 1.4L5 12.5z"/><path d="M5 12.5h14"/><circle cx="8" cy="17" r="1.8"/><circle cx="16" cy="17" r="1.8"/></symbol>
+  <symbol id="sv5-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5h6.5L10 21.5l8.5-11H12z"/></symbol>
+  <symbol id="sv5-box" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/><path d="M7.5 5.5l9 5"/></symbol>
+  <symbol id="sv5-sail" viewBox="0 0 24 24"><path d="M11 3v13H4z"/><path d="M13 6c3 2.5 4.5 6 4.5 10H13z"/><path d="M3 19.5c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0"/></symbol>
+  <symbol id="sv5-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3"/><path d="M16.5 6.5l2.5 2.5"/><path d="M14 9l2 2"/></symbol>
+  <symbol id="sv5-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19"/><path d="M6 15h4"/></symbol>
+  <symbol id="sv5-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L22 13.6"/><path d="M14.7 6.3L17 4a4 4 0 0 0-5.3 5.3L3.5 17.5a2.1 2.1 0 0 0 3 3l8.2-8.2"/></symbol>
+  <symbol id="sv5-inbox" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V13z"/></symbol>
+  <symbol id="sv5-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></symbol>
+  <symbol id="sv5-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+  <symbol id="sv5-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="sv5-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="sv5-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="sv5-pin" viewBox="0 0 24 24"><path d="M12 21s-7-5.8-7-11.5a7 7 0 0 1 14 0C19 15.2 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="sv5-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="sv5-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+  <symbol id="sv5-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="sv5-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="sv5-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="sv5-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="sv5-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v14"/><path d="M8 11h8"/><path d="M4.5 14a7.5 7.5 0 0 0 15 0"/></symbol>
+  <symbol id="sv5-food" viewBox="0 0 24 24"><path d="M6 3v7a2 2 0 0 0 4 0V3"/><path d="M8 10v11"/><path d="M17 21V3c-2 1.5-3 4-3 7v3h3"/></symbol>
+  <symbol id="sv5-nav" viewBox="0 0 24 24"><path d="M3.5 11L20.5 3.5 13 20.5l-2-7.5z"/></symbol>
+  <symbol id="sv5-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
+  <symbol id="sv5-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="sv5-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+</svg>
+  <section class="view hidden" id="v-ship" data-theme="dark">
+    <div class="scroll lightv sv5" id="shipScroll">
       <div id="shipTypes"></div>
       <div id="shipAdmin"></div>
       <h4 class="svH2" style="color:#0f172a">Le tue richieste</h4>
@@ -2475,7 +2665,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.92</p>
+      <p class="sub">clickVenice · versione 4.93</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -2969,6 +3159,7 @@ function setMode(k){
   modeIdx = i; paintDial();
   if (!m.am && appMode === "incontra") setAppMode("nautica");   // lasciando gli amici sulla mappa
   showView(m.v);
+  try{ sv5Theme(); }catch(e){}
   if (m.am) setAppMode(m.am);
 }
 function stepMode(d){ haptic(); const V = MODES.filter(x => !x.hidden); let c = V.findIndex(x => x.k === MODES[modeIdx].k); if (c < 0) c = V.findIndex(x => x.k === "my");
@@ -3163,20 +3354,61 @@ function sxSuMisura(){
     if (!r || !r.codice){ b.disabled = false; b.textContent = "Chiedi il preventivo"; return toast(r && r.errore === "non_autorizzato" ? "Per chiedere un preventivo serve l'account." : r && r.errore === "troppe" ? "Hai inviato tante richieste oggi: riprova domani." : "Non inviata: controlla la connessione."); }
     store.set("ln_ship_contatto", Object.assign({}, last, { nome, tel })); haptic(); closeSheet(); toast("Richiesta " + r.codice + " inviata ✓ · ti rispondiamo presto"); loadShipMine(); };
 }
-function paintSrv(){   // una sola schermata: sei tasti larghi e bassi
-  const MERCI = ["barca", "facchino", "fattorino"];
-  const ALL = [
-    { ic: "taxi", c: "#f2b738", fg: "#111", t: "Chiama un taxi", d: "Taxi acqueo e in terraferma", go: () => { setMode("nautica"); setTimeout(taxiFab, 250); } },
-    { ic: "food", c: "#ac3d21", t: "Consegne a domicilio", d: "Delivery express", go: () => setMode("market") },
-    { ic: "pro", c: "#2b7bba", t: "Trova professionisti a Venezia", d: "Artigiani, servizi ed altro", go: () => sxScegli("Professionisti a Venezia", Object.keys(SRV).filter(k => !MERCI.includes(k))) },
-    { ic: "merci", c: "#d6551b", t: "Trasporto merci e traslochi", d: "In barca o a piedi", go: () => sxScegli("Trasporto merci e traslochi", MERCI) },
-    { ic: "conv", c: "#b8913b", gold: true, t: "VeniceCard", d: "Sconti per membri e residenti", go: sxConv },
-    { ic: "car", c: "#13294b", t: "Noleggia una macchina", d: "Auto a noleggio da Venezia e Mestre", go: carRent },
-    { ic: "barca", c: "#1d4e89", t: "Compravendita di barche", d: "Il primo portale su misura veneziano", go: () => setMode("shop") } ];
-  $("#shipTypes").innerHTML = `<div class="sx sx2">
-    <div class="sxHead"><img class="sxLogo" src="logo-word.webp" alt="clickVenice.com"><p>Tutto quello che ti serve a Venezia, in un click.</p></div>
-    <div class="sxBig">${ALL.map((x, i) => `<button data-sxi="${i}" class="${x.gold ? "gold" : ""}" style="--sc:${x.c};--sf:${x.fg || "#fff"}"><i class="ic">${sxSvg(x.ic)}</i><span><b>${x.t}</b><small>${x.d}</small></span><em>›</em></button>`).join("")}</div></div>`;
-  document.querySelectorAll("#shipTypes [data-sxi]").forEach(b => b.onclick = () => { haptic(); ALL[+b.dataset.sxi].go(); });
+// tema della pagina Servizi: scuro di partenza; la barra in basso diventa nera solo mentre sei qui
+let SV5T = store.get("ln_srv_theme", "dark");
+function sv5Theme(){ const v = $("#v-ship"); if (v) v.dataset.theme = SV5T; document.body.classList.toggle("srvDark", SV5T === "dark" && MODES[modeIdx] && MODES[modeIdx].k === "ship"); }
+const sv5 = (id, st) => `<svg class="ic"${st ? ` style="${st}"` : ""}><use href="#sv5-${id}"/></svg>`;
+let SV5_F = "all";
+function paintSrv(){
+  const MERCI = ["barca", "facchino", "fattorino"], A = srvAtt(), nPro = Object.keys(SRV).filter(k => !MERCI.includes(k) && A[k]).length;
+  const GO = {
+    taxi: () => taxiStart(),
+    delivery: () => setMode("market"),
+    merci: () => sxScegli("Trasporto merci e traslochi", MERCI),
+    barche: () => setMode("shop"),
+    auto: carRent,
+    card: sxConv,
+    pro: () => sxScegli("Professionisti a Venezia", Object.keys(SRV).filter(k => !MERCI.includes(k))) };
+  const go = `<span class="go">${sv5("arrow")}</span>`;
+  $("#shipTypes").innerHTML = `
+    <header class="top rise"><div class="brand">click<span>Venice</span></div>
+      <div class="top-r"><button class="icon-btn" id="sv5Bell" aria-label="Le tue richieste">${sv5("bell")}</button>
+        <button class="icon-btn theme" id="sv5Theme" aria-label="${SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}">${sv5("moon").replace('class="ic"', 'class="ic moon"')}${sv5("sun").replace('class="ic"', 'class="ic sun"')}</button></div></header>
+    <div class="title-row rise" style="animation-delay:.04s"><div><h1>Servizi</h1><p class="sub">Venezia, laguna e terraferma</p></div></div>
+    <nav class="chips rise" style="animation-delay:.08s" aria-label="Filtra i servizi" id="sv5Chips">
+      ${[["all", "Tutti", 7], ["mob", "Mobilità", 3], ["log", "Logistica", 2], ["rete", "Vantaggi &amp; Rete", 2]].map(([k, t, n]) => `<button class="chip" data-f="${k}" aria-pressed="${SV5_F === k}">${t}<em>${n}</em></button>`).join("")}</nav>
+    <section class="bento" id="sv5Bento" aria-label="Servizi disponibili">
+      <article class="card hero span2 rise" style="animation-delay:.12s" data-cat="mob" data-s="taxi" tabindex="0" role="button" aria-label="Chiama un taxi">
+        <div class="hero-top"><div class="ico">${sv5("boat")}</div><span class="eta">${sv5("clock")}Acqua e terra</span></div>
+        <h2>Chiama un taxi</h2><p>Taxi acqueo e in terraferma, scegli il percorso e vedi le offerte</p>
+        <div class="seg"><button class="primary" data-taxi="acqua">${sv5("boat")}<span>Acqua<small>Motoscafo</small></span></button>
+          <button data-taxi="terra">${sv5("car")}<span>Terra<small>Auto</small></span></button></div></article>
+      <button class="card tall rise" style="animation-delay:.16s" data-cat="log" data-s="delivery"><div class="ico brand">${sv5("bolt")}</div>${go}
+        <div><div class="c-t">Delivery express</div><div class="c-d">Cibo e spesa, dritti a destinazione</div></div><span class="mini-meta">${sv5("pin")}Locali di Venezia</span></button>
+      <button class="card tall rise" style="animation-delay:.19s" data-cat="log" data-s="merci"><div class="ico">${sv5("box")}</div>${go}
+        <div><div class="c-t">Trasporto merci e traslochi</div><div class="c-d">In barca o a piedi, dove serve</div></div><span class="mini-meta">${sv5("clock")}${esc(sxDa(MERCI, "Su preventivo"))}</span></button>
+      <button class="card band span2 rise" style="animation-delay:.22s" data-cat="mob" data-s="barche"><div class="ico brand">${sv5("sail")}</div>
+        <div class="body"><div class="row"><span class="tag brand">Barketplace</span></div><div class="c-t">Compravendita barche</div><div class="c-d">Il marketplace nautico pensato per la laguna</div></div>
+        <span class="arrow-pill">${sv5("right")}</span></button>
+      <button class="card tall rise" style="animation-delay:.25s" data-cat="mob" data-s="auto"><div class="ico">${sv5("key")}</div>${go}
+        <div><div class="c-t">Noleggio auto</div><div class="c-d">Partenze da Venezia e Mestre</div></div><span class="mini-meta">${sv5("pin")}P.le Roma · Mestre</span></button>
+      <button class="card tall vc rise" style="animation-delay:.28s" data-cat="rete" data-s="card">${go}<div class="vc-card" aria-hidden="true"></div>
+        <div><div class="c-t">VeniceCard</div><div class="c-d">Vantaggi e sconti per residenti e membri</div></div></button>
+      <button class="card band span2 rise" style="animation-delay:.31s" data-cat="rete" data-s="pro"><div class="ico">${sv5("tools")}</div>
+        <div class="body"><div class="row"><span class="tag">${sv5("shield", "width:13px;height:13px")}Verificati</span>${nPro ? `<span class="tag">${nPro} ${nPro === 1 ? "servizio attivo" : "servizi attivi"}</span>` : ""}</div>
+          <div class="c-t">Professionisti a Venezia</div><div class="c-d">Artigiani e servizi verificati in laguna</div></div><span class="arrow-pill">${sv5("right")}</span></button>
+    </section>
+    <div class="section-h rise" style="animation-delay:.34s"><h3>Le tue richieste</h3></div>`;
+  const B = $("#sv5Bento");
+  const filt = () => B.querySelectorAll(".card").forEach(k => k.classList.toggle("off", SV5_F !== "all" && k.dataset.cat !== SV5_F)); filt();
+  $("#sv5Chips").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; haptic(); SV5_F = c.dataset.f;
+    $("#sv5Chips").querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === c)); filt(); c.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); };
+  B.onclick = e => { const t = e.target.closest("[data-taxi]"); if (t){ e.stopPropagation(); haptic(); return GO.taxi(); }
+    const c = e.target.closest(".card"); if (c && GO[c.dataset.s]){ haptic(); GO[c.dataset.s](); } };
+  B.onkeydown = e => { if (e.target.classList.contains("hero") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); GO.taxi(); } };
+  $("#sv5Theme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); $("#sv5Theme").setAttribute("aria-label", SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"); };
+  $("#sv5Bell").onclick = () => { const r = $("#shipAdmin .req") || $("#shipMine"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); const q = $("#shipAdmin .req"); if (q && q.dataset.open !== "true") $("#sv5ReqBtn").click(); };
+  sv5Theme();
 }
 // VeniceCard: la carta oro personale (codice e QR), poi le attività convenzionate
 let VCARD = null;
@@ -3540,15 +3772,20 @@ function renderShipMine(){
 
 // pannello operativo delle prenotazioni: solo tropss
 async function loadShipAdmin(){
-  const box = $("#shipAdmin"); box.innerHTML = `<h4 style="margin:22px 0 8px">Richieste ricevute</h4><p class="muted">Carico…</p>`;
+  const box = $("#shipAdmin"), wasOpen = box.querySelector(".req") && box.querySelector(".req").dataset.open === "true";
+  box.innerHTML = `<section class="req" data-open="false"><div class="req-h"><div class="ico brand">${sv5("inbox")}</div><div><b>Richieste ricevute</b><small>Carico…</small></div></div></section>`;
   try{
     const r = await rpc("pren_tutte", {}); if (!r || !Array.isArray(r.lista)) throw 0;
     const L = r.lista, nuove = L.filter(x => x.stato === "nuova").length;
-    box.innerHTML = `<h4 style="margin:22px 0 8px">Richieste ricevute${nuove ? ` <span class="muted">· ${nuove} da confermare</span>` : ""}</h4>` + (L.length ? L.map(x => `<div class="card shadm">
+    const attive = L.filter(x => x.stato === "nuova" || x.stato === "confermata").length;
+    box.innerHTML = `<section class="req" data-open="${wasOpen}" style="margin-bottom:14px"><button class="req-h" id="sv5ReqBtn" aria-expanded="${wasOpen}"><div class="ico brand">${sv5("inbox")}</div>
+      <div><b>Richieste ricevute</b><small>${attive ? attive + " in corso" : "Nessuna in corso"}${nuove ? ` · ${nuove} da confermare` : ""}</small></div>${attive ? `<span class="count">${attive}</span>` : ""}${sv5("chev").replace('class="ic"', 'class="ic chev"')}</button>
+      <div class="req-b"><div><div class="req-list">` + (L.length ? L.map(x => `<div class="card shadm">
       <div class="shrow" style="border:0;padding-top:0"><b style="text-align:left">${esc(x.codice)}</b><em class="st-${esc(x.stato)}">${esc(SH_STATI[x.stato] || x.stato)}</em></div>
       <pre class="shtxt">${esc(shipText(x))}</pre>
       <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn small ghost" href="https://wa.me/${shWaNum(x.tel)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn small ghost" href="tel:${esc(String(x.tel).replace(/[^\d+]/g, ""))}">Chiama</a>
-      ${x.stato === "nuova" ? `<button class="btn small" data-shs="confermata" data-id="${x.id}">Conferma</button>` : ""}${x.stato === "confermata" ? `<button class="btn small" data-shs="fatta" data-id="${x.id}">Fatta</button>` : ""}${x.stato === "nuova" || x.stato === "confermata" ? `<button class="btn small ghost" data-shs="annullata" data-id="${x.id}">Annulla</button>` : ""}</div></div>`).join("") : `<p class="muted">Nessuna richiesta.</p>`);
+      ${x.stato === "nuova" ? `<button class="btn small" data-shs="confermata" data-id="${x.id}">Conferma</button>` : ""}${x.stato === "confermata" ? `<button class="btn small" data-shs="fatta" data-id="${x.id}">Fatta</button>` : ""}${x.stato === "nuova" || x.stato === "confermata" ? `<button class="btn small ghost" data-shs="annullata" data-id="${x.id}">Annulla</button>` : ""}</div></div>`).join("") : `<p class="muted" style="padding:10px">Nessuna richiesta.</p>`) + `</div></div></div></section>`;
+    const rb = $("#sv5ReqBtn"); if (rb) rb.onclick = () => { const q = box.querySelector(".req"), o = q.dataset.open !== "true"; q.dataset.open = o; rb.setAttribute("aria-expanded", o); haptic(); };
     box.querySelectorAll("[data-shs]").forEach(b => b.onclick = async () => {
       try{ const j = await rpc("pren_stato", { p_id: +b.dataset.id, p_stato: b.dataset.shs }); if (j && j.errore) return toast("Non riuscito, riprova."); haptic(); loadShipAdmin(); }catch(e){ toast("Controlla la connessione."); } });
   }catch(e){ box.innerHTML = `<p class="muted" style="margin-top:18px">Pannello richieste non raggiungibile: controlla la connessione.</p>`; }
