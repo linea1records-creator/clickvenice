@@ -5,11 +5,11 @@
 <!-- Travelpayouts (verifica del sito e link affiliati) -->
 <script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
   (function () {
-      var script = document.createElement("script");
-      script.async = 1;
-      script.setAttribute("data-cmp-ab","2");
-      script.src = 'https://emrldtp.cc/NjA2MzYw.js?t=606360';
-      document.head.appendChild(script);
+      // si carica 4 secondi dopo l'apertura: prima la mappa, poi il resto
+      var go = function(){ var script = document.createElement("script");
+        script.async = 1; script.setAttribute("data-cmp-ab","2");
+        script.src = 'https://emrldtp.cc/NjA2MzYw.js?t=606360'; document.head.appendChild(script); };
+      window.addEventListener("load", function(){ setTimeout(go, 4000); });
   })();
 </script>
 <meta charset="utf-8">
@@ -23,7 +23,30 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<script>
+  /* avvio veloce: le richieste di contorno (indirizzi, OpenStreetMap, carburanti, tesori…) aspettano che la mappa sia pronta
+     e partono poche alla volta; le richieste uguali fatte insieme si scaricano una volta sola */
+  (function(){
+    var F = window.fetch.bind(window), open = false, wait = [], live = 0, MAX = 3, inflight = new Map();
+    var LATER = /overpass|photon\.komoot|functions\/v1\/carburanti|rpc\/(tesori_list|seg_pubbliche|map_hidden_list|fuel_overrides|velox_list)|bridge_heights|tracks\?|depths\?|api\.open-meteo|dati\?tipo=(fondogrid|locali|ponti|pontili)/;
+    function pump(){ while (open && live < MAX && wait.length){ var j = wait.shift(); live++; F(j.a, j.b).then(j.ok, j.ko).finally(function(){ live--; pump(); }); } }
+    window.__appReady = function(){ if (open) return; open = true; pump(); };
+    setTimeout(window.__appReady, 8000);   // in ogni caso dopo 8 secondi
+    window.fetch = function(a, b){
+      var url = typeof a === "string" ? a : (a && a.url) || "", m = ((b && b.method) || (a && a.method) || "GET").toUpperCase();
+      var p;
+      if (!open && LATER.test(url) && !(b && b.__now)) p = new Promise(function(ok, ko){ wait.push({ a: a, b: b, ok: ok, ko: ko }); });
+      else if (m === "GET" && /supabase\.co\/functions\/v1\/dati/.test(url)){
+        if (inflight.has(url)) return inflight.get(url).then(function(r){ return r.clone(); });
+        p = F(a, b); inflight.set(url, p); p.finally(function(){ setTimeout(function(){ inflight.delete(url); }, 50); });
+        return p.then(function(r){ return r.clone(); });
+      }
+      else p = F(a, b);
+      return p;
+    };
+  })();
+</script>
 <script>
   // solo iPhone/iPad: classi per le correzioni di schermo intero e barra in basso (Android resta com'è)
   (function(){ var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -2724,7 +2747,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.94</p>
+      <p class="sub">clickVenice · versione 4.95</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -5251,7 +5274,8 @@ function initMap(){
     if (f) popupFor(f, e.lngLat);
   });
   loadShared(); setInterval(loadShared, 60000);
-  map.on("idle", () => { try{ layerVis(); }catch(e){} });   // se un cambio è arrivato mentre la mappa caricava, lo rimette a posto
+  map.on("idle", () => { try{ layerVis(); }catch(e){} });
+  map.once("idle", () => setTimeout(() => window.__appReady && window.__appReady(), 1200));   // mappa disegnata: ora il resto   // se un cambio è arrivato mentre la mappa caricava, lo rimette a posto
   loadGraph(); loadPOI(); loadVelox(); loadChart(); loadPontili(); loadBricole(); loadBridges(); loadCantieri(); addAeroLayer(); addDiscos(); drawRive(); drawMyPlaces(); hookLongPress();
   map.on("moveend", () => { if (map.getZoom() >= 15.3) drawBric3d(); });
 }
