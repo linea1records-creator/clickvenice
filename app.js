@@ -5777,6 +5777,8 @@ loadForecast();
    [marca, modello, tipo, lunghezza m, larghezza m, peso kg, pescaggio scafo cm, altezza cm, CV max]
    ========================================================= */
 const BOAT_CAT = [
+  ["Acquaviva (Aquaviva)", "Acquaviva 635 (6,40 m)", "Altro", 6.4, 2.3, 700, 50, 150, 0],
+  ["Zaniboni (Ghibli)", "Ghibli Junior (4,50 m)", "Barchino", 4.5, 2.0, 400, 30, 110, 0],
   ["Tradizionale veneziana", "Topa", "Topa", 7.0, 2.2, 900, 35, 110, 40],
   ["Tradizionale veneziana", "Mototopo", "Mototopo", 10.0, 2.6, 2500, 60, 150, 150],
   ["Tradizionale veneziana", "Sanpierota", "Sanpierota", 6.5, 1.7, 350, 25, 90, 20],

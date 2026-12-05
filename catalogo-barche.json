@@ -191,6 +191,31 @@
     "Barchino Studioplast",
     "Cacciapesca VTR",
     "Cacciapesca compensato marino (3,80-4,80 m)"
+   ],
+   "Zaniboni (Ghibli)": [
+    "Ghibli",
+    "Ghibli Junior (4,50 m)",
+    "Ghibli Senior (5,50 m)"
+   ],
+   "Acquaviva (Aquaviva)": [
+    "430 Sport (4,50 m)",
+    "Ray Sport 485 (4,85 m)",
+    "Ray Sport 500 (5,00 m)",
+    "Ray Sport 520 (5,20 m)",
+    "Ray Sport 530 (5,30 m)",
+    "Ray Sport New Generation",
+    "Ray Sport Scagnelli Style (5,00 m)",
+    "Leader",
+    "Acquaviva 19",
+    "Boomerang 25"
+   ],
+   "Lancini da corsa": [
+    "Hurricane",
+    "Sidewinder",
+    "Mostes",
+    "Nimbus",
+    "Phantom",
+    "Lancino da corsa con redan (5,70 m)"
    ]
   },
   "Open e Walkaround": {
@@ -231,6 +256,10 @@
     "Bora Open",
     "Dese Open",
     "Laguna Seca Open"
+   ],
+   "Acquaviva (Aquaviva)": [
+    "Acquaviva 23 (7,00 m, entrobordo)",
+    "Acquaviva 635 (6,40 m)"
    ]
   },
   "Gommoni e Tender": {
