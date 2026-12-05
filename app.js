@@ -4257,10 +4257,10 @@ function drawRive(){
 }
 function nearestRiva(p, maxM){ let b = null, bd = maxM; RIVE.forEach(r => { const d = hav(p.lat, p.lng, r.lat, r.lng); if (d < bd){ bd = d; b = r; } }); return b; }
 // punto d'acqua più vicino in linea d'aria: proiezione sul tratto di canale più vicino (la barca si ferma lì)
-function waterSnap(lat, lng, maxM){
+function waterSnap(lat, lng, maxM, okE){
   if (!G.done) return null;
   const kx = 78300, ky = 111000; let best = null;
-  for (const u of nodesAround(lat, lng, maxM + 150)){ for (const e of G.adj[u]){ const v = e[0]; if (v < u || edgeLand(u, e)) continue;
+  for (const u of nodesAround(lat, lng, maxM + 150)){ for (const e of G.adj[u]){ const v = e[0]; if (v < u || edgeLand(u, e) || (okE && !okE(e))) continue;
     const ax = (G.lo[u] - lng) * kx, ay = (G.la[u] - lat) * ky, bx = (G.lo[v] - lng) * kx, by = (G.la[v] - lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
     const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.hypot(px, py);
     if (d <= maxM && (!best || d < best.d)) best = { d, lat: lat + py / ky, lng: lng + px / kx, u, v, t }; } }
@@ -4272,8 +4272,13 @@ function computeRoute(from, to){
   // partenza e arrivo sulla terra: la rotta parte e finisce nel punto d'acqua più vicino, mai sopra le case
   try{ wmRefresh(); }catch(e){}
   const fromW = isWaterPt(from.lat, from.lng), toW = isWaterPt(to.lat, to.lng);
-  const riva = toW ? null : nearestRiva(to, 350);   // riva per la sosta del diporto vicina alla destinazione: si arriva lì
-  const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : ((riva && waterSnap(riva.lat, riva.lng, 80)) || waterSnap(to.lat, to.lng, 800));
+  // arrivo: il punto d'acqua più vicino alla destinazione (non nei rii vietati ai motori, come il Bacino Orseolo);
+  // la riva per la sosta del diporto solo se è vicina alla destinazione quasi quanto quel punto
+  const motorOk = e => !(e[2] >= 0 && NO_MOTOR.test(G.names[e[2]] || ""));
+  const tp0 = toW ? null : waterSnap(to.lat, to.lng, 800, motorOk);
+  let riva = toW ? null : nearestRiva(to, 350);
+  if (riva && tp0 && hav(riva.lat, riva.lng, to.lat, to.lng) > tp0.d + 60) riva = null;
+  const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : ((riva && waterSnap(riva.lat, riva.lng, 80, motorOk)) || tp0);
   const start = sp ? { lat: sp.lat, lng: sp.lng } : from, end = tp ? { lat: tp.lat, lng: tp.lng } : to;
   let pts = [[start.lat, start.lng]], names = [""], kinds = [1];
   let src = "linea";
@@ -4450,6 +4455,12 @@ function drawRoute(){
   if (NAV && !NAV.pending && NAV.proj && R && R.src !== "aria") coords.unshift([NAV.proj[1], NAV.proj[0]]);
   if (NAV && !NAV.pending && R && lastPos && coords.length) coords.unshift([lastPos.lng, lastPos.lat]);
   map.getSource("route").setData({ type: "FeatureCollection", features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] });
+  try{ if (!map.getSource("routewalk")){ map.addSource("routewalk", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "routewalk", type: "line", source: "routewalk", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111111", "line-width": 6, "line-dasharray": [0.1, 1.8] } }); }
+    if (R && !R.walk && !R.car && !R.walkEnd && !R._wq && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25){ R._wq = 1;   // tratto a piedi dalla barca
+      walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
+    const W = R && !R.walk && !R.car && R.walkEnd;
+    map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
   if (st !== routeSt && map.getLayer("route")){ routeSt = st;
     map.setPaintProperty("route", "line-color", st === "b" ? "#d95f26" : st === "c" ? "#2b2f33" : st === "ws" ? "#ffffff" : "#111111");
@@ -4678,7 +4689,7 @@ function navTick(p){
   if (pr){ NAV.idx = pr.i; NAV.done = pr.along; NAV.proj = pr.q; }
   const toDest = Math.min(hav(p.lat, p.lng, NAV.dest.lat, NAV.dest.lng), R.end ? hav(p.lat, p.lng, R.end.lat, R.end.lng) : Infinity);   // in barca si arriva al punto d'acqua più vicino
   if (toDest < 30){
-    if (!NAV.arrived){ NAV.arrived = true; say("Sei arrivato"); buzz([200, 100, 200]); if (REC && REC.auto) stopRec(); }
+    if (!NAV.arrived){ NAV.arrived = true; say(R.walkMin ? "Sei arrivato con la barca. Poi " + R.walkMin + " minuti a piedi" : "Sei arrivato"); buzz([200, 100, 200]); if (REC && REC.auto) stopRec(); }
     $("#mIcon").textContent = "⚑"; $("#mDist").textContent = "Sei arrivato"; $("#mText").textContent = NAV.dest.name;
     $("#eta").textContent = "Arrivato"; $("#etaSub").textContent = NAV.dest.name; drawRoute(); return;
   }
@@ -5025,7 +5036,11 @@ function paintTravel(fit){
     else if (m === "barca"){
       info.textContent = `${Math.max(1, Math.round(R.len / (12 / 3.6) / 60))} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       go.textContent = "▶ Avvia in barca";
-      if (R.riva){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)})</p>`; more.classList.remove("hidden"); }
+      const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
+      if (R.riva){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
+      else if (piedi){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
+      if (!R.walkEnd && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25 && !R._wq){ R._wq = 1;   // tratto a piedi dalla barca: calli e ponti
+        walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
       if (!activeBoat()){ more.innerHTML = `<p class="trnote" style="margin-top:0">Imposta la tua barca (cruscotto → La mia barca) per avere fondali e acqua sotto il piede.</p>`; more.classList.remove("hidden"); }
     } else {
       const t = PLAN.tx; info.textContent = `${t.lo}–${t.hi} € · circa ${t.min} min`; go.textContent = "🚕 Chiama un taxi acqueo";
