@@ -12623,6 +12623,15 @@ function bbIndex(C){
   B.forEach(e => e.s = bbSq(e.n + " " + e.cats.map(c => BB_ALIAS[c] && /\//.test(e.n) ? "" : "").join("")));
   return { T, B: [...B.values()], M };
 }
+let BB_NUOVE = store.get("ln_bb_nuove", []);
+async function bbExtra(I){
+  const add = L => (L || []).forEach(([cat, br, m]) => { if (!m) return; cat = BB_CATS[cat] ? cat : "Pilotine e Cabinati"; br = br || "Altri cantieri";
+    let e = I.B.find(x => norm(x.n) === norm(br)); if (!e){ e = { t: "brand", n: br, cats: [cat], models: [], s: bbSq(br) }; I.B.push(e); }
+    if (e.models.some(x => norm(x.m) === norm(m))) return; if (!e.cats.includes(cat)) e.cats.push(cat);
+    e.models.push({ m, cat }); I.M.push({ t: "model", n: m, brand: br, cat, s: bbSq(m + " " + br) }); });
+  add(BB_NUOVE);
+  try{ const r = await rpc("barca_nuove_elenco", {}); if (Array.isArray(r)){ BB_NUOVE = r; store.set("ln_bb_nuove", r); add(r); } }catch(e){}
+}
 function bbFind(I, q){
   const toks = bbSq(q).split(" ").filter(Boolean); if (!toks.length) return null;
   const hit = x => toks.every(t => x.s.includes(t)), sc = x => (x.s.startsWith(toks[0]) ? 0 : 1) + x.s.length / 400;
@@ -12634,6 +12643,7 @@ async function bbOpen(opts){
   opts = opts || {};
   let C = null; try{ C = await bkCat(); }catch(e){}
   C = C || { barche: {}, motori: {} }; const I = bbIndex(C);
+  bbExtra(I);   // le barche aggiunte da altri utenti
   const src = opts.edit ? activeBoat() : null;
   BB = Object.assign({ colorHull: "", colorStripe: "", colorDeck: "", colorCab: "", engType: "", engBrand: "", engModel: "", hp: "" }, src ? JSON.parse(JSON.stringify(src)) : {});
   let scr = src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
@@ -12748,16 +12758,16 @@ async function bbOpen(opts){
         if (e && e.models.filter(m => !BB._catFiltro || m.cat === BB._catFiltro).length === 1){ const m = e.models.find(m => !BB._catFiltro || m.cat === BB._catFiltro); pickModel(m.m, e.n, m.cat); go("colori"); }
         else go("scelta", "model"); });
       on("[data-rm]", b => { const x = bbFind.last.M[+b.dataset.rm]; pickModel(x.n, x.brand, x.cat); go("colori"); });
-      if ($("#bbFree")) $("#bbFree").onclick = () => { haptic(); BB.bbBrand = ""; pickModel(q.trim()); go("scelta", "type"); };
+      if ($("#bbFree")) $("#bbFree").onclick = () => { haptic(); BB.bbBrand = ""; pickModel(q.trim()); BB._nuova = true; go("scelta", "type"); };
     };
     if (s === "cerca"){ const inp = $("#bbQ"); setTimeout(() => inp && inp.focus(), 250);
       inp.oninput = () => { q = inp.value; $("#bbRes").innerHTML = results(); wireRes(); };
       inp.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const f = el.querySelector("#bbRes button"); if (f) f.click(); } }; }
     wireRes();
     on("[data-cat]", b => { BB.bbCat = b.dataset.cat; C2(BB.bbCat); pickModel(BB.model || catN(BB.bbCat), BB.bbBrand || ""); go("colori"); });
-    if ($("#bbBrOther")) $("#bbBrOther").oninput = e => { BB.bbBrand = e.target.value.trim(); $("#bbNext").disabled = !BB.bbBrand; $("#bbNext").onclick = () => go("scelta", "model"); };
+    if ($("#bbBrOther")) $("#bbBrOther").oninput = e => { BB.bbBrand = e.target.value.trim(); BB._nuova = true; $("#bbNext").disabled = !BB.bbBrand; $("#bbNext").onclick = () => go("scelta", "model"); };
     on("[data-mm]", b => { pickModel(b.dataset.mm, BB.bbBrand, b.dataset.mc); go("colori"); });
-    if ($("#bbMdOther")) $("#bbMdOther").oninput = e => { const v = e.target.value.trim(); $("#bbNext").disabled = !v; $("#bbNext").onclick = () => { pickModel(v, BB.bbBrand, BB.bbCat || BB._catFiltro); go("colori"); }; };
+    if ($("#bbMdOther")) $("#bbMdOther").oninput = e => { const v = e.target.value.trim(); $("#bbNext").disabled = !v; $("#bbNext").onclick = () => { pickModel(v, BB.bbBrand, BB.bbCat || BB._catFiltro); BB._nuova = true; go("colori"); }; };
     // parti e colori
     on("[data-pt]", b => { const P = bbParts(BB); BB.parts = Object.assign({}, BB.parts || {}, { [b.dataset.pt]: !P[b.dataset.pt] }); BB._partiToccate = true; keepScroll(paint); });
     on("[data-ct]", b => { colTab = b.dataset.ct; keepScroll(paint); });
@@ -12791,6 +12801,7 @@ function bbSave(src){
   b.brand = BB.bbBrand || b.brand; if (!b.type) b.type = (BB_CATS[BB.bbCat] || {}).type || "Altro"; if (!b.name) b.name = BB.model || "La mia barca";
   if (BB.engType && /Fuoribordo|Entro/.test(BB.engType)) b.fuel = b.fuel || "Benzina";
   b.bb = 1; boatId = b.id; saveBoats(); store.set("ln_bb_seen", Date.now());
+  if (BB._nuova && BB.model) rpc("barca_nuova", { p_categoria: BB.bbCat || "", p_cantiere: BB.bbBrand || "", p_modello: BB.model }).catch(() => {});   // il catalogo cresce
   const P = bbParts(BB); [BB.model, BB.bbBrand].filter(Boolean).forEach(k => rpc("barca_impara", { p_chiave: norm(k), p_parti: P }).catch(() => {}));   // il costruttore impara
   try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} try{ if (!$("#v-boat").classList.contains("hidden")) renderBoat(); }catch(e){}
 }
