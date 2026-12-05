@@ -2168,3 +2168,11 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 .asC .asP{text-align:right} .asC .asP b{display:block;font-size:15px} .asC .asP em{display:inline-block;margin-top:4px;font-style:normal;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;background:#d95f26;color:#fff}
 .asC.sold{opacity:.6} .asC.sold .asP em{background:#6f7a74}
 .asH{margin:6px 2px 8px;font-size:13px;color:#6f7a74;text-transform:uppercase;letter-spacing:.05em}
+
+#sheetIn.bcSheet .bcGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#sheetIn.bcSheet .bcB{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:4px;padding:8px 8px 12px;border-radius:18px;border:2px solid #e3e7ea;background:#fff;color:#0b2545;font:inherit;min-height:150px}
+#sheetIn.bcSheet .bcB.on{border-color:#FF5500;box-shadow:0 0 0 3px rgba(255,85,0,.18)}
+#sheetIn.bcSheet .bcImg{display:block;border-radius:12px;overflow:hidden;background:radial-gradient(120% 100% at 50% 0%,#1e3a52,#0e1a26);aspect-ratio:9/5}
+#sheetIn.bcSheet .bcImg svg{display:block;width:100%;height:100%}
+#sheetIn.bcSheet .bcPlus{display:grid;place-items:center;font-size:40px;color:#fff;background:linear-gradient(150deg,#ff7a33,#FF5500)}
+#sheetIn.bcSheet .bcB b{font-size:15.5px;padding:0 4px;line-height:1.2} #sheetIn.bcSheet .bcB small{font-size:12px;color:#6f7a74;padding:0 4px}

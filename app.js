@@ -2431,6 +2431,9 @@ function initMap(){
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
     if ($("#sheet") && !$("#sheet").classList.contains("hidden")) return;   // appena dopo il tocco lungo si apre la scheda: il rilascio non conta
     if (HIDEMODE && isTropss()) return hideAtPoint(e);
+    if (!GM && lastPos && map.getLayer("meman") && !addMode){   // tocco sulla tua barca: scegli con quale barca vai
+      const pp = map.project([lastPos.lng, lastPos.lat]), near = Math.hypot(pp.x - e.point.x, pp.y - e.point.y) < 34;
+      if (near || map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["meman"] }).length) return bbChooser(); }
     if (EDITMODE && isTropss()) return admEditAt(e);
     ADM_F = isTropss() ? hideFeatAt(e.point) : null; if (ADM_F) ADM_F.t = Date.now();   // la scheda che si apre avrà il tasto Elimina
     if (GM){ const ap = map.project([GM.lng, GM.lat]); if (Math.hypot(e.point.x - ap.x, e.point.y - ap.y) < 60){ haptic(); return zainoOpen(); } }
@@ -3120,11 +3123,12 @@ function toast(msg, colori, soloMappa){
 function makeArrow(){
   const el = document.createElement("div"); el.className = "me";
   el.innerHTML = `<div class="meTag">${esc((typeof PROFILE !== "undefined" && PROFILE && PROFILE.clickname) || "Sei qui")}</div>`;
+  el.addEventListener("click", ev => { if (typeof GM !== "undefined" && GM) return; ev.stopPropagation(); bbChooser(); });
   return new maplibregl.Marker({ element: el, anchor: "bottom", rotationAlignment: "viewport", pitchAlignment: "viewport" });
 }
 /* omino 3D: blocchetti in rilievo sulla mappa, gira verso dove guardi e si vede da ogni lato */
 const MAN_C = { skin: "#f6c9a0", hair: "#8c2d19", shirt: "#050706", legs: "#2b3a55", shoe: "#222222", eye: "#4a1410", mouth: "#c0392b" };
-function myAvatar(){ const a = avGet(); try{ if (GM) return a; const b = activeBoat(); if (b && b.bb) return Object.assign({}, a, bbAv(b)); }catch(e){} return a; }   // fuori dal gioco: la barca costruita
+function myAvatar(){ const a = avGet(); try{ if (GM || store.get("ln_boat_std", false)) return a; const b = activeBoat(); if (b && b.bb) return Object.assign({}, a, bbAv(b)); }catch(e){} return a; }   // fuori dal gioco: la barca costruita
 let manKey = "";
 function manFeatures(lat, lng, hdg, av, out, tilt, boatHint){
   av = av || myAvatar(); out = out || [];
@@ -12805,7 +12809,7 @@ function bbSave(src){
   keep.forEach(k => { if (BB[k] !== undefined && BB[k] !== "") b[k] = BB[k]; });
   b.brand = BB.bbBrand || b.brand; if (!b.type) b.type = (BB_CATS[BB.bbCat] || {}).type || "Altro"; if (!b.name) b.name = BB.model || "La mia barca";
   if (BB.engType && /Fuoribordo|Entro/.test(BB.engType)) b.fuel = b.fuel || "Benzina";
-  b.bb = 1; boatId = b.id; saveBoats(); store.set("ln_bb_seen", Date.now());
+  b.bb = 1; boatId = b.id; saveBoats(); store.set("ln_bb_seen", Date.now()); store.set("ln_boat_std", false); store.set("ln_boat_day", new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }));
   if (BB._nuova && BB.model) rpc("barca_nuova", { p_categoria: BB.bbCat || "", p_cantiere: BB.bbBrand || "", p_modello: BB.model }).catch(() => {});   // il catalogo cresce
   const P = bbParts(BB); [BB.model, BB.bbBrand].filter(Boolean).forEach(k => rpc("barca_impara", { p_chiave: norm(k), p_parti: P }).catch(() => {}));   // il costruttore impara
   try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} try{ if (!$("#v-boat").classList.contains("hidden")) renderBoat(); }catch(e){}
@@ -12818,6 +12822,39 @@ function bbFirstRun(){
   setTimeout(() => clearInterval(t), 120000);
 }
 bbFirstRun();
+
+/* ---------- scegli la barca: toccando la tua barca sulla mappa e la prima volta della giornata ---------- */
+function bbChooser(opts){
+  opts = opts || {}; haptic();
+  const L = (BOATS || []).filter(b => b.bb), std = store.get("ln_boat_std", false), cur = std ? "std" : boatId;
+  const sub = b => [/Nessuno/.test(b.engType || "") ? "A remi" : [b.engBrand, b.hp ? b.hp + " CV" : ""].filter(Boolean).join(" "), b.loa ? String(b.loa).replace(".", ",") + " m" : ""].filter(Boolean).join(" · ");
+  openSheet(`<h3 style="margin-bottom:2px">${opts.daily ? "Con che barca esci oggi?" : "Con che barca vai?"}</h3><p class="muted" style="margin:0 0 12px">Il navigatore usa le misure della barca che scegli.</p>
+    <div class="bcGrid">${L.map(b => `<button class="bcB${cur === b.id ? " on" : ""}" data-bc="${b.id}"><span class="bcImg">${bbSvg(b)}</span><b>${esc(b.name || b.model || "La mia barca")}</b><small>${esc(sub(b) || (b.model || ""))}</small></button>`).join("")}
+      <button class="bcB${cur === "std" ? " on" : ""}" data-bc="std"><span class="bcImg">${bbSvg({ bbCat: "Cofani", colorHull: "#f4f6f8", colorStripe: "#050706", colorDeck: "#c89b62", engType: "Fuoribordo", hp: 10, parts: { ws: false, deck: false } })}</span><b>Barca standard</b><small>Il barchino di sempre</small></button>
+      <button class="bcB add" data-bc="new"><span class="bcImg bcPlus">＋</span><b>Un'altra barca</b><small>Costruiscila adesso</small></button></div>
+    ${L.length ? `<button class="btn ghost small" id="bcEdit" style="margin-top:12px">🛠 Modifica la barca scelta</button>` : ""}`, "bcSheet");
+  document.querySelectorAll("[data-bc]").forEach(x => x.onclick = () => {
+    const k = x.dataset.bc; haptic();
+    if (k === "new"){ closeSheet(); return bbOpen({ nuova: true }); }
+    if (k === "std") store.set("ln_boat_std", true); else { store.set("ln_boat_std", false); boatId = k; saveBoats(); }
+    closeSheet(); try{ paintArrow(); manKey = ""; drawMan(true); if (lastPos) updateDepth(lastPos); }catch(e){}
+    const b = activeBoat(); toast(k === "std" ? "Esci con la barca standard" : "Esci con " + ((b && (b.name || b.model)) || "la tua barca") + " ⚓");
+  });
+  if ($("#bcEdit")) $("#bcEdit").onclick = () => { closeSheet(); if (store.get("ln_boat_std", false)) store.set("ln_boat_std", false); bbOpen({ edit: true }); };
+}
+// la prima volta del giorno che apri Naviga ti chiede con che barca esci
+(function bbDaily(){
+  if (CV_PAGE !== "naviga") return;
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  if (store.get("ln_boat_day", "") === oggi) return;
+  const t = setInterval(() => {
+    if (!(BOATS || []).some(b => b.bb)) return;   // prima si costruisce la barca
+    if ($("#app").classList.contains("hidden")) return; const pop = $("#regPop"); if (pop && !pop.classList.contains("hidden")) return;
+    if (document.querySelector("#wz:not(.hidden), #sheet:not(.hidden), #bb")) return;
+    clearInterval(t); store.set("ln_boat_day", oggi); setTimeout(() => bbChooser({ daily: true }), 600);
+  }, 800);
+  setTimeout(() => clearInterval(t), 180000);
+})();
 
 
 /* ---------- Barketplace › Aste: barche del Comune, di AVM e della Città metropolitana (bandi IVG su benimobili.it) ---------- */
