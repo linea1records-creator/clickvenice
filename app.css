@@ -2184,3 +2184,9 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 .pcSeg2{margin-top:8px;width:100%}
 
 .whyL{margin:6px 0 10px;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.35}
+
+#bb .bbCalc{margin-top:16px;padding:14px;border-radius:16px;background:#15171B;border:1px solid rgba(255,255,255,.08)}
+#bb .bbCalc b{display:block;font-size:14px;margin-bottom:8px}
+#bb .bbCalc div{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.06);font-size:15px}
+#bb .bbCalc span{color:#A3A9B3} #bb .bbCalc em{font-style:normal;font-weight:800;color:#fff}
+#bb .bbCalc small{display:block;margin-top:8px;color:#8D939C;font-size:12.5px;line-height:1.4}

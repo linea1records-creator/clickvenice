@@ -4784,7 +4784,8 @@ async function planBoat(seq){
   try{ const bb = activeBoat() || {};
     if (R && !ZTL_SCELTA && !/^Sì/.test(bb.ztl || "")){
       ZTL_SCELTA = "ztl"; const Rz = computeRoute(from, PLAN.to); ZTL_SCELTA = "legale"; const Rl = computeRoute(from, PLAN.to); ZTL_SCELTA = null;
-      if (Rz && Rl && Rl.len - Rz.len > 150){
+      const entra = Rz && Rz.pts.some(p => ZTL_AREAS.some(a => p[0] > a[0] && p[0] < a[1] && p[1] > a[2] && p[1] < a[3])) && (bb.ztl ? /^No\b/.test(bb.ztl) : true);
+      if (Rz && Rl && (Rl.len - Rz.len > 150 || (entra && Rl.len - Rz.len > 20))){
         const mz = Math.max(1, Math.round(Rz.len / (12 / 3.6) / 60)), ml = Math.max(1, Math.round(Rl.len / (12 / 3.6) / 60));
         const scelta = await new Promise(ok => {
           openSheet(`<h3>Passi dalla ZTL?</h3><p class="muted" style="line-height:1.45">La strada più veloce passa nei rii della zona a traffico limitato: con la barca da diporto ci possono entrare solo i residenti e chi ha un posto barca del Comune.</p>
@@ -12938,9 +12939,16 @@ async function bbOpen(opts){
       canNext = !!BB.engType;
     } else if (s === "misure"){
       const f = (k, n, u, h) => `<label class="bbIn"><span>${n}${u ? ` (${u})` : ""}</span><input data-mis="${k}" inputmode="decimal" value="${esc(BB[k] ?? "")}">${h ? `<small>${h}</small>` : ""}</label>`;
-      body = `<h2>Nome e misure</h2><p class="bbSmall">${BB._misModello ? "Ho inserito le misure del modello: controllale." : "Ho messo le misure tipiche di questo tipo di barca: correggile se le sai."} Servono al navigatore per il fondale e i ponti.</p>
+      const M = bbMisure(BB);
+      body = `<h2>Come la chiami?</h2>
         <label class="bbIn"><span>Nome della barca</span><input id="bbName" value="${esc(BB.name || "")}" placeholder="es. Toppetta"></label>
-        ${f("loa", "Lunghezza", "m")}${f("beam", "Larghezza", "m")}${f("hullDraft", "Pescaggio dello scafo", "cm", "Il punto più basso della carena")}${f("airDraft", "Altezza sull'acqua", "cm", "Il punto più alto: per sapere sotto quali ponti passi")}`;
+        <div class="bbCalc"><b>Misure per il navigatore, calcolate da me</b>
+          <div><span>Pescaggio</span><em>${BB.misManuali && BB.hullDraft ? BB.hullDraft : M.hullDraft} cm</em></div>
+          <div><span>Altezza sull'acqua</span><em>${BB.misManuali && BB.airDraft ? BB.airDraft : M.airDraft} cm</em></div>
+          <small>${esc(M.perche)}</small></div>
+        <button class="bbGhost" id="bbMisMan" style="margin-top:12px">${BB.misManuali ? "Torna alle misure calcolate" : "Le so: le correggo io"}</button>
+        ${BB.misManuali ? f("hullDraft", "Pescaggio", "cm", "Il punto più basso della carena") + f("airDraft", "Altezza sull'acqua", "cm", "Il punto più alto: motore, parabrezza, cabina, tendalino") : ""}
+        ${f("loa", "Lunghezza", "m")}`;
       next = opts.edit ? "Salva" : "Fatto";
     } else if (s === "fine"){
       body = `<h2>${esc(BB.name || "La tua barca")} è pronta</h2><p>È la tua barca predefinita: il navigatore usa le sue misure e la vedi sulla mappa.</p>
@@ -12993,6 +13001,7 @@ async function bbOpen(opts){
     on("[data-hp]", b => { BB.hp = +b.dataset.hp; el.querySelectorAll("[data-hp]").forEach(x => x.classList.toggle("on", x === b)); if ($("#bbHpOther")) $("#bbHpOther").value = BB.hp; live(); });
     if ($("#bbHpOther")) $("#bbHpOther").oninput = e => { const v = parseFloat(e.target.value.replace(",", ".")); BB.hp = v > 0 ? v : ""; live(); };
     if ($("#bbName")) $("#bbName").oninput = e => { BB.name = e.target.value; BB._autoName = false; };
+    if ($("#bbMisMan")) $("#bbMisMan").onclick = () => { haptic(); BB.misManuali = !BB.misManuali; if (BB.misManuali){ const M = bbMisure(BB); BB.hullDraft = BB.hullDraft || M.hullDraft; BB.airDraft = M.airDraft; } keepScroll(paint); };
     el.querySelectorAll("[data-mis]").forEach(i => i.oninput = () => { const v = parseFloat(i.value.replace(",", ".")); BB[i.dataset.mis] = isFinite(v) ? v : ""; });
     if ($("#bbAnother")) $("#bbAnother").onclick = () => { haptic(); el.remove(); bbOpen({ nuova: true }); };
     const nx = $("#bbNext"); if (nx && !nx.onclick) nx.onclick = () => {
@@ -13005,8 +13014,32 @@ async function bbOpen(opts){
   };
   paint(); requestAnimationFrame(() => el.classList.add("in"));
 }
+/* pescaggio e altezza sull'acqua stimati dal tipo di barca, dalle sue parti e dal motore (chi la usa di solito non li sa).
+   Altezza = il punto più alto con il motore giù: bordo della barca, calandra del fuoribordo, parabrezza, cabina, tendalino. */
+function bbMisure(b){
+  const k = bbKind(b), P = bbParts(b), loa = +b.loa || ((BB_CATS[bbCatOf(b)] || {}).d || {}).loa || 5.5;
+  const BASE = { lavoro: [20, 45], toppa: [25, 50], tipica: [20, 45], gondola: [25, 60], kayak: [10, 30], gommone: [30, 60], cofano: [30, 55], motoscafo: [40, 60], open: [40, 70], pilotina: [45, 75], vela: [90, 80], jet: [30, 90] }[k] || [30, 55];
+  let draft = BASE[0], bordo = BASE[1] + (loa > 7.5 ? 10 : 0); if (loa > 7.5) draft += 10;
+  if (/patan|patent|peat/i.test((b.model || "") + " " + (b.bbBrand || ""))){ draft = 15; bordo = 40; }   // fondo piatto, bassa sull'acqua
+  const parti = [["bordo", bordo]];
+  const ob = /Fuoribordo/.test(b.engType || "") || (!b.engType && k !== "kayak"), hp = +b.hp || 20;
+  if (ob && k !== "kayak") parti.push(["motore", bordo + (hp <= 10 ? 25 : hp <= 40 ? 40 : hp <= 90 ? 55 : 70)]);
+  if (P.ws) parti.push(["parabrezza", bordo + 40]);
+  if (P.cons) parti.push(["consolle", bordo + 45]);
+  if (P.cab) parti.push(["cabina", bordo + 150]);
+  if (P.top) parti.push(["tendalino", bordo + 165]);
+  if (k === "vela") parti.push(["albero", 800]);
+  if (k === "gondola") parti.push(["ferro di prua", 120]);
+  const alto = parti.reduce((a, x) => x[1] > a[1] ? x : a);
+  const air = Math.round(alto[1] / 5) * 5;
+  const nome = { bordo: "il bordo della barca", motore: "la calandra del motore", parabrezza: "il parabrezza", consolle: "la consolle", cabina: "la cabina", tendalino: "il tendalino", albero: "l'albero", "ferro di prua": "il ferro di prua" }[alto[0]];
+  return { hullDraft: draft, airDraft: air, perche: `${(BB_CATS[bbCatOf(b)] ? bbCatOf(b).replace(/\s*\(.*\)/, "") : "Barca")}${P.cab ? " con cabina" : ""}: il punto più alto è ${nome}. Le correggi solo se le sai.` };
+}
+// le barche costruite prima di questa versione: misure ricalcolate (erano quelle predefinite messe a caso)
+try{ let ch = false; (BOATS || []).forEach(b => { if (b.bb && !b.misManuali){ const M = bbMisure(b); if (b.hullDraft !== M.hullDraft || b.airDraft !== M.airDraft){ b.hullDraft = M.hullDraft; b.airDraft = M.airDraft; ch = true; } } }); if (ch) store.set("ln_boats", BOATS); }catch(e){}
 function bbSave(src){
-  const b = src || newBoat(), keep = ["parts", "colorCab", "name", "bbCat", "bbBrand", "model", "colorHull", "colorStripe", "colorDeck", "engType", "engBrand", "engModel", "hp", "loa", "beam", "hullDraft", "airDraft", "weight"];
+  if (!BB.misManuali){ const M = bbMisure(BB); BB.hullDraft = M.hullDraft; BB.airDraft = M.airDraft; }   // pescaggio e altezza li calcolo io
+  const b = src || newBoat(), keep = ["misManuali", "parts", "colorCab", "name", "bbCat", "bbBrand", "model", "colorHull", "colorStripe", "colorDeck", "engType", "engBrand", "engModel", "hp", "loa", "beam", "hullDraft", "airDraft", "weight"];
   keep.forEach(k => { if (BB[k] !== undefined && BB[k] !== "") b[k] = BB[k]; });
   b.brand = BB.bbBrand || b.brand; if (!b.type) b.type = (BB_CATS[BB.bbCat] || {}).type || "Altro"; if (!b.name) b.name = BB.model || "La mia barca";
   if (BB.engType && /Fuoribordo|Entro/.test(BB.engType)) b.fuel = b.fuel || "Benzina";
