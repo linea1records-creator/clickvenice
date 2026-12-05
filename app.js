@@ -4148,7 +4148,7 @@ function veloxEdges(){
 const boatMin = R => Math.max(1, Math.round(R && R.sec ? R.sec / 60 : (R ? R.len : 0) / (12 / 3.6) / 60));
 function dijkstra(src, dst, bl, noRules){
   const N = G.la.length, d = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), pe = new Array(N);
-  let cx = ruleCtx(); if (cx && noRules) cx = Object.assign({}, cx, { onlyOW: true });   // senza regole restano comunque i sensi unici
+  let cx = noRules === "tutto" ? null : ruleCtx(); if (cx && noRules) cx = Object.assign({}, cx, { onlyOW: true });   // senza regole restano comunque i sensi unici (salvo l'ultimo tentativo)
   const ends = cx ? new Set(nodesNear(src, 90).concat(nodesNear(dst, 90))) : null;
   const tla = G.la[dst], tlo = G.lo[dst], hh = n => 0.98 * hav(G.la[n], G.lo[n], tla, tlo), h = [[hh(src), src]];
   d[src] = 0;
@@ -4333,6 +4333,7 @@ function computeRoute(from, to){
             : cx.cgBan ? "⚠︎ Adesso (feriali 8-12) parte del Canal Grande è vietata al diporto e non c'è un'altra strada: controlla prima di partire."
             : "⚠︎ Non c'è un percorso che rispetti tutte le regole dei canali: controlla sensi unici e divieti."); }
         if (!res && bl){ res = dijkstra(a.n, b.n, null, true); if (res) toast("Attenzione: con questa marea non c'è un percorso senza ponti bassi."); }
+        if (!res){ res = dijkstra(a.n, b.n, null, "tutto"); if (res) toast("⚠︎ Per arrivare qui la rete dei canali passa contromano in un senso unico: controlla prima di partire."); }
       }
       return res;
     };
@@ -4361,6 +4362,8 @@ function computeRoute(from, to){
     }
   }
   const R = { pts, names, kinds, src, to, end, riva: riva && tp ? riva : null };
+  // nessun percorso nella rete: mai una linea dritta sopra le case
+  if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)) R.nessuno = true;
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
   if (sec > 0) R.sec = sec + 60;   // un minuto in più per partire e attraccare
@@ -4492,7 +4495,7 @@ function drawRoute(){
   if (map.getSource("tripv")){ const tg = (PLAN && effMode() === "mezzi" && PLAN.tripGeo) || (NAV && NAV.tripGeo) || null;
     map.getSource("tripv").setData({ type: "FeatureCollection", features: tg || [] }); }
   const R = NAV ? NAV.R : (PLAN && PLAN.R);
-  const coords = R && R.src !== "aria" ? R.pts.slice(NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) + (NAV.proj ? 1 : 0) : 0).map(p => [p[1], p[0]]) : [];
+  const coords = R && R.src !== "aria" && !R.nessuno ? R.pts.slice(NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) + (NAV.proj ? 1 : 0) : 0).map(p => [p[1], p[0]]) : [];
   if (NAV && !NAV.pending && NAV.proj && R && R.src !== "aria") coords.unshift([NAV.proj[1], NAV.proj[0]]);
   if (NAV && !NAV.pending && R && lastPos && coords.length) coords.unshift([lastPos.lng, lastPos.lat]);
   map.getSource("route").setData({ type: "FeatureCollection", features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] });
@@ -5135,7 +5138,8 @@ function paintTravel(fit){
     if (m === "taxi" && PLAN.kw && PLAN.kw.terra){ info.textContent = "Il taxi acqueo non arriva in terraferma: scegli Auto → Taxi."; go.disabled = true; }
     else if (!R){ info.textContent = m === "taxi" ? "Calcolo il prezzo del taxi…" : "Calcolo il percorso…"; go.disabled = true; }
     else if (m === "barca"){
-      info.textContent = `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+      info.textContent = R.nessuno ? "Non trovo una strada in acqua fino a qui: la rete dei canali non arriva in questo punto. Puoi segnalarlo tenendo premuto sulla mappa." : `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+      if (R.nessuno) go.disabled = true;
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
       const vxM = (R.vx || []).reduce((s2, v) => s2 + v.len, 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v.v)) : 0;
