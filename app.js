@@ -6947,7 +6947,7 @@ function actvPaint(){
     const uj = new Map(), un = new Set();
     pairs.forEach(([, j, n]) => { if (uj.has(j) || un.has(n)) return; uj.set(j, n); un.add(n); });
     live.forEach((v, j) => { const n = uj.get(j), b = n != null ? est[n].b : null; if (b) ACTV_VM.set(v.id, boatKey(b));
-      const ang = v.br != null ? v.br : (n != null ? est[n].q.ang : 0); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea, stop: v.stop }); });
+      const ang = gpsHeading(v, b); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea, stop: v.stop }); });
     est.forEach(e => { if (e.b[3] === "Alilaguna") add(e.q.pos, e.q.ang, e.b, {}); });   // Alilaguna non ha il GPS: resta stimato
   }
   map.getSource("battelli").setData({ type: "FeatureCollection", features: feats });
@@ -7369,7 +7369,7 @@ function trkTick(force){
     actvBudget = Math.max(actvBudget, 2); actvDeadline = Math.max(actvDeadline, performance.now() + 30);
     let q = null;
     const lv = TRK.vid && ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.find(v => v.id === TRK.vid) : null;
-    if (lv){ const old = TRK.lq; q = { pos: liveNow(lv), ang: lv.br != null ? lv.br : (old ? old.ang : 0) }; TRK.lq = q; }   // battello col GPS: la posizione vera
+    if (lv){ const old = TRK.lq; q = { pos: liveNow(lv), ang: ACTV_HDG.has(lv.id) ? ACTV_HDG.get(lv.id) : (old ? old.ang : 0) }; TRK.lq = q; }   // battello col GPS: la posizione vera
     else if (TRK.vid && TRK.lq) q = TRK.lq;   // GPS un attimo assente: resta dov'era, non salta sulla stima
     else if (TRK.raw) q = boatPos(TRK.raw, romeMinNow());
     if (!q){ if (!TRK.ended){ TRK.ended = true; map.getSource("trkboat").setData({ type: "FeatureCollection", features: [] }); if (map.getSource("trk3d")) map.getSource("trk3d").setData({ type: "FeatureCollection", features: [] }); toast("Corsa arrivata al capolinea"); } return null; }
@@ -7433,10 +7433,36 @@ async function actvLive(){
   try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/actv-live", {}, 12000), j = await r.json();
     if (j && Array.isArray(j.battelli)){ ACTV_LIVE = { t: Date.now(), at: j.at * 1000, L: j.battelli.map(a => ({ lat: a[0], lng: a[1], br: a[2], kmh: a[3], linea: String(a[4] || ""), col: a[5], id: a[6], age: a[7], stop: a[8] })) }; actvPaint(); } }catch(e){}
 }
-// posizione stimata adesso dal GPS: dall'ultimo punto avanza nella sua direzione per i secondi passati (massimo 40 s)
+// direzione del battello GPS: quella del suo tragitto (la rotta del feed spesso è sbagliata o vecchia).
+// 1) sul tragitto della sua corsa, nel punto più vicino a dove è davvero; 2) senza corsa, da dove si è mosso; 3) altrimenti l'ultima nota
+const ACTV_HDG = new Map(), ACTV_LAST = new Map();
+function gpsHeading(v, b){
+  let best = null;
+  if (b && b[4] && b[4].length > 1){
+    const st = b[4], kx = 111320 * Math.cos(v.lat * Math.PI / 180), ky = 111320;
+    for (let k = 0; k + 1 < st.length; k++){
+      const P = actvPath(st[k][0], st[k][1], st[k + 1][0], st[k + 1][1]), pts = P ? P.pts : [[st[k][0], st[k][1]], [st[k + 1][0], st[k + 1][1]]];
+      for (let i = 0; i + 1 < pts.length; i++){
+        const ax = (pts[i][1] - v.lng) * kx, ay = (pts[i][0] - v.lat) * ky, bx = (pts[i + 1][1] - v.lng) * kx, by = (pts[i + 1][0] - v.lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        if (L < 1) continue; const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)), d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (!best || d < best.d) best = { d, ang: Math.atan2(dx, dy) * 180 / Math.PI };
+      }
+    }
+    if (best && best.d > 120) best = null;   // troppo lontano dal tragitto: non è affidabile
+  }
+  let ang = best ? best.ang : null;
+  const last = ACTV_LAST.get(v.id);
+  if (ang === null && last){ const d = hav(last.lat, last.lng, v.lat, v.lng);
+    if (d > 15) ang = Math.atan2((v.lng - last.lng) * Math.cos(v.lat * Math.PI / 180), v.lat - last.lat) * 180 / Math.PI; }
+  if (!last || hav(last.lat, last.lng, v.lat, v.lng) > 15) ACTV_LAST.set(v.id, { lat: v.lat, lng: v.lng });
+  if (ang === null) ang = ACTV_HDG.has(v.id) ? ACTV_HDG.get(v.id) : (v.br != null ? v.br : 0);
+  ACTV_HDG.set(v.id, ang); return ang;
+}
+// posizione stimata adesso dal GPS: dall'ultimo punto avanza lungo la sua direzione per i secondi passati (massimo 40 s)
 function liveNow(v){
-  if (!v.kmh || v.br == null) return [v.lng, v.lat];
-  const sec = Math.min(40, v.age + (Date.now() - ACTV_LIVE.t) / 1000), d = v.kmh / 3.6 * sec, r = v.br * Math.PI / 180;
+  const br = ACTV_HDG.has(v.id) ? ACTV_HDG.get(v.id) : v.br;
+  if (!v.kmh || br == null) return [v.lng, v.lat];
+  const sec = Math.min(40, v.age + (Date.now() - ACTV_LIVE.t) / 1000), d = v.kmh / 3.6 * sec, r = br * Math.PI / 180;
   return [v.lng + Math.sin(r) * d / (111320 * Math.cos(v.lat * Math.PI / 180)), v.lat + Math.cos(r) * d / 111320];
 }
 setTimeout(() => { if (appMode === "nautica" && (LY.actv || LY.alilaguna)){ if (LY.actv) loadFermate(); actvStart(); } }, 3000);
