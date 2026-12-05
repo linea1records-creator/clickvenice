@@ -7,10 +7,7 @@
     "Evo 3",
     "Evo 4",
     "San Giuliano",
-    "Newport",
-    "Cavana 18",
-    "Burano 19",
-    "Mose 17"
+    "Cavana 18"
    ],
    "Mardegan / Cantiere MT": [
     "Cofano MT 500",
@@ -50,6 +47,10 @@
    ]
   },
   "Toppette e Toppe": {
+   "Brube (Floating Dreams)": [
+    "Topa Bacan 6 (6,00 m)",
+    "Topa Bacan 7 (6,74 m)"
+   ],
    "Ardemar": [
     "Tornado"
    ],
@@ -142,6 +143,10 @@
     "Gozzo Ligure/Sorrentino",
     "Nidelv 24",
     "Saga 27"
+   ],
+   "Brube (Floating Dreams)": [
+    "Laguna GT2 WA",
+    "Doge WA"
    ]
   },
   "Motoscafetti, Lancini e Barchini": {
@@ -216,6 +221,11 @@
     "Nimbus",
     "Phantom",
     "Lancino da corsa con redan (5,70 m)"
+   ],
+   "Brube (Floating Dreams)": [
+    "Classe 1",
+    "Laguna 550 Race (5,50 m)",
+    "Speedster"
    ]
   },
   "Open e Walkaround": {
@@ -263,6 +273,18 @@
    ],
    "Elmer": [
     "EM 550 (5,50 m)"
+   ],
+   "Brube (Floating Dreams)": [
+    "New Port",
+    "Mose 17",
+    "Burano 19",
+    "Dubai",
+    "Capo Nord",
+    "Shark",
+    "Okland",
+    "West Coast",
+    "Laguna GT2",
+    "DP 660"
    ]
   },
   "Gommoni e Tender": {
@@ -311,7 +333,6 @@
   },
   "Tipiche veneziane (remo e/o motore)": {
    "Patanella": [
-    "Brube Patanella VTR",
     "Patanella in legno",
     "Patanella con fondo resinato"
    ],
@@ -344,6 +365,9 @@
    "Gondola / Gondolino": [
     "Gondola",
     "Gondolino"
+   ],
+   "Brube (Floating Dreams)": [
+    "Paugo (4,80 m)"
    ]
   },
   "Barche da lavoro e trasporto (targa RV)": {
@@ -372,6 +396,9 @@
     "Barchino ormeggiatori",
     "Barca con gruetta",
     "Mezzo antincendio/manutenzione"
+   ],
+   "Brube (Floating Dreams)": [
+    "Patana Manta (entrobordo)"
    ]
   },
   "Kayak, SUP, Canoe e remo": {
