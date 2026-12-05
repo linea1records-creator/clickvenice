@@ -12543,45 +12543,57 @@ function bbKind(b){ const c = bbCatOf(b); if (!c) return "cofano"; if (/gondol/i
   if (/moto d'acqua/i.test(b.bbBrand || "")) return "jet"; return BB_CATS[c].k; }
 // la barca costruita diventa la forma e i colori della barchetta 3D sulla mappa (fuori dalla modalità gioco)
 function bbAv(b){
-  const k = bbKind(b), c = BB_CATS[bbCatOf(b)] || {}, o = { boatm: k === "gondola" ? "b_gondola" : (c.m3 || ""), bc: { h: b.colorHull || "#ffffff", r: b.colorStripe || "#1d4e89" } };
-  if (b.colorDeck) o.bc.fd = b.colorDeck;
-  if (k === "lavoro"){ o.bc.L = 1.45; o.bc.W = 1.2; } if (k === "kayak"){ o.bc.L = 0.9; o.bc.W = 0.55; delete o.bc.fd; } if (k === "gommone"){ o.bc.W = 1.12; }
-  if (k === "pilotina" || k === "open" || k === "motoscafo"){ o.bc.ws = 1; o.bc.fd = o.bc.fd || "#eef3f6"; }
+  const k = bbKind(b), c = BB_CATS[bbCatOf(b)] || {}, P = bbParts(b), o = { boatm: k === "gondola" ? "b_gondola" : (c.m3 || ""), bc: { h: b.colorHull || "#ffffff", r: b.colorStripe || "#1d4e89" } };
+  if (P.deck) o.bc.fd = b.colorDeck || "#c89b62"; else o.bc.fd = undefined;
+  o.bc.ws = P.ws ? 1 : 0;
+  if (k === "lavoro"){ o.bc.L = 1.45; o.bc.W = 1.2; } if (k === "kayak"){ o.bc.L = 0.9; o.bc.W = 0.55; } if (k === "gommone"){ o.bc.W = 1.12; }
   o.cv = +b.hp || 0; o.noMotor = /Nessuno/.test(b.engType || "") || k === "kayak"; return o;
 }
+// com'è fatta: cabina, parabrezza, coperta a prua, tendalino/T-top, consolle (si impara da chi costruisce la stessa barca)
+const BB_PART_N = [["cab", "Cabina"], ["ws", "Parabrezza"], ["deck", "Coperta a prua"], ["cons", "Consolle"], ["top", "Tendalino / T-top"]];
+const BB_PART_DEF = { cofano: { ws: 1, deck: 1 }, toppa: {}, pilotina: { cab: 1, ws: 1, deck: 1 }, motoscafo: { ws: 1, deck: 1 }, open: { ws: 1, deck: 1, cons: 1, top: 1 },
+  gommone: { ws: 1, cons: 1 }, tipica: {}, gondola: {}, lavoro: {}, kayak: {}, vela: { cab: 1, deck: 1 }, jet: {} };
+function bbParts(b){ const d = BB_PART_DEF[bbKind(b)] || {}, o = {}; BB_PART_N.forEach(([k]) => o[k] = !!d[k]);
+  if (/taxi|granturismo/i.test((b && b.bbBrand) || "")) o.cab = true; return Object.assign(o, (b && b.parts) || {}); }
 
 /* ---------- anteprima di profilo, disegnata in SVG ---------- */
 function bbSvg(b){
-  const k = bbKind(b), H = b.colorHull || "#ffffff", S = b.colorStripe || "#1d4e89", D = b.colorDeck || "#c89b62";
+  const k = bbKind(b), P = bbParts(b), H = b.colorHull || "#ffffff", S = b.colorStripe || "#1d4e89", D = b.colorDeck || "#c89b62", CB = b.colorCab || D;
   const dark = c => { const h = bbHex(c).replace("#", ""); if (h.length < 6) return "#333"; const n = parseInt(h, 16), f = x => Math.max(0, Math.round(x * .72)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
   const W = 360, wl = 120; let g = "";
-  const hull = (x0, x1, fb, bowUp, sternUp, flat) => {   // scafo: poppa a x0, prua a x1, bordo libero fb, slancio di prua
-    const top = wl - fb;
+  const hull = (x0, x1, fb, bowUp, sternUp, flat) => { const top = wl - fb;
     return `<path d="M${x0} ${top - sternUp} L${x1 - 30} ${top - bowUp * .35} Q${x1 - 4} ${top - bowUp} ${x1} ${top - bowUp - 2} L${x1 - (flat ? 14 : 34)} ${wl + 10} Q${(x0 + x1) / 2} ${wl + (flat ? 12 : 16)} ${x0 + 6} ${wl + 8} Z" fill="${H}" stroke="${dark(H)}" stroke-width="1.5"/>
       <path d="M${x0} ${top - sternUp} L${x1 - 30} ${top - bowUp * .35} Q${x1 - 4} ${top - bowUp} ${x1} ${top - bowUp - 2}" fill="none" stroke="${S}" stroke-width="6" stroke-linecap="round"/>`; };
   const ws = (x, y, h) => `<path d="M${x} ${y} l12 ${-h} l6 0 l-6 ${h} Z" fill="#9fd6f2" stroke="#5b8aa6" stroke-width="1" opacity=".9"/>`;
+  // le parti, uguali per tutte le barche con lo scafo: x0 poppa, x1 prua, top bordo
+  const parts = (x0, x1, top) => { const Lh = x1 - x0, X = f => x0 + Lh * f; let o = "";
+    if (P.deck) o += `<rect x="${X(.6)}" y="${top - 6}" width="${X(.9) - X(.6)}" height="6" rx="3" fill="${D}" stroke="${dark(D)}" stroke-width=".8"/>`;
+    if (P.top && !P.cab) o += `<path d="M${X(.33)} ${top - 66} L${X(.55)} ${top - 66}" stroke="#c0c6cc" stroke-width="5" stroke-linecap="round"/><line x1="${X(.35)}" y1="${top - 66}" x2="${X(.37)}" y2="${top}" stroke="#c0c6cc" stroke-width="3"/><line x1="${X(.53)}" y1="${top - 66}" x2="${X(.5)}" y2="${top}" stroke="#c0c6cc" stroke-width="3"/>`;
+    if (P.cab){ o += `<path d="M${X(.32)} ${top} L${X(.35)} ${top - 42} L${X(.6)} ${top - 42} L${X(.66)} ${top} Z" fill="${CB}" stroke="${dark(CB)}" stroke-width="1.2"/>
+        <rect x="${X(.37)}" y="${top - 34}" width="${X(.47) - X(.37)}" height="16" rx="3" fill="#9fd6f2"/><rect x="${X(.49)}" y="${top - 34}" width="${X(.58) - X(.49)}" height="16" rx="3" fill="#9fd6f2"/>`;
+      if (P.top) o += `<rect x="${X(.3)}" y="${top - 47}" width="${X(.63) - X(.3)}" height="5" rx="2" fill="#c0c6cc"/>`; if (P.ws) o += ws(X(.62), top - 1, 14); }
+    else if (P.cons){ o += `<rect x="${X(.43)}" y="${top - 30}" width="26" height="30" rx="4" fill="${D}" stroke="${dark(D)}"/>`; if (P.ws) o += ws(X(.43) + 24, top - 26, 14); }
+    else if (P.ws) o += ws(X(.57), top, 20);
+    return o; };
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet", hp = +b.hp || 20;
   const ob = x => { const s = Math.min(1.9, 1.05 + hp / 180), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"], w = 22 * s, h = 26 * s, top = wl - 34 - h * .6;
     return `<rect x="${x - 4}" y="${top + h - 4}" width="7" height="${wl + 22 - top - h + 4}" fill="#2a2a2a"/><path d="M${x - 6} ${wl + 22} l12 0 l-2 6 l-12 0 Z" fill="#2a2a2a"/>
       <rect x="${x - w + 2}" y="${top}" width="${w}" height="${h}" rx="${7 * s}" fill="${cw[0]}" stroke="${dark(cw[0])}" stroke-width="1"/><rect x="${x - w + 2}" y="${top + h * .55}" width="${w}" height="${3 * s}" fill="${cw[1]}"/>`; };
   if (k === "gommone"){ g += `<path d="M60 ${wl + 4} L300 ${wl + 4} L280 ${wl + 16} L80 ${wl + 16} Z" fill="${D}"/><rect x="50" y="${wl - 26}" width="265" height="30" rx="15" fill="${H}" stroke="${dark(H)}" stroke-width="1.5"/>
-      <rect x="60" y="${wl - 14}" width="245" height="5" rx="2.5" fill="${S}"/><rect x="170" y="${wl - 48}" width="26" height="24" rx="4" fill="${S}"/>${ws(196, wl - 46, 18)}`; if (hasOb) g += ob(50); }
+      <rect x="60" y="${wl - 14}" width="245" height="5" rx="2.5" fill="${S}"/>` + parts(50, 315, wl - 26); if (hasOb) g += ob(50); }
   else if (k === "kayak"){ g += `<path d="M40 ${wl - 6} Q180 ${wl - 22} 320 ${wl - 8} Q180 ${wl + 10} 40 ${wl - 6} Z" fill="${H}" stroke="${dark(H)}" stroke-width="1.5"/><ellipse cx="180" cy="${wl - 14}" rx="28" ry="5" fill="${D}"/>
       <line x1="120" y1="${wl - 60}" x2="240" y2="${wl + 6}" stroke="${S}" stroke-width="4" stroke-linecap="round"/>`; }
   else if (k === "gondola" || k === "tipica"){ g += `<path d="M30 ${wl - 30} Q60 ${wl - 6} 110 ${wl - 6} L270 ${wl - 6} Q310 ${wl - 6} 335 ${wl - 38} L320 ${wl + 6} Q180 ${wl + 14} 45 ${wl + 6} Z" fill="${H}" stroke="${dark(H)}" stroke-width="1.5"/>
-      <path d="M50 ${wl - 14} Q180 ${wl - 4} 320 ${wl - 16}" stroke="${S}" stroke-width="5" fill="none"/>${k === "gondola" ? `<path d="M325 ${wl - 40} l12 -14 l-2 10 l8 -2 l-6 10 Z" fill="#d5d9dd"/>` : ""}<rect x="150" y="${wl - 16}" width="60" height="6" fill="${D}"/>`;
+      <path d="M50 ${wl - 14} Q180 ${wl - 4} 320 ${wl - 16}" stroke="${S}" stroke-width="5" fill="none"/>${k === "gondola" ? `<path d="M325 ${wl - 40} l12 -14 l-2 10 l8 -2 l-6 10 Z" fill="#d5d9dd"/>` : ""}` + parts(40, 320, wl - 8);
     if (hasOb) g += ob(48); else g += `<line x1="70" y1="${wl - 70}" x2="40" y2="${wl + 14}" stroke="#8c6239" stroke-width="3"/>`; }
   else if (k === "jet"){ g += hull(80, 290, 22, 10, 0, true) + `<path d="M150 ${wl - 22} q20 -22 60 -10 l-8 10 Z" fill="${D}"/><rect x="214" y="${wl - 46}" width="5" height="22" fill="#333"/>`; }
   else {
     const L = { cofano: [30, 320, 26, 14, 0], toppa: [30, 325, 22, 34, 0, 1], pilotina: [30, 320, 34, 16, 2], motoscafo: [20, 335, 30, 12, 0], open: [30, 320, 32, 16, 2], lavoro: [15, 340, 30, 26, 0, 1], vela: [40, 320, 26, 12, 0] }[k] || [30, 320, 26, 14, 0];
     g += hull(...L); const top = wl - L[2];
-    if (k === "cofano"){ g += `<path d="M190 ${top} L${L[1] - 28} ${top - 4} L${L[1] - 28} ${top} Z" fill="${D}"/><rect x="190" y="${top - 6}" width="${L[1] - 220}" height="6" rx="3" fill="${D}"/>${ws(180, top, 22)}`; }
-    if (k === "motoscafo"){ g += `<rect x="150" y="${top - 6}" width="${L[1] - 185}" height="6" rx="3" fill="${D}"/><path d="M90 ${top} l10 -18 l55 0 l6 18 Z" fill="${D}" stroke="${dark(D)}"/><rect x="104" y="${top - 15}" width="44" height="9" rx="2" fill="#9fd6f2"/>`; }
-    if (k === "pilotina"){ g += `<path d="M140 ${top} L150 ${top - 44} L235 ${top - 44} L255 ${top} Z" fill="${D}" stroke="${dark(D)}" stroke-width="1.2"/><rect x="160" y="${top - 36}" width="28" height="18" rx="3" fill="#9fd6f2"/><rect x="194" y="${top - 36}" width="34" height="18" rx="3" fill="#9fd6f2"/>`; }
-    if (k === "open"){ g += `<rect x="150" y="${top - 30}" width="28" height="30" rx="4" fill="${D}" stroke="${dark(D)}"/>${ws(176, top - 26, 14)}<path d="M140 ${top - 70} L200 ${top - 70}" stroke="#c0c6cc" stroke-width="5"/><line x1="148" y1="${top - 70}" x2="152" y2="${top - 30}" stroke="#c0c6cc" stroke-width="3"/><line x1="192" y1="${top - 70}" x2="176" y2="${top - 30}" stroke="#c0c6cc" stroke-width="3"/>`; }
-    if (k === "toppa"){ g += `<rect x="80" y="${top - 4}" width="150" height="4" fill="${D}"/>`; }
-    if (k === "lavoro"){ g += `<rect x="60" y="${top - 38}" width="70" height="38" rx="4" fill="${D}" stroke="${dark(D)}"/><rect x="70" y="${top - 30}" width="22" height="14" rx="2" fill="#9fd6f2"/><rect x="98" y="${top - 30}" width="22" height="14" rx="2" fill="#9fd6f2"/><rect x="140" y="${top - 18}" width="150" height="18" fill="#8c6239" opacity=".55"/>`; }
-    if (k === "vela"){ g += `<line x1="170" y1="${top}" x2="170" y2="10" stroke="#9aa1a9" stroke-width="4"/><path d="M174 14 L174 ${top - 8} L290 ${top - 8} Z" fill="#fbfbfb" stroke="#d5d9dd"/><path d="M166 18 L166 ${top - 8} L90 ${top - 8} Z" fill="${S}" opacity=".85"/>`; }
+    if (k === "vela") g += `<line x1="170" y1="${top}" x2="170" y2="10" stroke="#9aa1a9" stroke-width="4"/><path d="M174 14 L174 ${top - 8} L290 ${top - 8} Z" fill="#fbfbfb" stroke="#d5d9dd"/><path d="M166 18 L166 ${top - 8} L90 ${top - 8} Z" fill="${S}" opacity=".85"/>`;
+    if (k === "motoscafo" && P.deck) g += `<rect x="${L[0] + 130}" y="${top - 6}" width="${L[1] - L[0] - 165}" height="6" rx="3" fill="${D}"/>`;
+    if (k === "lavoro" || k === "toppa") g += `<rect x="${L[0] + 50}" y="${top - 4}" width="${L[1] - L[0] - 110}" height="4" fill="${D}" opacity=".8"/>`;
+    g += parts(L[0], L[1], top);
     if (hasOb) g += ob(L[0] + 4);
     else if (!/Nessuno/.test(b.engType || "") && k !== "vela") g += `<rect x="${L[0] + 10}" y="${top - 10}" width="8" height="10" rx="2" fill="#555"/>`;   // entrobordo: solo lo scarico
   }
@@ -12590,52 +12602,110 @@ function bbSvg(b){
     <path d="M0 ${wl + 6} q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0" fill="none" stroke="#bfe3f5" stroke-width="1.5" opacity=".7"/></svg>`;
 }
 
-/* ---------- il costruttore, a passaggi ---------- */
+/* ---------- ricerca: si scrive marca, modello o tipo e il costruttore capisce di cosa si parla ---------- */
+const BB_ALIAS = { "Cofani": "cofano cofani", "Toppette e Toppe": "toppa toppetta toppe toppette", "Pilotine e Cabinati": "pilotina cabinato cabinata cabina",
+  "Motoscafetti, Lancini e Barchini": "motoscafo motoscafetto lancia lancino barchino", "Open e Walkaround": "open walkaround consolle fisherman pesca",
+  "Gommoni e Tender": "gommone gommoni tender battellino", "Tipiche veneziane (remo e/o motore)": "tipica veneziana sandolo sanpierota mascareta gondola caorlina batela bragozzo patanella s'ciopon sciopon",
+  "Barche da lavoro e trasporto (targa RV)": "lavoro trasporto topo mototopo topone patana patente patantone peata peatina taxi", "Kayak, SUP, Canoe e remo": "kayak sup canoa canoe remo",
+  "Vela e Moto d'acqua": "vela deriva catamarano moto d'acqua jet ski acquascooter" };
+const BB_TYPE2CAT = { Topa: "Toppette e Toppe", Mototopo: "Barche da lavoro e trasporto (targa RV)", Cofano: "Cofani", Sanpierota: "Tipiche veneziane (remo e/o motore)", Sandolo: "Tipiche veneziane (remo e/o motore)",
+  Barchino: "Motoscafetti, Lancini e Barchini", Motoscafo: "Motoscafetti, Lancini e Barchini", Lancia: "Motoscafetti, Lancini e Barchini", Gozzo: "Pilotine e Cabinati", Gommone: "Gommoni e Tender", "Barca a vela": "Vela e Moto d'acqua" };
+const bbSq = s => norm(s).replace(/(.)\1+/g, "$1");   // "Tullio Abate" trova "Tullio Abbate"
+function bbIndex(C){
+  const T = [], B = new Map(), M = [];
+  Object.entries(C.barche || {}).forEach(([cat, groups]) => {
+    T.push({ t: "tipo", cat, n: cat.replace(/\s*\(.*\)/, ""), s: bbSq(cat + " " + (BB_ALIAS[cat] || "")) });
+    Object.entries(groups).forEach(([g, models]) => { if (!B.has(g)) B.set(g, { t: "brand", n: g, cats: [], models: [] }); const e = B.get(g); if (!e.cats.includes(cat)) e.cats.push(cat);
+      models.forEach(m => { e.models.push({ m, cat }); M.push({ t: "model", n: m, brand: g, cat, s: bbSq(m + " " + g) }); }); });
+  });
+  (typeof BOAT_CAT !== "undefined" ? BOAT_CAT : []).forEach(r => { const cat = BB_TYPE2CAT[r[2]] || "Pilotine e Cabinati"; if (!B.has(r[0])) B.set(r[0], { t: "brand", n: r[0], cats: [cat], models: [] });
+    const e = B.get(r[0]); if (!e.models.some(x => norm(x.m) === norm(r[1]))){ e.models.push({ m: r[1], cat }); M.push({ t: "model", n: r[1], brand: r[0], cat, s: bbSq(r[1] + " " + r[0]) }); } });
+  B.forEach(e => e.s = bbSq(e.n + " " + e.cats.map(c => BB_ALIAS[c] && /\//.test(e.n) ? "" : "").join("")));
+  return { T, B: [...B.values()], M };
+}
+function bbFind(I, q){
+  const toks = bbSq(q).split(" ").filter(Boolean); if (!toks.length) return null;
+  const hit = x => toks.every(t => x.s.includes(t)), sc = x => (x.s.startsWith(toks[0]) ? 0 : 1) + x.s.length / 400;
+  return { T: I.T.filter(hit).sort((a, b) => sc(a) - sc(b)).slice(0, 4), B: I.B.filter(hit).sort((a, b) => sc(a) - sc(b)).slice(0, 8), M: I.M.filter(hit).sort((a, b) => sc(a) - sc(b)).slice(0, 10) };
+}
+
+/* ---------- il costruttore ---------- */
 async function bbOpen(opts){
   opts = opts || {};
   let C = null; try{ C = await bkCat(); }catch(e){}
-  C = C || { barche: {}, motori: {} };
+  C = C || { barche: {}, motori: {} }; const I = bbIndex(C);
   const src = opts.edit ? activeBoat() : null;
-  BB = Object.assign({ colorHull: "", colorStripe: "", colorDeck: "", engType: "", engBrand: "", engModel: "", hp: "" }, src ? JSON.parse(JSON.stringify(src)) : {});
-  let step = opts.edit && bbCatOf(BB) ? 1 : 0, colTab = "colorHull";
+  BB = Object.assign({ colorHull: "", colorStripe: "", colorDeck: "", colorCab: "", engType: "", engBrand: "", engModel: "", hp: "" }, src ? JSON.parse(JSON.stringify(src)) : {});
+  let scr = src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
   let el = $("#bb"); if (el) el.remove();
   el = document.createElement("div"); el.id = "bb"; document.body.appendChild(el);
-  const STEPS = ["intro", "tipo", "cantiere", "modello", "colori", "motore", "misure", "fine"];
   const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da myClick › La mia barca."); };
-  const brandsFor = () => { const c = (C.barche || {})[BB.bbCat] || {}; return Object.keys(c); };
-  const modelsFor = () => { const c = (C.barche || {})[BB.bbCat] || {}; return c[BB.bbBrand] || []; };
+  const C2 = cat => { const d = BB_DEF_COL[(BB_CATS[cat] || {}).k] || BB_DEF_COL.cofano; if (!src || !BB.colorHull){ BB.colorHull = d[0]; BB.colorStripe = d[1]; BB.colorDeck = d[2]; }
+    if (!BB.engType) BB.engType = (BB_CATS[cat] || {}).k === "kayak" ? "Nessuno (remi o vela)" : "Fuoribordo"; };
+  const learn = async () => {   // com'è fatta questa barca secondo chi l'ha già costruita
+    for (const key of [BB.model, BB.bbBrand].filter(Boolean)){ try{ const r = await rpc("barca_parti", { p_chiave: norm(key) }); if (r && typeof r === "object" && Object.keys(r).length){ BB.parts = Object.assign({}, BB.parts || {}, r); BB._imparato = true; if (scr === "colori") paint(); return; } }catch(e){} }
+  };
+  const pickModel = (m, brand, cat) => {
+    BB.model = m; if (brand !== undefined) BB.bbBrand = brand; if (cat){ BB.bbCat = cat; C2(cat); }
+    if (!BB.name || BB._autoName){ BB.name = m; BB._autoName = true; }
+    const r = (typeof BOAT_CAT !== "undefined" ? BOAT_CAT : []).find(x => norm(x[1]) === norm(m)), d = (BB_CATS[BB.bbCat] || {}).d || {};
+    if (r) Object.assign(BB, { loa: r[3], beam: r[4], weight: r[5], hullDraft: r[6], airDraft: r[7], _misModello: true });
+    else { const mm = String(m).match(/(\d+[.,]\d+)\s*m/); Object.assign(BB, d, { _misModello: false }); if (mm) BB.loa = parseFloat(mm[1].replace(",", ".")); }
+    BB.parts = null; BB._imparato = false; learn();
+  };
   const engBrands = () => { const M = C.motori || {}; if (/Entro/.test(BB.engType)) return (M["Entrobordo / Entrofuoribordo"] || []); if (/Elettrico/.test(BB.engType)) return (M["Elettrici"] || []);
     return Object.keys(M).filter(x => !/Entrobordo|Elettrici/.test(x)); };
   const engModels = () => /Fuoribordo/.test(BB.engType) ? ((C.motori || {})[BB.engBrand] || []) : [];
-  const chips = (arr, cur, attr) => `<div class="bbChips">${arr.map(x => `<button data-${attr}="${esc(x)}" class="${x === cur ? "on" : ""}">${esc(x)}</button>`).join("")}</div>`;
-  const pickModel = m => {   // misure: dal modello se le conosco, altrimenti quelle tipiche della categoria
-    BB.model = m; if (!BB.name || BB._autoName) { BB.name = m; BB._autoName = true; }
-    const cat = (typeof BOAT_CAT !== "undefined" ? BOAT_CAT : []).find(x => norm(x[1]) === norm(m)), d = (BB_CATS[BB.bbCat] || {}).d || {};
-    if (cat) Object.assign(BB, { loa: cat[3], beam: cat[4], weight: cat[5], hullDraft: cat[6], airDraft: cat[7], _misModello: true });
-    else { const mm = String(m).match(/(\d+[.,]\d+)\s*m/); Object.assign(BB, d, { _misModello: false }); if (mm) BB.loa = parseFloat(mm[1].replace(",", ".")); }
+  const chips = (arr, cur, attr) => `<div class="bbChips">${arr.map(x => `<button data-${attr}="${esc(x)}" class="${String(x) === String(cur) ? "on" : ""}">${esc(x)}</button>`).join("")}</div>`;
+  const catN = c => (c || "").replace(/\s*\(.*\)/, "");
+  const results = () => {
+    const R = bbFind(I, q); if (!R) return `<p class="bbSmall">Esempi: <i>patana</i>, <i>cofano</i>, <i>Tullio Abbate</i>, <i>Evo 3</i>, <i>gommone</i>.</p>`;
+    let h = "", tp = "";
+    const tq = bbSq(q), tipoDiretto = R.T.some(x => bbSq(x.n).includes(tq) || bbSq(x.n.replace(/i$/, "o")).includes(tq.slice(0, 5)));
+    if (R.T.length) tp = `<h4>Tipi di barca</h4><div class="bbRes">${R.T.map(x => `<button data-rt="${esc(x.cat)}"><span>${BB_CATS[x.cat] ? BB_CATS[x.cat].ic : "⛵"}</span><b>${esc(x.n)}</b><small>Scegli il cantiere</small></button>`).join("")}</div>`;
+    if (tipoDiretto || !R.B.length) h += tp;   // "cofano": prima il tipo; "patana": prima la barca che si chiama così
+    if (R.B.length) h += `<h4>Cantieri e marche</h4><div class="bbRes">${R.B.map(x => `<button data-rb="${esc(x.n)}"><span>🏭</span><b>${esc(x.n)}</b><small>${x.models.length} modelli · ${esc(x.cats.map(catN).join(", "))}</small></button>`).join("")}</div>`;
+    if (R.M.length) h += `<h4>Modelli</h4><div class="bbRes">${R.M.map((x, i) => `<button data-rm="${i}"><span>🚤</span><b>${esc(x.n)}</b><small>${esc(x.brand)} · ${esc(catN(x.cat))}</small></button>`).join("")}</div>`;
+    if (!tipoDiretto && R.B.length) h += tp;
+    h += `<button class="bbGhost" id="bbFree" style="margin-top:14px">Usa «${esc(q.trim())}» e scelgo io il tipo</button>`;
+    bbFind.last = R; return h;
   };
   const paint = () => {
-    const s = STEPS[step], prev = s !== "intro" && s !== "tipo" ? `<div class="bbPrev">${bbSvg(BB)}</div>` : "";
-    const dots = STEPS.slice(1, -1).map((x, i) => `<i class="${i + 1 < step ? "ok" : i + 1 === step ? "on" : ""}"></i>`).join("");
-    let body = "", next = "Avanti", canNext = true;
+    const s = scr, prev = ["scelta", "colori", "motore", "misure", "fine"].includes(s) && BB.bbCat ? `<div class="bbPrev">${bbSvg(BB)}</div>` : "";
+    const order = ["cerca", "scelta", "colori", "motore", "misure"], si = order.indexOf(s);
+    const dots = order.map((x, i) => `<i class="${i < si ? "ok" : i === si ? "on" : ""}"></i>`).join("");
+    let body = "", next = "Avanti", canNext = true, foot = true;
     if (s === "intro"){
       body = `<div class="bbHero">${bbSvg({ bbCat: "Cofani", colorHull: "#ffffff", colorStripe: "#d95f26", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", hp: 40 })}</div>
-        <h2>Costruisci la tua barca</h2><p>Scegli tipo, cantiere, modello, colori e motore. Il navigatore userà le sue misure per pescaggio, ponti e velocità, e la vedrai sulla mappa.</p>
+        <h2>Costruisci la tua barca</h2><p>Scrivi la marca, il modello o il tipo della tua barca: il costruttore capisce di cosa parli e ti propone il resto. Il navigatore userà le sue misure e la vedrai sulla mappa.</p>
         <p class="bbSmall">Se hai più barche, poi ne aggiungi altre e scegli quella predefinita.</p>`; next = "Inizia";
-    } else if (s === "tipo"){
-      body = `<h2>Che barca hai?</h2><div class="bbCats">${Object.keys(BB_CATS).map(c => `<button data-cat="${esc(c)}" class="${BB.bbCat === c ? "on" : ""}"><span>${BB_CATS[c].ic}</span>${esc(c.replace(/\s*\(.*\)/, ""))}</button>`).join("")}</div>`;
-      canNext = !!BB.bbCat;
-    } else if (s === "cantiere"){
-      body = `<h2>Che cantiere?</h2>${chips(brandsFor(), BB.bbBrand, "br")}<label class="bbIn"><span>Altro cantiere</span><input id="bbBrOther" placeholder="Scrivi il cantiere" value="${esc(brandsFor().includes(BB.bbBrand) ? "" : BB.bbBrand || "")}"></label>`;
-      canNext = !!BB.bbBrand;
-    } else if (s === "modello"){
-      const ms = modelsFor();
-      body = `<h2>Che modello?</h2>${ms.length ? chips(ms, BB.model, "md") : `<p class="bbSmall">Per questo cantiere non ho i modelli in elenco: scrivilo qui sotto.</p>`}
-        <label class="bbIn"><span>${ms.length ? "Non c'è? Scrivilo" : "Modello"}</span><input id="bbMdOther" placeholder="es. 5,50 m con consolle" value="${esc(ms.includes(BB.model) ? "" : BB.model || "")}"></label>`;
-      canNext = !!BB.model;
+    } else if (s === "cerca"){
+      body = `<h2>Che barca hai?</h2><label class="bbSearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="bbQ" placeholder="Marca, modello o tipo: patana, cofano, Tullio Abbate…" autocomplete="off" value="${esc(q)}"></label><div id="bbRes">${results()}</div>`;
+      foot = false;
+    } else if (s === "scelta"){
+      if (phase === "brand"){
+        const L = I.B.filter(x => x.cats.includes(BB.bbCat));
+        body = `<h2>${esc(catN(BB.bbCat))}: che cantiere?</h2><div class="bbRes">${L.map(x => `<button data-rb="${esc(x.n)}"><span>🏭</span><b>${esc(x.n)}</b><small>${x.models.filter(m => m.cat === BB.bbCat).length} modelli</small></button>`).join("")}</div>
+          <label class="bbIn"><span>Non c'è? Scrivi il cantiere</span><input id="bbBrOther" placeholder="es. Cantiere Crea" value=""></label>`;
+        next = "Continua"; canNext = false;
+      } else if (phase === "model"){
+        const e = I.B.find(x => x.n === BB.bbBrand), L = e ? e.models.filter(m => !BB._catFiltro || m.cat === BB._catFiltro) : [];
+        const byCat = {}; L.forEach(m => (byCat[m.cat] = byCat[m.cat] || []).push(m));
+        body = `<h2>${esc(BB.bbBrand)}: che modello?</h2>${Object.entries(byCat).map(([c, ms]) => `${Object.keys(byCat).length > 1 ? `<h4>${esc(catN(c))}</h4>` : ""}<div class="bbChips">${ms.map(m => `<button data-mm="${esc(m.m)}" data-mc="${esc(m.cat)}" class="${m.m === BB.model ? "on" : ""}">${esc(m.m)}</button>`).join("")}</div>`).join("")}
+          <label class="bbIn"><span>${L.length ? "Non c'è? Scrivilo" : "Modello"}</span><input id="bbMdOther" placeholder="es. 5,50 m" value=""></label>`;
+        next = "Continua"; canNext = false;
+      } else {   // testo libero: si sceglie il tipo
+        body = `<h2>«${esc(BB.model || "")}»: che tipo di barca è?</h2><div class="bbCats">${Object.keys(BB_CATS).map(c => `<button data-cat="${esc(c)}" class="${BB.bbCat === c ? "on" : ""}"><span>${BB_CATS[c].ic}</span>${esc(catN(c))}</button>`).join("")}</div>`;
+        foot = false;
+      }
     } else if (s === "colori"){
-      const tabs = [["colorHull", "Scafo"], ["colorStripe", "Fascia e bordo"], ["colorDeck", "Coperta e interni"]], cur = BB[colTab] || "";
-      body = `<h2>Di che colore è?</h2><div class="bbSeg">${tabs.map(([k, n]) => `<button data-ct="${k}" class="${k === colTab ? "on" : ""}"><i style="background:${esc(BB[k] || "transparent")}"></i>${n}</button>`).join("")}</div>
+      const P = bbParts(BB), tabs = [["colorHull", "Scafo"], ["colorStripe", "Fascia"]].concat(P.deck || P.cons ? [["colorDeck", P.deck ? "Coperta" : "Consolle"]] : []).concat(P.cab ? [["colorCab", "Cabina"]] : []);
+      if (!tabs.some(t => t[0] === colTab)) colTab = "colorHull";
+      const cur = BB[colTab] || "";
+      body = `<h2>Com'è fatta e di che colore</h2>
+        <p class="bbSmall">${BB._imparato ? "Le parti sono quelle che hanno scelto gli altri con questa barca. " : ""}Tocca per togliere o aggiungere: così il costruttore impara com'è fatta ogni barca.</p>
+        <div class="bbParts">${BB_PART_N.map(([k, n]) => `<button data-pt="${k}" class="${P[k] ? "on" : ""}">${P[k] ? "✓ " : "＋ "}${n}</button>`).join("")}</div>
+        <div class="bbSeg">${tabs.map(([k, n]) => `<button data-ct="${k}" class="${k === colTab ? "on" : ""}"><i style="background:${esc(BB[k] || (k === "colorCab" ? BB.colorDeck : "") || "transparent")}"></i>${n}</button>`).join("")}</div>
         <h4>Classici</h4><div class="bbCols named">${BB_NAMED.map(([n, c]) => `<button data-col="${c}" class="${cur.toLowerCase() === c ? "on" : ""}" title="${esc(n)}"><i style="background:${c}"></i><span>${esc(n)}</span></button>`).join("")}</div>
         <h4>Tutte le tinte</h4><div class="bbCols grid">${BB_GRID.map(c => { const h = bbHex(c); return `<button data-col="${h}" class="${cur.toLowerCase() === h ? "on" : ""}" style="background:${h}" aria-label="${h}"></button>`; }).join("")}</div>
         <label class="bbIn bbPick"><span>Un colore preciso</span><input type="color" id="bbColPick" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#d95f26"}"></label>`;
@@ -12654,48 +12724,74 @@ async function bbOpen(opts){
       next = opts.edit ? "Salva" : "Fatto";
     } else if (s === "fine"){
       body = `<h2>${esc(BB.name || "La tua barca")} è pronta</h2><p>È la tua barca predefinita: il navigatore usa le sue misure e la vedi sulla mappa.</p>
-        <div class="bbSum"><div><span>Tipo</span><b>${esc((BB.bbCat || "").replace(/\s*\(.*\)/, ""))}</b></div><div><span>Cantiere</span><b>${esc(BB.bbBrand || "—")}</b></div><div><span>Modello</span><b>${esc(BB.model || "—")}</b></div>
+        <div class="bbSum"><div><span>Tipo</span><b>${esc(catN(BB.bbCat))}</b></div><div><span>Cantiere</span><b>${esc(BB.bbBrand || "—")}</b></div><div><span>Modello</span><b>${esc(BB.model || "—")}</b></div>
           <div><span>Motore</span><b>${esc(/Nessuno/.test(BB.engType) ? "Nessuno" : [BB.engBrand, BB.engModel, BB.hp ? BB.hp + " CV" : ""].filter(Boolean).join(" · ") || BB.engType || "—")}</b></div></div>
         <button class="bbGhost" id="bbAnother">＋ Aggiungi un'altra barca</button>`; next = "Vai in mare";
     }
-    el.innerHTML = `<div class="bbTop">${step > 0 && s !== "fine" ? `<button class="bbBack" id="bbBack" aria-label="Indietro">‹</button>` : "<span></span>"}<div class="bbDots">${s === "intro" || s === "fine" ? "" : dots}</div>
+    el.innerHTML = `<div class="bbTop">${s !== "intro" && s !== "fine" && (hist.length || src) ? `<button class="bbBack" id="bbBack" aria-label="Indietro">‹</button>` : "<span></span>"}<div class="bbDots">${si >= 0 ? dots : ""}</div>
         ${s !== "fine" ? `<button class="bbSkip" id="bbSkip">${opts.edit || opts.nuova ? "Chiudi" : "Salta"}</button>` : "<span></span>"}</div>
-      ${prev}<div class="bbBody">${body}</div><div class="bbFoot"><button class="bbNext" id="bbNext" ${canNext ? "" : "disabled"}>${next}</button></div>`;
-    const go = d => { haptic(); step = Math.max(0, Math.min(STEPS.length - 1, step + d)); paint(); el.querySelector(".bbBody").scrollTop = 0; };
-    const live = () => { const p = el.querySelector(".bbPrev"); if (p) p.innerHTML = bbSvg(BB); const n = $("#bbNext"); };
-    if ($("#bbBack")) $("#bbBack").onclick = () => go(-1);
+      ${prev}<div class="bbBody">${body}</div>${foot ? `<div class="bbFoot"><button class="bbNext" id="bbNext" ${canNext ? "" : "disabled"}>${next}</button></div>` : ""}`;
+    wire(s);
+  };
+  const go = (to, ph) => { haptic(); hist.push([scr, phase]); scr = to; if (ph !== undefined) phase = ph; paint(); const b = el.querySelector(".bbBody"); if (b) b.scrollTop = 0; };
+  const keepScroll = f => { const b = el.querySelector(".bbBody"), y = b ? b.scrollTop : 0; f(); const b2 = el.querySelector(".bbBody"); if (b2) b2.scrollTop = y; };
+  const live = () => { const p = el.querySelector(".bbPrev"); if (p) p.innerHTML = bbSvg(BB); };
+  const wire = s => {
+    const on = (sel, f) => el.querySelectorAll(sel).forEach(b => b.onclick = () => { haptic(); f(b); });
+    if ($("#bbBack")) $("#bbBack").onclick = () => { haptic(); const h = hist.pop(); if (!h){ close(false); return; } [scr, phase] = h; paint(); };
     if ($("#bbSkip")) $("#bbSkip").onclick = () => { haptic(); close(false); };
-    el.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { haptic(); if (BB.bbCat !== b.dataset.cat){ BB.bbCat = b.dataset.cat; BB.bbBrand = ""; BB.model = "";
-      const dc = BB_DEF_COL[BB_CATS[BB.bbCat].k]; if (!src){ BB.colorHull = dc[0]; BB.colorStripe = dc[1]; BB.colorDeck = dc[2]; }
-      if (!BB.engType) BB.engType = BB_CATS[BB.bbCat].k === "kayak" ? "Nessuno (remi o vela)" : BB_CATS[BB.bbCat].k === "lavoro" ? "Entrobordo" : "Fuoribordo"; } go(1); });
-    el.querySelectorAll("[data-br]").forEach(b => b.onclick = () => { haptic(); BB.bbBrand = b.dataset.br; go(1); });
-    if ($("#bbBrOther")) $("#bbBrOther").oninput = e => { BB.bbBrand = e.target.value.trim(); el.querySelectorAll("[data-br]").forEach(x => x.classList.remove("on")); $("#bbNext").disabled = !BB.bbBrand; };
-    el.querySelectorAll("[data-md]").forEach(b => b.onclick = () => { haptic(); pickModel(b.dataset.md); go(1); });
-    if ($("#bbMdOther")) $("#bbMdOther").oninput = e => { const v = e.target.value.trim(); if (v) pickModel(v); else BB.model = ""; el.querySelectorAll("[data-md]").forEach(x => x.classList.remove("on")); $("#bbNext").disabled = !BB.model; };
-    el.querySelectorAll("[data-ct]").forEach(b => b.onclick = () => { haptic(); colTab = b.dataset.ct; const y = el.querySelector(".bbBody").scrollTop; paint(); el.querySelector(".bbBody").scrollTop = y; });
+    // ricerca
+    const wireRes = () => {
+      on("[data-rt]", b => { BB.bbCat = b.dataset.rt; C2(BB.bbCat); BB.bbBrand = ""; BB.model = ""; BB._catFiltro = BB.bbCat; go("scelta", "brand"); });
+      on("[data-rb]", b => { const e = I.B.find(x => x.n === b.dataset.rb); BB.bbBrand = b.dataset.rb; BB.model = "";
+        if (scr === "scelta" && phase === "brand") BB._catFiltro = BB.bbCat; else { BB._catFiltro = null; if (e && e.cats.length === 1){ BB.bbCat = e.cats[0]; C2(BB.bbCat); } }
+        if (e && e.models.filter(m => !BB._catFiltro || m.cat === BB._catFiltro).length === 1){ const m = e.models.find(m => !BB._catFiltro || m.cat === BB._catFiltro); pickModel(m.m, e.n, m.cat); go("colori"); }
+        else go("scelta", "model"); });
+      on("[data-rm]", b => { const x = bbFind.last.M[+b.dataset.rm]; pickModel(x.n, x.brand, x.cat); go("colori"); });
+      if ($("#bbFree")) $("#bbFree").onclick = () => { haptic(); BB.bbBrand = ""; pickModel(q.trim()); go("scelta", "type"); };
+    };
+    if (s === "cerca"){ const inp = $("#bbQ"); setTimeout(() => inp && inp.focus(), 250);
+      inp.oninput = () => { q = inp.value; $("#bbRes").innerHTML = results(); wireRes(); };
+      inp.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const f = el.querySelector("#bbRes button"); if (f) f.click(); } }; }
+    wireRes();
+    on("[data-cat]", b => { BB.bbCat = b.dataset.cat; C2(BB.bbCat); pickModel(BB.model || catN(BB.bbCat), BB.bbBrand || ""); go("colori"); });
+    if ($("#bbBrOther")) $("#bbBrOther").oninput = e => { BB.bbBrand = e.target.value.trim(); $("#bbNext").disabled = !BB.bbBrand; $("#bbNext").onclick = () => go("scelta", "model"); };
+    on("[data-mm]", b => { pickModel(b.dataset.mm, BB.bbBrand, b.dataset.mc); go("colori"); });
+    if ($("#bbMdOther")) $("#bbMdOther").oninput = e => { const v = e.target.value.trim(); $("#bbNext").disabled = !v; $("#bbNext").onclick = () => { pickModel(v, BB.bbBrand, BB.bbCat || BB._catFiltro); go("colori"); }; };
+    // parti e colori
+    on("[data-pt]", b => { const P = bbParts(BB); BB.parts = Object.assign({}, BB.parts || {}, { [b.dataset.pt]: !P[b.dataset.pt] }); BB._partiToccate = true; keepScroll(paint); });
+    on("[data-ct]", b => { colTab = b.dataset.ct; keepScroll(paint); });
     const setCol = c => { BB[colTab] = c; el.querySelectorAll("[data-col]").forEach(x => x.classList.toggle("on", x.dataset.col.toLowerCase() === c.toLowerCase()));
       const t = el.querySelector(`[data-ct="${colTab}"] i`); if (t) t.style.background = c; live(); };
-    el.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { haptic(); setCol(b.dataset.col); });
+    on("[data-col]", b => setCol(b.dataset.col));
     if ($("#bbColPick")) $("#bbColPick").oninput = e => setCol(e.target.value);
-    el.querySelectorAll("[data-et]").forEach(b => b.onclick = () => { haptic(); if (BB.engType !== b.dataset.et){ BB.engType = b.dataset.et; BB.engBrand = ""; BB.engModel = ""; if (/Nessuno/.test(BB.engType)) BB.hp = ""; } paint(); });
-    el.querySelectorAll("[data-eb]").forEach(b => b.onclick = () => { haptic(); BB.engBrand = b.dataset.eb; BB.engModel = ""; const y = el.querySelector(".bbBody").scrollTop; paint(); el.querySelector(".bbBody").scrollTop = y; });
-    el.querySelectorAll("[data-em]").forEach(b => b.onclick = () => { haptic(); BB.engModel = b.dataset.em; const h = bbHp(BB.engModel); if (h) BB.hp = h; const y = el.querySelector(".bbBody").scrollTop; paint(); el.querySelector(".bbBody").scrollTop = y; });
+    // motore
+    on("[data-et]", b => { if (BB.engType !== b.dataset.et){ BB.engType = b.dataset.et; BB.engBrand = ""; BB.engModel = ""; if (/Nessuno/.test(BB.engType)) BB.hp = ""; } keepScroll(paint); });
+    on("[data-eb]", b => { BB.engBrand = b.dataset.eb; BB.engModel = ""; keepScroll(paint); });
+    on("[data-em]", b => { BB.engModel = b.dataset.em; const h = bbHp(BB.engModel); if (h) BB.hp = h; keepScroll(paint); });
     if ($("#bbEmOther")) $("#bbEmOther").oninput = e => { BB.engModel = e.target.value.trim(); };
-    el.querySelectorAll("[data-hp]").forEach(b => b.onclick = () => { haptic(); BB.hp = +b.dataset.hp; el.querySelectorAll("[data-hp]").forEach(x => x.classList.toggle("on", x === b)); if ($("#bbHpOther")) $("#bbHpOther").value = BB.hp; live(); });
+    on("[data-hp]", b => { BB.hp = +b.dataset.hp; el.querySelectorAll("[data-hp]").forEach(x => x.classList.toggle("on", x === b)); if ($("#bbHpOther")) $("#bbHpOther").value = BB.hp; live(); });
     if ($("#bbHpOther")) $("#bbHpOther").oninput = e => { const v = parseFloat(e.target.value.replace(",", ".")); BB.hp = v > 0 ? v : ""; live(); };
     if ($("#bbName")) $("#bbName").oninput = e => { BB.name = e.target.value; BB._autoName = false; };
     el.querySelectorAll("[data-mis]").forEach(i => i.oninput = () => { const v = parseFloat(i.value.replace(",", ".")); BB[i.dataset.mis] = isFinite(v) ? v : ""; });
     if ($("#bbAnother")) $("#bbAnother").onclick = () => { haptic(); el.remove(); bbOpen({ nuova: true }); };
-    $("#bbNext").onclick = () => { if (s === "misure") bbSave(src); if (s === "fine"){ haptic(); close(true); try{ if (CV_PAGE === "naviga" && MODES[modeIdx].k !== "nautica") setMode("nautica"); }catch(e){} return; } go(1); };
+    const nx = $("#bbNext"); if (nx && !nx.onclick) nx.onclick = () => {
+      if (s === "intro") return go("cerca");
+      if (s === "colori") return go("motore");
+      if (s === "motore") return go("misure");
+      if (s === "misure"){ bbSave(src); return go("fine"); }
+      if (s === "fine"){ haptic(); close(true); try{ if (CV_PAGE === "naviga" && MODES[modeIdx].k !== "nautica") setMode("nautica"); }catch(e){} }
+    };
   };
   paint(); requestAnimationFrame(() => el.classList.add("in"));
 }
 function bbSave(src){
-  const b = src || newBoat(), keep = ["name", "bbCat", "bbBrand", "model", "colorHull", "colorStripe", "colorDeck", "engType", "engBrand", "engModel", "hp", "loa", "beam", "hullDraft", "airDraft", "weight"];
+  const b = src || newBoat(), keep = ["parts", "colorCab", "name", "bbCat", "bbBrand", "model", "colorHull", "colorStripe", "colorDeck", "engType", "engBrand", "engModel", "hp", "loa", "beam", "hullDraft", "airDraft", "weight"];
   keep.forEach(k => { if (BB[k] !== undefined && BB[k] !== "") b[k] = BB[k]; });
   b.brand = BB.bbBrand || b.brand; if (!b.type) b.type = (BB_CATS[BB.bbCat] || {}).type || "Altro"; if (!b.name) b.name = BB.model || "La mia barca";
   if (BB.engType && /Fuoribordo|Entro/.test(BB.engType)) b.fuel = b.fuel || "Benzina";
   b.bb = 1; boatId = b.id; saveBoats(); store.set("ln_bb_seen", Date.now());
+  const P = bbParts(BB); [BB.model, BB.bbBrand].filter(Boolean).forEach(k => rpc("barca_impara", { p_chiave: norm(k), p_parti: P }).catch(() => {}));   // il costruttore impara
   try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} try{ if (!$("#v-boat").classList.contains("hidden")) renderBoat(); }catch(e){}
 }
 // alla prima apertura (tutti, anche chi usa già l'app): una volta sola, si può saltare
