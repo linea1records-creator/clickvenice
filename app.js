@@ -13018,7 +13018,7 @@ async function bbOpen(opts){
    Altezza = il punto più alto con il motore giù: bordo della barca, calandra del fuoribordo, parabrezza, cabina, tendalino. */
 function bbMisure(b){
   const k = bbKind(b), P = bbParts(b), loa = +b.loa || ((BB_CATS[bbCatOf(b)] || {}).d || {}).loa || 5.5;
-  const BASE = { lavoro: [20, 45], toppa: [25, 50], tipica: [20, 45], gondola: [25, 60], kayak: [10, 30], gommone: [30, 60], cofano: [30, 55], motoscafo: [40, 60], open: [40, 70], pilotina: [45, 75], vela: [90, 80], jet: [30, 90] }[k] || [30, 55];
+  const BASE = { lavoro: [20, 45], toppa: [25, 50], tipica: [20, 45], gondola: [25, 60], kayak: [10, 30], gommone: [30, 60], cofano: [30, 55], motoscafo: [40, 60], open: [40, 65], pilotina: [45, 60], vela: [90, 80], jet: [30, 90] }[k] || [30, 55];
   let draft = BASE[0], bordo = BASE[1] + (loa > 7.5 ? 10 : 0); if (loa > 7.5) draft += 10;
   if (/patan|patent|peat/i.test((b.model || "") + " " + (b.bbBrand || ""))){ draft = 15; bordo = 40; }   // fondo piatto, bassa sull'acqua
   const parti = [["bordo", bordo]];
@@ -13026,8 +13026,8 @@ function bbMisure(b){
   if (ob && k !== "kayak") parti.push(["motore", bordo + (hp <= 10 ? 25 : hp <= 40 ? 40 : hp <= 90 ? 55 : 70)]);
   if (P.ws) parti.push(["parabrezza", bordo + 40]);
   if (P.cons) parti.push(["consolle", bordo + 45]);
-  if (P.cab) parti.push(["cabina", bordo + 150]);
-  if (P.top) parti.push(["tendalino", bordo + 165]);
+  if (P.cab) parti.push(["cabina", bordo + (k === "pilotina" ? 120 : 80)]);   // timoneria della pilotina ~1,8 m dall'acqua, cabinetta di prua più bassa
+  if (P.top) parti.push(["tendalino", bordo + 135]);
   if (k === "vela") parti.push(["albero", 800]);
   if (k === "gondola") parti.push(["ferro di prua", 120]);
   const alto = parti.reduce((a, x) => x[1] > a[1] ? x : a);
