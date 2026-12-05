@@ -199,7 +199,7 @@ function introThenOpen(){
   setTimeout(() => { c.remove(); $("#splash").classList.remove("leave"); openApp(); }, 1760);
 }
 function openApp(){
-  try{ askCompass(); if (watchId === null) startGps(); }catch(e){}   // appena aperta: la visuale è già sulla tua posizione
+  if (CV_PAGE === "naviga") try{ askCompass(); if (watchId === null) startGps(); }catch(e){}   // appena aperta: la visuale è già sulla tua posizione
   $("#splash").classList.add("hidden");
   $("#app").classList.remove("hidden");
   if (!window._mapReady) initMap();
@@ -409,7 +409,17 @@ function paintDial(){
   requestAnimationFrame(tabFx);
   MODES.forEach((x, i) => document.body.classList.toggle("m-" + x.k, i === modeIdx));
 }
+/* ---------- app separate sotto clickvenice.com: ogni sezione con una pagina sua si apre lì (più leggera, senza mappa) ----------
+   clickvenice.com = Naviga (e per ora Food, Barketplace, myClick); clickvenice.com/servizi = Servizi.
+   Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
+const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi" }, CV_HOME = { servizi: "ship" }[CV_PAGE] || null;
+function cvGo(k, q){
+  const pg = CV_PAGES[k], base = location.pathname.replace(/[^/]*$/, "");
+  location.href = base + (pg ? pg : "") + (pg ? (q ? "?" + q : "") : ((k && k !== "nautica" ? "?modo=" + k : "") + (q ? (k && k !== "nautica" ? "&" : "?") + q : "")));
+}
+const cvAway = k => CV_PAGE === "naviga" ? !!CV_PAGES[k] : k !== CV_HOME;   // questa sezione sta in un'altra pagina?
 function setMode(k){
+  if (cvAway(k)){ cvGo(k); return; }
   const i = MODES.findIndex(x => x.k === k); if (i < 0) return;
   const m = MODES[i];
   if (m.am === "incontra" && !store.get("ln_adult", false)){ paintDial(); showView("map"); setAppMode("incontra"); return; }   // prima chiede i 18 anni
@@ -2389,6 +2399,7 @@ function mapError(msg){
 }
 function initMap(){
   window._mapReady = true;
+  if (CV_PAGE !== "naviga") return;   // le pagine senza mappa
   if (location.protocol !== "https:" && location.hostname !== "localhost"){
     mapError("L'app va aperta dal suo indirizzo internet (https://…github.io/…). Aperta come file sul telefono, mappa e GPS sono bloccati.");
     return;
@@ -3004,6 +3015,7 @@ let TAXI_ONLY = false;
 function taxiFab(){ taxiStart(); }
 // Chiama un taxi: partenza e arrivo (scritti o toccati sulla mappa), poi solo taxi acqueo e/o taxi in auto
 function taxiStart(){
+  if (CV_PAGE !== "naviga"){ cvGo("nautica", "azione=taxi"); return; }
   haptic();
   if (typeof setMode === "function" && MODES[modeIdx].k !== "nautica") setMode("nautica");
   try{ if (PLAN) closePlan(); }catch(e){}
@@ -12411,4 +12423,15 @@ setInterval(() => { if (LY.correnti && CORR.f && corrOn() && !document.hidden) c
   const b = document.getElementById("pfNight"); if (!b) return; paint();
   b.onclick = () => { const v = nx[store.get("ln_night", "auto")] || "auto"; store.set("ln_night", v); paint(); haptic(); applyNight(true);
     toast(v === "auto" ? "Mappa di notte automatica: si scurisce dopo il tramonto" : v === "on" ? "Mappa sempre in modalità notte" : "Mappa sempre chiara"); };
+})();
+
+
+/* ---------- avvio delle app separate ---------- */
+(() => {
+  const P = new URLSearchParams(location.search), modo = P.get("modo"), az = P.get("azione");
+  if (modo || az) try{ history.replaceState(null, "", location.pathname); }catch(e){}
+  const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
+  if (CV_PAGE !== "naviga"){ pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){} }); return; }
+  if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => setMode(modo));
+  if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
