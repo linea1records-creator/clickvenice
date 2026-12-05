@@ -4303,7 +4303,7 @@ function computeRoute(from, to){
   const a = (sp && { n: sp.n }) || waterEntryNode(from.lat, from.lng, 600) || gNear(from.lat, from.lng, 500),
         b = (tp && { n: tp.n }) || waterEntryNode(to.lat, to.lng, 800) || gNear(to.lat, to.lng, 700);
   try{ veloxEdges(); }catch(e){}
-  let sec = 0;
+  let sec = 0; const vxs = [];
   if (a && b){
     const bl = blockedNodes();
     // i tratti di raccordo tra pezzi di rete (non canali veri) non possono attraversare le case
@@ -4329,7 +4329,9 @@ function computeRoute(from, to){
       if (sp && res.path.length > 1 && res.path[1] === sp.o){ res.path.shift(); res.segs.shift(); }
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
-        if (e && j > 0) sec += edgeCost(res.path[j - 1], e) / (30 / 3.6); });
+        if (e && j > 0){ sec += edgeCost(res.path[j - 1], e) / (30 / 3.6);
+          const u = res.path[j - 1], f = VXF && VXF.get(Math.min(u, n) * 4194304 + Math.max(u, n));   // tratto controllato dai velox
+          if (f) vxs.push([G.la[u], G.lo[u], G.la[n], G.lo[n], Math.round(30 / f)]); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
     }
   }
@@ -4347,6 +4349,7 @@ function computeRoute(from, to){
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
   if (sec > 0) R.sec = sec + 60;   // un minuto in più per partire e attraccare
+  R.vx = vxs;   // tratti con i velox: si disegnano di un altro colore
   makeSteps(R); return R;
 }
 // manovre: dove la rotta gira davvero (angolo misurato su almeno 15 m prima e dopo)
@@ -4482,6 +4485,12 @@ function drawRoute(){
       map.addLayer({ id: "routewalk", type: "line", source: "routewalk", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111111", "line-width": 6, "line-dasharray": [0.1, 1.8] } }); }
     if (R && !R.walk && !R.car && !R.walkEnd && !R._wq && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25){ R._wq = 1;   // tratto a piedi dalla barca
       walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
+    // tratti con i velox: gialli sopra la linea arancione, "vai piano"
+    if (!map.getSource("routevx")){ map.addSource("routevx", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "routevx-case", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#050706", "line-width": 13 } }, map.getLayer("route") ? "route" : undefined);
+      map.addLayer({ id: "routevx", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffd400", "line-width": 8 } }); }
+    const VX = R && !R.walk && !R.car && R.src !== "aria" && R.vx ? R.vx : [];
+    map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v[4] }, geometry: { type: "LineString", coordinates: [[v[1], v[0]], [v[3], v[2]]] } })) });
     const W = R && !R.walk && !R.car && R.walkEnd;
     map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
@@ -4891,7 +4900,7 @@ function fitPlan(R){
     setTimeout(() => droneStart(), 700); });
 }
 // durante l'anteprima: via amici, stazioni, benzinai, battelli, fermate, segnalazioni… (restano percorso, velox e te)
-const ANT_KEEP = /^(route|route-case|routewalk|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
+const ANT_KEEP = /^(route|route-case|routewalk|routevx|routevx-case|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
 let ANT_SAVED = null, ANT_VXF = undefined;
 function anteprima(on, pts){
   if (!map) return; document.body.classList.toggle("anteprima", !!on);
@@ -5114,8 +5123,11 @@ function paintTravel(fit){
       info.textContent = `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
-      if (R.riva){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
-      else if (piedi){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
+      const vxM = (R.vx || []).reduce((s2, v) => s2 + hav(v[0], v[1], v[2], v[3]), 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v[4])) : 0;
+      const vxTxt = vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "";
+      if (R.riva){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
+      else if (piedi){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
+      else if (vxTxt){ more.innerHTML = vxTxt; more.classList.remove("hidden"); }
       if (!R.walkEnd && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25 && !R._wq){ R._wq = 1;   // tratto a piedi dalla barca: calli e ponti
         walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
       if (!activeBoat()){ more.innerHTML = `<p class="trnote" style="margin-top:0">Imposta la tua barca (cruscotto → La mia barca) per avere fondali e acqua sotto il piede.</p>`; more.classList.remove("hidden"); }
