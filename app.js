@@ -6849,7 +6849,7 @@ async function loadFermate(){
 }
 function drawFermate(){
   if (!map || !map.getSource("fermate")){ if (map && map.isStyleLoaded()) addFermateLayer(); else return; }
-  map.getSource("fermate").setData({ type: "FeatureCollection", features: FERMATE.map(f => ({ type: "Feature", properties: { n: f.n.replace(/\s*"[A-Z]"\s*$/, "") }, geometry: { type: "Point", coordinates: [f.lng, f.lat] } })) });
+  map.getSource("fermate").setData({ type: "FeatureCollection", features: FERMATE.map(f => ({ type: "Feature", properties: { n: f.n.replace(/\s*"[A-Z]"\s*$/, ""), l: (f.n.match(/"([A-Z])"\s*$/) || [])[1] || "" }, geometry: { type: "Point", coordinates: [f.lng, f.lat] } })) });
 }
 function addFermateLayer(){
   if (map.getSource("fermate")) return;
@@ -6859,7 +6859,7 @@ function addFermateLayer(){
     "icon-image": "pontile", "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.45, 14, 0.75, 17, 1], "icon-allow-overlap": true, "icon-ignore-placement": true },
     paint: { "icon-opacity": 1 } });
   if (map.getStyle().glyphs) map.addLayer({ id: "fermate-lbl", type: "symbol", source: "fermate", minzoom: 14, layout: { visibility: appMode === "trasporti" ? "visible" : "none",
-    "text-field": ["get", "n"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Noto Sans Regular"] },
+    "text-field": ["case", ["!=", ["get", "l"], ""], ["concat", ["get", "n"], " · ", ["get", "l"]], ["get", "n"]], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Noto Sans Regular"] },
     paint: { "text-color": "#050706", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
   addBoatsLayer();
 }
@@ -7542,9 +7542,12 @@ async function openFermata(nm, lat, lng){
     const L = (j && j.partenze) || [];
     if (!j){ $("#cbList").innerHTML = `<div class="cbMsg">Orari non disponibili: controlla la connessione.</div>`; return; }
     if (j.pontile) $("#cbHead .cbDir").textContent = j.pontile;
-    $("#cbList").innerHTML = L.length ? L.map((p, k) => `<div class="dep fmRow" data-k="${k}">${lineBadge(p.linea, p.colore)}<span class="dd">${esc(cleanDir(p.direzione))}${p.prossima && norm(p.prossima) !== norm(cleanDir(p.direzione)) ? `<small style="display:block;opacity:.7;font-size:11px">via ${esc(p.prossima)}</small>` : ""}</span>
-      <span class="dt"><b>${p.tra_min <= 0 ? "ora" : p.tra_min < 60 ? p.tra_min + " min" : p.ora}</b><small>${p.ora}</small></span></div>`).join("")
-      : `<div class="cbMsg">Nessuna partenza nelle prossime 4 ore.</div>`;
+    // gli imbarcaderi del pontile (A, B, C…) con le linee di ognuno
+    const IMB = (j.imbarcaderi || []).filter(o => o.l && o.l !== "·");
+    const imbHtml = IMB.length > 1 ? `<div class="imbList">${IMB.map(o => `<span><b class="imbL">${esc(o.l)}</b>${o.linee.map(l => lineBadge(l)).join("")}</span>`).join("")}</div>` : "";
+    $("#cbList").innerHTML = imbHtml + (L.length ? L.map((p, k) => `<div class="dep fmRow" data-k="${k}">${lineBadge(p.linea, p.colore)}<span class="dd">${esc(cleanDir(p.direzione))}${p.prossima && norm(p.prossima) !== norm(cleanDir(p.direzione)) ? `<small style="display:block;opacity:.7;font-size:11px">via ${esc(p.prossima)}</small>` : ""}</span>
+      ${p.banchina ? `<span class="imbB" title="Imbarcadero ${esc(p.banchina)}"><small>imb.</small><b>${esc(p.banchina)}</b></span>` : ""}<span class="dt"><b>${p.tra_min <= 0 ? "ora" : p.tra_min < 60 ? p.tra_min + " min" : p.ora}</b><small>${p.ora}</small></span></div>`).join("")
+      : `<div class="cbMsg">Nessuna partenza nelle prossime 4 ore.</div>`);
     document.querySelectorAll("#cbList .fmRow").forEach(el => el.onclick = () => { const p = L[+el.dataset.k], hm = String(p.ora || "").split(":"); clearInterval(fmTimer);
       openCorsa({ linea: p.linea, dir: p.direzione, la: lat, lng, t: +hm[0] * 60 + +hm[1], tol: 400, az: p.azienda, nx: p.prossima }); });
   };
