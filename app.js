@@ -3068,6 +3068,8 @@ function popupFor(f, ll){
   if (f.layer.id === "cantieri"){ const c = CANT[f.properties.i]; if (c) openCantiere(c); return; }
   if (f.layer.id === "benzinai"){ const b = FUEL_ALL[f.properties.i]; if (b) openFuel(b); return; }
   if (f.layer.id === "battelli" || f.layer.id === "battelli3d"){ const b = BOATS_ACTV[f.properties.i]; if (!b) return;   // percorso e fermate che mancano al capolinea
+    if (!b.s0) return toast(`📡 Linea ${b.l} · posizione GPS vera${b.next ? " · verso " + b.next : ""}`);
+    if (b.gps) toast(`📡 Linea ${b.l}: posizione GPS vera`);
     trackBoat(b); openCorsa({ linea: b.L, dir: b.d, la: b.s0[0], lng: b.s0[1], t: b.s0[3], tol: 60, az: b.az, boat: true, k: b.k }); return; }
   if (f.layer.id === "fermate" && appMode === "nautica"){ const c = f.geometry.coordinates; openFermata(f.properties.n, c[1], c[0]); return; }
   if (f.layer.id === "velox"){
@@ -6896,13 +6898,22 @@ function actvPaint(){
   actvBudget = 6; actvDeadline = performance.now() + 25;   // pochi calcoli per volta: la mappa e la tua posizione restano fluide
   const t0 = romeMinNow(), feats = [], v3 = []; BOATS_ACTV = [];
   const near = map.getZoom() >= 14.6, BB = near ? map.getBounds() : null;   // i 3D solo da vicino e solo quelli inquadrati
+  const live = ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.filter(v => v.linea) : null, used = new Set();
   actvRaw.forEach(b => { const st = b[4]; if (!st || !st.length) return;
-    const q = boatPos(b, t0); if (!q) return; const pos = q.pos, ang = q.ang;
+    const q = boatPos(b, t0); if (!q) return; let pos = q.pos, ang = q.ang, gps = 0;
+    if (live && b[3] !== "Alilaguna"){   // il battello vero della stessa linea più vicino a dove dovrebbe essere
+      let best = null, bd = 2500; live.forEach((v, j) => { if (used.has(j) || v.linea !== b[0]) return; const d = hav(v.lat, v.lng, pos[1], pos[0]); if (d < bd){ bd = d; best = j; } });
+      if (best != null){ used.add(best); const v = live[best]; pos = liveNow(v); if (v.br != null && v.kmh > 2) ang = v.br; gps = 1; } }
     const ali = b[3] === "Alilaguna", col = lineColor(b[0], b[3]), img = ensureBoatImage(col, ali);
-    const i = BOATS_ACTV.length; BOATS_ACTV.push({ l: b[0].replace(/^Alilaguna\s+/, ""), h: cleanDir(b[2]), az: b[3], next: b[5], L: b[0], d: b[2], s0: st[0], k: boatKey(b), raw: b, img });
+    const i = BOATS_ACTV.length; BOATS_ACTV.push({ l: b[0].replace(/^Alilaguna\s+/, ""), h: cleanDir(b[2]), az: b[3], next: b[5], L: b[0], d: b[2], s0: st[0], k: boatKey(b), raw: b, img, gps });
     feats.push({ type: "Feature", properties: { i, k: boatKey(b), l: ali ? "AL" : b[0], a: ang, img, col, al: ali ? 1 : 0 }, geometry: { type: "Point", coordinates: pos } });
     if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], ang, col, ali, v3, { i, k: boatKey(b), al: ali ? 1 : 0 });
   });
+  // battelli veri che l'orario non ha (corse in più, bis): li mostro lo stesso, con la loro linea
+  if (live) live.forEach((v, j) => { if (used.has(j)) return; const pos = liveNow(v), col = lineColor(v.linea, "ACTV"), img = ensureBoatImage(col, false), i = BOATS_ACTV.length;
+    BOATS_ACTV.push({ l: v.linea, h: "", az: "ACTV", next: v.stop, L: v.linea, d: "", k: "live" + v.id, img, gps: 1 });
+    feats.push({ type: "Feature", properties: { i, k: "live" + v.id, l: v.linea, a: v.br || 0, img, col, al: 0 }, geometry: { type: "Point", coordinates: pos } });
+    if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], v.br || 0, col, false, v3, { i, k: "live" + v.id, al: 0 }); });
   map.getSource("battelli").setData({ type: "FeatureCollection", features: feats });
   if (map.getSource("battelli3d") && (near || actvPaint.had)){ map.getSource("battelli3d").setData({ type: "FeatureCollection", features: v3 }); actvPaint.had = near; }
 }
@@ -7371,8 +7382,22 @@ function actvStart(){
   if (typeof loadGraph === "function") loadGraph();
   if (!map) return; addBoatsLayer(); if (!actvFetchT){ vpSync(); if (!actvStart.vp){ actvStart.vp = 1; setTimeout(vpLoadAll, 8000); setInterval(() => { if (!document.hidden && actvFetchT) vpSync(); }, 5 * 60000); } actvFetch(); actvFetchT = setInterval(() => { if (!document.hidden) actvFetch(); }, 60000); }
   if (!actvAnimT) actvAnimT = setInterval(() => { if (!document.hidden) actvPaint(); }, 2000);
+  if (!actvLiveT){ actvLive(); actvLiveT = setInterval(() => { if (!document.hidden) actvLive(); }, 10000); }
 }
-function actvStop(){ clearInterval(actvFetchT); clearInterval(actvAnimT); actvFetchT = actvAnimT = null; }
+function actvStop(){ clearInterval(actvFetchT); clearInterval(actvAnimT); clearInterval(actvLiveT); actvFetchT = actvAnimT = actvLiveT = null; }
+/* posizioni VERE dei battelli ACTV: GPS di bordo dal feed ufficiale GTFS-Realtime (tpl.actv.it), ogni 10 secondi.
+   Ogni battello dell'orario prende la posizione GPS del battello vero della stessa linea più vicino; Alilaguna resta stimato. */
+let ACTV_LIVE = null, actvLiveT = null;
+async function actvLive(){
+  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/actv-live", {}, 12000), j = await r.json();
+    if (j && Array.isArray(j.battelli)){ ACTV_LIVE = { t: Date.now(), at: j.at * 1000, L: j.battelli.map(a => ({ lat: a[0], lng: a[1], br: a[2], kmh: a[3], linea: String(a[4] || ""), col: a[5], id: a[6], age: a[7], stop: a[8] })) }; actvPaint(); } }catch(e){}
+}
+// posizione stimata adesso dal GPS: dall'ultimo punto avanza nella sua direzione per i secondi passati (massimo 40 s)
+function liveNow(v){
+  if (!v.kmh || v.br == null) return [v.lng, v.lat];
+  const sec = Math.min(40, v.age + (Date.now() - ACTV_LIVE.t) / 1000), d = v.kmh / 3.6 * sec, r = v.br * Math.PI / 180;
+  return [v.lng + Math.sin(r) * d / (111320 * Math.cos(v.lat * Math.PI / 180)), v.lat + Math.cos(r) * d / 111320];
+}
 setTimeout(() => { if (appMode === "nautica" && (LY.actv || LY.alilaguna)){ if (LY.actv) loadFermate(); actvStart(); } }, 3000);
 /* ---------- taxi acqueo: richiesta a tutti i tassisti convenzionati, il primo che accetta prende la corsa ---------- */
 let TX = { da: null, a: null, pax: 2, est: null }, txRide = store.get("ln_taxi_ride", null), txTimer = null, txBoard = null, txOn = store.get("ln_taxi_on", true), txSeen = [];
