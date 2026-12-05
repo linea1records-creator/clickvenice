@@ -425,6 +425,9 @@
   #swp .taScrew.a{top:calc(6px + var(--safe-t));left:6px} #swp .taScrew.b{top:calc(6px + var(--safe-t));right:6px} #swp .taScrew.c{bottom:calc(6px + var(--safe-b));left:6px} #swp .taScrew.d{bottom:calc(6px + var(--safe-b));right:6px}
   #swp .swTop{display:flex;align-items:center;justify-content:center;position:relative;height:64px;flex:0 0 auto}
   #swp .taLogo{height:54px;max-width:72%;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.9))}
+  #swp .taTit{font:900 20px/1 system-ui;letter-spacing:.32em;color:var(--tc,#ff2a1f);text-shadow:0 0 10px rgba(var(--tr,255,42,31),.55);user-select:none;-webkit-user-select:none}
+  #swp:not(.pub) .taTit,#swp.pub .taLogo,#swp.pub #swGrid,#swp.pub .taBody>.swSt,#swp.pub .taBody>.swBtns{display:none!important}
+  #swp.pub #taExtra{display:grid!important}
   #swp .swX{position:absolute;right:6px;top:6px;width:46px;height:46px;border-radius:50%;border:0;color:#e5e7eb;font-size:20px;font-weight:700;
     background:radial-gradient(circle at 35% 30%,#5a6067,#1c1f22 70%);box-shadow:0 0 0 3px #3a3e43,0 0 0 5px #121315,0 4px 8px rgba(0,0,0,.7)}
   #swp .taBody{flex:1;min-height:0;overflow:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:4px 4px 2px;scrollbar-width:none}
@@ -2193,3 +2196,14 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 
 /* anteprima del tragitto: niente segnaposti di distrazione (restano partenza, arrivo e te) */
 body.anteprima .maplibregl-marker:not(.dest):not(.startpin):not(.me), body.anteprima .maplibregl-marker.me.fr{display:none!important}
+/* schema delle tappe durante la navigazione (tocca la barra dell'arrivo) */
+#navBar{cursor:pointer}
+.nsch{position:relative;display:flex;flex-direction:column;gap:0}
+.nsL{display:flex;align-items:center;gap:12px;padding:10px 4px 10px 0;position:relative}
+.nsL+.nsL::before{content:"";position:absolute;left:21px;top:-10px;height:20px;border-left:3px dotted #9aa3ad}
+.nsIco{flex:0 0 44px;height:44px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:22px;background:color-mix(in srgb,var(--c) 18%,#fff);box-shadow:inset 0 0 0 2.5px var(--c)}
+.nsTx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nsTx b{font-size:15px}.nsTx small{color:var(--muted,#6b7280);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nsT{font:800 20px/1 system-ui;font-variant-numeric:tabular-nums;color:var(--c)}
+.nsL.done{opacity:.55}
+#sheet:has(.nsSheet){background:rgba(0,0,0,.1)}

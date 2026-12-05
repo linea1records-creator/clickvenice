@@ -4775,10 +4775,49 @@ function navTick(p){
   }
   const v = speedMs > 0.8 ? speedMs : (R.walk ? WALK_MS : 12 / 3.6), min = Math.max(1, Math.round(rest / v / 60));
   const arr = new Date(Date.now() + rest / v * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  NAV.restM = rest; NAV.arrAt = Date.now() + rest / v * 1000;   // per lo schema delle tappe (tocca la barra)
   $("#eta").textContent = `${min} min · ${fmtDist(rest)}`;
   $("#etaSub").textContent = `Arrivo ${arr} · ` + (R.walk ? (R.src === "aria" ? "a piedi, linea d'aria" : "a piedi") : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
   drawRoute();
 }
+
+/* ---------- schema delle tappe: tocchi la barra nera dell'arrivo durante la navigazione ----------
+   in barca fino al punto d'acqua (con l'ora d'arrivo), poi a piedi fino alla destinazione; la mappa dall'alto mostra tutto il tragitto */
+const hhmm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+function navSchema(){
+  if (!NAV || !NAV.R) return; haptic();
+  const R = NAV.R, walkOnly = !!R.walk, now = Date.now();
+  let restM = NAV.restM, arr = NAV.arrAt;
+  if (restM == null){ restM = R.len; const v = walkOnly ? WALK_MS : 12 / 3.6; arr = now + (walkOnly ? restM / v * 1000 : (R.sec || restM / v) * 1000); }
+  if (NAV.arrived){ restM = 0; arr = now; }
+  const wpts = !walkOnly && Array.isArray(R.walkEnd) && R.walkEnd.length > 1 ? R.walkEnd : null;
+  let wLen = 0; if (wpts) for (let i = 1; i < wpts.length; i++) wLen += hav(wpts[i - 1][0], wpts[i - 1][1], wpts[i][0], wpts[i][1]);
+  const wMin = wpts ? (R.walkMin || Math.max(1, Math.round(wLen / WALK_MS / 60))) : 0;
+  const legs = [];
+  if (walkOnly) legs.push({ ico: "🚶", k: "A piedi", min: Math.max(1, Math.round((arr - now) / 60000)), d: restM, arr, to: NAV.dest.name || "Destinazione", c: "#6b7280" });
+  else {
+    legs.push({ ico: "🛥️", k: "In barca", min: Math.max(NAV.arrived ? 0 : 1, Math.round((arr - now) / 60000)), d: restM, arr, to: wpts ? "Punto d'acqua più vicino · scendi qui" : (NAV.dest.name || "Destinazione"), c: "#e8622c", done: NAV.arrived });
+    if (wpts) legs.push({ ico: "🚶", k: "A piedi", min: wMin, d: wLen, arr: arr + wMin * 60000, to: NAV.dest.name || "Destinazione", c: "#6b7280" });
+  }
+  const tot = legs[legs.length - 1].arr;
+  openSheet(`<h3 style="margin-bottom:2px">Il tuo tragitto</h3><p class="muted" style="margin:0 0 10px">Partenza adesso ${hhmm(now)} · arrivo <b>${hhmm(tot)}</b> · ${fmtMin(Math.max(1, Math.round((tot - now) / 60000)))}</p>
+    <div class="nsch">${legs.map((l, i) => `<div class="nsL${l.done ? " done" : ""}" style="--c:${l.c}"><i class="nsIco">${l.ico}</i><div class="nsTx"><b>${l.k} · ${l.done ? "fatto" : fmtMin(l.min)}${l.d > 0 ? " · " + fmtDist(l.d) : ""}</b><small>${esc(l.to)}</small></div><span class="nsT">${hhmm(l.arr)}</span></div>`).join("")}</div>
+    <button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Torna alla guida</button>`, "nsSheet");
+  // visuale dall'alto su tutto quello che manca (barca + piedi)
+  try{
+    const from = NAV.idx || 0, pts = (R.pts || []).slice(from).concat(wpts || []); if (lastPos) pts.unshift([lastPos.lat, lastPos.lng]);
+    if (pts.length > 1 && map){
+      const was = { follow, fp: view3d }; setFollow(false);
+      const bb = new maplibregl.LngLatBounds(); pts.forEach(p => bb.extend([p[1], p[0]]));
+      const sh = $("#sheetIn").getBoundingClientRect(), H = map.getContainer().clientHeight, top = 90, bot = Math.min(H * 0.6, Math.max(60, H - sh.top + 24));
+      map.fitBounds(bb, { padding: { top, bottom: bot, left: 40, right: 40 }, pitch: 0, bearing: 0, maxZoom: 16.5, duration: 900 });
+      clearInterval(navSchema.t); navSchema.t = setInterval(() => { if (!$("#sheet").classList.contains("hidden")) return; clearInterval(navSchema.t);
+        if (!NAV) return; try{ map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 }); }catch(e){}
+        if (was.fp) setFirstPerson(true); else if (was.follow) setFollow(true); }, 300);
+    }
+  }catch(e){}
+}
+$("#navBar").addEventListener("click", e => { if (e.target.closest("#stopNav")) return; navSchema(); });
 
 /* ---------- pianifica: da dove parti e dove vai ---------- */
 function pickPlace(r){
@@ -4900,7 +4939,7 @@ function fitPlan(R){
   if (!R || !map || !R.pts || R.pts.length < 2) return;
   const A = R.pts[0], B = R.pts[R.pts.length - 1], br = bearing(A[0], A[1], B[0], B[1]);
   const all = R.pts.concat(R.walkEnd || []), b = new maplibregl.LngLatBounds(); all.forEach(p => b.extend([p[1], p[0]]));
-  setFollow(false); anteprima(true, all);
+  setFollow(false); anteprima(true, all, !R.walk);
   // spazio libero vero: sotto il pannello del percorso e sopra il cruscotto e la barra in basso
   const box = $("#routeBox"), mw = $("#miniW"), tb = $("#tabs"), mapR = map.getContainer().getBoundingClientRect();
   const topY = box && !box.classList.contains("hidden") ? box.getBoundingClientRect().bottom - mapR.top : 120;
@@ -4925,10 +4964,15 @@ function fitPlan(R){
     setTimeout(() => droneStart(), 700); });
 }
 // durante l'anteprima: via amici, stazioni, benzinai, battelli, fermate, segnalazioni… (restano percorso, velox e te)
-const ANT_KEEP = /^(route|route-case|routewalk|routevx|routevx-case|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
+// in barca restano anche le bricole, che segnano dove passa il canale
+const ANT_KEEP_RE = /^(route|route-case|routewalk|routevx|routevx-case|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
+let ANT_BRIC = false;
+const ANT_KEEP = { test: id => ANT_KEEP_RE.test(id) || (ANT_BRIC && (id === "bricole" || id === "bric3d")) };
 let ANT_SAVED = null, ANT_VXF = undefined;
-function anteprima(on, pts){
+function anteprima(on, pts, barca){
   if (!map) return; document.body.classList.toggle("anteprima", !!on);
+  if (on && !ANT_SAVED) ANT_BRIC = !!barca;
+  try{ if (on && ANT_BRIC){ ["bricole", "bric3d"].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible"); }); } }catch(e){}
   // velox: solo quelli lungo il tragitto (a meno di 60 m)
   try{ if (map.getLayer("velox")){
     if (on && pts && pts.length > 1){ if (ANT_VXF === undefined) ANT_VXF = map.getFilter("velox") || null;
@@ -4943,7 +4987,7 @@ function anteprima(on, pts){
     if (on && !ANT_SAVED){ ANT_SAVED = [];
       map.getStyle().layers.forEach(l => { if (!l.source || l.source === "openmaptiles" || l.type === "raster" || l.type === "background" || ANT_KEEP.test(l.id)) return;
         const v = map.getLayoutProperty(l.id, "visibility") || "visible"; if (v === "none") return; ANT_SAVED.push(l.id); map.setLayoutProperty(l.id, "visibility", "none"); }); }
-    else if (!on && ANT_SAVED){ const L = ANT_SAVED; ANT_SAVED = null; L.forEach(id => { try{ map.setLayoutProperty(id, "visibility", "visible"); }catch(e){} }); try{ layerVis(); }catch(e){} }
+    else if (!on && ANT_SAVED){ const L = ANT_SAVED; ANT_SAVED = null; ANT_BRIC = false; L.forEach(id => { try{ map.setLayoutProperty(id, "visibility", "visible"); }catch(e){} }); try{ layerVis(); }catch(e){} }
   }catch(e){}
 }
 /* anteprima del viaggio in vaporetto: a piedi fino alla fermata, le fermate del battello lungo i canali, a piedi fino all'arrivo */
@@ -7310,9 +7354,8 @@ async function drawSave(){
   drawStop(); corsaList(); try{ actvPaint(); }catch(e){} toast("Tratto salvato \u2713 \u00b7 tutti i telefoni useranno questo percorso");
 }
 function closeCorsa(){ drawStop(true); corsaSeq++; const was = !!TRK; trkStop();
-  // la mappa torna su di te
-  try{ if (lastPos && watchId !== null){ setFollow(true); map.easeTo({ center: [lastPos.lng, lastPos.lat], padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 600 }); }
-    else if (was) map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 400 }); }catch(e){}
+  // la mappa resta dove stavi guardando (toglie solo lo spazio lasciato per la scheda)
+  try{ map.easeTo({ center: map.getCenter(), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 }); }catch(e){}
   const b = $("#corsaBox"); if (b) b.classList.add("hidden"); if (map && map.getSource("corsa")) map.getSource("corsa").setData({ type: "FeatureCollection", features: [] }); }
 /* ---------- scioperi che toccano i mezzi di Venezia (calendario del Ministero, controllato due volte al giorno dal server) ---------- */
 let STRIKES = store.get("ln_strikes", []), strikesAt = 0;
@@ -8644,7 +8687,7 @@ function layerVis(){
     "partners": appMode === "market" && !!DLVSEL, "partners-lbl": appMode === "market" && !!DLVSEL, "dlv": appMode === "market", "dlv-lbl": appMode === "market"
   };
   const ant = typeof ANT_SAVED !== "undefined" && ANT_SAVED;   // anteprima del tragitto: le distrazioni restano spente
-  Object.entries(want).forEach(([id, v]) => { if (ant && !ANT_KEEP.test(id)) v = false; /^route/.test(id) ? (map.getLayer(id) && map.setLayoutProperty(id, "visibility", v ? "visible" : "none")) : fadeVis(id, v); });
+  Object.entries(want).forEach(([id, v]) => { if (ant && !ANT_KEEP.test(id)) v = false; if (ant && ANT_BRIC && (id === "bricole" || id === "bric3d")) v = true; /^route/.test(id) ? (map.getLayer(id) && map.setLayoutProperty(id, "visibility", v ? "visible" : "none")) : fadeVis(id, v); });
   if (destMarker) fadeEl(destMarker.getElement(), n);
   if (startMarker) fadeEl(startMarker.getElement(), n);
   if (meMarker) fadeEl(meMarker.getElement(), me);
@@ -8952,8 +8995,7 @@ $("#miniW").addEventListener("click", e => {
       <button class="btn ghost" style="margin-top:12px" id="mwDash">Apri il cruscotto</button><button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`);
     paintEngChips(); $("#mwDash").onclick = () => { closeSheet(); openDash(); }; return;
   }
-  if (isTropss()) return openTA(0);   // tropss: plancia Tullio Abbate (strumenti e comandi)
-  openDash();
+  openTA(0);   // plancia per tutti (logo e comandi del pannello solo per tropss)
 });
 
 /* =========================================================
@@ -11901,6 +11943,7 @@ setInterval(() => { if (!document.hidden && !SWP.chr && !SWP.busy && !(SWP.dev &
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(swAuto, 800); });
 function swOpen(){ openTA(1); }
 function swOpenBase(){ $("#swp").classList.remove("hidden"); haptic(); try{ $("#modeHint").classList.add("hidden"); clearTimeout(toast._t); }catch(e){} swPaint();
+  if ($("#swp").classList.contains("pub")) return;
   if (!SWP.chr) swStato(store.get("ln_sw_dev", "") ? "In attesa di " + store.get("ln_sw_dev", "") + " · si collega da solo quando è acceso" : "Non collegato · premi Collega la prima volta"); SWP.manualOff = false; swAuto(); }
 // icone degli accessori
 const SW_P = {   // icone in metallo (viewBox 0 0 64 52): contorno e riempimenti con sfumature d'acciaio
@@ -11963,6 +12006,7 @@ function taColore(hex){
   e.style.setProperty("--tc", hex); e.style.setProperty("--tr", `${n >> 16},${(n >> 8) & 255},${n & 255}`);
 }
 function openTA(pg){
+  $("#swp").classList.toggle("pub", !isTropss());   // tutti: strumenti senza logo Tullio Abbate né pannello interruttori
   swOpenBase(); taColore();
   if (watchId === null){ try{ startGps(); }catch(e){} }
   try{ if (Date.now() - meteoAt > 10 * 60000) loadMeteo(); loadTide(); loadForecast(); }catch(e){}
@@ -12003,12 +12047,12 @@ function taImpost(){
     return vis.map((i, k) => `<div data-i="${i}" class="${mv === i ? "mv" : ""}">${swSvg((c.ch[i] || {}).ico)}<span>${esc((c.ch[i] || {}).nome || "Canale " + (i + 1))}</span><button data-su="${i}" ${k ? "" : "disabled"} aria-label="Su">▲</button><button data-giu="${i}" ${k < vis.length - 1 ? "" : "disabled"} aria-label="Giù">▼</button></div>`).join(""); };
   m.innerHTML = `<div class="swEdBox"><b>Impostazioni</b>
     <h4>COLORE LUCI</h4><div class="taCols">${TA_COL.map(([n, h]) => `<button data-c="${h}" style="--c:${h}" class="${h === cur ? "on" : ""}" aria-label="${n}" title="${n}"></button>`).join("")}</div>
-    <h4>ORDINE DEI TASTI</h4><div class="taOrd" id="taOrd">${ord()}</div>
-    <p class="muted" style="font-size:12px;color:#8d96a0;margin:0;text-align:left">Tieni premuto un tasto della plancia per cambiarne nome e icona.</p>
+    ${$("#swp").classList.contains("pub") ? "" : `<h4>ORDINE DEI TASTI</h4><div class="taOrd" id="taOrd">${ord()}</div>
+    <p class="muted" style="font-size:12px;color:#8d96a0;margin:0;text-align:left">Tieni premuto un tasto della plancia per cambiarne nome e icona.</p>`}
     <div class="swBtns">${SWP.chr ? '<button id="taScol">Scollega pannello</button>' : ""}<button class="pri" id="swEdNo">Fatto</button></div></div>`;
   m.querySelectorAll(".taCols button").forEach(b => b.onclick = () => { store.set("ln_ta_col", b.dataset.c); taColore(b.dataset.c); haptic();
     m.querySelectorAll(".taCols button").forEach(x => x.classList.toggle("on", x === b)); });
-  $("#taOrd").onclick = e => { const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if ($("#taOrd")) $("#taOrd").onclick = e => { const b = e.target.closest("button"); if (!b || b.disabled) return;
     const c = swCfg(), L = lista(), i = +(b.dataset.su ?? b.dataset.giu), dir = b.dataset.su != null ? -1 : 1;
     const vis = L.filter(x => !(c.ch[x] || {}).nascosto), k = vis.indexOf(i), j = vis[k + dir]; if (j == null) return;
     const a1 = L.indexOf(i), a2 = L.indexOf(j); L[a1] = j; L[a2] = i; c.ordine = L; swSave(c); haptic();
@@ -12217,9 +12261,10 @@ function progNext(){
 const fmtM = m => m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km";
 function taExtraTick(M, fresh){
   // prossima fermata: la destinazione del navigatore, altrimenti il programma delle consegne
-  let nm = "Nessuna", sub = "tocca per caricare le consegne", on = false;
+  let nm = "Nessuna", sub = $("#swp").classList.contains("pub") ? "tocca per scegliere dove andare" : "tocca per caricare le consegne", on = false;
   if (NAV && NAV.dest){ nm = NAV.dest.name || "Destinazione"; on = true;
     sub = lastPos ? fmtM(dist(lastPos, NAV.dest)) + ((($("#eta") || {}).textContent || "").trim() && $("#eta").textContent !== "–" ? " · " + $("#eta").textContent.trim() : "") : "navigatore"; }
+  else if ($("#swp").classList.contains("pub")){}
   else { const n = progNext(); if (n){ nm = n.name; on = true; sub = (lastPos ? fmtM(dist(lastPos, n)) + " · " : "") + (PROG.i + 1) + " di " + PROG.stops.length; }
     else if (PROG && PROG.stops.length){ nm = "Giro finito"; sub = PROG.stops.length + " fermate fatte"; } }
   taSet("taStopN", nm); taSet("taStopS", sub); taOn("taStop", on);
@@ -12332,6 +12377,7 @@ function taFishCard(id, back){
 }
 function taStopOpen(){
   if (NAV && NAV.dest) return toast("Stai navigando verso " + (NAV.dest.name || "la destinazione"));
+  if ($("#swp").classList.contains("pub")){ closeTA(); try{ setTimeout(() => $("#q").focus(), 250); }catch(e){} return; }   // tutti: si sceglie dove andare
   const sel = PROG && PROG.stops.length ? PROG.stops.map(x => x.name) : [];
   const paint = () => { $("#prgSel").innerHTML = sel.length ? sel.map((n, k) => `<span class="pill" style="margin:3px">${k + 1}. ${esc(n)}</span>`).join("") : `<span class="muted">Tocca le fermate nell'ordine del giro.</span>`; };
   openSheet(`<h3>Consegne di oggi</h3><div id="prgSel" style="margin:6px 0 10px"></div>
@@ -12771,10 +12817,10 @@ setInterval(() => { if (LY.correnti && CORR.f && corrOn() && !document.hidden) c
 
 
 // impostazioni (colore luci, ordine tasti): tieni premuto il logo
-(function(){ const L = $("#swp .taLogo"); let t = null;
+document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = null;
   L.addEventListener("pointerdown", () => { t = setTimeout(() => { haptic(); taImpost(); }, 700); });
   ["pointerup", "pointerleave", "pointercancel"].forEach(e => L.addEventListener(e, () => clearTimeout(t)));
-  L.addEventListener("contextmenu", e => e.preventDefault()); })();
+  L.addEventListener("contextmenu", e => e.preventDefault()); });
 (function(){
   $("#swX").onclick = closeTA;
   $("#swConn").onclick = swConnect;

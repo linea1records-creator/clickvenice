@@ -54,7 +54,7 @@
     if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
 </script>
 <title>clickVenice · Servizi</title>
-<link rel="stylesheet" href="app.css?v=5.26">
+<link rel="stylesheet" href="app.css?v=5.27">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -402,7 +402,7 @@
   <!-- cruscotto a schermo intero -->
   <div id="swp" class="hidden" role="dialog" aria-label="Tullio Abbate">
   <i class="taScrew a"></i><i class="taScrew b"></i><i class="taScrew c"></i><i class="taScrew d"></i>
-  <div class="swTop"><img class="taLogo" src="ta-logo.webp" alt="Tullio Abbate" title="Tieni premuto per le impostazioni" draggable="false"><button class="swX" id="swX" aria-label="Chiudi">✕</button></div>
+  <div class="swTop"><img class="taLogo" src="ta-logo.webp" alt="Tullio Abbate" title="Tieni premuto per le impostazioni" draggable="false"><b class="taTit" title="Tieni premuto per le impostazioni">CRUSCOTTO</b><button class="swX" id="swX" aria-label="Chiudi">✕</button></div>
   <div class="taBody" id="taBody">
     <div class="taGrid" id="taInst">
       <div class="taDisp" id="taSpd" role="img" aria-label="Velocità" title="Velocità"><div class="taScr"><b class="taVal"><span id="taSpdV">–</span><em>km/h</em></b></div><span class="taBar"></span></div>
@@ -679,7 +679,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 5.26</p>
+      <p class="sub">clickVenice · versione 5.27</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -756,6 +756,6 @@
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script>window.CV_PAGE = "servizi";</script>
-<script src="app.js?v=5.26"></script>
+<script src="app.js?v=5.27"></script>
 </body>
 </html>
