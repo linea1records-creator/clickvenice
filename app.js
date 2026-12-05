@@ -2977,9 +2977,9 @@ async function placeCard(ll, hubForzato){
   haptic(); pcFlagSet(ll);
   const lat = ll.lat, lng = ll.lng, acqua = !hubForzato && isWaterPt(lat, lng);
   const hub = hubForzato || PC_HUBS().find(s => hav(s.lat, s.lng, lat, lng) < 350);
-  openSheet(`<div class="lcard"><p class="pcK">${hub ? "Stazione" : acqua ? "In acqua" : "Indirizzo"}</p><h3 id="pcT">${hub ? esc(hub.full) : "…"}</h3><p class="pcS" id="pcS">Cerco l'indirizzo…</p>
+  openSheet(`<div class="lcard"><p class="pcK">${hub ? (hub.k === "marghera" ? "Porto" : "Stazione") : acqua ? "In acqua" : "Indirizzo"}</p><h3 id="pcT">${hub ? esc(hub.full) : "…"}</h3><p class="pcS" id="pcS">Cerco l'indirizzo…</p>
     <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? "Calcolo il tempo a piedi…" : "Attiva il GPS per il tempo a piedi"}</span></p>
-    ${hub ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
+    ${hub && hub.k !== "marghera" ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
     <div class="pcB"><button class="btn pcGo" id="pcGo">Indicazioni</button><button class="btn pcPin" id="pcPin">Aggiungi segnaposto</button></div>
     ${acqua || CV_PAGE === "naviga" ? `<button class="btn ghost pcSeg2" id="pcSegn">⚠️ Segnala qui: canale chiuso, bricola, rete, benzinaio, velox</button>` : ""}
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button></div>`, "light");
@@ -2987,7 +2987,7 @@ async function placeCard(ll, hubForzato){
   $("#pcGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: titolo, lat, lng }); };
   $("#pcPin").onclick = () => { closeSheet(); addMyPlace(ll, titolo); };
   if ($("#pcSegn")) $("#pcSegn").onclick = () => { closeSheet(); setTimeout(() => lagForm(lat, lng), 60); };
-  if (hub){ const st = hub; $("#pcFull").onclick = () => { closeSheet(); openStation(st, "partenze"); };
+  if (hub && hub.k !== "marghera"){ const st = hub; $("#pcFull").onclick = () => { closeSheet(); openStation(st, "partenze"); };
     document.querySelectorAll("[data-pcv]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-pcv]").forEach(x => x.classList.toggle("on", x === b)); pcOrari(st, b.dataset.pcv); });
     pcOrari(st, "partenze"); }
   // tempo a piedi dalla tua posizione
@@ -2995,7 +2995,7 @@ async function placeCard(ll, hubForzato){
     walkRoute(me, { lat, lng }).then(R => { const w = $("#pcW span"); if (!w) return; const m = R ? walkMin(R) : Math.round(hav(me.lat, me.lng, lat, lng) * 1.35 / 80);
       w.textContent = `${fmtMin(m)} a piedi · ${fmtDist(R ? R.len : hav(me.lat, me.lng, lat, lng) * 1.35)}`; }).catch(() => {}); }
   // indirizzo o canale
-  if (hub){ $("#pcS").textContent = { treni: "Stazione dei treni", bus: "Autobus · Piazzale Roma", porto: "Terminal crociere e traghetti", aereo: "Voli in partenza e in arrivo" }[hub.k] || ""; return; }
+  if (hub){ $("#pcS").textContent = { treni: "Stazione dei treni", bus: "Autobus · Piazzale Roma", porto: "Terminal crociere e traghetti", marghera: "Porto commerciale e industriale", aereo: "Voli in partenza e in arrivo" }[hub.k] || ""; return; }
   try{ await loadCivici(); }catch(e){}
   const cv = acqua ? null : civicoNear(lat, lng), canale = acqua ? canalNear(lat, lng) : "";
   const setT = (t, s) => { if (!$("#pcT")) return; if (!hub){ $("#pcT").textContent = t; titolo = t; } $("#pcS").textContent = s; };
@@ -5509,9 +5509,12 @@ function paintFondo(){
   const tide = tideNow() ?? 30; FG.tide = tide;
   if (!fondoCanvas){ fondoCanvas = document.createElement("canvas"); fondoCanvas.width = FG.W; fondoCanvas.height = FG.H; }
   const g = fondoCanvas.getContext("2d"), img = g.createImageData(FG.W, FG.H), D = img.data, Z = FG.z, W = FG.W;
+  // la carta dei fondali sborda fino a 480 m sulla terra: la maschera dell'acqua la taglia (isole, rive, Venezia)
+  const WM = WMASK.m && WMASK.m.length === Z.length && WMASK.m[0] !== 255 ? WMASK.m : null;
+  if (!WMASK.m && !WMASK.busy) setTimeout(() => buildWaterMask(() => { FG.tide = null; paintFondo(); }), 1500);
   const band = v => v <= 0 ? -1 : v < 100 ? Math.floor(v / 25) : v < 200 ? 4 + Math.floor((v - 100) / 10) : 14 + Math.floor((v - 200) / 50);
   for (let i = 0; i < Z.length; i++){
-    const z = Z[i]; if (z !== z){ D[i * 4 + 3] = 0; continue; }
+    const z = Z[i]; if (z !== z || (WM && WM[i] === 0)){ D[i * 4 + 3] = 0; continue; }   // niente colore sulla terra
     const cm = z * 100 + tide, o = i * 4;
     if (cm >= 200){ D[o + 3] = 0; continue; }                 // secca: oltre 2 m niente colore (via gli azzurri e i blu)
     const c = cm <= 0 ? [120, 12, 12] : rampColor(cm);        // asciutto in rosso scuro invece del marrone
@@ -8708,7 +8711,9 @@ const STZ = [
   { k: "aereo", n: "Aeroporto", full: "Aeroporto Marco Polo", lat: 45.50530, lng: 12.35190,
     ic: '<path d="M12 2.5c.8 0 1.4.7 1.4 1.5v5.6l7.6 4.6v2l-7.6-2.3v4.7l2.2 1.6v1.5L12 20.8l-3.6.9v-1.5l2.2-1.6v-4.7L3 16.2v-2l7.6-4.6V4c0-.8.6-1.5 1.4-1.5z"/>' },
   { k: "stadio", n: "Stadio Penzo", full: "Stadio Pier Luigi Penzo", lat: 45.42860, lng: 12.36450,
-    ic: '<ellipse cx="12" cy="12" rx="9" ry="6.5"/><ellipse cx="12" cy="12" rx="5" ry="3"/><path d="M12 5.5v13M3 12h4M17 12h4"/>' }
+    ic: '<ellipse cx="12" cy="12" rx="9" ry="6.5"/><ellipse cx="12" cy="12" rx="5" ry="3"/><path d="M12 5.5v13M3 12h4M17 12h4"/>' },
+  { k: "marghera", n: "Porto Marghera", full: "Porto commerciale di Marghera", lat: 45.45200, lng: 12.25000,   // solo l'icona, senza partenze
+    ic: '<path d="M4 20V9l4 2V9l4 2V9l4 2V5h3v15z"/><path d="M2 21.5c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1"/>' }
 ];
 let STZ_MK = [], stzTimer = null;
 // controllo: le stazioni devono essere sulla mappa in Naviga (se un marcatore è sparito lo rimetto)
@@ -8718,9 +8723,9 @@ setInterval(() => { if (!map || typeof STZ_MK === "undefined") return;
 }, 4000);
 function addStations(){
   if (STZ_MK.length || !map) return;
-  STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz";
+  STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz stz-" + st.k;
     el.innerHTML = `<i><svg viewBox="0 0 24 24">${st.ic}</svg></i><span>${st.n}</span>`;
-    el.onclick = ev => { ev.stopPropagation(); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo !== "proma") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
+    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo !== "proma") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
 // tabellone come quello della stazione: fondo blu, scritte bianche e gialle, colonne fisse
@@ -12624,6 +12629,8 @@ function corrLoop(){
     if (CORR.f && Date.now() - (CORR.vAt || 0) > 30000){ CORR.vAt = Date.now(); corrView(); }
     corrLabel();
     const g = CORR.g; if (!CORR.f) return;
+    if (CORR.moved){ CORR.moved = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
+    return;   // niente frecce: restano solo i colori della velocità
     if (CORR.dragging || !CORR.moved) return;
     // niente animazione: solo piccole frecce ferme che dicono il verso, sopra i colori della velocità
     CORR.moved = false; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wc, Hc);

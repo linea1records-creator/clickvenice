@@ -697,9 +697,10 @@
   .fab.taxifab{background:#f2b738;color:#111}
   .btn.taxiY{background:#f2b738!important;color:#111!important;border-color:#f2b738!important;font-weight:800}
   .stz{display:flex;flex-direction:column;align-items:center;cursor:pointer;transition:opacity .5s}
-  .stz i{width:34px;height:34px;border-radius:50%;background:#111;border:2px solid #c9ccd1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4)}
-  .stz svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-  .stz span{margin-top:2px;font-size:10.5px;font-weight:800;color:#111;background:#fff;padding:1px 6px;border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap}
+  .stz i{width:24px;height:24px;border-radius:50%;background:#111;border:1.5px solid #c9ccd1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .stz svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .stz span{margin-top:1px;font-size:9px;font-weight:800;color:#111;background:#fff;padding:0 5px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap}
+  .stz-stadio i{background:linear-gradient(135deg,#f07d00 50%,#0b8a3e 50%);border-color:#fff}   /* Penzo: arancio e verde del Venezia */
   .stzr{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
   .stzr .t{font-size:17px;font-variant-numeric:tabular-nums;min-width:48px}
   .stzr .d{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
