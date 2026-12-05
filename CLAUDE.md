@@ -5,3 +5,7 @@
 - servizi.html, food.html, barketplace.html, myclick.html si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.
 - Il codice è unico (app.js, app.css); `window.CV_PAGE` dice quale app è; `CV_PAGES` in app.js elenca le sezioni con pagina propria.
 - Nuova pagina: aggiungerla a PAGINE in strumenti/pagine.py, a CV_PAGES in app.js e all'elenco delle pagine in sw.js (SHELL e navigazione).
+
+## Pesci (sezione pesca)
+- Catalogo dei pesci della laguna in dati/pesci-laguna.json (107 specie, chiave di riconoscimento, glossario), immagini in pesci/; dettagli in pesci/LEGGIMI.md.
+- Fonte: guida Click & Fish (E. Cenci, EUT 2015), licenza CC BY-SA 3.0: nella sezione pesca mostrare sempre la fonte e la licenza.
