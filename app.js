@@ -4036,7 +4036,7 @@ const METAL_OK = /^(Canal Grande|Canale di Cannaregio|Rio del Ponte Longo|Rio di
 const ZTL_AREAS = [[45.4245, 45.4480, 12.3000, 12.3700], [45.4480, 45.4620, 12.3420, 12.3640], [45.4820, 45.4900, 12.4100, 12.4230], [45.3950, 45.4230, 12.3550, 12.3900]];   // centro storico + Giudecca, Murano, Burano, Lido
 const CG_TIMED = [[45.4398, 12.3232, 240], [45.4376, 12.3362, 120]];   // Canal Grande: Rio Novo – Rio Marin · Fondaco dei Tedeschi – San Salvador
 const inZtl = n => ZTL_AREAS.some(a => G.la[n] > a[0] && G.la[n] < a[1] && G.lo[n] > a[2] && G.lo[n] < a[3]);
-let RULES = null, ZTL_SCELTA = null, CHIUSI_E = null;
+let RULES = null, ZTL_SCELTA = null, CHIUSI_E = null, ROUTE_NO_BR = false, ROUTE_OW_ONLY = false;   // gli ultimi due: "passa lo stesso" scelto dall'utente
 function buildRules(){
   if (!G.names.length) return null;
   const nmIdx = re => { const s = new Set(); G.names.forEach((n, i) => { if (re.test(n)) s.add(i); }); return s; };
@@ -4068,7 +4068,7 @@ function ruleCtx(){
   if (!RULES && G.done) RULES = buildRules();
   if (!RULES) return null;
   const b = activeBoat() || {}, d = new Date(), wd = d.getDay(), h = d.getHours();
-  return { R: RULES, noZtl: ZTL_SCELTA === "ztl" ? false : ZTL_SCELTA === "legale" ? true : /^No\b/.test(b.ztl || ""), wide: Number(b.beam) > 2.4, metal: /Alluminio|Acciaio/.test(b.hull || ""), cgBan: wd >= 1 && wd <= 5 && h >= 8 && h < 12 };
+  return { R: RULES, noZtl: ZTL_SCELTA === "ztl" ? false : ZTL_SCELTA === "legale" ? true : /^No\b/.test(b.ztl || ""), wide: Number(b.beam) > 2.4, metal: /Alluminio|Acciaio/.test(b.hull || ""), cgBan: wd >= 1 && wd <= 5 && h >= 8 && h < 12, onlyOW: ROUTE_OW_ONLY };
 }
 // true = questo tratto non si può fare (bo = nodi di partenza/arrivo: lì si entra sempre, per arrivare a casa o ripartire)
 function edgeBanned(u, e, cx, ends){
@@ -4087,6 +4087,7 @@ function edgeBanned(u, e, cx, ends){
 
 /* ponti dove la barca non passa con la marea di adesso: i nodi vicini sono esclusi dal calcolo */
 function blockedNodes(){
+  if (ROUTE_NO_BR) return null;
   const air = boatAir(activeBoat()); if (air === null || !BRIDGES.list.length || !G.done) return null;
   const tide = tideNow() ?? 30, bl = new Uint8Array(G.la.length); let n = 0;
   BRIDGES.list.forEach(b => { const h = bridgeH(b); if (h === null || h - tide - air >= 10) return;
@@ -4700,7 +4701,7 @@ function pickPlace(r){
 function endFromSearch(){ searchTarget = "to"; qIn.placeholder = "Trova"; $("#qClear").classList.toggle("hidden", !qIn.value); }
 function openPlan(to){
   if (NAV) stopNav();
-  ZTL_SCELTA = null;   // la scelta ZTL vale per un percorso alla volta
+  ZTL_SCELTA = null; ROUTE_NO_BR = false; ROUTE_OW_ONLY = false;   // la scelta ZTL vale per un percorso alla volta
   const bb = activeBoat(); if (bb && !bb.ztl && !store.get("ln_ztl_asked")){ store.set("ln_ztl_asked", 1); setTimeout(() => boatAsk("one", "ztl"), 400); }
   if (appMode !== "nautica" && typeof setAppMode === "function") setAppMode("nautica");
   PLAN = { from: PLAN && PLAN.from && !PLAN.from.me ? PLAN.from : null, to, R: null };
@@ -4738,6 +4739,37 @@ async function showPlan(){
   paintTravel(true);
   { const em = effMode(); if (em === "barca" || em === "taxi" || (PLAN.taxiOnly && !(PLAN.kw && PLAN.kw.terra))) setTimeout(() => planBoat(seq), 80); }
 }
+// perché il percorso fa il giro: si confronta con la strada senza ponti bassi e senza divieti (i sensi unici restano sempre)
+const WHY_N = { vietato: "rio vietato ai motori", cg: "Canal Grande vietato al diporto (feriali 8-12)", metallo: "rio vietato agli scafi in metallo", largo: "rio vietato alle barche più larghe di 2,40 m", ztl: "rii della ZTL (solo residenti o posto barca del Comune)" };
+function routeWhy(from, to, R){
+  ROUTE_NO_BR = true; ROUTE_OW_ONLY = true; let F = null; try{ F = computeRoute(from, to); } finally { ROUTE_NO_BR = false; ROUTE_OW_ONLY = false; }
+  if (!F || !(F.len < R.len - 400 && F.len < R.len * 0.8)) return null;
+  const W = { F, ponti: [], regole: new Set() };
+  // ponti bassi lungo la strada corta
+  const air = boatAir(activeBoat()), tide = tideNow() ?? 30;
+  if (air !== null) BRIDGES.list.forEach(b => { const h = bridgeH(b); if (h === null || h - tide - air >= 10) return;
+    if (F.pts.some(p => hav(p[0], p[1], b.lat, b.lng) < 20)) W.ponti.push({ n: b.name || "Ponte senza nome", libero: Math.round(h - tide) }); });
+  // divieti lungo la strada corta
+  const cx = ruleCtx(); if (cx){ const ends = new Set();
+    for (let i = 1; i < F.pts.length; i++){ const a = gNear(F.pts[i - 1][0], F.pts[i - 1][1], 3), b = gNear(F.pts[i][0], F.pts[i][1], 3); if (!a || !b) continue;
+      const e = G.adj[a.n].find(x => x[0] === b.n); if (!e) continue; const why = edgeBanned(a.n, e, Object.assign({}, cx, { onlyOW: false }), ends); if (why && WHY_N[why]) W.regole.add(WHY_N[why]); } }
+  W.air = air; return W;
+}
+function whyAsk(W, R){
+  const mF = Math.max(1, Math.round(W.F.len / (12 / 3.6) / 60)), mR = Math.max(1, Math.round(R.len / (12 / 3.6) / 60));
+  const righe = W.ponti.slice(0, 4).map(p => `<li>🌉 <b>${esc(p.n)}</b>: adesso ${p.libero} cm liberi, la tua barca è alta ${W.air} cm</li>`)
+    .concat([...W.regole].map(r => `<li>⛔ ${esc(r)}</li>`));
+  return new Promise(ok => {
+    openSheet(`<h3>Perché ti faccio fare il giro</h3><p class="muted" style="line-height:1.45">C'è una strada più corta (${fmtMin(mF)} · ${fmtDist(W.F.len)} invece di ${fmtMin(mR)} · ${fmtDist(R.len)}), ma ${righe.length ? "passa da qui:" : "la tengo fuori per sicurezza."}</p>
+      ${righe.length ? `<ul class="whyL">${righe.join("")}</ul>` : ""}
+      ${W.ponti.length ? `<p class="muted" style="font-size:12.5px">Se abbassi tettuccio o parabrezza, o l'altezza della barca è sbagliata, puoi passare lo stesso (l'altezza la correggi in myClick › La mia barca).</p>` : ""}
+      <button class="btn" id="whyGo">Strada corta lo stesso · ${fmtMin(mF)}</button>
+      <button class="btn ghost" id="whyNo" style="margin-top:10px">Va bene il giro · ${fmtMin(mR)}</button>
+      <p class="muted" style="font-size:12px;margin-top:10px">I sensi unici li rispetto sempre.</p>`);
+    $("#whyGo").onclick = () => { closeSheet(); ROUTE_NO_BR = W.ponti.length > 0; ROUTE_OW_ONLY = W.regole.size > 0 || !W.ponti.length; ok(W.F); };
+    $("#whyNo").onclick = () => { closeSheet(); ok(null); };
+  });
+}
 // rotta in barca e prezzo del taxi acqueo: si calcolano solo se scegli Barca o Taxi, dopo che il pannello è già aperto
 async function planBoat(seq){
   if (!PLAN || seq !== planSeq || PLAN.Rb || PLAN._rbGo) return;
@@ -4765,6 +4797,7 @@ async function planBoat(seq){
         ZTL_SCELTA = scelta; R = scelta === "ztl" ? Rz : Rl;
       }
     } }catch(e){ ZTL_SCELTA = null; }
+  try{ const W = R && routeWhy(from, PLAN.to, R); if (W){ const c = await whyAsk(W, R); if (!PLAN || seq !== planSeq) return; if (c) R = c; } }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
   if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R;
   $("#tmBarca").textContent = fmtMin(Math.max(1, Math.round(R.len / (12 / 3.6) / 60)));
