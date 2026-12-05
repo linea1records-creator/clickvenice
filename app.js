@@ -13417,3 +13417,320 @@ function lagNear(p){
   SEG_PUB.forEach(s => { if (!["ostacolo", "bricola_rotta"].includes(s.tipo) || LAG_DETTO[s.id]) return; const d = hav(p.lat, p.lng, s.lat, s.lng);
     if (d < 150){ LAG_DETTO[s.id] = 1; const what = (s.nota || "").split(" · ")[0] || SEG_T[s.tipo][1]; say("Attenzione: " + what.toLowerCase() + (s.tipo === "bricola_rotta" ? " sulla bricola" : "") + " a " + Math.round(d / 10) * 10 + " metri"); buzz([120, 80, 120]); } });
 }
+
+
+/* =========================================================
+   PESCA IN LAGUNA (per ora solo tropss): tieni premuto Naviga 1 secondo e tira su, come una canna da pesca.
+   Dati: guida Click & Fish (E. Cenci, Univ. Padova, EUT 2015, CC BY-SA 3.0) + regole e pesca in dati/pesca.json
+   ========================================================= */
+const FS = { D: null, by: {}, st: [], ven: store.get("ln_pesca_ven", {}) };
+const FS_ALB = () => store.get("ln_pesca_album", {});
+const FS_MESI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
+const FS_LEG = { verde: ["Libero", "#22c55e"], giallo: ["Taglia minima", "#facc15"], arancio: ["Da rilasciare", "#fb923c"], rosso: ["Protetto", "#ef4444"] };
+const FS_AMB = { bocche: "Bocche di porto", canali: "Canali", barene: "Barene e velme", briccole: "Briccole e rive", mare: "Mare", valli: "Valli e acque dolci" };
+const FS_FORMA = { fuso: "Affusolato", alto: "Alto e ovale", piatto: "Piatto sul fondo", tozzo: "Testa grossa, sul fondo", serpente: "A serpente", ago: "Ago o cavalluccio", razza: "Razza" };
+const FS_SEGNI = { argento: "Argento", fasce: "Fasce verticali", righe: "Righe lungo il corpo", macchia: "Macchia nera", maculato: "Maculato", rosso: "Rosso o rosa", oro: "Riflessi d'oro", verde: "Verde", scuro: "Scuro" };
+const FS_SVG = {   // sagome semplici per i filtri di forma
+  fuso: '<path d="M4 16c6-7 20-8 30 0-10 8-24 7-30 0zM34 16l8-6v12z"/>',
+  alto: '<path d="M6 16c4-11 20-12 28 0-8 12-24 11-28 0zM34 16l7-6v12z"/>',
+  piatto: '<path d="M5 18c3-8 27-9 33-1-6 6-30 7-33 1z"/><circle cx="12" cy="15" r="1.4" fill="#0b0d10"/>',
+  tozzo: '<path d="M4 16c0-6 10-8 16-6l14 4 7-5v14l-7-5-14 4c-6 2-16 0-16-6z"/>',
+  serpente: '<path d="M3 18c6-8 10 4 16-2s10-6 16 0 6 2 8 0" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
+  ago: '<path d="M3 16h34M37 16l5-3v6z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
+  razza: '<path d="M22 6l18 10-18 6L4 16z"/><path d="M22 22v9" stroke="currentColor" stroke-width="2"/>' };
+async function fsLoad(){
+  if (FS.D) return FS.D;
+  const r = await fetch("dati/pesca.json", { cache: "no-cache" }); FS.D = await r.json(); FS.st = FS.D.specie; FS.st.forEach(s => FS.by[s.id] = s);
+  try{ const v = await api("pesca_ven?select=id,ven"); if (Array.isArray(v)){ v.forEach(x => FS.ven[x.id] = x.ven); store.set("ln_pesca_ven", FS.ven); } }catch(e){}
+  return FS.D;
+}
+const fsVen = s => FS.ven[s.id] || s.ven || "";
+const fsName = s => fsVen(s) || s.it;   // il nome grande: veneziano, altrimenti italiano
+const fsMonth = () => new Date().getMonth() + 1;
+function fsTide(){ try{ const a = tideAt(Date.now()), b = tideAt(Date.now() + 30 * 60000); if (a == null || b == null) return null; return Math.abs(b - a) < 2 ? "stanca" : b > a ? "sale" : "cala"; }catch(e){ return null; } }
+const fsDot = s => `<i class="fsDot" style="--lc:${FS_LEG[s.leg.c][1]}" title="${FS_LEG[s.leg.c][0]}"></i>`;
+function fsCard(s, sub){
+  const got = !!FS_ALB()[s.id];
+  return `<button class="fsCard" data-fs="${s.id}"><img src="${s.foto}" alt="" loading="lazy"><span class="fsCt"><b>${esc(fsName(s))}${got ? ' <em class="fsGot">✓</em>' : ""}</b><small>${fsVen(s) ? esc(s.it) + " · " : ""}<i>${esc(s.sci)}</i></small>${sub ? `<small class="fsSub">${sub}</small>` : ""}</span>${fsDot(s)}</button>`;
+}
+/* ---------- contenitore ---------- */
+function fsOpen(){
+  let F = $("#fish"); if (!F){ F = document.createElement("div"); F.id = "fish"; F.setAttribute("role", "dialog"); F.setAttribute("aria-label", "Pesca in laguna"); F.setAttribute("data-noico", ""); document.body.appendChild(F);
+    F.addEventListener("click", e => { const c = e.target.closest("[data-fs]"); if (c){ e.preventDefault(); fsScheda(c.dataset.fs, c.dataset.fsf ? +c.dataset.fsf : FS.focus || 1); } }); }
+  FS.stack = []; F.classList.remove("hidden"); document.body.classList.add("fishOn");
+  F.innerHTML = `<div class="fsTop"><b>🎣 Pesca in laguna</b><button class="fsX" id="fsX" aria-label="Chiudi">✕</button></div><div class="fsBody" id="fsBody"><p class="fsLoad">Carico i pesci…</p></div>`;
+  $("#fsX").onclick = fsClose;
+  fsLoad().then(fsHub).catch(() => { $("#fsBody").innerHTML = `<p class="fsLoad">Non riesco a caricare i pesci: controlla la connessione.</p>`; });
+}
+function fsClose(){ const F = $("#fish"); if (F) F.classList.add("hidden"); document.body.classList.remove("fishOn"); const r = $("#fsRul"); if (r) r.remove(); haptic(); }
+// navigazione interna: ogni vista si mette in pila, "‹" torna a quella prima
+// ogni vista ha la sua funzione che collega i tasti: tornando indietro si rimette l'HTML e si ricollegano
+function fsView(title, html, wire){
+  const B = $("#fsBody"); FS.stack.push({ html: B.innerHTML, top: $(".fsTop b").innerHTML, scroll: B.scrollTop, wire: FS.wire });
+  $(".fsTop b").innerHTML = `<button class="fsBack" id="fsBack" aria-label="Indietro">‹</button>` + esc(title);
+  B.innerHTML = html; B.scrollTop = 0; $("#fsBack").onclick = fsPop; FS.wire = wire || null; if (wire) wire();
+}
+// cambia il contenuto della vista corrente (passi, filtri) senza aggiungerla alla pila
+function fsSwap(html, wire){ const B = $("#fsBody"); B.innerHTML = html; B.scrollTop = 0; FS.wire = wire || null; if (wire) wire(); }
+function fsPop(){ const p = FS.stack.pop(); if (!p) return; const B = $("#fsBody"); B.innerHTML = p.html; $(".fsTop b").innerHTML = p.top; B.scrollTop = p.scroll;
+  const bb = $("#fsBack"); if (bb) bb.onclick = fsPop; FS.wire = p.wire; if (p.wire) p.wire(); haptic(); }
+function fsHub(){
+  const alb = FS_ALB(), n = FS.st.filter(s => alb[s.id]).length, m = fsMonth(), td = fsTide();
+  const attivi = FS.st.filter(s => (s.best || []).includes(m) && s.leg.c !== "rosso").length;
+  $(".fsTop b").innerHTML = "🎣 Pesca in laguna"; FS.stack = []; FS.wire = fsHubWire;
+  $("#fsBody").innerHTML = `<div id="fsHubG">
+    <div class="fsBig">
+      <button class="fsTile hot" data-go="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
+      <button class="fsTile hot" data-go="cons"><span class="fsTi">🧭</span><b>Consigliere</b><small>Esca → posto → acqua: dove e cosa pescare</small></button>
+    </div>
+    <button class="fsRulBtn" data-go="rul">📏 Righello sullo schermo</button>
+    <div class="fsSmall">
+      <button class="fsTile" data-go="clock"><span class="fsTi">🕰️</span><b>Orologio biologico</b><small>${FS_MESI[m - 1]} · ${attivi} attivi${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</small></button>
+      <button class="fsTile" data-go="alb"><span class="fsTi">📒</span><b>Album della laguna</b><small>${n} di ${FS.st.length} presi</small></button>
+      <button class="fsTile" data-go="cook"><span class="fsTi">🍳</span><b>Dal secchio alla padella</b><small>Cucina veneziana del pescato</small></button>
+    </div>
+    <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015) · licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
+  fsHubWire();
+}
+function fsHubWire(){ document.querySelectorAll("#fsHubG [data-go]").forEach(b => b.onclick = () => { haptic(); ({ scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.go](); }); }
+
+/* ---------- 1. Cosa ho preso? ---------- */
+function fsScan(){
+  FS.focus = 1; const f = FS.scanF = FS.scanF || { forma: "", segni: [], amb: "" };
+  const chip = (g, k, lbl, svg) => `<button class="fsChip${(g === "segni" ? f.segni.includes(k) : f[g] === k) ? " on" : ""}" data-g="${g}" data-k="${k}">${svg ? `<svg viewBox="0 0 44 32" aria-hidden="true">${svg}</svg>` : ""}${esc(lbl)}</button>`;
+  fsView("Cosa ho preso?", `<div id="fsScan">
+    <h4>Forma</h4><div class="fsChips forma">${Object.entries(FS_FORMA).map(([k, v]) => chip("forma", k, v, FS_SVG[k])).join("")}</div>
+    <h4>Colori e segni <small>(anche più di uno)</small></h4><div class="fsChips">${Object.entries(FS_SEGNI).map(([k, v]) => chip("segni", k, v)).join("")}</div>
+    <h4>Dove l'hai preso</h4><div class="fsChips">${Object.entries(FS_AMB).map(([k, v]) => chip("amb", k, v)).join("")}</div>
+    <div class="fsRow"><button class="fsBtn" id="fsKey">❓ Non lo trovo: rispondi a domande</button><button class="fsBtn ghost" id="fsClr">Azzera</button></div>
+    <div id="fsRes"></div></div>`, fsScanWire);
+}
+function fsScanWire(){
+  const f = FS.scanF, paint = () => {
+    let L = FS.st.map(s => { let sc = 0; if (f.forma){ if (s.forma !== f.forma) return null; sc += 3; }
+      f.segni.forEach(k => { if (s.segni.includes(k)) sc += 2; else sc -= 1; });
+      if (f.amb){ if (s.amb.includes(f.amb)) sc += 2; else sc -= 2; }
+      sc += { abbondante: 1, comune: .8, presente: .4, occasionale: 0, rara: -.3 }[s.lag] || 0; return { s, sc }; }).filter(Boolean);
+    L.sort((a, b) => b.sc - a.sc); const any = f.forma || f.segni.length || f.amb;
+    $("#fsRes").innerHTML = any ? `<h4>${L.length > 8 ? "I più probabili" : "Risultati"}</h4>` + L.slice(0, 8).map(x => fsCard(x.s, `<span class="fsLegT" style="--lc:${FS_LEG[x.s.leg.c][1]}">${FS_LEG[x.s.leg.c][0]}${x.s.leg.min ? " · " + x.s.leg.min + " cm" : ""}</span>`)).join("")
+      : `<p class="fsHint">Tocca la forma del pesce: la lista si restringe a ogni scelta.</p>`;
+  };
+  document.querySelectorAll("#fsScan .fsChip").forEach(b => b.onclick = () => { haptic(); const g = b.dataset.g, k = b.dataset.k;
+    if (g === "segni"){ const i = f.segni.indexOf(k); i < 0 ? f.segni.push(k) : f.segni.splice(i, 1); b.classList.toggle("on", i < 0); }
+    else { f[g] = f[g] === k ? "" : k; document.querySelectorAll(`#fsScan .fsChip[data-g="${g}"]`).forEach(x => x.classList.toggle("on", x.dataset.k === f[g])); }
+    paint(); });
+  $("#fsClr").onclick = () => { FS.scanF = { forma: "", segni: [], amb: "" }; document.querySelectorAll("#fsScan .fsChip").forEach(x => x.classList.remove("on")); fsScanWire(); };
+  $("#fsKey").onclick = () => { FS.inKey = false; fsKey(String(FS.D.chiave.inizio)); };
+  paint();
+}
+// la chiave della guida: due scelte con il disegno, fino al pesce
+function fsKey(n, path){
+  path = path || [];
+  const C = FS.D.chiave.coppie[n]; if (!C) return;
+  const html = `<p class="fsHint">Domanda ${path.length + 1} · scegli quella che vedi sul tuo pesce</p><div class="fsKey">${C.map((o, j) => `<button class="fsKeyO" data-j="${j}">${o.img.map(i => `<img src="${i}" alt="" loading="lazy">`).join("")}<span>${esc(o.testo)}</span></button>`).join("")}</div>
+    ${path.length ? `<button class="fsBtn ghost" id="fsKeyBack">‹ Domanda precedente</button>` : ""}`;
+  const wire = () => { document.querySelectorAll(".fsKeyO").forEach(b => b.onclick = () => { haptic(); const o = C[+b.dataset.j];
+      if (o.vai) fsKey(String(o.vai), path.concat(n)); else fsScheda(o.specie, 1); });
+    const kb = $("#fsKeyBack"); if (kb) kb.onclick = () => { const p = path.slice(); const prev = p.pop(); fsKey(prev, p); }; };
+  if (path.length || FS.inKey) fsSwap(html, wire); else fsView("Rispondi a domande", html, wire);
+  FS.inKey = true;
+}
+
+/* ---------- righello sullo schermo ---------- */
+// px per millimetro: si calibra una volta con una carta (85,6 mm); senza calibrazione stima da un telefono medio
+const fsPpmm = () => store.get("ln_ppmm", 0) || 6.3;
+function fsRuler(s){
+  let R = $("#fsRul"); if (R) R.remove(); R = document.createElement("div"); R.id = "fsRul"; document.body.appendChild(R);
+  let base = 0, mark = null; const ppmm = fsPpmm(), H = innerHeight, cal = !!store.get("ln_ppmm", 0);
+  R.innerHTML = `<canvas id="fsRc"></canvas><div class="frTop"><b>${s ? esc(fsName(s)) : "Righello"}</b><button class="fsX" id="frX" aria-label="Chiudi">✕</button></div>
+    <div class="frOut" id="frOut"></div>
+    <div class="frBot"><p>Appoggia il pesce con la bocca sul bordo in basso dello schermo e tocca dove finisce la coda.</p>
+      <div class="fsRow"><button class="fsBtn" id="frMore">➕ Il pesce è più lungo</button><button class="fsBtn ghost" id="frZero">Azzera</button></div>
+      <button class="fsBtn ghost${cal ? "" : " warn"}" id="frCal">${cal ? "Ricalibra con una carta" : "⚠︎ Calibra con una carta: senza, la misura è indicativa"}</button></div>`;
+  const cv = $("#fsRc"), dpr = devicePixelRatio || 1;
+  const draw = () => {
+    cv.width = innerWidth * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, H);
+    g.strokeStyle = "#f4f6f8"; g.fillStyle = "#f4f6f8"; g.font = "800 15px system-ui"; g.textBaseline = "middle";
+    for (let mm = 0; mm * ppmm < H; mm++){ const y = H - mm * ppmm, cm = mm % 10 === 0, half = mm % 5 === 0;
+      g.lineWidth = cm ? 2.4 : 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(cm ? 46 : half ? 32 : 20, y); g.stroke();
+      if (cm && mm) g.fillText(String(base / 10 + mm / 10), 52, y); }
+    if (mark != null){ g.strokeStyle = "#facc15"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, mark); g.lineTo(innerWidth, mark); g.stroke(); }
+    const len = mark == null ? null : (base + (H - mark) / ppmm) / 10;
+    const o = $("#frOut"); if (!o) return;
+    if (len == null){ o.innerHTML = base ? `<b>${(base / 10).toFixed(1).replace(".", ",")} cm</b><small>finora · tocca dove finisce la coda</small>` : ""; o.className = "frOut"; return; }
+    let cls = "", t = ""; if (s && s.leg){ if (s.leg.c === "rosso" || s.leg.c === "arancio"){ cls = "no"; t = "Va rilasciato in ogni caso"; }
+      else if (s.leg.min){ cls = len >= s.leg.min ? "ok" : "no"; t = len >= s.leg.min ? `Sopra la misura (${s.leg.min} cm): puoi tenerlo` : `Sotto misura: servono ${s.leg.min} cm, rilascialo subito`; }
+      else { cls = "ok"; t = "Nessuna taglia minima"; } }
+    o.className = "frOut " + cls; o.innerHTML = `<b>${len.toFixed(1).replace(".", ",")} cm</b>${t ? `<small>${esc(t)}</small>` : ""}`;
+  };
+  cv.addEventListener("pointerdown", e => { mark = e.clientY; haptic(); draw(); });
+  cv.addEventListener("pointermove", e => { if (e.buttons){ mark = e.clientY; draw(); } });
+  $("#frX").onclick = () => { R.remove(); haptic(); };
+  $("#frMore").onclick = () => { base += H / ppmm; mark = null; haptic(); draw(); toast("Sposta il telefono: metti il bordo in basso dove prima c'era il bordo in alto"); };
+  $("#frZero").onclick = () => { base = 0; mark = null; draw(); };
+  $("#frCal").onclick = () => fsCalib(() => fsRuler(s));
+  draw();
+}
+function fsCalib(done){
+  let C = $("#fsCal"); if (C) C.remove(); C = document.createElement("div"); C.id = "fsCal"; document.body.appendChild(C);
+  let ppmm = fsPpmm();
+  C.innerHTML = `<div class="fcBox"><b>Calibra il righello</b><p>Appoggia una carta di credito o bancomat sul rettangolo e muovi il cursore finché i bordi coincidono.</p>
+    <div class="fcCard" id="fcCard"></div><input type="range" id="fcR" min="3" max="12" step="0.01" value="${ppmm}">
+    <div class="fsRow"><button class="fsBtn ghost" id="fcNo">Annulla</button><button class="fsBtn" id="fcOk">Salva</button></div></div>`;
+  const paint = () => { const c = $("#fcCard"); c.style.width = (85.6 * ppmm) + "px"; c.style.height = (53.98 * ppmm) + "px"; };
+  $("#fcR").oninput = e => { ppmm = +e.target.value; paint(); };
+  $("#fcNo").onclick = () => C.remove();
+  $("#fcOk").onclick = () => { store.set("ln_ppmm", ppmm); C.remove(); haptic(); toast("Righello calibrato ✓"); done && done(); };
+  paint();
+}
+
+/* ---------- 2. Consigliere di uscita ---------- */
+const FS_CE = { verme: ["🪱", "Vermi e bibi"], crostaceo: ["🦐", "Gamberi e granchi"], cozza: ["🦪", "Cozza"], pane: ["🍞", "Pane e pastella"], artificiale: ["🎣", "Artificiali (spinning)"], sabiki: ["🪶", "Sabiki e piume"], pesce: ["🐟", "Pesce vivo o striscia"] };
+const FS_CP = { bocche: ["🌊", "Bocche e dighe"], canali: ["🚤", "Canali"], barene: ["🌾", "Barene e velme"], briccole: ["🪵", "Briccole, pali e rive"], spiaggia: ["🏖️", "Spiaggia (Lido, Pellestrina)"] };
+const FS_CA = { sale: ["⬆️", "Marea che sale"], cala: ["⬇️", "Marea che cala"], stanca: ["⏸️", "Marea stanca"], torbida: ["🌧️", "Acqua torbida o mossa"] };
+function fsCons(step, sel, inner){
+  FS.focus = 3; sel = sel || {}; step = step || 0;
+  const groups = [["e", "Che esca hai?", FS_CE], ["p", "Dove peschi?", FS_CP], ["a", "Com'è l'acqua?", FS_CA]];
+  if (step < 3){
+    const [k, q, opts] = groups[step], td = step === 2 ? fsTide() : null;
+    const html = `<div class="fsSteps">${groups.map((g, i) => `<i class="${i < step ? "done" : i === step ? "on" : ""}"></i>`).join("")}</div><h3 class="fsQ">${q}</h3>
+      <div class="fsOpts">${Object.entries(opts).map(([o, [ic, lbl]]) => `<button class="fsOpt${td === o ? " sug" : ""}" data-o="${o}"><span>${ic}</span><b>${esc(lbl)}</b>${td === o ? "<small>adesso</small>" : ""}</button>`).join("")}</div>
+      ${step ? `<button class="fsBtn ghost" id="fsCB">‹ Indietro</button>` : ""}`;
+    const wire = () => { document.querySelectorAll(".fsOpt").forEach(b => b.onclick = () => { haptic(); fsCons(step + 1, Object.assign({}, sel, { [k]: b.dataset.o }), true); });
+      const cb = $("#fsCB"); if (cb) cb.onclick = () => fsCons(step - 1, sel, true); };
+    if (inner) fsSwap(html, wire); else fsView("Consigliere", html, wire);
+    return;
+  }
+  const m = fsMonth();
+  const L = FS.st.filter(s => s.ce && s.ce.length && s.leg.c !== "rosso").map(s => { let sc = 0;
+    if (s.ce.includes(sel.e)) sc += 4 - s.ce.indexOf(sel.e) * .5; else return null;
+    if (s.cp.includes(sel.p)) sc += 3; else sc -= 2;
+    if (s.ca.includes(sel.a)) sc += 1.5;
+    if ((s.mesi || []).includes(m)) sc += 2; else sc -= 4;
+    if ((s.best || []).includes(m)) sc += 1.5;
+    return { s, sc }; }).filter(x => x && x.sc > 2).sort((a, b) => b.sc - a.sc).slice(0, 3);
+  fsSwap(`<div class="fsSteps"><i class="done"></i><i class="done"></i><i class="done"></i></div>
+    <p class="fsHint">${FS_CE[sel.e][1]} · ${FS_CP[sel.p][1]} · ${FS_CA[sel.a][1]} · ${FS_MESI[m - 1]}</p>
+    ${L.length ? L.map(({ s }) => `<div class="fsAdv">${fsCard(s)}<dl><dt>Dove stare</dt><dd>${esc(s.dove || "")}</dd><dt>A che quota</dt><dd>${esc(s.q || "")}</dd><dt>Come innescare</dt><dd>${esc(s.inn || "")}</dd>${s.leg.min ? `<dt>Misura</dt><dd>almeno ${s.leg.min} cm</dd>` : ""}</dl></div>`).join("")
+      : `<p class="fsHint">Con questa combinazione in ${FS_MESI[m - 1].toLowerCase()} c'è poco da fare. Prova un'altra esca o un altro posto.</p>`}
+    <button class="fsBtn ghost" id="fsCR">↺ Rifai le scelte</button>`, () => { $("#fsCR").onclick = () => fsCons(0, {}, true); });
+}
+
+/* ---------- 3. Orologio biologico ---------- */
+function fsClock(mSel, inner){
+  FS.focus = 2; const now = fsMonth(), m = mSel || now, nx = m % 12 + 1, td = fsTide();
+  const ok = s => s.leg.c !== "rosso" && s.tec && !/Non è una preda/.test(s.tec);
+  const P = FS.st.filter(ok), inM = (s, k) => (s.mesi || []).includes(k);
+  const attivi = P.filter(s => (s.best || []).includes(m)), ci = P.filter(s => inM(s, m) && !(s.best || []).includes(m)),
+    arr = P.filter(s => !inM(s, m) && inM(s, nx)), usc = P.filter(s => inM(s, m) && !inM(s, nx));
+  const marea = m === now && td ? P.filter(s => inM(s, m) && (s.ca || []).includes(td)) : [];
+  const sec = (t, L, c) => L.length ? `<h4 class="fsH ${c}">${t} <small>${L.length}</small></h4>` + L.map(s => fsCard(s, (s.best || []).length ? "migliore: " + fsMesiTxt(s.best) : "")).join("") : "";
+  const html = `<div class="fsMonths">${FS_MESI.map((n, i) => `<button class="${i + 1 === m ? "on" : ""}${i + 1 === now ? " now" : ""}" data-m="${i + 1}">${n}</button>`).join("")}</div>
+    ${m === now && td ? `<div class="fsTideB">🌊 Adesso la marea ${td === "stanca" ? "è stanca" : td === "sale" ? "sale" : "cala"}${marea.length ? ": mangiano di più " + marea.slice(0, 5).map(s => esc(fsName(s))).join(", ") : ""}</div>` : ""}
+    ${sec("🔥 Attivi, periodo migliore", attivi, "hot")}${sec("✅ Ci sono", ci, "")}${sec("⬆️ In arrivo il mese prossimo", arr, "in")}${sec("⬇️ In uscita", usc, "out")}`;
+  const wire = () => { document.querySelectorAll(".fsMonths button").forEach(b => b.onclick = () => { haptic(); fsClock(+b.dataset.m, true); });
+    const on = document.querySelector(".fsMonths .on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); };
+  if (inner) fsSwap(html, wire); else fsView("Orologio biologico", html, wire);
+}
+function fsMesiTxt(L){ if (!L || !L.length) return ""; if (L.length === 12) return "tutto l'anno";
+  const s = L.slice().sort((a, b) => a - b); let st = s.findIndex((v, i) => s[(i - 1 + s.length) % s.length] !== (v + 10) % 12 + 1); if (st < 0) st = 0;
+  const r = s.slice(st).concat(s.slice(0, st)), runs = []; let a = r[0], p = r[0];
+  for (let i = 1; i <= r.length; i++){ const v = r[i]; if (v === p % 12 + 1){ p = v; continue; } runs.push(a === p ? FS_MESI[a - 1] : FS_MESI[a - 1] + "–" + FS_MESI[p - 1]); a = p = v; }
+  return runs.join(", ").toLowerCase(); }
+
+/* ---------- 4. Album della laguna ---------- */
+function fsAlbum(filt, inner){
+  FS.focus = 1; const A = FS_ALB(), n = FS.st.filter(s => A[s.id]).length; filt = filt || "tutti";
+  const L = FS.st.filter(s => filt === "tutti" || (filt === "presi" ? A[s.id] : !A[s.id])).slice().sort((a, b) => (!!A[b.id] - !!A[a.id]) || fsName(a).localeCompare(fsName(b)));
+  const html = `<div class="fsAlbH"><b>${n}</b><span>di ${FS.st.length} specie<br>sbloccate</span><i style="--p:${n / FS.st.length * 100}%"></i></div>
+    <div class="fsSeg">${[["tutti", "Tutti"], ["presi", "Presi"], ["mancano", "Mancano"]].map(([k, v]) => `<button class="${k === filt ? "on" : ""}" data-f="${k}">${v}</button>`).join("")}</div>
+    <div class="fsGrid">${L.map(s => `<button class="fsPoke${A[s.id] ? " got" : ""}" data-fs="${s.id}" data-fsf="${A[s.id] ? 5 : 1}"><img src="${s.foto}" alt="" loading="lazy"><b>${A[s.id] ? esc(fsName(s)) : "???"}</b>${A[s.id] ? `<small>${esc(new Date(A[s.id].d).toLocaleDateString("it-IT", { day: "numeric", month: "short" }))}${A[s.id].cm ? " · " + A[s.id].cm + " cm" : ""}</small>` : `<small>${esc(FS_FORMA[s.forma])}</small>`}</button>`).join("")}</div>`;
+  const wire = () => document.querySelectorAll(".fsSeg [data-f]").forEach(b => b.onclick = () => { haptic(); fsAlbum(b.dataset.f, true); });
+  if (inner) fsSwap(html, wire); else fsView("Album della laguna", html, wire);
+}
+
+/* ---------- 5. Dal secchio alla padella ---------- */
+const FS_COOK = [["tutti", "Tutti"], ["fri", "Fritto"], ["ferri", "Ai ferri"], ["forno", "Al forno"], ["saor", "In saor"], ["brodo", "Risotto e zuppe"]];
+const FS_COOK_RX = { fri: /fritt/i, ferri: /ferri|griglia/i, forno: /forno|cartoccio|sale/i, saor: /saor|marinat/i, brodo: /risotto|brodo|zuppa|brodetto|guazzetto|tecia|umido/i };
+function fsCook(f, inner){
+  FS.focus = 5; f = f || "tutti";
+  const L = FS.st.filter(s => s.cu > 0 && s.leg.c !== "rosso" && (f === "tutti" || FS_COOK_RX[f].test(s.piatto))).sort((a, b) => b.cu - a.cu || fsName(a).localeCompare(fsName(b)));
+  const html = `<div class="fsSeg wrap">${FS_COOK.map(([k, v]) => `<button class="${k === f ? "on" : ""}" data-c="${k}">${v}</button>`).join("")}</div>
+    ${L.map(s => `<div class="fsDish">${fsCard(s, `<span class="fsForks">${"🍴".repeat(s.cu)}<em>${"🍴".repeat(5 - s.cu)}</em></span>`)}<p>${esc(s.piatto)}</p></div>`).join("")}
+    <p class="fsSrc">Indice gastronomico da 1 a 5. Il pesce pescato in laguna si mangia solo da acque pulite: lontano da scarichi e porti industriali.</p>`;
+  const wire = () => document.querySelectorAll(".fsSeg [data-c]").forEach(b => b.onclick = () => { haptic(); fsCook(b.dataset.c, true); });
+  if (inner) fsSwap(html, wire); else fsView("Dal secchio alla padella", html, wire);
+}
+
+/* ---------- scheda unica a 5 blocchi: il blocco della sezione di provenienza va in alto ---------- */
+function fsScheda(id, focus, redo){
+  const s = FS.by[id]; if (!s) return; haptic(); focus = focus || 1;
+  const A = FS_ALB(), got = A[id], ven = fsVen(s), leg = FS_LEG[s.leg.c], m = fsMonth(), G = s.guida || {};
+  const months = FS_MESI.map((n, i) => `<i class="${(s.best || []).includes(i + 1) ? "best" : (s.mesi || []).includes(i + 1) ? "in" : ""}${i + 1 === m ? " now" : ""}"><span>${n[0]}</span></i>`).join("");
+  const more = (t, k) => G[k] ? `<details><summary>${t}</summary><p>${esc(G[k])}</p></details>` : "";
+  const B = {
+    1: `<section class="fsB b1"><h5>Identità e regole</h5>
+      <div class="fsId"><img src="${s.foto}" alt="${esc(s.it)}"><div>
+        <b class="fsVen">${esc(ven || s.it)}${isTropss() ? ` <button class="fsEd" id="fsEdV" aria-label="Cambia nome veneziano">✎</button>` : ""}</b>
+        <span class="fsIt">${ven ? esc(s.it) : `<em>nome veneziano da aggiungere</em>`}${s.alt && s.alt.length ? " · " + esc(s.alt.join(", ")) : ""}</span><i class="fsSci">${esc(s.sci)}</i></div></div>
+      <div class="fsLeg" style="--lc:${leg[1]}"><span>${s.leg.c === "giallo" ? `${s.leg.min} cm` : leg[0]}</span><p>${esc(s.leg.t)}</p></div>
+      <div class="fsRow">${s.leg.c !== "rosso" ? `<button class="fsBtn" id="fsMis">📏 Misuralo</button>` : ""}<button class="fsBtn${got ? " ghost" : " gold"}" id="fsGot">${got ? "✓ Nell'album · " + new Date(got.d).toLocaleDateString("it-IT") : "⭐ L'ho preso!"}</button></div></section>`,
+    2: `<section class="fsB b2"><h5>Dove e quando</h5><div class="fsMbar">${months}</div><p class="fsLgd"><i class="best"></i> periodo migliore <i class="in"></i> presente in laguna</p>
+      <div class="fsTags">${s.amb.map(a => `<span>${esc(FS_AMB[a] || a)}</span>`).join("")}<span class="lag">${esc(s.lag)} in laguna</span></div>
+      ${s.marea ? `<p><b>Con la marea:</b> ${esc(s.marea)}</p>` : ""}${more("Habitat (guida)", "habitat")}${more("Distribuzione (guida)", "distribuzione")}</section>`,
+    3: `<section class="fsB b3"><h5>Come pescarlo</h5>${s.esche && s.esche.length ? `<ol class="fsEsche">${s.esche.map(e => `<li>${esc(e)}</li>`).join("")}</ol>` : ""}
+      <p><b>Tecnica:</b> ${esc(s.tec || "")}</p>${s.dove ? `<p><b>Dove e a che quota:</b> ${esc(s.dove)} <i>(${esc(s.q || "")})</i></p>` : ""}${s.inn ? `<p><b>Innesco:</b> ${esc(s.inn)}</p>` : ""}${more("Cosa mangia (guida)", "alimentazione")}</section>`,
+    4: `<section class="fsB b4"><h5>Riconoscimento rapido</h5>${s.tratti ? `<ul class="fsTr">${s.tratti.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+      ${s.sosia && s.sosia.length ? `<p class="fsSos"><b>⚠︎ Non confonderlo con:</b></p>${s.sosia.map(o => FS.by[o.id] ? `<button class="fsSosB" data-fs="${o.id}" data-fsf="4"><img src="${FS.by[o.id].foto}" alt=""><span><b>${esc(fsName(FS.by[o.id]))}</b><small>${esc(o.t)}</small></span></button>` : "").join("")}`
+        : s.sosiaG ? `<p class="fsSos"><b>⚠︎ Simili:</b> ${esc(s.sosiaG)}</p>` : ""}${more("Descrizione completa (guida)", "dimensioni")}</section>`,
+    5: `<section class="fsB b5"><h5>Laguna, dialetto e tavola</h5>${s.cur ? `<p class="fsCur">💬 ${esc(s.cur)}</p>` : ""}
+      <p><b>In cucina:</b> <span class="fsForks">${"🍴".repeat(s.cu)}<em>${"🍴".repeat(5 - s.cu)}</em></span></p><p>${esc(s.piatto)}</p>${more("Riproduzione (guida)", "riproduzione")}${more("Tutela (guida)", "tutela")}
+      <p class="fsSrc">Testi della guida <i>Click &amp; Fish</i> (E. Cenci, Univ. Padova, EUT 2015), CC BY-SA 3.0.</p></section>` };
+  const order = [focus].concat([1, 2, 3, 4, 5].filter(k => k !== focus));
+  const html = `<div class="fsSch">${order.map((k, i) => B[k].replace('class="fsB', `class="fsB${i === 0 && focus !== 1 ? " focus" : ""}`)).join("")}</div>`;
+  if (redo) fsSwap(html, () => fsSchWire(id, focus)); else fsView(fsName(s), html, () => fsSchWire(id, focus));
+}
+function fsSchWire(id, focus){
+  const s = FS.by[id];
+  const ms = $("#fsMis"); if (ms) ms.onclick = () => fsRuler(s);
+  $("#fsGot").onclick = () => { const a = FS_ALB();
+    if (a[id]){ if (!confirm("Togliere " + fsName(s) + " dall'album?")) return; delete a[id]; }
+    else { const cm = prompt("Quanto era lungo (cm)? Lascia vuoto se non lo sai", ""); a[id] = { d: Date.now(), cm: cm && +cm.replace(",", ".") > 0 ? +(+cm.replace(",", ".")).toFixed(1) : null };
+      haptic(); toast("⭐ " + fsName(s) + " sbloccato nell'album"); }
+    store.set("ln_pesca_album", a); fsScheda(id, focus, true); };
+  const ev = $("#fsEdV"); if (ev) ev.onclick = async () => { const v = prompt("Nome veneziano di " + s.it, fsVen(s)); if (v === null) return;
+    FS.ven[id] = v.trim(); if (!FS.ven[id]) delete FS.ven[id]; store.set("ln_pesca_ven", FS.ven);
+    try{ const r = await rpc("pesca_ven_set", { p_id: id, p_ven: v.trim() }); toast(r && r.ok ? "Nome salvato per tutti ✓" : "Salvato su questo telefono"); }catch(e){ toast("Salvato su questo telefono"); }
+    fsScheda(id, focus, true); };
+}
+
+/* ---------- il gesto: tieni premuto Naviga 1 secondo, poi tira su come una canna ---------- */
+(function(){
+  const T = $("#tabs"); if (!T) return;
+  let st = null;
+  const line = () => { let l = $("#fsLine"); if (!l){ l = document.createElement("div"); l.id = "fsLine"; l.innerHTML = '<i class="fsHook">🪝</i>'; document.body.appendChild(l); } return l; };
+  const stop = () => { if (!st) return; clearTimeout(st.t); cancelAnimationFrame(st.raf); if (st.b){ st.b.classList.remove("fsHold", "fsArm"); st.b.style.removeProperty("--fp"); }
+    const l = $("#fsLine"); if (l) l.remove(); st = null; };
+  T.addEventListener("pointerdown", e => {
+    const b = e.target.closest('[data-pm="nautica"]'); if (!b || !isTropss()) return;
+    stop(); st = { b, x: e.clientX, y: e.clientY, t0: performance.now(), armed: false, id: e.pointerId };
+    try{ b.setPointerCapture(e.pointerId); }catch(er){}
+    b.classList.add("fsHold");
+    const tick = () => { if (!st || st.armed) return; const p = Math.min(1, (performance.now() - st.t0) / 1000); b.style.setProperty("--fp", p); if (p < 1) st.raf = requestAnimationFrame(tick); };
+    st.raf = requestAnimationFrame(tick);
+    st.t = setTimeout(() => { if (!st) return; st.armed = true; st.used = true; b.classList.add("fsArm"); try{ navigator.vibrate && navigator.vibrate([25, 40, 25]); }catch(er){ haptic(); }
+      const r = b.getBoundingClientRect(), l = line(); l.style.left = (r.left + r.width / 2) + "px"; l.style.top = r.top + "px"; l.style.height = "0px"; }, 1000);
+  });
+  T.addEventListener("pointermove", e => {
+    if (!st || e.pointerId !== st.id) return;
+    if (!st.armed){ if (Math.hypot(e.clientX - st.x, e.clientY - st.y) > 14) stop(); return; }
+    const dy = Math.max(0, st.y - e.clientY), l = $("#fsLine"); if (l){ l.style.height = dy + "px"; l.style.transform = `translateY(-${dy}px)`; l.classList.toggle("ready", dy > 110); }
+    if (dy > 40 && !st.v1){ st.v1 = 1; haptic(); } if (dy > 80 && !st.v2){ st.v2 = 1; haptic(); }
+    if (dy > 120){ const b = st.b; stop(); fsGestDone = Date.now(); try{ navigator.vibrate && navigator.vibrate([40, 30, 80]); }catch(er){} fsOpen(); }
+  });
+  ["pointerup", "pointercancel"].forEach(ev => T.addEventListener(ev, e => { if (st && st.used) fsGestDone = Date.now(); stop(); }));
+  T.addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="nautica"]') && isTropss()) e.preventDefault(); });
+  // dopo il gesto il tocco non vale come "Naviga"
+  T.addEventListener("click", e => { if (Date.now() - fsGestDone < 700 && e.target.closest('[data-pm="nautica"]')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+})();
+var fsGestDone = 0;
