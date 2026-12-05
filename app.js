@@ -363,8 +363,10 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
   sport: '<rect class="s" x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle class="c" cx="8.3" cy="8.3" r="1.2"/><circle class="c" cx="15.7" cy="15.7" r="1.2"/><circle class="c" cx="12" cy="12" r="1.2"/>',
   my: '<path class="s" d="M9.5 8.5l10 4.3-4.4 1.3-1.3 4.4z"/><path d="M6 4l1 2.1M3.3 7.6l2.2.8M10 3l-.2 2.3M4.3 12l1.9-1.1"/>'   // un clic
 };
+// in Naviga la barra ha solo Barketplace, Naviga e myClick; nelle altre app tutte le voci
+function tabModes(){ return MODES.filter(x => !x.hidden && !((window.CV_PAGE || "naviga") === "naviga" && (x.k === "market" || x.k === "ship"))); }
 function buildDial(){
-  $("#tabs").innerHTML = MODES.filter(x => !x.hidden).map(x => x.k === "nautica"
+  $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><img class="srvHand" src="srv-hand.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
@@ -432,7 +434,7 @@ function setMode(k){
   try{ sv5Theme(); }catch(e){}
   if (m.am) setAppMode(m.am);
 }
-function stepMode(d){ haptic(); const V = MODES.filter(x => !x.hidden); let c = V.findIndex(x => x.k === MODES[modeIdx].k); if (c < 0) c = V.findIndex(x => x.k === "my");
+function stepMode(d){ haptic(); const V = tabModes(); let c = V.findIndex(x => x.k === MODES[modeIdx].k); if (c < 0) c = V.findIndex(x => x.k === "my");
   setMode(V[(c + d + V.length) % V.length].k); }
 // myClick: un tocco apre la home, tenendo premuto 2 secondi si apre il tuo profilo
 let myHold = null, myHeld = false;
