@@ -3916,7 +3916,7 @@ function gAdd(la, lo){
   const i = G.la.length; G.la.push(la); G.lo.push(lo); G.adj.push([]);
   const k = gKey(la, lo); let c = G.grid.get(k); if (!c){ c = []; G.grid.set(k, c); } c.push(i); return i;
 }
-function gEdge(a, b, f, nm, kind){ const d = hav(G.la[a], G.lo[a], G.la[b], G.lo[b]); G.adj[a].push([b, d * f, nm, kind]); G.adj[b].push([a, d * f, nm, kind]); }
+function gEdge(a, b, f, nm, kind){ const d = hav(G.la[a], G.lo[a], G.la[b], G.lo[b]); G.adj[a].push([b, d * f, nm, kind, d]); G.adj[b].push([a, d * f, nm, kind, d]); }   // [nodo, costo, nome, tipo, metri]
 function gNear(la, lo, maxM, skip){
   const gy = Math.floor(la / 0.0015), gx = Math.floor(lo / 0.0021), r = Math.ceil(maxM / 160) + 1;
   let best = -1, bd = maxM;
@@ -3964,9 +3964,10 @@ function loadGraph(){
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
         const big = w[1] || /^(canal|canale|bacino|bocca)\b/i.test(nm), rio = /^(rio|riello|ramo)\b/i.test(nm);
-        // costo = tempo: in città rii a 5 km/h e canali a 7; fuori città i canali lagunari a 14-20 (fattori rispetto ai 7 km/h)
+        // costo = tempo, rispetto ai 30 km/h di una barca in laguna senza velox (fattore 1 = 30 km/h):
+        // in città canali a 10 km/h (3), rii a 6 (5); fuori città canali a 30 (1), rii a 12 (2,5), senza nome a 20 (1,5). I velox si aggiungono dopo.
         const city = fl.length > 1 && fl[0] / 1e6 > 45.424 && fl[0] / 1e6 < 45.450 && fl[1] / 1e6 > 12.305 && fl[1] / 1e6 < 12.368;
-        const f = city ? (big ? 1 : rio || !nm ? 1.4 : 1.2) : (big ? 0.45 : rio ? 1.2 : 0.7);
+        const f = city ? (big ? 3 : rio || !nm ? 5 : 4) : (big ? 1 : rio ? 2.5 : !nm ? 1.5 : 1.2);
         let prev = -1;
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
@@ -3984,7 +3985,7 @@ function loadGraph(){
       wn.forEach(s => { const [a, b] = s.split(",").map(Number); gAdd(45.3 + a / 1e5, 12.2 + b / 1e5); });
       work.edges.split(";").forEach(s => {
         const [a, b, n] = s.split(",").map(Number);
-        gEdge(base + a, base + b, 0.9, -1, 2);   // tragitti abituali: come un canale normale, senza scorciatoie finte
+        gEdge(base + a, base + b, G.la[base + a] > 45.424 && G.la[base + a] < 45.450 && G.lo[base + a] > 12.305 && G.lo[base + a] < 12.368 ? 3.5 : 1.2, -1, 2);   // tragitti abituali: come un canale normale
       });
       for (let i = base; i < G.la.length; i++){
         const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 1, -1, 0);
@@ -4008,7 +4009,7 @@ function addTrack(pts){
   let prev = -1;
   pts.forEach((p, j) => {
     const n = gAdd(p[0], p[1]);
-    if (prev >= 0) gEdge(prev, n, 0.9, -1, 2);
+    if (prev >= 0) gEdge(prev, n, p[0] > 45.424 && p[0] < 45.450 && p[1] > 12.305 && p[1] < 12.368 ? 3.5 : 1.2, -1, 2);
     const nb = gNear(p[0], p[1], j === 0 || j === pts.length - 1 ? 150 : 35, m => m === n || m === prev);
     if (nb) gEdge(n, nb.n, 1, -1, 0);
     prev = n;
@@ -4022,7 +4023,7 @@ function bridgeCanals(){
   for (let i = 0; i < G.la.length && added < 4000; i++){
     if (G.adj[i].length > 1) continue;
     const ri = f(i), nb = gNear(G.la[i], G.lo[i], 350, n => f(n) === ri);
-    if (nb){ gEdge(i, nb.n, 2.5, -1, 1); par[f(i)] = f(nb.n); added++; }
+    if (nb){ gEdge(i, nb.n, 4, -1, 1); par[f(i)] = f(nb.n); added++; }
   }
 }
 /* =========================================================
@@ -4128,18 +4129,35 @@ function bridgeOK(u, e){ if (e[3] !== 1) return true; const d = hav(G.la[u], G.l
   return (inCity(u) || inCity(e[0])) ? d < 160 && G.adj[e[0]].some(bigNamed) && G.adj[u].some(bigNamed) : d < 350; }
 function bigEdge(u, e){ if (e[3] === 1) return bridgeOK(u, e); return bigNamed(e); }
 function anyWaterEdge(u, e){ return e[3] !== 2 && bridgeOK(u, e); }
+/* velox: dove c'è una tratta controllata si va al limite (7, 11, 20 km/h…), fuori si va a 30.
+   Così il navigatore sa se conviene la strada corta piena di velox o quella più lunga ma libera. */
+let VXF = null, VXF_K = "";
+function edgeCost(u, e){ if (!VXF || e[4] === undefined) return e[1]; const f = VXF.get(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0])); return f ? Math.max(e[1], e[4] * f) : e[1]; }
+function veloxEdges(){
+  if (!G.done || !VELOX.tratte || !VELOX.tratte.length) return;
+  const k = G.la.length + ":" + VELOX.tratte.length; if (VXF_K === k) return; VXF_K = k;
+  const M = new Map(), keep = VXF; VXF = null;
+  try{ VELOX.tratte.forEach(t => { const a = ctr(t.A), b = ctr(t.B), v = +t.v || 7; if (!a || !b) return;
+      const na = gNear(a.lat, a.lng, 150), nb = gNear(b.lat, b.lng, 150); if (!na || !nb || na.n === nb.n) return;
+      const r = dijkstra(na.n, nb.n, null, true); if (!r) return;
+      const f = 30 / v; for (let i = 1; i < r.path.length; i++){ const key = Math.min(r.path[i - 1], r.path[i]) * 4194304 + Math.max(r.path[i - 1], r.path[i]); if (!(M.get(key) > f)) M.set(key, f); } });
+  }catch(e){ VXF = keep; return; }
+  VXF = M.size ? M : null;
+}
+// minuti in barca: dal costo del percorso (velocità vere) se c'è, altrimenti 12 km/h
+const boatMin = R => Math.max(1, Math.round(R && R.sec ? R.sec / 60 : (R ? R.len : 0) / (12 / 3.6) / 60));
 function dijkstra(src, dst, bl, noRules){
   const N = G.la.length, d = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), pe = new Array(N);
   let cx = ruleCtx(); if (cx && noRules) cx = Object.assign({}, cx, { onlyOW: true });   // senza regole restano comunque i sensi unici
   const ends = cx ? new Set(nodesNear(src, 90).concat(nodesNear(dst, 90))) : null;
-  const tla = G.la[dst], tlo = G.lo[dst], hh = n => 0.44 * hav(G.la[n], G.lo[n], tla, tlo), h = [[hh(src), src]];
+  const tla = G.la[dst], tlo = G.lo[dst], hh = n => 0.98 * hav(G.la[n], G.lo[n], tla, tlo), h = [[hh(src), src]];
   d[src] = 0;
   const push = x => { h.push(x); let i = h.length - 1; while (i > 0){ const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
   const pop = () => { const top = h[0], last = h.pop(); if (h.length){ h[0] = last; let i = 0; for (;;){ const l = 2*i+1, r = l+1; let m = i;
     if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
   while (h.length){
     const [fu, u] = pop(); const du = d[u]; if (fu - hh(u) > du + 1e-6) continue; if (u === dst) break;
-    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (CHIUSI_E && CHIUSI_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0]))) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + e[1]; if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
+    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (CHIUSI_E && CHIUSI_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0]))) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + edgeCost(u, e); if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
   }
   if (d[dst] === Infinity) return null;
   const path = [], segs = []; let v = dst;
@@ -4284,6 +4302,8 @@ function computeRoute(from, to){
   let src = "linea";
   const a = (sp && { n: sp.n }) || waterEntryNode(from.lat, from.lng, 600) || gNear(from.lat, from.lng, 500),
         b = (tp && { n: tp.n }) || waterEntryNode(to.lat, to.lng, 800) || gNear(to.lat, to.lng, 700);
+  try{ veloxEdges(); }catch(e){}
+  let sec = 0;
   if (a && b){
     const bl = blockedNodes();
     // i tratti di raccordo tra pezzi di rete (non canali veri) non possono attraversare le case
@@ -4308,7 +4328,8 @@ function computeRoute(from, to){
       if (tp && res.path.length > 1 && res.path[res.path.length - 2] === tp.o){ res.path.pop(); res.segs.pop(); }
       if (sp && res.path.length > 1 && res.path[1] === sp.o){ res.path.shift(); res.segs.shift(); }
       src = "rete";
-      res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1); });
+      res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
+        if (e && j > 0) sec += edgeCost(res.path[j - 1], e) / (30 / 3.6); });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
     }
   }
@@ -4325,6 +4346,7 @@ function computeRoute(from, to){
   const R = { pts, names, kinds, src, to, end, riva: riva && tp ? riva : null };
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
+  if (sec > 0) R.sec = sec + 60;   // un minuto in più per partire e attraccare
   makeSteps(R); return R;
 }
 // manovre: dove la rotta gira davvero (angolo misurato su almeno 15 m prima e dopo)
@@ -4788,7 +4810,7 @@ function routeWhy(from, to, R){
   W.air = air; return W;
 }
 function whyAsk(W, R){
-  const mF = Math.max(1, Math.round(W.F.len / (12 / 3.6) / 60)), mR = Math.max(1, Math.round(R.len / (12 / 3.6) / 60));
+  const mF = boatMin(W.F), mR = boatMin(R);
   const righe = W.ponti.slice(0, 4).map(p => `<li>🌉 <b>${esc(p.n)}</b>: adesso ${p.libero} cm liberi, la tua barca è alta ${W.air} cm</li>`)
     .concat([...W.regole].map(r => `<li>⛔ ${esc(r)}</li>`));
   return new Promise(ok => {
@@ -4818,7 +4840,7 @@ async function planBoat(seq){
       ZTL_SCELTA = "ztl"; const Rz = computeRoute(from, PLAN.to); ZTL_SCELTA = "legale"; const Rl = computeRoute(from, PLAN.to); ZTL_SCELTA = null;
       const entra = Rz && Rz.pts.some(p => ZTL_AREAS.some(a => p[0] > a[0] && p[0] < a[1] && p[1] > a[2] && p[1] < a[3])) && (bb.ztl ? /^No\b/.test(bb.ztl) : true);
       if (Rz && Rl && (Rl.len - Rz.len > 150 || (entra && Rl.len - Rz.len > 20))){
-        const mz = Math.max(1, Math.round(Rz.len / (12 / 3.6) / 60)), ml = Math.max(1, Math.round(Rl.len / (12 / 3.6) / 60));
+        const mz = boatMin(Rz), ml = boatMin(Rl);
         const scelta = await new Promise(ok => {
           openSheet(`<h3>Passi dalla ZTL?</h3><p class="muted" style="line-height:1.45">La strada più veloce passa nei rii della zona a traffico limitato: con la barca da diporto ci possono entrare solo i residenti e chi ha un posto barca del Comune.</p>
             <button class="btn" id="ztlSi">Strada più veloce, dalla ZTL · ${fmtMin(mz)} · ${fmtDist(Rz.len)}</button>
@@ -4833,7 +4855,7 @@ async function planBoat(seq){
   try{ const W = R && routeWhy(from, PLAN.to, R); if (W){ const c = await whyAsk(W, R); if (!PLAN || seq !== planSeq) return; if (c) R = c; } }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
   if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R;
-  $("#tmBarca").textContent = fmtMin(Math.max(1, Math.round(R.len / (12 / 3.6) / 60)));
+  $("#tmBarca").textContent = fmtMin(boatMin(R));
   PLAN.tx = taxiEstimate(from, PLAN.to, 2, R);
   $("#tmTaxi").textContent = PLAN.kw && PLAN.kw.terra ? "non arriva" : PLAN.tx.lo + "–" + PLAN.tx.hi + " €";
   { const em = effMode(); if (em === "barca" || em === "taxi" || PLAN.taxiOnly) paintTravel(em === "barca" || em === "taxi"); }
@@ -5083,7 +5105,7 @@ function paintTravel(fit){
     if (m === "taxi" && PLAN.kw && PLAN.kw.terra){ info.textContent = "Il taxi acqueo non arriva in terraferma: scegli Auto → Taxi."; go.disabled = true; }
     else if (!R){ info.textContent = m === "taxi" ? "Calcolo il prezzo del taxi…" : "Calcolo il percorso…"; go.disabled = true; }
     else if (m === "barca"){
-      info.textContent = `${Math.max(1, Math.round(R.len / (12 / 3.6) / 60))} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+      info.textContent = `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
       if (R.riva){ more.innerHTML = `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
