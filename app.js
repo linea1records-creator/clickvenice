@@ -444,7 +444,7 @@ $("#tabs").addEventListener("pointerdown", e => { const b = e.target.closest('[d
 $("#tabs").addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="my"]')) e.preventDefault(); });
 $("#tabs").addEventListener("click", e => { const b0 = e.target.closest("[data-pm]"); if (b0 && b0.dataset.pm === "my"){ if (myHeld){ myHeld = false; e.stopImmediatePropagation(); return; } if (typeof setPfTab === "function" && pfTab === "me") setPfTab("home"); } }, true);
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("[data-pm]"); if (b){ if (b.dataset.pm !== MODES[modeIdx].k) haptic(); setMode(b.dataset.pm);
-  if (b.dataset.pm === "nautica"){ try{ askCompass(); setCam("alto"); }catch(er){} } } });   // Naviga: si entra con Venezia dall'alto
+  if (b.dataset.pm === "nautica"){ try{ askCompass(); setCam("persona"); }catch(er){} } } });   // Naviga: si entra in prima persona, pronti a navigare
 buildDial(); paintDial();
 // dal profilo si entra in Barca, Rider e Info; "‹ Profilo" torna indietro
 document.addEventListener("click", e => {
@@ -2979,7 +2979,7 @@ async function placeCard(ll, hubForzato){
     <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? "Calcolo il tempo a piedi…" : "Attiva il GPS per il tempo a piedi"}</span></p>
     ${hub ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
     <div class="pcB"><button class="btn pcGo" id="pcGo">Indicazioni</button><button class="btn pcPin" id="pcPin">Aggiungi segnaposto</button></div>
-    ${acqua || CV_PAGE === "naviga" ? `<button class="btn ghost pcSeg2" id="pcSegn">⚠️ Segnala qui: bricola, rete, benzinaio, velox</button>` : ""}
+    ${acqua || CV_PAGE === "naviga" ? `<button class="btn ghost pcSeg2" id="pcSegn">⚠️ Segnala qui: canale chiuso, bricola, rete, benzinaio, velox</button>` : ""}
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button></div>`, "light");
   let titolo = hub ? hub.full : acqua ? "Canale" : "Questo punto";
   $("#pcGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: titolo, lat, lng }); };
@@ -3302,7 +3302,7 @@ let headingSrc = store.get("ln_hsrc", "phone"), courseHeading = null, compassAt 
 // tasto posizione: un tocco centra, il secondo entra in prima persona, in prima persona un tocco esce.
 // Tenendolo premuto 2 secondi e trascinando su o giù si allontana o si avvicina la visuale (resta incollata all'avatar)
 let fpZoom = store.get("ln_fpzoom", 19.4), gpsHold = null;
-/* telecamera: prima persona (omino) → libera (due dita) → Venezia dall'alto (mappa) → di nuovo prima persona */
+/* telecamera: prima persona (omino) → Venezia dall'alto (mappa) → libera (due dita) → di nuovo prima persona */
 let CAM = "alto";
 const CAM_IC = {
   persona: '<circle cx="12" cy="5.3" r="2.6"/><path d="M12 8.4v6.4M7.8 11.2l4.2-1.6 4.2 1.6M9.3 21l2.7-6.2 2.7 6.2"/>',
@@ -3311,7 +3311,7 @@ const CAM_IC = {
 };
 const CAM_N = { persona: "Prima persona", libera: "Visuale libera", alto: "Venezia dall'alto" };
 // il tasto mostra la visuale in cui entri toccandolo (non quella in cui sei)
-const CAM_NEXT = { persona: "libera", libera: "alto", alto: "persona" };
+const CAM_NEXT = { persona: "alto", alto: "libera", libera: "persona" };   // è un navigatore: si parte in prima persona
 function paintCam(){ const b = $("#fabGps"); if (!b) return; const nx = CAM_NEXT[CAM] || "persona"; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CAM_IC[nx]}</svg>`; b.title = "Tocca per: " + CAM_N[nx]; b.dataset.cam = CAM; }
 function setCam(m){
   if (m === "persona"){ if (TRK && TRK.follow){ TRK.follow = false; paintTrkBtn(); } if (watchId === null) startGps(); setFirstPerson(true); setFollow(true); CAM = "persona"; if (lastPos) camera(true); }
@@ -3460,7 +3460,9 @@ function onPos(pos){
   } else courseHeading = null;
   if (!prevFix || dist(prevFix, p) > 4) prevFix = p;
   const primo = !lastPos; lastPos = p;
-  if (primo){ gpsSonar(false); if (map && !GM && !PLAN && !view3d){ try{ map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 16.6), duration: 600 }); }catch(e){} } }
+  if (primo){ gpsSonar(false); if (map && !GM && !PLAN && !view3d){
+      if (CV_PAGE === "naviga" && !onPos.cam0 && MODES[modeIdx].k === "nautica" && CAM !== "libera"){ onPos.cam0 = 1; try{ setCam("persona"); }catch(e){} }   // all'apertura: prima persona
+      else try{ map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 16.6), duration: 600 }); }catch(e){} } }
   if (Date.now() - (onPos.ls || 0) > 30000){ onPos.ls = Date.now(); store.set("ln_lastpos", { lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) }); }   // all'apertura la mappa parte già da qui
   const kmh = speedMs * 3.6;
   $("#spd").textContent = kmh < 0.5 ? "0" : kmh.toFixed(kmh < 10 ? 1 : 0);
@@ -3941,7 +3943,10 @@ function loadGraph(){
       G.names = pack.n.slice(); const idx = new Map();
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
-        const f = w[1] || /^(canal|canale|bacino|bocca)\b/i.test(nm) ? 1 : /^(rio|riello|ramo)\b/i.test(nm) || !nm ? 1.8 : 1.3;
+        const big = w[1] || /^(canal|canale|bacino|bocca)\b/i.test(nm), rio = /^(rio|riello|ramo)\b/i.test(nm);
+        // costo = tempo: in città rii a 5 km/h e canali a 7; fuori città i canali lagunari a 14-20 (fattori rispetto ai 7 km/h)
+        const city = fl.length > 1 && fl[0] / 1e6 > 45.424 && fl[0] / 1e6 < 45.450 && fl[1] / 1e6 > 12.305 && fl[1] / 1e6 < 12.368;
+        const f = city ? (big ? 1 : rio || !nm ? 1.4 : 1.2) : (big ? 0.45 : rio ? 1.2 : 0.7);
         let prev = -1;
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
@@ -3959,7 +3964,7 @@ function loadGraph(){
       wn.forEach(s => { const [a, b] = s.split(",").map(Number); gAdd(45.3 + a / 1e5, 12.2 + b / 1e5); });
       work.edges.split(";").forEach(s => {
         const [a, b, n] = s.split(",").map(Number);
-        gEdge(base + a, base + b, n >= 3 ? 0.45 : 0.6, -1, 2);
+        gEdge(base + a, base + b, 0.9, -1, 2);   // tragitti abituali: come un canale normale, senza scorciatoie finte
       });
       for (let i = base; i < G.la.length; i++){
         const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 1, -1, 0);
@@ -3972,7 +3977,7 @@ function loadGraph(){
     }
     // 3) tragitti imparati da chi usa l'app
     (tracks || []).forEach(t => addTrack(t.pts));
-    G.done = true; RULES = null; setTimeout(drawOneWay, 50);
+    G.done = true; RULES = null; setTimeout(drawOneWay, 50); setTimeout(() => { try{ chiusiBuild(); }catch(e){} }, 60);
     return G.la.length > 0;
   });
   return G.ready;
@@ -3983,7 +3988,7 @@ function addTrack(pts){
   let prev = -1;
   pts.forEach((p, j) => {
     const n = gAdd(p[0], p[1]);
-    if (prev >= 0) gEdge(prev, n, 0.5, -1, 2);
+    if (prev >= 0) gEdge(prev, n, 0.9, -1, 2);
     const nb = gNear(p[0], p[1], j === 0 || j === pts.length - 1 ? 150 : 35, m => m === n || m === prev);
     if (nb) gEdge(n, nb.n, 1, -1, 0);
     prev = n;
@@ -4031,7 +4036,7 @@ const METAL_OK = /^(Canal Grande|Canale di Cannaregio|Rio del Ponte Longo|Rio di
 const ZTL_AREAS = [[45.4245, 45.4480, 12.3000, 12.3700], [45.4480, 45.4620, 12.3420, 12.3640], [45.4820, 45.4900, 12.4100, 12.4230], [45.3950, 45.4230, 12.3550, 12.3900]];   // centro storico + Giudecca, Murano, Burano, Lido
 const CG_TIMED = [[45.4398, 12.3232, 240], [45.4376, 12.3362, 120]];   // Canal Grande: Rio Novo – Rio Marin · Fondaco dei Tedeschi – San Salvador
 const inZtl = n => ZTL_AREAS.some(a => G.la[n] > a[0] && G.la[n] < a[1] && G.lo[n] > a[2] && G.lo[n] < a[3]);
-let RULES = null;
+let RULES = null, ZTL_SCELTA = null, CHIUSI_E = null;
 function buildRules(){
   if (!G.names.length) return null;
   const nmIdx = re => { const s = new Set(); G.names.forEach((n, i) => { if (re.test(n)) s.add(i); }); return s; };
@@ -4063,7 +4068,7 @@ function ruleCtx(){
   if (!RULES && G.done) RULES = buildRules();
   if (!RULES) return null;
   const b = activeBoat() || {}, d = new Date(), wd = d.getDay(), h = d.getHours();
-  return { R: RULES, noZtl: /^No\b/.test(b.ztl || ""), wide: Number(b.beam) > 2.4, metal: /Alluminio|Acciaio/.test(b.hull || ""), cgBan: wd >= 1 && wd <= 5 && h >= 8 && h < 12 };
+  return { R: RULES, noZtl: ZTL_SCELTA === "ztl" ? false : ZTL_SCELTA === "legale" ? true : /^No\b/.test(b.ztl || ""), wide: Number(b.beam) > 2.4, metal: /Alluminio|Acciaio/.test(b.hull || ""), cgBan: wd >= 1 && wd <= 5 && h >= 8 && h < 12 };
 }
 // true = questo tratto non si può fare (bo = nodi di partenza/arrivo: lì si entra sempre, per arrivare a casa o ripartire)
 function edgeBanned(u, e, cx, ends){
@@ -4071,7 +4076,7 @@ function edgeBanned(u, e, cx, ends){
   const v = e[0], R = cx.R, nearEnd = ends.has(u) || ends.has(v);
   const ow = R.owByName.get(nm);
   if (ow && ruleActive(ow.r)){ const du = ow.dT.get(u), dv = ow.dT.get(v); if (du !== undefined && dv !== undefined && du <= ow.lim && dv > du + 0.5) return "senso"; }
-  if (nearEnd) return false;
+  if (cx.onlyOW || nearEnd) return false;
   if (R.noMotor.has(nm)) return "vietato";
   if (cx.cgBan && R.cg.has(nm) && CG_TIMED.some(c => hav(G.la[v], G.lo[v], c[0], c[1]) < c[2])) return "cg";
   if (cx.metal && !R.metalOk.has(nm) && inZtl(v)) return "metallo";
@@ -4104,15 +4109,16 @@ function bigEdge(u, e){ if (e[3] === 1) return bridgeOK(u, e); return bigNamed(e
 function anyWaterEdge(u, e){ return e[3] !== 2 && bridgeOK(u, e); }
 function dijkstra(src, dst, bl, noRules){
   const N = G.la.length, d = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), pe = new Array(N);
-  const cx = noRules ? null : ruleCtx(), ends = cx ? new Set(nodesNear(src, 90).concat(nodesNear(dst, 90))) : null;
-  const tla = G.la[dst], tlo = G.lo[dst], hh = n => 0.45 * hav(G.la[n], G.lo[n], tla, tlo), h = [[hh(src), src]];
+  let cx = ruleCtx(); if (cx && noRules) cx = Object.assign({}, cx, { onlyOW: true });   // senza regole restano comunque i sensi unici
+  const ends = cx ? new Set(nodesNear(src, 90).concat(nodesNear(dst, 90))) : null;
+  const tla = G.la[dst], tlo = G.lo[dst], hh = n => 0.44 * hav(G.la[n], G.lo[n], tla, tlo), h = [[hh(src), src]];
   d[src] = 0;
   const push = x => { h.push(x); let i = h.length - 1; while (i > 0){ const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
   const pop = () => { const top = h[0], last = h.pop(); if (h.length){ h[0] = last; let i = 0; for (;;){ const l = 2*i+1, r = l+1; let m = i;
     if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
   while (h.length){
     const [fu, u] = pop(); const du = d[u]; if (fu - hh(u) > du + 1e-6) continue; if (u === dst) break;
-    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + e[1]; if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
+    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (CHIUSI_E && CHIUSI_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0]))) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + e[1]; if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
   }
   if (d[dst] === Infinity) return null;
   const path = [], segs = []; let v = dst;
@@ -4694,6 +4700,7 @@ function pickPlace(r){
 function endFromSearch(){ searchTarget = "to"; qIn.placeholder = "Trova"; $("#qClear").classList.toggle("hidden", !qIn.value); }
 function openPlan(to){
   if (NAV) stopNav();
+  ZTL_SCELTA = null;   // la scelta ZTL vale per un percorso alla volta
   const bb = activeBoat(); if (bb && !bb.ztl && !store.get("ln_ztl_asked")){ store.set("ln_ztl_asked", 1); setTimeout(() => boatAsk("one", "ztl"), 400); }
   if (appMode !== "nautica" && typeof setAppMode === "function") setAppMode("nautica");
   PLAN = { from: PLAN && PLAN.from && !PLAN.from.me ? PLAN.from : null, to, R: null };
@@ -4741,6 +4748,23 @@ async function planBoat(seq){
   if (!PLAN || seq !== planSeq) return;
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
   if (!PLAN || seq !== planSeq) return;
+  // ZTL: se la strada più veloce entra nei rii riservati e non sei residente, ti chiedo quale vuoi
+  try{ const bb = activeBoat() || {};
+    if (R && !ZTL_SCELTA && !/^Sì/.test(bb.ztl || "")){
+      ZTL_SCELTA = "ztl"; const Rz = computeRoute(from, PLAN.to); ZTL_SCELTA = "legale"; const Rl = computeRoute(from, PLAN.to); ZTL_SCELTA = null;
+      if (Rz && Rl && Rl.len - Rz.len > 150){
+        const mz = Math.max(1, Math.round(Rz.len / (12 / 3.6) / 60)), ml = Math.max(1, Math.round(Rl.len / (12 / 3.6) / 60));
+        const scelta = await new Promise(ok => {
+          openSheet(`<h3>Passi dalla ZTL?</h3><p class="muted" style="line-height:1.45">La strada più veloce passa nei rii della zona a traffico limitato: con la barca da diporto ci possono entrare solo i residenti e chi ha un posto barca del Comune.</p>
+            <button class="btn" id="ztlSi">Strada più veloce, dalla ZTL · ${fmtMin(mz)} · ${fmtDist(Rz.len)}</button>
+            <button class="btn ghost" id="ztlNo" style="margin-top:10px">Strada legale, fuori dalla ZTL · ${fmtMin(ml)} · ${fmtDist(Rl.len)}</button>
+            <p class="muted" style="font-size:12px;margin-top:10px">I sensi unici li rispetto sempre, in tutte e due.</p>`);
+          $("#ztlSi").onclick = () => { closeSheet(); ok("ztl"); }; $("#ztlNo").onclick = () => { closeSheet(); ok("legale"); };
+        });
+        if (!PLAN || seq !== planSeq) return;
+        ZTL_SCELTA = scelta; R = scelta === "ztl" ? Rz : Rl;
+      }
+    } }catch(e){ ZTL_SCELTA = null; }
   if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R;
   $("#tmBarca").textContent = fmtMin(Math.max(1, Math.round(R.len / (12 / 3.6) / 60)));
@@ -9269,8 +9293,9 @@ function scheiWalk(p){
 
 /* ---------- Segnalazioni con foto ---------- */
 const SEG_T = { canale: ["⛔", "Canale bloccato"], lavori: ["🚧", "Lavori in corso"], fontanella: ["🚰", "Fontanella funzionante"], bagno: ["🚻", "Bagno pubblico aperto"], bar: ["🍹", "Affluenza bar"],
-  bricola_manca: ["🪵", "Bricola mancante"], bricola_rotta: ["⚠️", "Bricola rotta"], ostacolo: ["🕸️", "Oggetto in acqua"], benzinaio: ["⛽", "Benzinaio"], velox: ["📸", "Velox"] };
-const LAG_T = ["bricola_manca", "bricola_rotta", "ostacolo", "benzinaio", "velox"];   // segnalazioni in laguna: foto facoltativa
+  bricola_manca: ["🪵", "Bricola mancante"], bricola_rotta: ["⚠️", "Bricola rotta"], ostacolo: ["🕸️", "Oggetto in acqua"], benzinaio: ["⛽", "Benzinaio"], velox: ["📸", "Velox"], chiuso: ["🚫", "Passaggio chiuso"] };
+const LAG_T = ["chiuso", "bricola_manca", "bricola_rotta", "ostacolo", "benzinaio", "velox"];
+const LAG_CHIUSO = ["Non sbocca nell'altro canale", "Ponte troppo basso", "Chiuso da pali o catena", "Barene, non si passa", "Altro"];   // segnalazioni in laguna: foto facoltativa
 const LAG_OST = ["Rete da pesca", "Tronco", "Relitto", "Boa staccata", "Palo sommerso", "Altro"];
 const LAG_BRIC = ["Piegata", "Spezzata", "Caduta in acqua", "Luce spenta", "Segnale mancante"];
 let SEG_PUB = [], BRIC_U = [];
@@ -9322,6 +9347,7 @@ async function segLoadPublic(){
   try{ BRIC = BRIC.filter(b => !b.u).concat(BRIC_U); drawBricole(); drawBric3d(); }catch(e){}
   try{ drawFuel(); }catch(e){}
   try{ veloxSeg(); drawVelox(); }catch(e){}
+  try{ chiusiBuild(); }catch(e){}
   L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox"].includes(s.tipo)) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
     el.onclick = ev => { ev.stopPropagation(); if (HIDEMODE) return hideAsk("segnal", "id=" + s.id, SEG_T[s.tipo][1]); segOpen(s); };
     SEG_MK.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s.lng, s.lat]).addTo(map)); });
@@ -9330,7 +9356,7 @@ async function segOpen(s){
   const t = SEG_T[s.tipo];
   openSheet(`<h3>${t[0]} ${esc(t[1])}</h3><div class="tsub" style="text-align:left">${LAG_T.includes(s.tipo) ? "Segnalata" : "Verificata da Trops"} · ${agoTxt(s.quando)}${s.nota ? " · " + esc(s.nota) : ""}</div>
     ${s.nota ? "" : ""}<div class="segimg${s.foto === false ? " hidden" : ""}" id="segImg">Carico la foto…</div>
-    ${LAG_T.includes(s.tipo) && PROFILE ? `<button class="btn ghost" id="segVia" style="margin-bottom:8px">${s.tipo === "bricola_rotta" ? "✓ È stata sistemata" : "✓ Non c'è più"}</button>` : ""}
+    ${LAG_T.includes(s.tipo) && PROFILE ? `<button class="btn ghost" id="segVia" style="margin-bottom:8px">${s.tipo === "bricola_rotta" ? "✓ È stata sistemata" : s.tipo === "chiuso" ? "✓ Adesso si passa" : "✓ Non c'è più"}</button>` : ""}
     <button class="btn" id="segGoto"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`);
   $("#segGoto").onclick = () => { closeSheet(); setMode("nautica"); openPlan({ name: t[1], lat: s.lat, lng: s.lng }); };
   if ($("#segVia")) $("#segVia").onclick = () => segVia(s.id);
@@ -13040,22 +13066,33 @@ function veloxSeg(){
     .map(s => ({ id: "s" + s.id, seg: s.id, name: (s.nota || "Velox segnalato").split(" · ")[0], lat: s.lat, lng: s.lng, col: "o", base: "o", state: "ok" })));
   VELOX.list.forEach(v => VELOX.byId[v.id] = v);
 }
+// passaggi chiusi: i tratti della rete che passano a meno di 14 m dal punto non si usano più per il percorso
+function chiusiBuild(){
+  if (!G.done) return; const S = new Set();
+  (SEG_PUB || []).filter(x => x.tipo === "chiuso").forEach(c => {
+    const kx = 111320 * Math.cos(c.lat * Math.PI / 180), ky = 111320;
+    nodesAround(c.lat, c.lng, 250).forEach(u => G.adj[u].forEach(e => { const v = e[0];
+      const ax = (G.lo[u] - c.lng) * kx, ay = (G.la[u] - c.lat) * ky, bx = (G.lo[v] - c.lng) * kx, by = (G.la[v] - c.lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; if (Math.hypot(ax + t * dx, ay + t * dy) < 14) S.add(Math.min(u, v) * 4194304 + Math.max(u, v)); })); });
+  CHIUSI_E = S.size ? S : null;
+}
 function lagForm(lat, lng, tipo0){
   if (!PROFILE || !PROFILE.clickname) return toast("Per segnalare serve l'account.");
   const F = { lat, lng, tipo: tipo0 || null, sub: null, foto: null, terra: false };
   try{ segTmpClear(); const el = document.createElement("div"); el.className = "segPin"; el.textContent = "📍"; segTmpMk = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map); }catch(e){}
   const paint = () => {
-    const sub = F.tipo === "ostacolo" ? LAG_OST : F.tipo === "bricola_rotta" ? LAG_BRIC : null;
+    const sub = F.tipo === "ostacolo" ? LAG_OST : F.tipo === "bricola_rotta" ? LAG_BRIC : F.tipo === "chiuso" ? LAG_CHIUSO : null;
     openSheet(`<h3>⚠️ Segnala in laguna</h3><p class="muted" style="margin-top:-4px">${isTropss() ? "Va subito sulla mappa per tutti." : "Quando Trops la verifica va sulla mappa per tutti e ricevi +30 schei."}</p>
       <div class="lagT">${LAG_T.map(k => `<button data-lt="${k}" class="${F.tipo === k ? "on" : ""}"><span>${SEG_T[k][0]}</span>${SEG_T[k][1]}</button>`).join("")}</div>
-      ${sub ? `<h4 class="lagH">${F.tipo === "ostacolo" ? "Cos'è?" : "Com'è?"}</h4><div class="segcats">${sub.map(x => `<button data-lsub="${esc(x)}" class="${F.sub === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
+      ${F.tipo === "chiuso" ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">Metti il punto proprio dove non si passa (sul ponte o dove il canale finisce): il navigatore non ci farà più passare nessuno.</p>` : ""}
+      ${sub ? `<h4 class="lagH">${F.tipo === "ostacolo" ? "Cos'è?" : F.tipo === "chiuso" ? "Perché è chiuso?" : "Com'è?"}</h4><div class="segcats">${sub.map(x => `<button data-lsub="${esc(x)}" class="${F.sub === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
       ${F.tipo === "benzinaio" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Nome (es. Distributore Sacca Fisola)" value="${esc(F.nome || "")}"></div>
         <div class="segcats"><button data-lterra="0" class="${!F.terra ? "on" : ""}">Si fa dalla barca</button><button data-lterra="1" class="${F.terra ? "on" : ""}">A terra, con la tanica</button></div>
         <p class="muted" style="font-size:12.5px">Il prezzo lo mettiamo solo se lo riconosciamo dai dati del Ministero.</p>` : ""}
       ${F.tipo === "velox" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Dove (es. Canale della Giudecca)" value="${esc(F.nome || "")}"></div>` : ""}
       ${F.tipo ? `<label class="photoPick${F.foto ? " has" : ""}" id="lagPh" style="margin-top:10px;${F.foto ? `background-image:url('${F.foto}')` : ""}"><span>📷 ${F.foto ? "Cambia foto" : "Foto (facoltativa)"}</span><input type="file" accept="image/*" id="lagFile" hidden></label>
         <div class="field" style="margin-top:10px"><input id="lagNota" maxlength="120" placeholder="Nota (facoltativa)" value="${esc(F.nota || "")}"></div>` : ""}
-      <button class="btn" id="lagGo" ${F.tipo && (!["ostacolo", "bricola_rotta"].includes(F.tipo) || F.sub) && (F.tipo !== "benzinaio" || (F.nome || "").trim()) ? "" : "disabled"}>Invia</button>
+      <button class="btn" id="lagGo" ${F.tipo && (!["ostacolo", "bricola_rotta", "chiuso"].includes(F.tipo) || F.sub) && (F.tipo !== "benzinaio" || (F.nome || "").trim()) ? "" : "disabled"}>Invia</button>
       <button class="btn ghost" id="lagX" style="margin-top:8px">Annulla</button>`);
     const keep = () => { const n = $("#lagNome"), t = $("#lagNota"); if (n) F.nome = n.value; if (t) F.nota = t.value; };
     document.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { keep(); haptic(); if (F.tipo !== b.dataset.lt){ F.tipo = b.dataset.lt; F.sub = null; } paint(); });
