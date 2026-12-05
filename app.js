@@ -4630,7 +4630,7 @@ async function tripActv(from, to){
   try{
     const [dw, aw] = await Promise.all([walkMinsPontili(from, 1100), walkMinsPontili(to, 800)]);
     const j = await ACTV("azione=viaggio&da=" + ll(from) + "&a=" + ll(to) + (dw ? "&dw=" + encodeURIComponent(dw) : "") + (aw ? "&aw=" + encodeURIComponent(aw) : ""));
-    if (j.errore) return { err: j.errore === "stesso_pontile" ? "Partenza e arrivo sono vicini alla stessa fermata: conviene andare a piedi." : "Percorso in vaporetto non disponibile." };
+    if (j.errore) return { err: j.errore === "stesso_pontile" ? "Partenza e arrivo sono vicini alla stessa fermata: conviene andare a piedi." : "Percorso con i mezzi ACTV non disponibile." };
     if (!j.opzioni || !j.opzioni.length) return { err: "Nessun battello utile nelle prossime ore." };
     if (typeof j.fine_min === "number") j.endWalk = j.fine_min;
     else { await loadPontiliActv(); const P = PONTILI_ACTV ? PONTILI_ACTV.p : [], n = P.map(x => hav(to.lat, to.lng, x[1], x[2])).sort((p, q) => p - q)[0];   // server vecchio: cammino dal pontile più vicino
@@ -4922,8 +4922,14 @@ async function tripPreview(j, from, to){
     line(W && W.src !== "aria" && W.pts && W.pts.length > 1 ? W.pts : [[a.lat, a.lng], [b.lat, b.lng]], { k: "w", last: !!last }); };
   let cur = from;
   for (const t of o.tappe){
-    if (t.tipo === "piedi"){ const b = pt(t.a); await walkLeg(cur, b); cur = b || cur; continue; }
-    const a = pt(t.da), b = pt(t.a); if (!a) continue;
+    if (t.tipo === "piedi"){ const b = t.lat ? { lat: t.lat, lng: t.lng } : pt(t.a); await walkLeg(cur, b); cur = b || cur; continue; }
+    if (t.tipo === "bus"){   // autobus/tram: lungo le sue fermate, in blu
+      const a = t.da_lat ? { lat: t.da_lat, lng: t.da_lng } : null, b = t.a_lat ? { lat: t.a_lat, lng: t.a_lng } : null; if (!a) continue;
+      if (cur !== a) await walkLeg(cur, a);
+      const pts = (t.ferm && t.ferm.length > 1 ? t.ferm : [[a.lat, a.lng], [b.lat, b.lng]]);
+      line(pts, { k: "b", c: "#0b5cad" }); pts.forEach(q => F.push({ type: "Feature", properties: { k: "s" }, geometry: { type: "Point", coordinates: [q[1], q[0]] } }));
+      cur = b || cur; continue; }
+    const a = t.da_lat ? { lat: t.da_lat, lng: t.da_lng } : pt(t.da), b = t.a_lat ? { lat: t.a_lat, lng: t.a_lng } : pt(t.a); if (!a) continue;
     if (cur !== a) await walkLeg(cur, a);
     const ali = t.azienda === "Alilaguna" || /^Alilaguna /.test(t.linea), col = lineColor(t.linea, ali ? "Alilaguna" : "ACTV"), hm = String(t.parte || "").split(":");
     let S = null;
@@ -5123,10 +5129,11 @@ function paintTravel(fit){
     else { info.textContent = `${walkMin(R)} min · ${fmtDist(R.len)} · a piedi` + (R.src === "aria" ? " (stima: percorso a piedi non disponibile adesso)" : ""); go.textContent = "▶ Avvia a piedi"; }
   } else if (m === "mezzi"){
     PLAN.R = null; const j = PLAN.trip;
-    if (!j){ info.textContent = "Cerco i prossimi vaporetti…"; go.disabled = true; }
+    if (!j){ info.textContent = "Cerco vaporetti e bus ACTV…"; go.disabled = true; }
     else if (j.err){ info.textContent = j.err; go.disabled = true; }
     else {
-      const o = j.opzioni[0]; info.textContent = `Arrivo ${o.arrivo}${j.endWalk ? " + " + j.endWalk + " min a piedi" : ""} · ${o.durata_min} min in vaporetto`;
+      const o = j.opzioni[0], conBus = (o.tappe || []).some(t => t.tipo === "bus"), conBat = (o.tappe || []).some(t => t.tipo === "linea");
+      info.textContent = `Arrivo ${o.arrivo}${j.endWalk ? " + " + j.endWalk + " min a piedi" : ""} · ${o.durata_min} min ${conBus && conBat ? "in vaporetto + bus" : conBus ? "in bus" : "in vaporetto"}`;
       more.innerHTML = `<p class="trnote" style="margin-top:0">Da <b>${esc(j.da)}</b> a <b>${esc(j.a)}</b></p>` + j.opzioni.map((op, k) => tripOptHtml(op, k) .replace(/<\/div>$/, ((op.fine_min ?? j.endWalk) ? `<div class="leg">🚶 poi a piedi fino a ${esc(PLAN.to.name)} · ${op.fine_min ?? j.endWalk} min</div>` : "") + "</div>")).join("") + orarioNote(j.orario_del);
       // vaporetto ACTV nel tragitto: tasto per comprare il biglietto online su Venezia Unica
       if ((o.tappe || []).some(t => t.tipo !== "piedi" && !(t.azienda === "Alilaguna" || /^Alilaguna /.test(t.linea || "")))) actvBtn(true);
@@ -5135,9 +5142,10 @@ function paintTravel(fit){
       if (PLAN.full && PLAN.full.trip === j){ const F = PLAN.full;
         more.innerHTML = "";   // sulla mappa si vede il tragitto: qui resta solo il riepilogo
         more.insertAdjacentHTML("afterbegin", `<div class="tripFull"><b>Percorso completo · arrivo ${esc(F.arrivo)}</b>
-          <div class="tfLeg"><span><i class="lw"></i>a piedi</span><span><i class="lb" style="background:${esc(F.col || "#1d4e89")}"></i>in battello</span></div>
+          <div class="tfLeg"><span><i class="lw"></i>a piedi</span><span><i class="lb" style="background:${esc(F.col || "#1d4e89")}"></i>in battello</span>${(o.tappe || []).some(t => t.tipo === "bus") ? `<span><i class="lb" style="background:#0b5cad"></i>in bus</span>` : ""}</div>
           <div class="tfL"><i>🚶</i><span>${F.w1} min a piedi fino alla fermata <b>${esc(F.da)}</b></span></div>
-          <div class="tfL"><i>⛴</i><span>${esc(F.linea)} alle <b>${esc(F.parte)}</b> · scendi a <b>${esc(F.a)}</b> · ${F.bt} min</span></div>
+          ${(o.tappe || []).map(t => t.tipo === "piedi" ? `<div class="tfL"><i>🚶</i><span>${t.min} min a piedi fino a <b>${esc(nomeFerm(t.a))}</b></span></div>`
+            : `<div class="tfL"><i>${t.tipo === "bus" ? "🚌" : "⛴"}</i><span>${t.tipo === "bus" ? "Bus " : ""}${esc(t.linea)} alle <b>${esc(t.parte)}</b> · scendi a <b>${esc(nomeFerm(t.a))}</b> · ${t.min} min</span></div>`).join("")}
           <div class="tfL"><i>🚶</i><span>${F.w2} min a piedi fino a <b>${esc(PLAN.to.name)}</b></span></div>
           <small>Totale circa ${F.tot} min</small></div>`);
         go.textContent = "▶ Avvia: vai alla fermata"; }
@@ -6925,10 +6933,14 @@ function renderPlan(){
       onDone: v => { trPlan = { da: v.da || trPlan.da || "", a: v.a, shown: true }; doPlan(); } });
   };
 }
+// nomi delle fermate del bus: "VENEZIA" è il capolinea di Piazzale Roma; i nomi tutti maiuscoli diventano normali
+function nomeFerm(n){ n = String(n || ""); if (/^venezia$/i.test(n.trim())) return "Piazzale Roma (bus)"; return n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s'(.-])\p{L}/gu, x => x.toUpperCase()) : n; }
 function tripOptHtml(o, k){
+  o = Object.assign({}, o, { tappe: (o.tappe || []).map(t => Object.assign({}, t, { da: nomeFerm(t.da), a: nomeFerm(t.a) })) });
   return `<div class="opt">
         <div class="oh"><b>${k === 0 ? "Più veloce" : "Senza cambi"}</b><span>arrivo <b>${o.arrivo}</b> · ${o.durata_min} min${o.cambi ? " · " + o.cambi + (o.cambi === 1 ? " cambio" : " cambi") : ""}</span></div>` +
         o.tappe.map(t => t.tipo === "piedi" ? `<div class="leg">🚶 a piedi fino a ${esc(t.a)} · ${t.min} min</div>`
+          : t.tipo === "bus" ? `<div class="leg">🚌 ${lineBadge(t.linea, "#0b5cad")} <b>${t.parte}</b> da ${esc(t.da)}, direzione ${esc(t.direzione)}<br><span class="trnote">scendi a ${esc(t.a)} alle ${t.arriva} (${t.min} min)</span></div>`
           : `<div class="leg">${lineBadge(t.linea, t.colore)} <b>${t.parte}</b> da ${esc(t.da)}, direzione ${esc(cleanDir(t.direzione))}${t.prossima && norm(t.prossima) !== norm(cleanDir(t.direzione)) ? " via " + esc(t.prossima) : ""}<br><span class="trnote">scendi a ${esc(t.a)} alle ${t.arriva} (${t.min} min)</span></div>`).join("") + `</div>`;
 }
 async function doPlan(){
