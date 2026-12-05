@@ -2008,7 +2008,10 @@ function mpSeg(seg){
   $("#mpAdd").textContent = "+ Vendi o segnala";
   if (seg === "barche") bkLoad(); else loadMp();
 }
+function bkSeg(){ const m = BK.modo, e = n => n != null ? ` <em>${n}</em>` : "";
+  return `<div class="bkseg three"><button data-bm="vendita" class="${m === "vendita" ? "on" : ""}">⚓ In vendita${e(BK.n.vendita)}</button><button data-bm="rii" class="${m === "rii" ? "on" : ""}">👀 Nei rii${e(BK.n.rii)}</button><button data-bm="aste" class="${m === "aste" ? "on" : ""}">🔨 Aste${e(BK.n.aste)}</button></div>`; }
 async function bkLoad(){
+  if (BK.modo === "aste") return asteLoad();
   const box = $("#bkBox"); if (!BK.list.length) box.innerHTML = `<p class="muted">Carico le barche…</p>`;
   let r; try{ r = await rpc("bk_lista", { p_modo: BK.modo }); }catch(e){ r = null; }
   if (!r || !Array.isArray(r.lista)){ box.innerHTML = `<p class="muted">Barketplace non raggiungibile: controlla la connessione.</p>`; return; }
@@ -2027,7 +2030,7 @@ function bkPaint(){
     return !q || norm([x.titolo, x.zona, x.dettagli, x.motore, x.codice, x.marca, x.modello, x.sottocat].join(" ")).includes(q); });
   const att = BK.list.filter(x => x.stato === "attiva"), top = Math.max(0, ...att.map(x => +x.top || 0)), rii = BK.modo === "rii";
   const kf = document.activeElement && document.activeElement.id === "bkQ";
-  box.innerHTML = `<div class="bkseg"><button data-bm="vendita" class="${rii ? "" : "on"}">⚓ In vendita${BK.n.vendita != null ? ` <em>${BK.n.vendita}</em>` : ""}</button><button data-bm="rii" class="${rii ? "on" : ""}">👀 Nei rii${BK.n.rii != null ? ` <em>${BK.n.rii}</em>` : ""}</button></div>
+  box.innerHTML = `${bkSeg()}
     <button class="bkSell" id="bkSell"><b>+ Vendi o segnala</b><small>${rii ? "Hai visto una barca ferma nei rii? Segnalala e fai un'offerta anonima" : "Barca, motore, elica o accessorio: pubblica in un minuto"}</small></button>
     <button class="bkOpt" id="bkOpt"><i>✨</i><span><b>Rendi la tua barca full optional</b><small>Accessori, elettronica e comfort scelti per la laguna</small></span><em>›</em></button>
     ${BK.admin && BK.reclami ? `<button class="btn small" id="bkRec" style="margin:0 0 10px">Reclami da verificare · ${BK.reclami}</button>` : ""}
@@ -12815,3 +12818,58 @@ function bbFirstRun(){
   setTimeout(() => clearInterval(t), 120000);
 }
 bbFirstRun();
+
+
+/* ---------- Barketplace › Aste: barche del Comune, di AVM e della Città metropolitana (bandi IVG su benimobili.it) ---------- */
+let ASTE = { list: store.get("ln_aste", []), admin: false };
+async function asteLoad(){
+  const box = $("#bkBox"); if (!ASTE.list.length) box.innerHTML = bkSeg() + `<p class="muted">Carico le aste…</p>`;
+  try{ const r = await rpc("aste_elenco", {}); if (r && Array.isArray(r.lista)){ ASTE.list = r.lista; ASTE.admin = !!r.admin; store.set("ln_aste", r.lista); } }catch(e){}
+  BK.n.aste = ASTE.list.filter(x => !x.scadenza || new Date(x.scadenza) > Date.now()).length; astePaint();
+}
+const asteData = d => d ? new Date(d).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) : "";
+function asteManca(d){ if (!d) return ""; const ms = new Date(d) - Date.now(); if (ms <= 0) return "Chiusa"; const g = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5); return g ? `${g} g ${h} h` : `${h} h`; }
+function astePaint(){
+  const box = $("#bkBox"); if (!box || BK.modo !== "aste") return;
+  const aperte = ASTE.list.filter(x => !x.scadenza || new Date(x.scadenza) > Date.now()), chiuse = ASTE.list.filter(x => x.scadenza && new Date(x.scadenza) <= Date.now());
+  const card = x => `<button class="asC${x.scadenza && new Date(x.scadenza) <= Date.now() ? " sold" : ""}" data-as="${x.id}">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy">` : `<i class="asPh">🔨</i>`}
+      <span class="asB"><small>${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · 📍 " + esc(x.luogo) : ""}</small><b>${esc(x.titolo)}</b>
+      <small>${[x.lunghezza ? String(x.lunghezza).replace(".", ",") + " m" : "", x.larghezza ? "× " + String(x.larghezza).replace(".", ",") + " m" : "", x.tipo].filter(Boolean).join(" ")}</small></span>
+      <span class="asP"><small>Base</small><b>${x.base != null ? bkEur(x.base) : "—"}</b>${x.scadenza ? `<em>${asteManca(x.scadenza)}</em>` : ""}</span></button>`;
+  box.innerHTML = bkSeg() + `<div class="asInfo"><b>Barche all'asta in laguna</b><p>Barche abbandonate, rimosse o confiscate messe all'asta da Comune, AVM e Città metropolitana. Le gare si fanno online sul sito dell'Istituto Vendite Giudiziarie: qui le trovi tutte insieme, con scadenza e base d'asta. Le controllo ogni settimana.</p>
+      <a class="btn ghost small" href="https://www.benimobili.it/" target="_blank" rel="noopener">Apri benimobili.it ›</a></div>
+    ${ASTE.admin ? `<button class="btn small" id="asNew" style="margin:0 0 12px">＋ Aggiungi un lotto</button>` : ""}
+    ${aperte.length ? `<div class="asList">${aperte.map(card).join("")}</div>` : `<div class="card soonbox" style="text-align:center"><h3 style="margin:4px 0">Nessuna asta aperta adesso</h3><p class="muted">Appena esce un nuovo bando lo trovi qui.</p></div>`}
+    ${chiuse.length ? `<h4 class="asH">Chiuse di recente</h4><div class="asList">${chiuse.map(card).join("")}</div>` : ""}`;
+  box.querySelectorAll("[data-bm]").forEach(b => b.onclick = () => { if (BK.modo === b.dataset.bm) return; BK.modo = b.dataset.bm; BK.list = []; BK.f = "tutte"; BK.flt = {}; bkLoad(); });
+  box.querySelectorAll("[data-as]").forEach(b => b.onclick = () => asteOpen(ASTE.list.find(x => String(x.id) === b.dataset.as)));
+  if ($("#asNew")) $("#asNew").onclick = () => asteForm({});
+}
+function asteOpen(x){
+  if (!x) return; haptic();
+  openSheet(`${x.foto ? `<img src="${esc(x.foto)}" alt="" style="width:100%;border-radius:14px;margin-bottom:10px">` : ""}<h3>${esc(x.titolo)}</h3>
+    <p class="muted" style="margin-top:-4px">${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · 📍 " + esc(x.luogo) : ""}</p>
+    <div class="wzsum">${[["Base d'asta", x.base != null ? bkEur(x.base) : ""], ["Scadenza", x.scadenza ? asteData(x.scadenza) + " (" + asteManca(x.scadenza) + ")" : ""], ["Tipo", x.tipo],
+      ["Misure", [x.lunghezza, x.larghezza].filter(Boolean).map(v => String(v).replace(".", ",") + " m").join(" × ")]].filter(r => r[1]).map(r => `<div class="row1"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join("")}</div>
+    ${x.descr ? `<p style="line-height:1.45;white-space:pre-line">${esc(x.descr)}</p>` : ""}
+    <p class="muted" style="font-size:12.5px;line-height:1.4">Per partecipare ti registri sul sito delle aste e versi la cauzione; alla vendita si aggiungono i diritti d'asta e le tasse. La barca si vede su appuntamento.</p>
+    ${x.link ? `<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">Vai al bando ›</a>` : ""}
+    ${ASTE.admin ? `<button class="btn ghost" id="asEd" style="margin-top:10px">Modifica</button>` : ""}
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`);
+  if ($("#asEd")) $("#asEd").onclick = () => asteForm(x);
+}
+function asteForm(x){
+  const f = (k, n, t, ph) => `<label class="field"><span>${n}</span>${t === "area" ? `<textarea id="as_${k}" rows="4" placeholder="${ph || ""}">${esc(x[k] ?? "")}</textarea>` : `<input id="as_${k}" type="${t || "text"}" placeholder="${ph || ""}" value="${esc(k === "scadenza" && x[k] ? new Date(x[k]).toISOString().slice(0, 16) : x[k] ?? "")}">`}</label>`;
+  openSheet(`<h3>${x.id ? "Modifica il lotto" : "Nuovo lotto all'asta"}</h3>${f("titolo", "Titolo", "", "es. Cofano in vetroresina 5,30 m")}${f("fonte", "Chi vende", "", "IVG Venezia per AVM / Comune")}
+    ${f("tipo", "Tipo", "", "cofano, mototopo, open…")}${f("lunghezza", "Lunghezza (m)", "number")}${f("larghezza", "Larghezza (m)", "number")}${f("base", "Base d'asta (€)", "number")}
+    ${f("scadenza", "Scadenza", "datetime-local")}${f("luogo", "Dove si vede", "", "Tronchetto, Scomenzera…")}${f("link", "Link al bando", "url")}${f("foto", "Link della foto", "url")}${f("descr", "Descrizione", "area")}
+    ${x.id ? `<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="as_off"> Togli dalla lista</label>` : ""}
+    <button class="btn" id="asSave">Salva</button><button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`);
+  $("#asSave").onclick = async () => {
+    const v = k => ($("#as_" + k) || {}).value || "", L = { titolo: v("titolo").trim(), fonte: v("fonte"), tipo: v("tipo"), lunghezza: v("lunghezza"), larghezza: v("larghezza"), base: v("base"),
+      scadenza: v("scadenza") ? new Date(v("scadenza")).toISOString() : "", luogo: v("luogo"), link: v("link"), foto: v("foto"), descr: v("descr") };
+    if (x.id){ L.id = x.id; L.attivo = !($("#as_off") && $("#as_off").checked); }
+    if (L.titolo.length < 3) return toast("Scrivi il titolo del lotto.");
+    try{ const r = await rpc("aste_salva", { p_lotto: L }); if (r && r.ok){ closeSheet(); toast("Lotto salvato ✓"); asteLoad(); } else toast("Non salvato: " + ((r && r.errore) || "errore")); }catch(e){ toast("Non salvato: controlla la connessione."); }
+  };
+}

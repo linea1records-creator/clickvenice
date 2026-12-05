@@ -2157,3 +2157,14 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 #bb .bbParts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}
 #bb .bbParts button{padding:9px 13px;border-radius:999px;border:1px dashed rgba(255,255,255,.25);background:none;color:#A3A9B3;font-size:13.5px;font-weight:700}
 #bb .bbParts button.on{border:1px solid #FF5500;background:#2a1508;color:#fff}
+
+.bkseg.three{grid-template-columns:1fr 1fr 1fr}
+.asInfo{background:#f4f6f5;border:1px solid #e6e9e7;border-radius:16px;padding:12px 14px;margin:0 0 12px}
+.asInfo b{display:block;font-size:15px;margin-bottom:4px} .asInfo p{margin:0 0 10px;font-size:13px;line-height:1.45;color:#5a646b}
+.asList{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.asC{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;text-align:left;padding:10px;border-radius:16px;border:1px solid #e6e9e7;background:#fff;color:#0b2545;font:inherit}
+.asC img,.asC .asPh{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#eef2f0;display:grid;place-items:center;font-size:26px;font-style:normal}
+.asC .asB{min-width:0} .asC .asB b{display:block;font-size:14.5px;line-height:1.25;margin:2px 0} .asC small{display:block;font-size:11.5px;color:#6f7a74}
+.asC .asP{text-align:right} .asC .asP b{display:block;font-size:15px} .asC .asP em{display:inline-block;margin-top:4px;font-style:normal;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;background:#d95f26;color:#fff}
+.asC.sold{opacity:.6} .asC.sold .asP em{background:#6f7a74}
+.asH{margin:6px 2px 8px;font-size:13px;color:#6f7a74;text-transform:uppercase;letter-spacing:.05em}
