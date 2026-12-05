@@ -3068,7 +3068,7 @@ function popupFor(f, ll){
   if (f.layer.id === "cantieri"){ const c = CANT[f.properties.i]; if (c) openCantiere(c); return; }
   if (f.layer.id === "benzinai"){ const b = FUEL_ALL[f.properties.i]; if (b) openFuel(b); return; }
   if (f.layer.id === "battelli" || f.layer.id === "battelli3d"){ const b = BOATS_ACTV[f.properties.i]; if (!b) return;   // percorso e fermate che mancano al capolinea
-    if (!b.s0) return toast(`📡 Linea ${b.l} · posizione GPS vera${b.next ? " · verso " + b.next : ""}`);
+    if (!b.s0){ trackBoat(b); return toast(`📡 Linea ${b.l} · posizione GPS vera${b.next ? " · prossima fermata " + b.next : ""}`); }
     if (b.gps) toast(`📡 Linea ${b.l}: posizione GPS vera`);
     trackBoat(b); openCorsa({ linea: b.L, dir: b.d, la: b.s0[0], lng: b.s0[1], t: b.s0[3], tol: 60, az: b.az, boat: true, k: b.k }); return; }
   if (f.layer.id === "fermate" && appMode === "nautica"){ const c = f.geometry.coordinates; openFermata(f.properties.n, c[1], c[0]); return; }
@@ -6902,25 +6902,34 @@ function actvPaint(){
   actvBudget = 6; actvDeadline = performance.now() + 25;   // pochi calcoli per volta: la mappa e la tua posizione restano fluide
   const t0 = romeMinNow(), feats = [], v3 = []; BOATS_ACTV = [];
   const near = map.getZoom() >= 14.6, BB = near ? map.getBounds() : null;   // i 3D solo da vicino e solo quelli inquadrati
-  const live = ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.filter(v => v.linea) : null, used = new Set();
-  actvRaw.forEach(b => { const st = b[4]; if (!st || !st.length) return;
-    const q = boatPos(b, t0); if (!q) return; let pos = q.pos, ang = q.ang, gps = 0;
-    if (live && b[3] !== "Alilaguna"){   // il battello vero della stessa linea più vicino a dove dovrebbe essere
-      let best = null, bd = 2500; live.forEach((v, j) => { if (used.has(j) || v.linea !== b[0]) return; const d = hav(v.lat, v.lng, pos[1], pos[0]); if (d < bd){ bd = d; best = j; } });
-      if (best != null){ used.add(best); const v = live[best]; pos = liveNow(v); if (v.br != null && v.kmh > 2) ang = v.br; gps = 1; } }
-    const ali = b[3] === "Alilaguna", col = lineColor(b[0], b[3]), img = ensureBoatImage(col, ali);
-    const i = BOATS_ACTV.length; BOATS_ACTV.push({ l: b[0].replace(/^Alilaguna\s+/, ""), h: cleanDir(b[2]), az: b[3], next: b[5], L: b[0], d: b[2], s0: st[0], k: boatKey(b), raw: b, img, gps });
-    feats.push({ type: "Feature", properties: { i, k: boatKey(b), l: ali ? "AL" : b[0], a: ang, img, col, al: ali ? 1 : 0, gps }, geometry: { type: "Point", coordinates: pos } });
-    if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], ang, col, ali, v3, { i, k: boatKey(b), al: ali ? 1 : 0 });
-  });
-  // battelli veri che l'orario non ha (corse in più, bis): li mostro lo stesso, con la loro linea
-  if (live) live.forEach((v, j) => { if (used.has(j)) return; const pos = liveNow(v), col = lineColor(v.linea, "ACTV"), img = ensureBoatImage(col, false), i = BOATS_ACTV.length;
-    BOATS_ACTV.push({ l: v.linea, h: "", az: "ACTV", next: v.stop, L: v.linea, d: "", k: "live" + v.id, img, gps: 1 });
-    feats.push({ type: "Feature", properties: { i, k: "live" + v.id, l: v.linea, a: v.br || 0, img, col, al: 0, gps: 1 }, geometry: { type: "Point", coordinates: pos } });
-    if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], v.br || 0, col, false, v3, { i, k: "live" + v.id, al: 0 }); });
+  const add = (pos, ang, b, o) => {   // b = corsa dell'orario (o null), o = { gps, vid, linea, stop }
+    const ali = !!b && b[3] === "Alilaguna", L = b ? b[0] : o.linea, col = lineColor(L, b ? b[3] : "ACTV"), img = ensureBoatImage(col, ali);
+    const k = o.vid ? "v" + o.vid : boatKey(b), i = BOATS_ACTV.length;
+    BOATS_ACTV.push({ l: L.replace(/^Alilaguna\s+/, ""), h: b ? cleanDir(b[2]) : "", az: b ? b[3] : "ACTV", next: b ? b[5] : o.stop, L, d: b ? b[2] : "", s0: b ? b[4][0] : null, k, raw: b, img, gps: o.gps ? 1 : 0, vid: o.vid || null });
+    feats.push({ type: "Feature", properties: { i, k, l: ali ? "AL" : L, a: ang, img, col, al: ali ? 1 : 0, gps: o.gps ? 1 : 0 }, geometry: { type: "Point", coordinates: pos } });
+    if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], ang, col, ali, v3, { i, k, al: ali ? 1 : 0 });
+  };
+  // posizioni stimate dall'orario
+  const est = []; actvRaw.forEach(b => { const st = b[4]; if (!st || !st.length) return; const q = boatPos(b, t0); if (q) est.push({ b, q }); });
+  const live = ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.filter(v => v.linea) : null;
+  if (!live){ est.forEach(e => add(e.q.pos, e.q.ang, e.b, {})); }
+  else {
+    // con il GPS ogni battello ACTV è quello vero (niente doppioni stimati): all'orario si chiede solo direzione e fermate.
+    // Abbinamento: coppie stessa linea più vicine prima; se il battello aveva già la sua corsa la tiene.
+    const pairs = [];
+    live.forEach((v, j) => est.forEach((e, n) => { if (e.b[3] === "Alilaguna" || e.b[0] !== v.linea) return;
+      let d = hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]); if (ACTV_VM.get(v.id) === boatKey(e.b)) d *= 0.4; if (d < 3000) pairs.push([d, j, n]); }));
+    pairs.sort((x, y) => x[0] - y[0]);
+    const uj = new Map(), un = new Set();
+    pairs.forEach(([, j, n]) => { if (uj.has(j) || un.has(n)) return; uj.set(j, n); un.add(n); });
+    live.forEach((v, j) => { const n = uj.get(j), b = n != null ? est[n].b : null; if (b) ACTV_VM.set(v.id, boatKey(b));
+      const ang = v.br != null ? v.br : (n != null ? est[n].q.ang : 0); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea, stop: v.stop }); });
+    est.forEach(e => { if (e.b[3] === "Alilaguna") add(e.q.pos, e.q.ang, e.b, {}); });   // Alilaguna non ha il GPS: resta stimato
+  }
   map.getSource("battelli").setData({ type: "FeatureCollection", features: feats });
   if (map.getSource("battelli3d") && (near || actvPaint.had)){ map.getSource("battelli3d").setData({ type: "FeatureCollection", features: v3 }); actvPaint.had = near; }
 }
+const ACTV_VM = new Map();   // mezzo GPS → corsa dell'orario abbinata
 // tragitto tra due imbarcaderi lungo la rete dei canali (calcolato una volta e tenuto in memoria; pochi per volta per non bloccare)
 const ACTV_PATH = new Map(); let actvBudget = 0, actvDeadline = 0;
 /* tragitti imparati: i percorsi dei battelli di linea non cambiano, quindi una volta calcolati (o disegnati da tropss)
@@ -7334,22 +7343,26 @@ function trkTick(force){
   if (TRK.kind === "boat"){
     if (!map.getSource("trkboat")) return null;
     actvBudget = Math.max(actvBudget, 2); actvDeadline = Math.max(actvDeadline, performance.now() + 30);
-    const q = boatPos(TRK.raw, romeMinNow());
+    let q = null;
+    const lv = TRK.vid && ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.find(v => v.id === TRK.vid) : null;
+    if (lv){ const old = TRK.lq; q = { pos: liveNow(lv), ang: lv.br != null ? lv.br : (old ? old.ang : 0) }; TRK.lq = q; }   // battello col GPS: la posizione vera
+    else if (TRK.vid && TRK.lq) q = TRK.lq;   // GPS un attimo assente: resta dov'era, non salta sulla stima
+    else if (TRK.raw) q = boatPos(TRK.raw, romeMinNow());
     if (!q){ if (!TRK.ended){ TRK.ended = true; map.getSource("trkboat").setData({ type: "FeatureCollection", features: [] }); if (map.getSource("trk3d")) map.getSource("trk3d").setData({ type: "FeatureCollection", features: [] }); toast("Corsa arrivata al capolinea"); } return null; }
     TRK.n = (TRK.n || 0) + 1;
     if (force || TRK.n % 2 === 0) map.getSource("trkboat").setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: { img: TRK.img, a: q.ang }, geometry: { type: "Point", coordinates: q.pos } }] });
-    if ((force || TRK.n % 5 === 0) && map.getSource("trk3d")){ const out = [], raw = TRK.raw; if (map.getZoom() >= 14.6) vapGeo(q.pos[0], q.pos[1], q.ang, lineColor(raw[0], raw[3]), raw[3] === "Alilaguna", out, {});
+    if ((force || TRK.n % 5 === 0) && map.getSource("trk3d")){ const out = [], raw = TRK.raw; if (map.getZoom() >= 14.6) vapGeo(q.pos[0], q.pos[1], q.ang, raw ? lineColor(raw[0], raw[3]) : "#ffffff", !!raw && raw[3] === "Alilaguna", out, {});
       map.getSource("trk3d").setData({ type: "FeatureCollection", features: out }); }
     return q.pos;
   }
   const f = FR_LOC.find(x => x.nome === TRK.nome); return f ? [f.lng, f.lat] : null;
 }
 function trackBoat(b){
-  if (!map || !b || !b.raw) return;
-  trkStop(true); trkLayer(); TRK = { kind: "boat", k: b.k, raw: b.raw, img: b.img, follow: true };
+  if (!map || !b || (!b.raw && !b.vid)) return;
+  trkStop(true); trkLayer(); TRK = { kind: "boat", k: b.k, raw: b.raw, img: b.img, follow: true, vid: b.vid || null };
   setBattelliFilter(); trkTick(true); paintTrkBtn(); trkFocus(true);   // subito vicino al battello, poi lo segue
   trkT = setInterval(() => { if (!TRK || TRK.kind !== "boat") return;   // i dati delle corse si aggiornano ogni minuto: tiene la stessa corsa
-    const nb = BOATS_ACTV.find(x => x.k === TRK.k); if (nb) TRK.raw = nb.raw; trkList(); }, 15000);
+    const nb = BOATS_ACTV.find(x => x.k === TRK.k); if (nb && nb.raw) TRK.raw = nb.raw; trkList(); }, 15000);
 }
 // tabella delle prossime fermate: toglie quelle già passate e dice tra quanti minuti arriva alla prossima
 function trkList(){
