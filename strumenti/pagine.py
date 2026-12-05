@@ -4,7 +4,9 @@ Da lanciare dopo ogni modifica a index.html:  python3 strumenti/pagine.py
 Ogni pagina è index.html senza la libreria della mappa e con window.CV_PAGE impostato."""
 import re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGINE = {"servizi": "Servizi", "food": "Food", "barketplace": "Barketplace", "myclick": "myClick"}
+PAGINE = {"servizi": "Servizi", "food": "Food"}
+# Barketplace e myClick sono dentro Naviga: le vecchie pagine rimandano lì
+VECCHIE = {"barketplace": "shop", "myclick": "my"}
 src = (ROOT / "index.html").read_text()
 for slug, nome in PAGINE.items():
     s = src
@@ -16,3 +18,7 @@ for slug, nome in PAGINE.items():
     s = re.sub(r"<title>[^<]*</title>", f"<title>clickVenice · {nome}</title>", s, count=1)
     (ROOT / f"{slug}.html").write_text(s)
     print(slug + ".html", len(s), "byte")
+for slug, modo in VECCHIE.items():
+    (ROOT / f"{slug}.html").write_text(f'''<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>clickVenice</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>location.replace("./?modo={modo}" + (location.search ? "&" + location.search.slice(1) : ""));</script></head><body style="background:#0b0d10"></body></html>\n''')
+    print(slug + ".html → ./?modo=" + modo)

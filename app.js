@@ -417,7 +417,7 @@ function paintDial(){
    clickvenice.com = Naviga (e per ora Food, Barketplace, myClick); clickvenice.com/servizi = Servizi.
    Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
 if (window.CV_PAGE && window.CV_PAGE !== "naviga") document.documentElement.classList.add("noMap");
-const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food", shop: "barketplace", my: "myclick" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop", myclick: "my" }[CV_PAGE] || null;
+const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food" }, CV_HOME = { servizi: "ship", food: "market" }[CV_PAGE] || null;   // Barketplace e myClick stanno dentro Naviga (passaggio fluido)
 if (CV_PAGE === "food"){ const fm = MODES.find(x => x.k === "market"); fm.v = "food"; delete fm.am; }   // Food senza mappa: la lista dei locali
 function cvGo(k, q){
   cvGo.done = true;
@@ -12857,16 +12857,16 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 
 /* ---------- avvio delle app separate ---------- */
 (() => {
-  const P = new URLSearchParams(location.search), modo = P.get("modo"), az = P.get("azione");
-  if (modo || az) try{ history.replaceState(null, "", location.pathname); }catch(e){}
+  const P = new URLSearchParams(location.search), az = P.get("azione"), vec = { barketplace: "shop", myclick: "my" }[(location.pathname.split("/").pop() || "").replace(/\.html$/, "")];
+  const modo = P.get("modo") || vec;   // i vecchi indirizzi /barketplace e /myclick aprono la sezione dentro Naviga
+  if (modo || az) try{ history.replaceState(null, "", vec ? location.pathname.replace(/[^/]*$/, "") : location.pathname); }catch(e){}
   const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
   if (CV_PAGE !== "naviga"){ window.openPlan = cvPlan; pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){}
-      if (CV_PAGE === "myclick" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){}
       if (CV_PAGE === "food") foodPage(); }); return; }
   if (az === "amici") pronta(() => { const go = () => { try{ openMeet(P.get("sub") || "map"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "vai" && P.get("lat")) pronta(() => { const go = () => { try{ setMode("nautica"); openPlan({ name: P.get("n") || "Destinazione", lat: +P.get("lat"), lng: +P.get("lng") }); }catch(e){} };
     if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
-  if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => setMode(modo));
+  if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => { setMode(modo); if (modo === "my" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){} });
   if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
 
