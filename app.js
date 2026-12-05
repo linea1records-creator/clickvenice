@@ -6813,7 +6813,7 @@ function setBattelliFilter(){
   if (!map || !map.getLayer("battelli")) return;
   let fil = ["match", ["get", "al"], 1, LY.alilaguna !== false, LY.actv !== false];
   if (TRK && TRK.kind === "boat") fil = ["all", fil, ["!=", ["get", "k"], TRK.k]];   // il battello seguito si disegna a parte, fluido a ogni fotogramma
-  map.setFilter("battelli", fil); if (map.getLayer("battelli-lbl")) map.setFilter("battelli-lbl", fil); if (map.getLayer("battelli3d")) map.setFilter("battelli3d", fil);
+  map.setFilter("battelli", fil); if (map.getLayer("battelli-lbl")) map.setFilter("battelli-lbl", fil); if (map.getLayer("battelli-gps")) map.setFilter("battelli-gps", ["all", ["==", ["get", "gps"], 1], fil]); if (map.getLayer("battelli3d")) map.setFilter("battelli3d", fil);
   try{ ["battelli", "battelli-lbl", "battelli3d"].forEach(id => { ORIGF[id] = fil; }); if (HIDDEN.size) hideApply(); }catch(e){}
 }
 // vaporetti in 3D da vicino, col colore della loro linea (scafo e tetto), cabina bianca con i finestrini
@@ -6837,12 +6837,16 @@ function addBoatsLayer(){
     paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
   map.addSource("battelli", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   if (!map.hasImage("battello")) map.addImage("battello", battelloIcon(), { pixelRatio: 2 });
+  map.addLayer({ id: "battelli-gps", type: "circle", source: "battelli", minzoom: 10.5, filter: ["==", ["get", "gps"], 1], layout: { visibility: appMode === "nautica" && LY.actv ? "visible" : "none" },
+    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 7, 14, 13, 17, 22], "circle-color": "#22c55e", "circle-opacity": 0.28, "circle-stroke-color": "#16a34a", "circle-stroke-width": 2, "circle-stroke-opacity": 0.9 } });
+  setInterval(() => { if (!map.getLayer("battelli-gps") || document.hidden) return; addBoatsLayer.on = !addBoatsLayer.on;   // l'alone respira: si vede che è vivo
+    try{ map.setPaintProperty("battelli-gps", "circle-opacity", addBoatsLayer.on ? 0.38 : 0.12); }catch(e){} }, 1000);
   map.addLayer({ id: "battelli", type: "symbol", source: "battelli", minzoom: 10.5, layout: { visibility: appMode === "nautica" && LY.actv ? "visible" : "none",
     "icon-image": ["get", "img"], "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.45, 14, 0.8, 17, 1.15], "icon-rotate": ["get", "a"],
     "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
-    paint: { "icon-opacity": ["interpolate", ["linear"], ["zoom"], 14.8, 1, 15.4, 0] } });
+    paint: { "icon-opacity": ["interpolate", ["linear"], ["zoom"], 14.8, ["case", ["==", ["get", "gps"], 1], 1, 0.55], 15.4, 0] } });
   if (map.getStyle().glyphs) map.addLayer({ id: "battelli-lbl", type: "symbol", source: "battelli", minzoom: 12.5, layout: { visibility: appMode === "nautica" && LY.actv ? "visible" : "none",
-    "text-field": ["get", "l"], "text-size": ["interpolate", ["linear"], ["zoom"], 12.5, 8, 16, 11], "text-font": ["Noto Sans Bold", "Noto Sans Regular"], "text-allow-overlap": true, "text-ignore-placement": true },
+    "text-field": ["case", ["==", ["get", "gps"], 1], ["concat", ["get", "l"], " · GPS"], ["concat", ["get", "l"], " · stimato"]], "text-size": ["interpolate", ["linear"], ["zoom"], 12.5, 8, 16, 11], "text-font": ["Noto Sans Bold", "Noto Sans Regular"], "text-allow-overlap": true, "text-ignore-placement": true },
     paint: { "text-color": ["get", "col"], "text-halo-color": "#ffffff", "text-halo-width": 1.6 } });
   setBattelliFilter();
 }
@@ -6906,13 +6910,13 @@ function actvPaint(){
       if (best != null){ used.add(best); const v = live[best]; pos = liveNow(v); if (v.br != null && v.kmh > 2) ang = v.br; gps = 1; } }
     const ali = b[3] === "Alilaguna", col = lineColor(b[0], b[3]), img = ensureBoatImage(col, ali);
     const i = BOATS_ACTV.length; BOATS_ACTV.push({ l: b[0].replace(/^Alilaguna\s+/, ""), h: cleanDir(b[2]), az: b[3], next: b[5], L: b[0], d: b[2], s0: st[0], k: boatKey(b), raw: b, img, gps });
-    feats.push({ type: "Feature", properties: { i, k: boatKey(b), l: ali ? "AL" : b[0], a: ang, img, col, al: ali ? 1 : 0 }, geometry: { type: "Point", coordinates: pos } });
+    feats.push({ type: "Feature", properties: { i, k: boatKey(b), l: ali ? "AL" : b[0], a: ang, img, col, al: ali ? 1 : 0, gps }, geometry: { type: "Point", coordinates: pos } });
     if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], ang, col, ali, v3, { i, k: boatKey(b), al: ali ? 1 : 0 });
   });
   // battelli veri che l'orario non ha (corse in più, bis): li mostro lo stesso, con la loro linea
   if (live) live.forEach((v, j) => { if (used.has(j)) return; const pos = liveNow(v), col = lineColor(v.linea, "ACTV"), img = ensureBoatImage(col, false), i = BOATS_ACTV.length;
     BOATS_ACTV.push({ l: v.linea, h: "", az: "ACTV", next: v.stop, L: v.linea, d: "", k: "live" + v.id, img, gps: 1 });
-    feats.push({ type: "Feature", properties: { i, k: "live" + v.id, l: v.linea, a: v.br || 0, img, col, al: 0 }, geometry: { type: "Point", coordinates: pos } });
+    feats.push({ type: "Feature", properties: { i, k: "live" + v.id, l: v.linea, a: v.br || 0, img, col, al: 0, gps: 1 }, geometry: { type: "Point", coordinates: pos } });
     if (near && BB.contains(pos)) vapGeo(pos[0], pos[1], v.br || 0, col, false, v3, { i, k: "live" + v.id, al: 0 }); });
   map.getSource("battelli").setData({ type: "FeatureCollection", features: feats });
   if (map.getSource("battelli3d") && (near || actvPaint.had)){ map.getSource("battelli3d").setData({ type: "FeatureCollection", features: v3 }); actvPaint.had = near; }
@@ -8381,7 +8385,7 @@ function layerVis(){
     "route": n, "route-case": n,
     "poi": n && foodOn, "poi-label": n && foodOn,
     "sensi": n, "fermate": appMode === "trasporti" || (n && LY.actv), "fermate-lbl": appMode === "trasporti" || (n && LY.actv),
-    "battelli": n && (LY.actv || LY.alilaguna), "battelli-lbl": n && (LY.actv || LY.alilaguna), "battelli3d": n && (LY.actv || LY.alilaguna), "trk3d": n, "traghetti": n && LY.gondole !== false,
+    "battelli": n && (LY.actv || LY.alilaguna), "battelli-lbl": n && (LY.actv || LY.alilaguna), "battelli-gps": n && LY.actv, "battelli3d": n && (LY.actv || LY.alilaguna), "trk3d": n, "traghetti": n && LY.gondole !== false,
     "aero": n,
     "partners": appMode === "market" && !!DLVSEL, "partners-lbl": appMode === "market" && !!DLVSEL, "dlv": appMode === "market", "dlv-lbl": appMode === "market"
   };
@@ -9706,7 +9710,7 @@ async function shopDoBuy(i, nome){
 
 /* ---------- Trops: modalità «nascondi» — tocchi qualsiasi cosa sulla mappa e la nascondi per tutti ---------- */
 let HIDDEN = new Map(), HIDEMODE = false; const ORIGF = {};
-const HIDE_GROUP = { battelli: ["battelli", "battelli-lbl", "battelli3d"], "battelli3d": ["battelli", "battelli-lbl", "battelli3d"], dlv: ["dlv", "dlv-lbl"], frman: ["frman", "frdot"], frdot: ["frman", "frdot"] };
+const HIDE_GROUP = { battelli: ["battelli", "battelli-lbl", "battelli3d", "battelli-gps"], "battelli3d": ["battelli", "battelli-lbl", "battelli3d", "battelli-gps"], dlv: ["dlv", "dlv-lbl"], frman: ["frman", "frdot"], frdot: ["frman", "frdot"] };
 const HIDE_LAYERS = ["dlv", "battelli", "battelli3d", "fermate", "cantieri", "benzinai", "velox", "ponti", "poi", "partners", "frman", "frdot", "gondole3d", "npc", "aero", "rive", "bricole"];
 const isHidden = (layer, val) => !!(HIDDEN.get(layer) && HIDDEN.get(layer).has(val));
 async function hiddenLoad(){
