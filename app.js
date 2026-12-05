@@ -3784,11 +3784,24 @@ const ISOLE = [["Murano", 45.4580, 12.3530], ["Burano", 45.4853, 12.4170], ["Maz
   ["Sant'Andrea", 45.4365, 12.3870], ["San Secondo", 45.4470, 12.3150], ["Sacca San Biagio", 45.4240, 12.3050], ["San Giacomo in Paludo", 45.4720, 12.3880],
   ["Madonna del Monte", 45.4800, 12.4000], ["Mazzorbetto", 45.4880, 12.4030], ["Ca' Roman", 45.2430, 12.2980], ["Chioggia", 45.2190, 12.2790], ["Sottomarina", 45.2050, 12.2950],
   ["Punta Sabbioni", 45.4420, 12.4200], ["Treporti", 45.4590, 12.4400], ["Isola della Sacca Serenella", 45.4573, 12.3463]];
+// luoghi famosi di Venezia con la posizione giusta: vengono sempre prima (i motori di ricerca a volte sbagliano piazza)
+const FAMOSI = [
+  ["Piazza San Marco", 45.4342, 12.3388, "Piazza", "piazza s marco"], ["Piazzetta San Marco", 45.4336, 12.3399, "Piazza", "piazzetta"], ["Basilica di San Marco", 45.4345, 12.3397, "Chiesa", "basilica"],
+  ["Palazzo Ducale", 45.4337, 12.3404, "Monumento", "doge"], ["Ponte di Rialto", 45.4380, 12.3359, "Ponte", "rialto"], ["Mercato di Rialto", 45.4392, 12.3346, "Mercato", "pescheria erbaria"],
+  ["Stazione Santa Lucia", 45.4412, 12.3210, "Stazione", "ferrovia treno"], ["Piazzale Roma", 45.4386, 12.3179, "Piazzale", "autobus"],
+  ["Campo Santa Maria Formosa", 45.4378, 12.3418, "Campo", ""], ["Campo Santa Margherita", 45.4339, 12.3242, "Campo", ""], ["Campo San Polo", 45.4374, 12.3290, "Campo", ""],
+  ["Campo Santo Stefano", 45.4337, 12.3295, "Campo", "s stefano"], ["Campo Santi Giovanni e Paolo", 45.4394, 12.3417, "Campo", "san zanipolo ospedale"], ["Campo San Bartolomeo", 45.4378, 12.3369, "Campo", "bartolomio"],
+  ["Campo San Giacomo dall'Orio", 45.4398, 12.3260, "Campo", ""], ["Basilica dei Frari", 45.4369, 12.3264, "Chiesa", "frari"], ["Ghetto", 45.4455, 12.3260, "Campo", "ghetto novo"],
+  ["Gallerie dell'Accademia", 45.4311, 12.3281, "Museo", "accademia"], ["Ponte dell'Accademia", 45.4318, 12.3283, "Ponte", "accademia"], ["Basilica della Salute", 45.4308, 12.3346, "Chiesa", "salute"],
+  ["Punta della Dogana", 45.4306, 12.3364, "Museo", "dogana"], ["Arsenale", 45.4348, 12.3500, "Monumento", ""], ["Giardini della Biennale", 45.4295, 12.3575, "Giardini", "biennale"],
+  ["Fondamente Nove", 45.4425, 12.3420, "Fondamenta", "nuove fondamente nuove"], ["Riva degli Schiavoni", 45.4339, 12.3430, "Riva", "schiavoni"], ["Ca' d'Oro", 45.4406, 12.3343, "Museo", "ca d oro"]
+];
 let NAV_IDX = null, NAV_IDX_T = 0;
 function navIndex(){
   if (NAV_IDX && Date.now() - NAV_IDX_T < 60000) return NAV_IDX;
   const L = [], add = (n, sub, lat, lng, k, extra) => L.push({ name: n, sub, lat, lng, k, s: norm(n + " " + (extra || "")) });
-  Object.entries(SMB_STOPS).forEach(([n, c]) => add(n, "Fermata San Marco Boat", c[0], c[1], 0, "san marco boat consegne"));
+  FAMOSI.forEach(x => add(x[0], x[3], x[1], x[2], -2, x[4]));
+  Object.entries(SMB_STOPS).forEach(([n, c]) => add(n, "Fermata consegne", c[0], c[1], 0, "consegne fermata"));   // non "san marco": se no "Piazza San Marco" trovava le fermate del lavoro
   ISOLE.forEach(i => add(i[0], "Isola della laguna", i[1], i[2], 1, "isola"));
   (CANT || []).forEach(c => add(c.n, "Cantiere" + ((c.marchi || []).length ? " · " + c.marchi.join(", ") : "") + (c.dove ? " · " + c.dove : ""), c.lat, c.lng, 2, "cantiere " + (c.marchi || []).join(" ") + " " + (c.lavori || []).join(" ")));
   ((PONTILI_ACTV && PONTILI_ACTV.p) || []).forEach(p => add(p[0], "Imbarcadero ACTV", p[1], p[2], 3, "imbarcadero fermata vaporetto actv"));
@@ -3797,6 +3810,13 @@ function navIndex(){
       add(nm, /^rio|^ramo/i.test(nm) ? "Rio" : "Canale", fl[m] / 1e6, fl[m + 1] / 1e6, 4); }); }catch(e){}
   NAV_IDX = L; NAV_IDX_T = Date.now(); return L;
 }
+// pertinenza: 0 = il nome è proprio quello, 1 = il nome contiene tutte le parole, 2 = le contiene il sottotitolo, 3 = altro
+const STOPW = new Set(["di", "de", "del", "dei", "della", "la", "le", "il", "lo", "a", "al", "e", "in"]);
+function relevance(r, q){
+  const nq = norm(q), w = nq.split(" ").filter(x => x && !STOPW.has(x)), nn = norm(r.name);
+  if (nn === nq || nn.startsWith(nq)) return 0; if (w.every(t => nn.includes(t))) return 1; if (w.every(t => (nn + " " + norm(r.sub || "")).includes(t))) return 2; return 3;
+}
+const byRelevance = (L, q) => L.map((r, i) => [relevance(r, q), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 function navLocal(q){
   const w = norm(q).split(" ").filter(Boolean); if (!w.length) return [];
   const ref = refPoint(), nq = norm(q);
@@ -3830,15 +3850,15 @@ async function search(){
   const q = qIn.value.trim(); if (q.length < 2){ if (!q) showRecents(); return; }
   if (appMode === "nautica") return searchNav(q);
   const my = ++qSeq;
-  const local = peopleSearch(q).concat(bizSearch(q), objectSearch(q), pontiliSearch(q));
-  if (local.length) renderResults(local);
+  const local = peopleSearch(q).concat(navLocal(q).filter(x => FAMOSI.some(l => l[0] === x.name)), bizSearch(q), objectSearch(q), pontiliSearch(q));
+  if (local.length) renderResults(byRelevance(local, q));
   else { resBox.innerHTML = `<div class="res info">Cerco…</div>`; resBox.classList.remove("hidden"); }
   const [a, b, cv] = await Promise.all([photon(q).catch(() => []), nominatim(q).catch(() => []), civicoSearch(q).catch(() => [])]);
   if (my !== qSeq) return;
   const all = cv.concat(local), seen = all.map(r => [r.lat, r.lng]);
   a.concat(b).forEach(r => { if (!seen.some(s => hav(s[0], s[1], r.lat, r.lng) < 40)){ all.push(r); seen.push([r.lat, r.lng]); } });
   if (!all.length){ resBox.innerHTML = `<div class="res info">Nessun risultato in laguna per “${esc(q)}”.</div>`; return; }
-  renderResults(all.slice(0, 12));
+  renderResults(byRelevance(all, q).slice(0, 12));
 }
 /* ---------- indirizzi veneziani: sestiere + numero civico (es. "Cannaregio 4119") ----------
    tutti i civici dal Comune di Venezia (toponimi e numeri civici, IODL 2.0), nel file civici.json */
@@ -3874,7 +3894,7 @@ async function searchNav(q){
   const my = ++qSeq;
   if (!PONTILI_ACTV) loadPontiliActv().then(() => { NAV_IDX = null; });
   const local = peopleSearch(q).concat(navLocal(q), bizSearch(q), objectSearch(q), pontiliSearch(q));
-  if (local.length) renderResults(local);
+  if (local.length) renderResults(byRelevance(local, q));
   else { resBox.innerHTML = `<div class="res info">Cerco…</div>`; resBox.classList.remove("hidden"); }
   const civ = parseCivico(q);
   if (civ){ const cv0 = await civicoSearch(q).catch(() => []); if (my !== qSeq) return; if (cv0.length) renderResults(cv0.concat(local)); }
@@ -3883,7 +3903,7 @@ async function searchNav(q){
   const all = cv.concat(local), seen = all.filter(r => r.lat).map(r => [r.lat, r.lng, norm(r.name)]);
   a.concat(b).forEach(r => { if (!seen.some(s => hav(s[0], s[1], r.lat, r.lng) < 40 || (s[2] === norm(r.name) && hav(s[0], s[1], r.lat, r.lng) < 400))){ all.push(r); seen.push([r.lat, r.lng, norm(r.name)]); } });
   if (!all.length){ resBox.innerHTML = `<div class="res info">Nessun posto in laguna per “${esc(q)}”.</div>`; return; }
-  renderResults(all.slice(0, 18));
+  renderResults(byRelevance(all, q).slice(0, 18));
 }
 
 /* =========================================================
