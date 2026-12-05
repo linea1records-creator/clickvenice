@@ -2190,3 +2190,6 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 #bb .bbCalc div{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.06);font-size:15px}
 #bb .bbCalc span{color:#A3A9B3} #bb .bbCalc em{font-style:normal;font-weight:800;color:#fff}
 #bb .bbCalc small{display:block;margin-top:8px;color:#8D939C;font-size:12.5px;line-height:1.4}
+
+/* anteprima del tragitto: niente segnaposti di distrazione (restano partenza, arrivo e te) */
+body.anteprima .maplibregl-marker:not(.dest):not(.startpin):not(.me), body.anteprima .maplibregl-marker.me.fr{display:none!important}

@@ -4397,6 +4397,7 @@ $("#fabRec").onclick = () => { if (REC) stopRec(); else { if (watchId === null){
 /* ---------- navigazione ---------- */
 let NAV = null, PLAN = null, startMarker = null, searchTarget = "to", planSeq = 0;
 async function startNav(dest, opt){
+  anteprima(false);   // in navigazione si rivede tutto
   if (!map){ toast("La mappa non è pronta."); return; }
   opt = opt || {};
   if (watchId === null){ askCompass(); startGps(); }
@@ -4837,9 +4838,43 @@ async function planBoat(seq){
   $("#tmTaxi").textContent = PLAN.kw && PLAN.kw.terra ? "non arriva" : PLAN.tx.lo + "–" + PLAN.tx.hi + " €";
   { const em = effMode(); if (em === "barca" || em === "taxi" || PLAN.taxiOnly) paintTravel(em === "barca" || em === "taxi"); }
 }
+// anteprima col drone: sopra la partenza, guardando verso l'arrivo, con tutto il tragitto per lungo nello schermo.
+// Più è lungo il tragitto, più il drone sale; sulla mappa restano solo il percorso, i velox e te.
 function fitPlan(R){
-  if (!R || !map) return; const b = new maplibregl.LngLatBounds(); R.pts.forEach(p => b.extend([p[1], p[0]]));
-  setFollow(false); map.fitBounds(b, { padding: { top: 290, bottom: 120, left: 50, right: 50 }, duration: 700, bearing: 0, pitch: 0 }); droneStart();
+  if (!R || !map || !R.pts || R.pts.length < 2) return;
+  const A = R.pts[0], B = R.pts[R.pts.length - 1], br = bearing(A[0], A[1], B[0], B[1]);
+  const all = R.pts.concat(R.walkEnd || []), b = new maplibregl.LngLatBounds(); all.forEach(p => b.extend([p[1], p[0]]));
+  setFollow(false); anteprima(true);
+  const pad = { top: 300, bottom: 150, left: 40, right: 40 }, pitch = 45;
+  // il tragitto ruotato come lo vede il drone: lunghezza in verticale, larghezza in orizzontale (metri)
+  const la0 = A[0], kx = 111320 * Math.cos(la0 * Math.PI / 180), ky = 111320, r = br * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  all.forEach(p => { const x = (p[1] - A[1]) * kx, y = (p[0] - A[0]) * ky, u = x * cs - y * sn, v = x * sn + y * cs;   // v = verso l'arrivo, u = di lato
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
+  const el = map.getContainer(), Wp = el.clientWidth - pad.left - pad.right, Hp = el.clientHeight - pad.top - pad.bottom;
+  const tilt = LY.d3 !== false ? 1.35 : 1;   // inclinata: la parte lontana si accorcia, serve più spazio
+  const mpp = Math.max((u1 - u0 + 60) / Wp, (v1 - v0 + 60) * tilt / Hp, 0.6);
+  const z = Math.max(10.5, Math.min(17, Math.log2(156543.03 * Math.cos(la0 * Math.PI / 180) / mpp)));
+  const um = (u0 + u1) / 2, vm = (v0 + v1) / 2 - (v1 - v0) * 0.08;   // un filo verso la partenza
+  const x = um * cs + vm * sn, y = -um * sn + vm * cs;
+  map.easeTo({ center: [A[1] + x / kx, A[0] + y / ky], zoom: z, bearing: br, pitch: LY.d3 !== false ? pitch : 0, padding: pad, duration: 1200 });
+  map.once("moveend", () => { if (!PLAN || NAV) return;   // se qualcosa del tragitto resta fuori, il drone sale un po'
+    const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
+    const fuori = all.some(p => { const q = map.project([p[1], p[0]]); return q.x < 10 || q.x > W - 10 || q.y < pad.top - 5 || q.y > H - 60; });
+    if (fuori) map.easeTo({ zoom: map.getZoom() - 0.6, duration: 600 });
+    setTimeout(() => droneStart(), 700); });
+}
+// durante l'anteprima: via amici, stazioni, benzinai, battelli, fermate, segnalazioni… (restano percorso, velox e te)
+const ANT_KEEP = /^(route|route-case|routewalk|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
+let ANT_SAVED = null;
+function anteprima(on){
+  if (!map) return; document.body.classList.toggle("anteprima", !!on);
+  try{
+    if (on && !ANT_SAVED){ ANT_SAVED = [];
+      map.getStyle().layers.forEach(l => { if (!l.source || l.source === "openmaptiles" || l.type === "raster" || l.type === "background" || ANT_KEEP.test(l.id)) return;
+        const v = map.getLayoutProperty(l.id, "visibility") || "visible"; if (v === "none") return; ANT_SAVED.push(l.id); map.setLayoutProperty(l.id, "visibility", "none"); }); }
+    else if (!on && ANT_SAVED){ const L = ANT_SAVED; ANT_SAVED = null; L.forEach(id => { try{ map.setLayoutProperty(id, "visibility", "visible"); }catch(e){} }); try{ layerVis(); }catch(e){} }
+  }catch(e){}
 }
 /* anteprima del viaggio in vaporetto: a piedi fino alla fermata, le fermate del battello lungo i canali, a piedi fino all'arrivo */
 async function tripPreview(j, from, to){
@@ -5090,6 +5125,7 @@ document.querySelectorAll("#rbSubs [data-sub]").forEach(b => b.onclick = () => {
   const em = effMode(); if (em === "barca" || em === "taxi") planBoat(planSeq);
 });
 function closePlan(){
+  anteprima(false); droneStop();
   PLAN = null; planSeq++; EXT_HOOK = null; $("#routeBox").classList.remove("taxiOnly"); $("#routeBox").classList.add("hidden"); $("#searchBox").classList.remove("hidden");
   if (addMode === "pickfrom"){ addMode = null; $("#modeHint").classList.add("hidden"); }
   if (destMarker){ destMarker.remove(); destMarker = null; } if (startMarker){ startMarker.remove(); startMarker = null; }
@@ -8521,7 +8557,8 @@ function layerVis(){
     "aero": n,
     "partners": appMode === "market" && !!DLVSEL, "partners-lbl": appMode === "market" && !!DLVSEL, "dlv": appMode === "market", "dlv-lbl": appMode === "market"
   };
-  Object.entries(want).forEach(([id, v]) => /^route/.test(id) ? (map.getLayer(id) && map.setLayoutProperty(id, "visibility", v ? "visible" : "none")) : fadeVis(id, v));
+  const ant = typeof ANT_SAVED !== "undefined" && ANT_SAVED;   // anteprima del tragitto: le distrazioni restano spente
+  Object.entries(want).forEach(([id, v]) => { if (ant && !ANT_KEEP.test(id)) v = false; /^route/.test(id) ? (map.getLayer(id) && map.setLayoutProperty(id, "visibility", v ? "visible" : "none")) : fadeVis(id, v); });
   if (destMarker) fadeEl(destMarker.getElement(), n);
   if (startMarker) fadeEl(startMarker.getElement(), n);
   if (meMarker) fadeEl(meMarker.getElement(), me);
@@ -8712,7 +8749,7 @@ const DRONE = { on: false, id: 0, dir: 1, tm: null, t0: 0, ours: false };
 function droneStop(){ if (!DRONE.on) return; DRONE.on = false; DRONE.id++; clearTimeout(DRONE.tm); if (DRONE.ours){ DRONE.ours = false; try{ map.stop(); }catch(e){} } }
 function droneStart(centro){
   if (!map || follow) return; clearTimeout(DRONE.tm); DRONE.ours = false; DRONE.on = true; const id = ++DRONE.id;
-  let base = null, z0 = null, dir = Math.random() < .5 ? 1 : -1, first = true;
+  let base = null, z0 = null, b0 = 0, p0 = 0, dir = Math.random() < .5 ? 1 : -1, first = true;
   // gira attorno al centro del tragitto (a metà tra A e B), oscillando da destra a sinistra con una leggera inclinazione:
   // il centro non si sposta, così A e B restano sempre dentro lo schermo
   const step = () => {
@@ -8720,12 +8757,12 @@ function droneStart(centro){
     if (follow) return droneStop();
     if (document.hidden || !map.getContainer().offsetParent){ DRONE.tm = setTimeout(step, 1500); return; }
     DRONE.ours = true;
-    map.easeTo({ center: base, zoom: z0, bearing: dir * 22, pitch: dir > 0 ? 14 : 4, duration: first ? 6000 : 12000, easing: t => .5 - .5 * Math.cos(Math.PI * t) });
+    map.easeTo({ center: base, zoom: z0, bearing: b0 + dir * 6, pitch: p0, duration: first ? 6000 : 12000, easing: t => .5 - .5 * Math.cos(Math.PI * t) });
     first = false; dir = -dir;
     map.once("moveend", () => { DRONE.ours = false; if (!DRONE.on || DRONE.id !== id) return; DRONE.tm = setTimeout(step, 0); }); };
   // parte quando la mappa ha finito di inquadrare il tragitto; si allontana appena, per avere margine mentre gira
   let started = false; const go = () => { if (started || DRONE.id !== id) return; started = true;
-    base = map.getCenter(); z0 = map.getZoom() - 0.35;   // centro dell'inquadratura di A e B: resta fermo mentre gira
+    base = map.getCenter(); z0 = map.getZoom() - 0.1; b0 = map.getBearing(); p0 = map.getPitch();   // resta sopra la partenza, guardando l'arrivo: oscilla appena
     DRONE.tm = setTimeout(step, 400); };
   map.once("moveend", go); setTimeout(go, 1600);
 }
