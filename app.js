@@ -3909,7 +3909,7 @@ async function searchNav(q){
 /* =========================================================
    PERCORSI: tragitti abituali del lavoro + rete dei canali
    ========================================================= */
-const G = { la: [], lo: [], adj: [], names: [], grid: new Map(), ready: null, canals: 0 };
+const G = { la: [], lo: [], adj: [], names: [], grid: new Map(), ready: null, canals: 0, lag: new Set() };
 const CAN_KEY = "ln_canali_v1", CAN_BBOX = "45.36,12.20,45.53,12.48";
 function gKey(la, lo){ return Math.floor(la / 0.0015) + ":" + Math.floor(lo / 0.0021); }
 function gAdd(la, lo){
@@ -3964,14 +3964,21 @@ function loadGraph(){
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
         const big = w[1] || /^(canal|canale|bacino|bocca)\b/i.test(nm), rio = /^(rio|riello|ramo)\b/i.test(nm);
-        // costo = tempo, rispetto ai 30 km/h di una barca in laguna senza velox (fattore 1 = 30 km/h):
-        // in città canali a 10 km/h (3), rii a 6 (5); fuori città canali a 30 (1), rii a 12 (2,5), senza nome a 20 (1,5). I velox si aggiungono dopo.
-        const city = fl.length > 1 && fl[0] / 1e6 > 45.424 && fl[0] / 1e6 < 45.450 && fl[1] / 1e6 > 12.305 && fl[1] / 1e6 < 12.368;
-        const f = city ? (big ? 3 : rio || !nm ? 5 : 4) : (big ? 1 : rio ? 2.5 : !nm ? 1.5 : 1.2);
+        // costo = tempo, rispetto ai 30 km/h di una barca in laguna senza velox (fattore 1 = 30 km/h).
+        // Canal Grande (anche di Murano), Canale di Cannaregio: 10 km/h (3). Rii in città 6 km/h (5), fuori 12 (2,5).
+        // Tutti gli altri canali e bacini, anche quelli attorno alla città (Fondamente Nove, Bacino San Marco, Canale delle Navi…), 30 km/h (1):
+        // lì a rallentare ci pensano i velox, che si aggiungono dopo. Canali lagunari senza nome (≥ 400 m) a 20 km/h (1,5).
+        let city = false, L = 0;
+        for (let p = 0; p < fl.length; p += 2){ const la = fl[p] / 1e6, lo = fl[p + 1] / 1e6;
+          if (la > 45.424 && la < 45.450 && lo > 12.305 && lo < 12.368) city = true;
+          if (p) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, la, lo); }
+        const slow = /^(canal grande|canale di cannaregio|bacino orseolo)/i.test(nm), lag = !nm && L >= 400;
+        const f = slow ? 3 : big ? 1 : !nm ? (lag || !city ? 1.5 : 5) : rio ? (city ? 5 : 2.5) : (city ? 4 : 1.2);
         let prev = -1;
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
           if (n === undefined){ n = gAdd(fl[p] / 1e6, fl[p + 1] / 1e6); idx.set(k, n); }
+          if (lag) G.lag.add(n);   // canale lagunare senza nome: non è un rio, la ZTL non lo chiude
           if (prev >= 0 && prev !== n) gEdge(prev, n, f, w[0], 0);
           prev = n;
         }
@@ -4102,7 +4109,7 @@ function edgeBanned(u, e, cx, ends){
   if (cx.cgBan && R.cg.has(nm) && CG_TIMED.some(c => hav(G.la[v], G.lo[v], c[0], c[1]) < c[2])) return "cg";
   if (cx.metal && !R.metalOk.has(nm) && inZtl(v)) return "metallo";
   if (cx.wide && R.rio.has(nm) && !R.wideOk.has(nm)) return "largo";
-  if (cx.noZtl && (R.rio.has(nm) || R.cg.has(nm) || G.names[nm] === "") && inZtl(v)) return "ztl";
+  if (cx.noZtl && (R.rio.has(nm) || R.cg.has(nm) || (G.names[nm] === "" && !(G.lag.has(u) && G.lag.has(v)))) && inZtl(v)) return "ztl";
   return false;
 }
 
