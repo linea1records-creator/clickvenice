@@ -4844,8 +4844,12 @@ function fitPlan(R){
   if (!R || !map || !R.pts || R.pts.length < 2) return;
   const A = R.pts[0], B = R.pts[R.pts.length - 1], br = bearing(A[0], A[1], B[0], B[1]);
   const all = R.pts.concat(R.walkEnd || []), b = new maplibregl.LngLatBounds(); all.forEach(p => b.extend([p[1], p[0]]));
-  setFollow(false); anteprima(true);
-  const pad = { top: 300, bottom: 150, left: 40, right: 40 }, pitch = 45;
+  setFollow(false); anteprima(true, all);
+  // spazio libero vero: sotto il pannello del percorso e sopra il cruscotto e la barra in basso
+  const box = $("#routeBox"), mw = $("#miniW"), tb = $("#tabs"), mapR = map.getContainer().getBoundingClientRect();
+  const topY = box && !box.classList.contains("hidden") ? box.getBoundingClientRect().bottom - mapR.top : 120;
+  let botY = mapR.height; [mw, tb].forEach(e => { if (e && e.offsetParent){ const r = e.getBoundingClientRect(); if (r.height) botY = Math.min(botY, r.top - mapR.top); } });
+  const pad = { top: Math.round(topY + 24), bottom: Math.round(Math.max(40, mapR.height - botY + 16)), left: 40, right: 70 }, pitch = 45;
   // il tragitto ruotato come lo vede il drone: lunghezza in verticale, larghezza in orizzontale (metri)
   const la0 = A[0], kx = 111320 * Math.cos(la0 * Math.PI / 180), ky = 111320, r = br * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -4860,15 +4864,25 @@ function fitPlan(R){
   map.easeTo({ center: [A[1] + x / kx, A[0] + y / ky], zoom: z, bearing: br, pitch: LY.d3 !== false ? pitch : 0, padding: pad, duration: 1200 });
   map.once("moveend", () => { if (!PLAN || NAV) return;   // se qualcosa del tragitto resta fuori, il drone sale un po'
     const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
-    const fuori = all.some(p => { const q = map.project([p[1], p[0]]); return q.x < 10 || q.x > W - 10 || q.y < pad.top - 5 || q.y > H - 60; });
+    const fuori = all.some(p => { const q = map.project([p[1], p[0]]); return q.x < 10 || q.x > W - 10 || q.y < pad.top - 5 || q.y > H - pad.bottom + 10; });
     if (fuori) map.easeTo({ zoom: map.getZoom() - 0.6, duration: 600 });
     setTimeout(() => droneStart(), 700); });
 }
 // durante l'anteprima: via amici, stazioni, benzinai, battelli, fermate, segnalazioni… (restano percorso, velox e te)
 const ANT_KEEP = /^(route|route-case|routewalk|velox|velox-tratte|meman|medot|trkboat|trk3d)$/;
-let ANT_SAVED = null;
-function anteprima(on){
+let ANT_SAVED = null, ANT_VXF = undefined;
+function anteprima(on, pts){
   if (!map) return; document.body.classList.toggle("anteprima", !!on);
+  // velox: solo quelli lungo il tragitto (a meno di 60 m)
+  try{ if (map.getLayer("velox")){
+    if (on && pts && pts.length > 1){ if (ANT_VXF === undefined) ANT_VXF = map.getFilter("velox") || null;
+      const ids = (VELOX.list || []).filter(v => { const kx = 111320 * Math.cos(v.lat * Math.PI / 180), ky = 111320;
+        for (let i = 1; i < pts.length; i++){ const ax = (pts[i - 1][1] - v.lng) * kx, ay = (pts[i - 1][0] - v.lat) * ky, bx = (pts[i][1] - v.lng) * kx, by = (pts[i][0] - v.lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+          const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; if (Math.hypot(ax + t * dx, ay + t * dy) < 60) return true; } return false; }).map(v => String(v.id));
+      map.setFilter("velox", ["in", ["to-string", ["get", "id"]], ["literal", ids]]); }
+    else if (!on && ANT_VXF !== undefined){ map.setFilter("velox", ANT_VXF); ANT_VXF = undefined; } } }catch(e){}
+  if (!on && document.body.dataset.antPad){ delete document.body.dataset.antPad; try{ map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 }); }catch(e){} }
+  if (on) document.body.dataset.antPad = "1";
   try{
     if (on && !ANT_SAVED){ ANT_SAVED = [];
       map.getStyle().layers.forEach(l => { if (!l.source || l.source === "openmaptiles" || l.type === "raster" || l.type === "background" || ANT_KEEP.test(l.id)) return;
