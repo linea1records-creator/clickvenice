@@ -2979,10 +2979,12 @@ async function placeCard(ll, hubForzato){
     <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? "Calcolo il tempo a piedi…" : "Attiva il GPS per il tempo a piedi"}</span></p>
     ${hub ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
     <div class="pcB"><button class="btn pcGo" id="pcGo">Indicazioni</button><button class="btn pcPin" id="pcPin">Aggiungi segnaposto</button></div>
+    ${acqua || CV_PAGE === "naviga" ? `<button class="btn ghost pcSeg2" id="pcSegn">⚠️ Segnala qui: bricola, rete, benzinaio, velox</button>` : ""}
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button></div>`, "light");
   let titolo = hub ? hub.full : acqua ? "Canale" : "Questo punto";
   $("#pcGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: titolo, lat, lng }); };
   $("#pcPin").onclick = () => { closeSheet(); addMyPlace(ll, titolo); };
+  if ($("#pcSegn")) $("#pcSegn").onclick = () => { closeSheet(); setTimeout(() => lagForm(lat, lng), 60); };
   if (hub){ const st = hub; $("#pcFull").onclick = () => { closeSheet(); openStation(st, "partenze"); };
     document.querySelectorAll("[data-pcv]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-pcv]").forEach(x => x.classList.toggle("on", x === b)); pcOrari(st, b.dataset.pcv); });
     pcOrari(st, "partenze"); }
@@ -4628,6 +4630,7 @@ function navReroute(p, dest){
   return R;
 }
 function navTick(p){
+  try{ lagNear(p); }catch(e){}
   if (!NAV || !NAV.R || !p) return;
   const R = NAV.R;
   if (NAV.pending){
@@ -5513,7 +5516,7 @@ async function loadVelox(){
     let L = null; try{ L = await rpc("velox_list", {}); }catch(e){}
     VELOX.list = Array.isArray(L) && L.length ? L.map(a => ({ id: a.id, name: a.nome, lat: a.lat, lng: a.lng, col: a.colore, base: a.base, live: a.live, state: a.stato }))
       : j.velox.map(a => ({ id: a[0], name: a[1], lat: a[2], lng: a[3], state: a[4], col: a[4] === "ok" ? "o" : "g", base: a[4] === "ok" ? "o" : "g" }));
-    VELOX.byId = {}; VELOX.list.forEach(v => VELOX.byId[v.id] = v);
+    VELOX.byId = {}; VELOX.list.forEach(v => VELOX.byId[v.id] = v); try{ veloxSeg(); }catch(e){}
     VELOX.tratte = j.tratte.map(t => ({ A: t[0], B: t[1], v: t[2], note: t[3] || "", code: t[4] || "" }));   // usate solo per il limite, non si disegnano più
     drawVelox();
   }catch(e){}
@@ -6212,7 +6215,7 @@ async function loadBricole(){
       }catch(e){}
     }
   }
-  if (c && c.p){ BRIC = c.p.map(a => ({ lat: a[0], lng: a[1], col: a[2] || "" })); drawBricole(); drawBric3d(); }
+  if (c && c.p){ BRIC = c.p.map(a => ({ lat: a[0], lng: a[1], col: a[2] || "" })).concat(BRIC_U || []); drawBricole(); drawBric3d(); }
 }
 const WOOD = "#7a5230", WOOD_TOP = "#4a1410";
 /* =========================================================
@@ -6306,8 +6309,10 @@ function drawFuel(){
   // quelli aggiunti da tropss (senza prezzo del Ministero), se non c'è già un distributore a meno di 60 m
   const ex = (typeof EXTRA !== "undefined" ? EXTRA : []).filter(x => x.t === "benzinaio" || x.t === "benzinaio_terra")
     .filter(x => !FUEL.some(s => dist(s, x) < 60)).map(x => ({ nome: x.n, lat: x.lat, lng: x.lng, p: {}, terra: x.t === "benzinaio_terra", extra: x.id }));
-  FUEL_ALL = FUEL.concat(ex);
-  FUEL_ALL.forEach(s => { if (!s._hk) s._hk = s.id ? "i" + s.id : s.extra ? "x" + s.extra : (+s.lat).toFixed(5) + "," + (+s.lng).toFixed(5); });   // chiave fissa per le modifiche di tropss
+  const exs = (typeof SEG_PUB !== "undefined" ? SEG_PUB : []).filter(x => x.tipo === "benzinaio").filter(x => !FUEL.some(s => dist(s, x) < 60) && !ex.some(s => dist(s, x) < 60))
+    .map(x => ({ nome: (x.nota || "Benzinaio").split(" · ")[0], lat: x.lat, lng: x.lng, p: {}, terra: / · a terra/.test(x.nota || ""), seg: x.id }));
+  FUEL_ALL = FUEL.concat(ex, exs);
+  FUEL_ALL.forEach(s => { if (!s._hk) s._hk = s.id ? "i" + s.id : s.extra ? "x" + s.extra : s.seg ? "s" + s.seg : (+s.lat).toFixed(5) + "," + (+s.lng).toFixed(5); });   // chiave fissa per le modifiche di tropss
   map.getSource("benzinai").setData({ type: "FeatureCollection", features: FUEL_ALL.map((s, i) => { const pr = fuelPrice(s, k);
     return { type: "Feature", properties: { i, hk: s._hk, nome: s.nome || s.marca || "Distributore", img: fuelImg(pr ? pr.toFixed(3).replace(".", ",") : "—", k, s.terra) }, geometry: { type: "Point", coordinates: [s.lng, s.lat] } }; }) });
 }
@@ -9218,7 +9223,12 @@ function scheiWalk(p){
 }
 
 /* ---------- Segnalazioni con foto ---------- */
-const SEG_T = { canale: ["⛔", "Canale bloccato"], lavori: ["🚧", "Lavori in corso"], fontanella: ["🚰", "Fontanella funzionante"], bagno: ["🚻", "Bagno pubblico aperto"], bar: ["🍹", "Affluenza bar"] };
+const SEG_T = { canale: ["⛔", "Canale bloccato"], lavori: ["🚧", "Lavori in corso"], fontanella: ["🚰", "Fontanella funzionante"], bagno: ["🚻", "Bagno pubblico aperto"], bar: ["🍹", "Affluenza bar"],
+  bricola_manca: ["🪵", "Bricola mancante"], bricola_rotta: ["⚠️", "Bricola rotta"], ostacolo: ["🕸️", "Oggetto in acqua"], benzinaio: ["⛽", "Benzinaio"], velox: ["📸", "Velox"] };
+const LAG_T = ["bricola_manca", "bricola_rotta", "ostacolo", "benzinaio", "velox"];   // segnalazioni in laguna: foto facoltativa
+const LAG_OST = ["Rete da pesca", "Tronco", "Relitto", "Boa staccata", "Palo sommerso", "Altro"];
+const LAG_BRIC = ["Piegata", "Spezzata", "Caduta in acqua", "Luce spenta", "Segnale mancante"];
+let SEG_PUB = [], BRIC_U = [];
 const SEG_BAR = [["poca", "Poca gente"], ["media", "Abbastanza"], ["piena", "Pieno"]];
 let SEGF = null, segTmpMk = null, SEG_MK = [];
 function agoTxt(t){ const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? "adesso" : m < 60 ? m + " min fa" : m < 1440 ? Math.round(m / 60) + " h fa" : Math.round(m / 1440) + " g fa"; }
@@ -9262,17 +9272,24 @@ function segForm(lat, lng){
 function segTmpClear(){ try{ segTmpMk && segTmpMk.remove(); }catch(e){} segTmpMk = null; }
 async function segLoadPublic(){
   if (!map) return setTimeout(segLoadPublic, 3000); let L; try{ L = await rpc("seg_pubbliche", {}); }catch(e){ return; } if (!Array.isArray(L)) return;
-  SEG_MK.forEach(m => m.remove()); SEG_MK = [];
-  L.forEach(s => { const t = SEG_T[s.tipo]; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
+  SEG_MK.forEach(m => m.remove()); SEG_MK = []; SEG_PUB = L;
+  BRIC_U = L.filter(s => s.tipo === "bricola_manca").map(s => ({ lat: s.lat, lng: s.lng, col: "", u: s.id }));
+  try{ BRIC = BRIC.filter(b => !b.u).concat(BRIC_U); drawBricole(); drawBric3d(); }catch(e){}
+  try{ drawFuel(); }catch(e){}
+  try{ veloxSeg(); drawVelox(); }catch(e){}
+  L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox"].includes(s.tipo)) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
     el.onclick = ev => { ev.stopPropagation(); if (HIDEMODE) return hideAsk("segnal", "id=" + s.id, SEG_T[s.tipo][1]); segOpen(s); };
     SEG_MK.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s.lng, s.lat]).addTo(map)); });
 }
 async function segOpen(s){
   const t = SEG_T[s.tipo];
-  openSheet(`<h3>${t[0]} ${esc(t[1])}</h3><div class="tsub" style="text-align:left">Verificata da Trops · ${agoTxt(s.quando)}${s.nota ? " · " + esc(s.nota) : ""}</div>
-    <div class="segimg" id="segImg">Carico la foto…</div>
+  openSheet(`<h3>${t[0]} ${esc(t[1])}</h3><div class="tsub" style="text-align:left">${LAG_T.includes(s.tipo) ? "Segnalata" : "Verificata da Trops"} · ${agoTxt(s.quando)}${s.nota ? " · " + esc(s.nota) : ""}</div>
+    ${s.nota ? "" : ""}<div class="segimg${s.foto === false ? " hidden" : ""}" id="segImg">Carico la foto…</div>
+    ${LAG_T.includes(s.tipo) && PROFILE ? `<button class="btn ghost" id="segVia" style="margin-bottom:8px">${s.tipo === "bricola_rotta" ? "✓ È stata sistemata" : "✓ Non c'è più"}</button>` : ""}
     <button class="btn" id="segGoto"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`);
   $("#segGoto").onclick = () => { closeSheet(); setMode("nautica"); openPlan({ name: t[1], lat: s.lat, lng: s.lng }); };
+  if ($("#segVia")) $("#segVia").onclick = () => segVia(s.id);
+  if (s.foto === false) return;
   try{ const j = await rpc("seg_foto", { p_id: s.id }); const im = $("#segImg"); if (im && j && /^data:image\//.test(j.foto || "")){ im.style.backgroundImage = `url('${j.foto}')`; im.textContent = ""; } else if (im) im.textContent = "Foto non disponibile"; }catch(e){}
 }
 // solo tropss: verifica delle segnalazioni
@@ -12963,4 +12980,62 @@ function asteForm(x){
     if (L.titolo.length < 3) return toast("Scrivi il titolo del lotto.");
     try{ const r = await rpc("aste_salva", { p_lotto: L }); if (r && r.ok){ closeSheet(); toast("Lotto salvato ✓"); asteLoad(); } else toast("Non salvato: " + ((r && r.errore) || "errore")); }catch(e){ toast("Non salvato: controlla la connessione."); }
   };
+}
+
+
+/* ---------- Segnala in laguna: bricole mancanti o rotte, reti e oggetti in acqua, benzinai, velox ----------
+   Si apre tenendo premuto sulla mappa o dal cruscotto. Quelle di tropss vanno subito sulla mappa, le altre dopo la verifica (+30 schei). */
+async function segVia(id){
+  try{ const j = await rpc("seg_via", { p_id: id }); if (!j || j.errore) throw 0; closeSheet(); haptic();
+    toast(j.chiusa ? "Tolta dalla mappa ✓" : "Grazie! Quando lo confermano altri la togliamo"); if (j.chiusa) segLoadPublic(); }catch(e){ toast("Non salvato, riprova."); }
+}
+// i velox segnalati dagli utenti si aggiungono a quelli ufficiali (se non ce n'è già uno a meno di 40 m)
+function veloxSeg(){
+  VELOX.list = VELOX.list.filter(v => !v.seg).concat((SEG_PUB || []).filter(s => s.tipo === "velox").filter(s => !VELOX.list.some(v => !v.seg && hav(v.lat, v.lng, s.lat, s.lng) < 40))
+    .map(s => ({ id: "s" + s.id, seg: s.id, name: (s.nota || "Velox segnalato").split(" · ")[0], lat: s.lat, lng: s.lng, col: "o", base: "o", state: "ok" })));
+  VELOX.list.forEach(v => VELOX.byId[v.id] = v);
+}
+function lagForm(lat, lng, tipo0){
+  if (!PROFILE || !PROFILE.clickname) return toast("Per segnalare serve l'account.");
+  const F = { lat, lng, tipo: tipo0 || null, sub: null, foto: null, terra: false };
+  try{ segTmpClear(); const el = document.createElement("div"); el.className = "segPin"; el.textContent = "📍"; segTmpMk = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map); }catch(e){}
+  const paint = () => {
+    const sub = F.tipo === "ostacolo" ? LAG_OST : F.tipo === "bricola_rotta" ? LAG_BRIC : null;
+    openSheet(`<h3>⚠️ Segnala in laguna</h3><p class="muted" style="margin-top:-4px">${isTropss() ? "Va subito sulla mappa per tutti." : "Quando Trops la verifica va sulla mappa per tutti e ricevi +30 schei."}</p>
+      <div class="lagT">${LAG_T.map(k => `<button data-lt="${k}" class="${F.tipo === k ? "on" : ""}"><span>${SEG_T[k][0]}</span>${SEG_T[k][1]}</button>`).join("")}</div>
+      ${sub ? `<h4 class="lagH">${F.tipo === "ostacolo" ? "Cos'è?" : "Com'è?"}</h4><div class="segcats">${sub.map(x => `<button data-lsub="${esc(x)}" class="${F.sub === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
+      ${F.tipo === "benzinaio" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Nome (es. Distributore Sacca Fisola)" value="${esc(F.nome || "")}"></div>
+        <div class="segcats"><button data-lterra="0" class="${!F.terra ? "on" : ""}">Si fa dalla barca</button><button data-lterra="1" class="${F.terra ? "on" : ""}">A terra, con la tanica</button></div>
+        <p class="muted" style="font-size:12.5px">Il prezzo lo mettiamo solo se lo riconosciamo dai dati del Ministero.</p>` : ""}
+      ${F.tipo === "velox" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Dove (es. Canale della Giudecca)" value="${esc(F.nome || "")}"></div>` : ""}
+      ${F.tipo ? `<label class="photoPick${F.foto ? " has" : ""}" id="lagPh" style="margin-top:10px;${F.foto ? `background-image:url('${F.foto}')` : ""}"><span>📷 ${F.foto ? "Cambia foto" : "Foto (facoltativa)"}</span><input type="file" accept="image/*" id="lagFile" hidden></label>
+        <div class="field" style="margin-top:10px"><input id="lagNota" maxlength="120" placeholder="Nota (facoltativa)" value="${esc(F.nota || "")}"></div>` : ""}
+      <button class="btn" id="lagGo" ${F.tipo && (!["ostacolo", "bricola_rotta"].includes(F.tipo) || F.sub) && (F.tipo !== "benzinaio" || (F.nome || "").trim()) ? "" : "disabled"}>Invia</button>
+      <button class="btn ghost" id="lagX" style="margin-top:8px">Annulla</button>`);
+    const keep = () => { const n = $("#lagNome"), t = $("#lagNota"); if (n) F.nome = n.value; if (t) F.nota = t.value; };
+    document.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { keep(); haptic(); if (F.tipo !== b.dataset.lt){ F.tipo = b.dataset.lt; F.sub = null; } paint(); });
+    document.querySelectorAll("[data-lsub]").forEach(b => b.onclick = () => { keep(); haptic(); F.sub = b.dataset.lsub; paint(); });
+    document.querySelectorAll("[data-lterra]").forEach(b => b.onclick = () => { keep(); haptic(); F.terra = b.dataset.lterra === "1"; paint(); });
+    if ($("#lagNome")) $("#lagNome").oninput = e => { F.nome = e.target.value; $("#lagGo").disabled = F.tipo === "benzinaio" && !F.nome.trim(); };
+    if ($("#lagFile")) $("#lagFile").onchange = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; keep();
+      try{ F.foto = await shrinkPhoto(f); paint(); }catch(er){ toast("Questa foto non si apre, provane un'altra."); } };
+    $("#lagX").onclick = () => { segTmpClear(); closeSheet(); };
+    $("#lagGo").onclick = async () => { keep(); const b = $("#lagGo"); b.disabled = true; b.textContent = "Invio…";
+      const nota = F.tipo === "benzinaio" ? [F.nome.trim(), F.terra ? "a terra" : "", F.nota].filter(Boolean).join(" · ")
+        : F.tipo === "velox" ? [F.nome, F.nota].filter(Boolean).join(" · ") : [F.sub, F.nota].filter(Boolean).join(" · ");
+      try{ const j = await rpc("seg_send", { p_tipo: F.tipo, p_lat: F.lat, p_lng: F.lng, p_foto: F.foto, p_nota: nota || null });
+        if (!j || j.errore){ b.disabled = false; b.textContent = "Invia";
+          return toast(j && j.errore === "troppe" ? "Hai già 5 segnalazioni in attesa: aspetta che vengano verificate." : j && j.errore === "fuori_zona" ? "Il punto è fuori dalla laguna." : "Non inviata, riprova."); }
+        segTmpClear(); closeSheet(); haptic(); toast(j.pubblica ? "Aggiunta sulla mappa per tutti ✓" : "Inviata: quando Trops la verifica ricevi +30 schei");
+        if (j.pubblica) segLoadPublic(); try{ scheiLoad(); }catch(e){}
+      }catch(e){ b.disabled = false; b.textContent = "Invia"; toast("Non inviata: controlla la connessione."); } };
+  };
+  paint();
+}
+// in navigazione: avviso a voce se ti avvicini a una rete, un oggetto in acqua o una bricola rotta
+let LAG_DETTO = {};
+function lagNear(p){
+  if (!p || !SEG_PUB.length) return;
+  SEG_PUB.forEach(s => { if (!["ostacolo", "bricola_rotta"].includes(s.tipo) || LAG_DETTO[s.id]) return; const d = hav(p.lat, p.lng, s.lat, s.lng);
+    if (d < 150){ LAG_DETTO[s.id] = 1; const what = (s.nota || "").split(" · ")[0] || SEG_T[s.tipo][1]; say("Attenzione: " + what.toLowerCase() + (s.tipo === "bricola_rotta" ? " sulla bricola" : "") + " a " + Math.round(d / 10) * 10 + " metri"); buzz([120, 80, 120]); } });
 }

@@ -2176,3 +2176,9 @@ html.noMap #wzMap, html.noMap #v-map{display:none!important}
 #sheetIn.bcSheet .bcImg svg{display:block;width:100%;height:100%}
 #sheetIn.bcSheet .bcPlus{display:grid;place-items:center;font-size:40px;color:#fff;background:linear-gradient(150deg,#ff7a33,#FF5500)}
 #sheetIn.bcSheet .bcB b{font-size:15.5px;padding:0 4px;line-height:1.2} #sheetIn.bcSheet .bcB small{font-size:12px;color:#6f7a74;padding:0 4px}
+
+.lagT{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.lagT button{display:flex;align-items:center;gap:8px;padding:12px;border-radius:14px;border:1.5px solid #e3e7ea;background:#fff;color:#0b2545;font:inherit;font-weight:700;font-size:14px;text-align:left}
+.lagT button span{font-size:22px} .lagT button.on{border-color:#d95f26;background:#fff4ec}
+.lagH{margin:14px 0 6px;font-size:13px;color:#6f7a74}
+.pcSeg2{margin-top:8px;width:100%}
