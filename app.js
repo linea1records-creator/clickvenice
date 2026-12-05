@@ -364,7 +364,9 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
   my: '<path class="s" d="M9.5 8.5l10 4.3-4.4 1.3-1.3 4.4z"/><path d="M6 4l1 2.1M3.3 7.6l2.2.8M10 3l-.2 2.3M4.3 12l1.9-1.1"/>'   // un clic
 };
 // in Naviga la barra ha solo Barketplace, Naviga e myClick; nelle altre app tutte le voci
-function tabModes(){ return MODES.filter(x => !x.hidden && !((window.CV_PAGE || "naviga") === "naviga" && (x.k === "market" || x.k === "ship"))); }
+// barra in basso: Barketplace, Naviga, myClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
+function tabModes(){ const home = { servizi: "ship", food: "market" }[window.CV_PAGE || "naviga"];
+  return MODES.filter(x => !x.hidden && !((x.k === "market" || x.k === "ship") && x.k !== home)); }
 function buildDial(){
   $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
