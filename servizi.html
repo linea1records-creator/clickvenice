@@ -54,7 +54,7 @@
     if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
 </script>
 <title>clickVenice · Servizi</title>
-<link rel="stylesheet" href="app.css?v=4.97">
+<link rel="stylesheet" href="app.css?v=4.98">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -542,6 +542,9 @@
   <symbol id="sv5-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="sv5-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
 </svg>
+  <section class="view hidden" id="v-food" data-theme="dark">
+    <div class="scroll fd5" id="foodScroll"></div>
+  </section>
   <section class="view hidden" id="v-ship" data-theme="dark">
     <div class="scroll lightv sv5" id="shipScroll">
       <div id="shipTypes"></div>
@@ -676,7 +679,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 4.97</p>
+      <p class="sub">clickVenice · versione 4.98</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -753,6 +756,6 @@
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script>window.CV_PAGE = "servizi";</script>
-<script src="app.js?v=4.97"></script>
+<script src="app.js?v=4.98"></script>
 </body>
 </html>

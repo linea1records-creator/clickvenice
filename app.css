@@ -2066,3 +2066,40 @@
   .vxLiveB{margin-top:8px;border:0;background:#fde8e8;color:#b91c1c;font-weight:800;border-radius:10px;padding:7px 10px;width:100%}
   .vxAdm{display:flex;gap:5px;margin-top:8px} .vxAdm button{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;border:1.5px solid #e2e8f0;background:#fff;border-radius:9px;padding:6px 2px;font-weight:800;font-size:12px;color:#111}
   .vxAdm button i{width:10px;height:10px;border-radius:50%;background:var(--c)} .vxAdm button.on{border-color:var(--c);background:#f8fafc}
+
+/* ---------- Food come app a sé ---------- */
+#v-food{--brand:#E4572E;--font:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#v-food[data-theme="dark"]{--bg:#0B0C0E;--surface:#15171B;--surface-2:#1C1F24;--line:rgba(255,255,255,.07);--text:#F4F5F7;--text-2:#A3A9B3;--text-3:#6E747E}
+#v-food[data-theme="light"]{--bg:#F4F4F2;--surface:#FFFFFF;--surface-2:#F1F1EE;--line:rgba(16,18,22,.08);--text:#121418;--text-2:#5A606B;--text-3:#8D929B}
+#v-food #foodScroll{background:var(--bg);color:var(--text);font-family:var(--font);padding:calc(var(--safe-t) + 18px) 18px 40px;overflow-y:auto;height:100%;transition:background .35s}
+#v-food .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+#v-food .fdTop{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+#v-food .fdLogo{width:52px;height:52px;object-fit:contain}
+#v-food .fdTop h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.04em;color:var(--text)}
+#v-food .fdTop p{margin:2px 0 0;font-size:13px;color:var(--text-2)}
+#v-food .fdIc{margin-left:auto;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--text-2)}
+#v-food .fdIc .sun{display:none} #v-food[data-theme="light"] .fdIc .sun{display:block} #v-food[data-theme="light"] .fdIc .moon{display:none}
+#v-food .fdSearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--surface);border:1px solid var(--line);color:var(--text-3);margin-bottom:12px}
+#v-food .fdSearch input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:15px;outline:none}
+#v-food .fdChips{display:flex;gap:8px;overflow-x:auto;margin:0 -18px 16px;padding:2px 18px;scrollbar-width:none}
+#v-food .fdChips::-webkit-scrollbar{display:none}
+#v-food .fdChips button{flex:none;height:36px;padding:0 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text-2);font:inherit;font-size:13.5px;font-weight:600}
+#v-food .fdChips button[aria-pressed="true"]{background:var(--brand);border-color:transparent;color:#fff}
+#v-food .fdH{display:flex;align-items:baseline;justify-content:space-between;margin:14px 2px 8px}
+#v-food .fdH h3{margin:0;font-size:17px;font-weight:800;color:var(--text)} #v-food .fdH small{color:var(--text-3);font-size:12px}
+#v-food .fdConvC{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:18px;border:0;color:#fff;font:inherit;background:linear-gradient(150deg,#F0703C,var(--brand) 50%,#B8361A);box-shadow:0 16px 32px -18px rgba(228,87,46,.7)}
+#v-food .fdConvC img{width:44px;height:44px;object-fit:contain;background:rgba(255,255,255,.18);border-radius:12px;padding:4px}
+#v-food .fdConvC span{flex:1;min-width:0} #v-food .fdConvC b{display:block;font-size:15.5px} #v-food .fdConvC small{font-size:12.5px;opacity:.88}
+#v-food .fdConvC em,#v-food .fdConvC i{font-style:normal;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.2)}
+#v-food .fdConvC i{background:#fff;color:var(--brand)}
+#v-food .fdList{display:flex;flex-direction:column;gap:6px}
+#v-food .fdItem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--line);color:var(--text);font:inherit;transition:transform .15s}
+#v-food .fdItem:active{transform:scale(.98)}
+#v-food .fdDot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--brand)}
+#v-food .fdDot.c-cafe{background:#8B5E3C} #v-food .fdDot.c-pizza{background:#E8A33D} #v-food .fdDot.c-fast_food{background:#D62F2F} #v-food .fdDot.c-ice_cream{background:#E879A6} #v-food .fdDot.c-bakery{background:#C9853F}
+#v-food .fdT{flex:1;min-width:0} #v-food .fdT b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #v-food .fdT small{display:block;font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-food .fdD{font-size:12px;color:var(--text-3);font-weight:600;white-space:nowrap}
+#v-food .fdMuted{color:var(--text-3);font-size:14px;padding:10px 2px}
+#v-food .fdMore{margin-top:6px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:700}
+
+html.noMap #wzMap, html.noMap #v-map{display:none!important}

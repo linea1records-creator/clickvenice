@@ -321,7 +321,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- un solo tasto centrale a scorrimento per cambiare modalità ---------- */
-const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship"];
+const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship", "food"];
 function showView(v){
   VIEWS.forEach(x => $("#v-" + x).classList.toggle("hidden", x !== v));
   if (v === "map" && map) setTimeout(() => map.resize(), 50);
@@ -412,14 +412,17 @@ function paintDial(){
 /* ---------- app separate sotto clickvenice.com: ogni sezione con una pagina sua si apre lì (più leggera, senza mappa) ----------
    clickvenice.com = Naviga (e per ora Food, Barketplace, myClick); clickvenice.com/servizi = Servizi.
    Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
-const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi" }, CV_HOME = { servizi: "ship" }[CV_PAGE] || null;
+if (window.CV_PAGE && window.CV_PAGE !== "naviga") document.documentElement.classList.add("noMap");
+const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food", shop: "barketplace", my: "myclick" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop", myclick: "my" }[CV_PAGE] || null;
+if (CV_PAGE === "food"){ const fm = MODES.find(x => x.k === "market"); fm.v = "food"; delete fm.am; }   // Food senza mappa: la lista dei locali
 function cvGo(k, q){
+  cvGo.done = true;
   const pg = CV_PAGES[k], base = location.pathname.replace(/[^/]*$/, "");
   location.href = base + (pg ? pg : "") + (pg ? (q ? "?" + q : "") : ((k && k !== "nautica" ? "?modo=" + k : "") + (q ? (k && k !== "nautica" ? "&" : "?") + q : "")));
 }
 const cvAway = k => CV_PAGE === "naviga" ? !!CV_PAGES[k] : k !== CV_HOME;   // questa sezione sta in un'altra pagina?
 function setMode(k){
-  if (cvAway(k)){ cvGo(k); return; }
+  if (cvAway(k)){ cvGo.dest = k; setTimeout(() => { if (!cvGo.done) cvGo(k); }, 0); return; }   // un attimo dopo: se intanto serve Naviga con una destinazione, va lì
   const i = MODES.findIndex(x => x.k === k); if (i < 0) return;
   const m = MODES[i];
   if (m.am === "incontra" && !store.get("ln_adult", false)){ paintDial(); showView("map"); setAppMode("incontra"); return; }   // prima chiede i 18 anni
@@ -434,7 +437,7 @@ function stepMode(d){ haptic(); const V = MODES.filter(x => !x.hidden); let c = 
 // myClick: un tocco apre la home, tenendo premuto 2 secondi si apre il tuo profilo
 let myHold = null, myHeld = false;
 $("#tabs").addEventListener("pointerdown", e => { const b = e.target.closest('[data-pm="my"]'); if (!b) return; myHeld = false; clearTimeout(myHold);
-  myHold = setTimeout(() => { myHeld = true; haptic(); setMode("my"); setPfTab("me"); }, 2000); });
+  myHold = setTimeout(() => { myHeld = true; haptic(); if (cvAway("my")) return cvGo("my", "pf=me"); setMode("my"); setPfTab("me"); }, 2000); });
 ["pointerup", "pointercancel", "pointerleave"].forEach(ev => $("#tabs").addEventListener(ev, () => clearTimeout(myHold)));
 $("#tabs").addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="my"]')) e.preventDefault(); });
 $("#tabs").addEventListener("click", e => { const b0 = e.target.closest("[data-pm]"); if (b0 && b0.dataset.pm === "my"){ if (myHeld){ myHeld = false; e.stopImmediatePropagation(); return; } if (typeof setPfTab === "function" && pfTab === "me") setPfTab("home"); } }, true);
@@ -623,8 +626,8 @@ function sxSuMisura(){
 }
 // tema della pagina Servizi: scuro di partenza; la barra in basso diventa nera solo mentre sei qui
 let SV5T = store.get("ln_srv_theme", "dark");
-function sv5Theme(){ const k = MODES[modeIdx] && MODES[modeIdx].k; ["#v-ship", "#v-profile"].forEach(id => { const v = $(id); if (v) v.dataset.theme = SV5T; });
-  document.body.classList.toggle("srvDark", SV5T === "dark" && (k === "ship" || k === "my")); document.body.classList.toggle("mcOn", k === "my"); document.body.classList.toggle("pgNew", k === "my" || k === "ship"); }
+function sv5Theme(){ const k = MODES[modeIdx] && MODES[modeIdx].k; ["#v-ship", "#v-profile", "#v-food"].forEach(id => { const v = $(id); if (v) v.dataset.theme = SV5T; });
+  document.body.classList.toggle("srvDark", SV5T === "dark" && (k === "ship" || k === "my" || (k === "market" && CV_PAGE === "food"))); document.body.classList.toggle("mcOn", k === "my"); document.body.classList.toggle("pgNew", CV_PAGE !== "naviga" || k === "my" || k === "ship"); }
 // myClick: card del profilo con i numeri veri (amici, lettere da leggere, eventi in arrivo, schei)
 function mcHero(){
   const h = $("#mcHero"); if (!h) return;
@@ -784,6 +787,7 @@ function pickHideLayers(on){
   }catch(e){}
 }
 function mapPickStart(){
+  if (!map) return;
   PICK_PREV = VIEWS.find(x => !$("#v-" + x).classList.contains("hidden")) || "map";
   if (PICK_PREV !== "map") showView("map");
   document.body.classList.add("picking"); pickHideLayers(true);
@@ -1511,6 +1515,7 @@ let MEET_NEXT = null;
 function openMeet(sub){
   if (!store.get("ln_adult", false)){ MEET_NEXT = sub; adultGate(); return; }
   if (sub === "chat"){ loadMatches(false); return; }
+  if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=amici&sub=" + (sub || "map"));   // gli amici sulla mappa stanno in Naviga
   showView("map"); setAppMode("incontra"); document.body.classList.add("meet-from-my");
   meetMode(sub === "match" ? "match" : sub === "roulette" ? "video" : "map");
 }
@@ -3014,6 +3019,8 @@ let TAXI_NEXT = false;
 let TAXI_ONLY = false;
 function taxiFab(){ taxiStart(); }
 // Chiama un taxi: partenza e arrivo (scritti o toccati sulla mappa), poi solo taxi acqueo e/o taxi in auto
+// dalle pagine senza mappa "Naviga" verso un posto apre Naviga con la rotta
+function cvPlan(d){ cvGo("nautica", "azione=vai&lat=" + d.lat + "&lng=" + d.lng + "&n=" + encodeURIComponent(d.name || "")); }
 function taxiStart(){
   if (CV_PAGE !== "naviga"){ cvGo("nautica", "azione=taxi"); return; }
   haptic();
@@ -12431,7 +12438,59 @@ setInterval(() => { if (LY.correnti && CORR.f && corrOn() && !document.hidden) c
   const P = new URLSearchParams(location.search), modo = P.get("modo"), az = P.get("azione");
   if (modo || az) try{ history.replaceState(null, "", location.pathname); }catch(e){}
   const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
-  if (CV_PAGE !== "naviga"){ pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){} }); return; }
+  if (CV_PAGE !== "naviga"){ window.openPlan = cvPlan; pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){}
+      if (CV_PAGE === "myclick" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){}
+      if (CV_PAGE === "food") foodPage(); }); return; }
+  if (az === "amici") pronta(() => { const go = () => { try{ openMeet(P.get("sub") || "map"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
+  if (az === "vai" && P.get("lat")) pronta(() => { const go = () => { try{ setMode("nautica"); openPlan({ name: P.get("n") || "Destinazione", lat: +P.get("lat"), lng: +P.get("lng") }); }catch(e){} };
+    if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => setMode(modo));
   if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
+
+
+/* ---------- Food come app a sé (clickvenice.com/food): i locali in lista, senza mappa ---------- */
+const FD_CAT = [["all", "Tutti"], ["restaurant", "Ristoranti"], ["pizza", "Pizzerie"], ["cafe", "Bar e caffè"], ["fast_food", "Fast food"], ["ice_cream", "Gelaterie"], ["bakery", "Pasticcerie"]];
+let FD = { cat: "all", q: "", n: 40 };
+function fdCatOf(x){ const c = (x.c || "") + " " + (x.s || ""); if (/pizza/i.test(c)) return "pizza"; if (x.k === "bar" || x.k === "pub" || x.k === "cafe") return "cafe";
+  if (/bakery|pastry|confectionery/i.test(c)) return "bakery"; return x.k; }
+function foodPage(){
+  const root = $("#foodScroll"); if (!root) return;
+  const ic = (id, st) => `<svg class="ic"${st ? ` style="${st}"` : ""}><use href="#sv5-${id}"/></svg>`;
+  root.innerHTML = `<header class="fdTop"><img src="food-logo.webp" alt="" class="fdLogo"><div><h1>Food</h1><p>Locali di Venezia, delivery e prenotazioni</p></div>
+      <button class="fdIc" id="fdTheme" aria-label="Cambia tema">${ic("moon").replace('class="ic"', 'class="ic moon"')}${ic("sun").replace('class="ic"', 'class="ic sun"')}</button></header>
+    <label class="fdSearch">${ic("pin")}<input id="fdQ" placeholder="Cerca un locale o un piatto" autocomplete="off"></label>
+    <nav class="fdChips" id="fdChips">${FD_CAT.map(([k, n]) => `<button data-c="${k}" aria-pressed="${FD.cat === k}">${n}</button>`).join("")}</nav>
+    <div id="fdConv"></div><div class="fdH"><h3 id="fdTitle">Vicino a te</h3><small id="fdCount"></small></div><div id="fdList" class="fdList"><p class="fdMuted">Carico i locali…</p></div>`;
+  $("#fdTheme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); };
+  $("#fdChips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; haptic(); FD.cat = b.dataset.c; FD.n = 40; $("#fdChips").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); fdPaint(); };
+  let qt; $("#fdQ").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { FD.q = e.target.value; FD.n = 40; fdPaint(); }, 180); };
+  fdPaint();
+  Promise.resolve().then(() => loadPOI()).then(fdPaint).catch(() => {});
+  Promise.resolve().then(() => loadPartners()).then(fdPaint).catch(() => {});
+  try{ navigator.geolocation.getCurrentPosition(p => { FD.me = { lat: p.coords.latitude, lng: p.coords.longitude }; fdPaint(); }, () => {}, { maximumAge: 300000, timeout: 8000 }); }catch(e){}
+  sv5Theme();
+}
+function fdPaint(){
+  const L0 = $("#fdList"); if (!L0) return;
+  const me = FD.me || store.get("ln_lastpos", null) || { lat: 45.4371, lng: 12.3326 }, q = norm(FD.q || "");
+  // convenzionati in cima
+  const conv = (PARTNERS || []).filter(p => p.order_rest || p.category === "food");
+  $("#fdConv").innerHTML = conv.length && FD.cat === "all" && !q ? `<div class="fdH"><h3>Convenzionati clickVenice</h3></div>` + conv.map((p, i) => `<button class="fdConvC" data-p="${i}">
+      <img src="food-logo.webp" alt=""><span><b>${esc(p.name)}</b><small>${esc(p.address || "Venezia")}${(p.stato || "disponibile") !== "disponibile" ? " · " + (p.stato === "coming_soon" ? "presto disponibile" : "non disponibile ora") : ""}</small></span>
+      ${+p.sconto_pct ? `<em>-${+p.sconto_pct}%</em>` : ""}${p.order_rest && (p.stato || "disponibile") === "disponibile" ? `<i>Ordina</i>` : ""}</button>`).join("") : "";
+  $("#fdConv").querySelectorAll("[data-p]").forEach(b => b.onclick = () => { haptic(); openPartner(conv[+b.dataset.p]); });
+  let L = (POI || []).map(x => ({ n: x.n, k: "food", lat: x.lat, lng: x.lng, s: x.k, c: x.c, kk: x.k, d: hav(me.lat, me.lng, x.lat, x.lng) }));
+  if (FD.cat !== "all") L = L.filter(x => fdCatOf({ k: x.kk, c: x.c, s: x.s }) === FD.cat);
+  if (q) L = L.filter(x => norm(x.n + " " + (x.c || "") + " " + (POI_TYPES[x.kk] || "")).includes(q));
+  L.sort((a, b) => a.d - b.d);
+  $("#fdTitle").textContent = q ? "Risultati" : "Vicino a te"; $("#fdCount").textContent = L.length ? L.length + " locali" : "";
+  if (!POI || !POI.length){ L0.innerHTML = `<p class="fdMuted">Carico i locali…</p>`; return; }
+  if (!L.length){ L0.innerHTML = `<p class="fdMuted">Nessun locale trovato.</p>`; return; }
+  DLV_L = L.slice(0, FD.n);
+  const dm = d => d < 1000 ? Math.round(d / 10) * 10 + " m" : (d / 1000).toFixed(1).replace(".", ",") + " km";
+  L0.innerHTML = DLV_L.map((x, i) => `<button class="fdItem" data-i="${i}"><span class="fdDot c-${fdCatOf({ k: x.kk, c: x.c })}"></span><span class="fdT"><b>${esc(x.n)}</b><small>${esc(poiLabel({ k: x.kk, c: x.c }))}</small></span><span class="fdD">${dm(x.d)}</span></button>`).join("")
+    + (L.length > FD.n ? `<button class="fdMore" id="fdMore">Mostra altri locali</button>` : "");
+  L0.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { haptic(); openDlv(+b.dataset.i); });
+  if ($("#fdMore")) $("#fdMore").onclick = () => { FD.n += 40; fdPaint(); };
+}

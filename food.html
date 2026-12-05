@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta name='impact-site-verification' value='422e68aa-0651-427d-93e5-90ab6fc761d7'>
+<!-- Travelpayouts (verifica del sito e link affiliati) -->
+<script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+  (function () {
+      // si carica 4 secondi dopo l'apertura: prima la mappa, poi il resto
+      var go = function(){ var script = document.createElement("script");
+        script.async = 1; script.setAttribute("data-cmp-ab","2");
+        script.src = 'https://emrldtp.cc/NjA2MzYw.js?t=606360'; document.head.appendChild(script); };
+      window.addEventListener("load", function(){ setTimeout(go, 4000); });
+  })();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="clickVenice">
+<link rel="icon" type="image/png" href="favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<script>
+  /* avvio veloce: le richieste di contorno (indirizzi, OpenStreetMap, carburanti, tesori…) aspettano che la mappa sia pronta
+     e partono poche alla volta; le richieste uguali fatte insieme si scaricano una volta sola */
+  (function(){
+    var F = window.fetch.bind(window), open = false, wait = [], live = 0, MAX = 3, inflight = new Map();
+    var LATER = /overpass|photon\.komoot|functions\/v1\/carburanti|rpc\/(tesori_list|seg_pubbliche|map_hidden_list|fuel_overrides|velox_list)|bridge_heights|tracks\?|depths\?|api\.open-meteo|dati\?tipo=(fondogrid|locali|ponti|pontili)/;
+    function pump(){ while (open && live < MAX && wait.length){ var j = wait.shift(); live++; F(j.a, j.b).then(j.ok, j.ko).finally(function(){ live--; pump(); }); } }
+    window.__appReady = function(){ if (open) return; open = true; pump(); };
+    setTimeout(window.__appReady, 8000);   // in ogni caso dopo 8 secondi
+    window.fetch = function(a, b){
+      var url = typeof a === "string" ? a : (a && a.url) || "", m = ((b && b.method) || (a && a.method) || "GET").toUpperCase();
+      var p;
+      if (!open && LATER.test(url) && !(b && b.__now)) p = new Promise(function(ok, ko){ wait.push({ a: a, b: b, ok: ok, ko: ko }); });
+      else if (m === "GET" && /supabase\.co\/functions\/v1\/dati/.test(url)){
+        if (inflight.has(url)) return inflight.get(url).then(function(r){ return r.clone(); });
+        p = F(a, b); inflight.set(url, p); p.finally(function(){ setTimeout(function(){ inflight.delete(url); }, 50); });
+        return p.then(function(r){ return r.clone(); });
+      }
+      else p = F(a, b);
+      return p;
+    };
+  })();
+</script>
+<script>
+  // solo iPhone/iPad: classi per le correzioni di schermo intero e barra in basso (Android resta com'è)
+  (function(){ var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios) return; var h = document.documentElement; h.classList.add("ios");
+    if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
+</script>
+<title>clickVenice · Food</title>
+<link rel="stylesheet" href="app.css?v=4.98">
+<style id="camBtn">
+  #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<style id="letters">
+  /* lettere portate dall'angelo */
+  #letBtn{position:fixed;z-index:30;right:14px;bottom:calc(96px + var(--safe-b, 0px));display:none;align-items:center;gap:6px;padding:10px 16px 10px 12px;border-radius:999px;
+    background:linear-gradient(135deg,#f2b738,#f2b738);color:#2b1d00;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.35);border:0}
+  body.mode-incontra #letBtn{display:flex}
+  #letBtn .lbI{font-size:20px;line-height:1}
+  #letBadge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#d95f26;color:#fff;font:700 12px/20px system-ui,sans-serif;font-style:normal;text-align:center}
+  #letArrive{position:fixed;z-index:3300;left:50%;transform:translateX(-50%);top:calc(var(--safe-t, 0px) + 12px);display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;
+    background:#fff;color:#111;box-shadow:0 6px 20px rgba(0,0,0,.4);font-size:14px;max-width:92vw;animation:laIn .5s ease-out}
+  #letArrive .laEnv{font-size:26px;animation:laWig 1.4s ease-in-out infinite}
+  #letArrive button{padding:7px 14px;border-radius:10px;background:#050706;color:#fff;font-weight:700}
+  @keyframes laIn{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+  @keyframes laWig{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+  #letRead{position:fixed;inset:0;z-index:3600;display:flex;align-items:center;justify-content:center}
+  #letRead.hidden{display:none}
+  #letRead .lrBack{position:absolute;inset:0;background:rgba(5,7,6,.72)}
+  #letRead .lrBox{position:relative;width:min(92vw,440px);display:flex;flex-direction:column;align-items:center}
+  .lrEnv{position:relative;z-index:1;width:min(84vw,360px);aspect-ratio:1.55;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer;overflow:visible}
+  .lrEnv .flap{position:absolute;left:0;right:0;top:0;height:58%;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transition:transform .6s ease;filter:brightness(.93)}
+  .lrEnv.open .flap{transform:rotateX(180deg)}
+  .lrEnv .seal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:34px;transition:opacity .3s}
+  .lrEnv.open .seal{opacity:0}
+  .lrEnv .who{position:absolute;bottom:10px;left:0;right:0;text-align:center;font:600 14px Georgia,serif;opacity:.75}
+  .lrPaper{position:relative;z-index:2;width:min(88vw,400px);max-height:62vh;overflow:auto;margin-top:-40px;padding:22px 20px 18px;border-radius:6px;box-shadow:0 12px 30px rgba(0,0,0,.5);
+    font:17px/1.55 Georgia,"Times New Roman",serif;white-space:pre-wrap;word-wrap:break-word;transform:translateY(40px) scale(.9);opacity:0;transition:all .6s ease .35s}
+  .lrPaper.show{transform:none;opacity:1}
+  .lrPaper .lrFrom{display:block;margin-top:16px;text-align:right;font-style:italic;font-size:14px;opacity:.8}
+  #lrClose{margin-top:14px;padding:10px 26px;border-radius:12px;background:#fff;color:#111;font-weight:700}
+  .ltTabs{display:flex;gap:4px;background:#eef0f2;border-radius:10px;padding:3px;margin:4px 0 12px}
+  .ltTabs button{flex:1;padding:7px 4px;border-radius:8px;font-size:13px;font-weight:700;color:#555}
+  .ltTabs button.on{background:#050706;color:#fff}
+  .ltLbl{display:block;font-size:12px;font-weight:700;color:#6b7280;margin:10px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+  .ltKinds{display:flex;gap:8px} .ltKinds button{padding:8px 14px;border-radius:12px;background:#eef0f2;font-weight:700} .ltKinds button.on{background:#f2b738;color:#2b1d00}
+  .ltSel{width:100%;padding:10px;border-radius:10px;border:1px solid #d6dcdf;font-size:15px;background:#fff;color:#111}
+  .ltCols{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .ltCols button{width:32px;height:32px;border-radius:50%;border:2px solid rgba(0,0,0,.15)} .ltCols button.on{outline:3px solid #f2b738;outline-offset:2px}
+  .ltCols input{width:36px;height:32px;padding:0;border:0;background:none}
+  .ltPaper{width:100%;min-height:170px;margin-top:10px;padding:16px;border-radius:6px;border:1px solid rgba(0,0,0,.12);box-shadow:0 4px 14px rgba(0,0,0,.15);
+    font:17px/1.5 Georgia,"Times New Roman",serif;resize:vertical;box-sizing:border-box}
+  .ltCount{text-align:right;font-size:11px;color:#8a8f98;margin-top:4px}
+  .ltRow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eee}
+  .ltRow .ltEnvS{width:44px;height:30px;border-radius:4px;flex:0 0 auto;box-shadow:0 1px 4px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:15px}
+  .ltRow .ltT{flex:1;line-height:1.3} .ltRow .ltT small{display:block;color:#8a8f98}
+  .ltRow button{padding:6px 12px;border-radius:10px;background:#050706;color:#fff;font-weight:700;font-size:13px}
+  /* l'angelo in viaggio */
+  .angel{pointer-events:none;position:relative;width:46px;height:52px}
+  .angel .anB{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:flex-end;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
+  .angel .anA{font-size:28px;line-height:1}
+  .angel .anL{width:16px;height:11px;border-radius:2px;margin-left:-8px;margin-bottom:4px;border:1px solid rgba(0,0,0,.35);position:relative}
+  .angel .anL::after{content:"";position:absolute;inset:0;clip-path:polygon(0 0,100% 0,50% 60%);background:rgba(0,0,0,.18)}
+  .angel .anBt{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:26px;line-height:1;opacity:0;transition:opacity .4s}
+  .angel.walk .anB{animation:anWalk .5s ease-in-out infinite}
+  .angel.boat .anBt{opacity:1} .angel.boat .anB{bottom:16px;animation:anBob 1.2s ease-in-out infinite}
+  .angel.fly .anB{animation:anFly 1s ease-in-out infinite}
+  @keyframes anWalk{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-4px)}}
+  @keyframes anBob{0%,100%{transform:translate(-50%,0) rotate(-3deg)}50%{transform:translate(-50%,-2px) rotate(3deg)}}
+  @keyframes anFly{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-8px)}}
+</style>
+<style id="modeColors">
+  /* colore di ogni modalità: tasto premuto, banner e tasti principali del suo pannello */
+  :root{ --c-market:#ac3d21; --f-navy:#d6551b; --f-ink:#501b17; --f-teal:#e69141; --f-gold:#f2b12c; --f-amber:#db8724; --f-steam:#f9b577; --f-deep:#ac3d21; --f-red:#ac3d21; --c-meet:#f2b738; --c-shop:#1d4e89; --c-water:#8ec5e5; --c-land:#c97a63; --c-sport:#d96b43; --c-my:#d96b43; --c-ship:#1d4e89; --laguna:#13294b; --promo:#d96b43 }
+  #tabs [data-pm="market"].on{color:var(--c-market)!important}
+  #tabs [data-pm="shop"].on{color:var(--c-shop)!important}
+  #tabs [data-pm="sport"].on{color:var(--c-sport)!important}
+  #tabs [data-pm="ship"].on{color:var(--c-ship)!important}
+  #tabs [data-pm="my"].on{color:var(--c-my)!important}
+  #tabs button.on .c{stroke:#fff!important}
+  /* Naviga: grigio quando non è premuto, nero quando è premuto */
+  #tabs button.mid .arw{fill:#13294b!important} #tabs button.mid .arl{stroke:#8ec5e5!important}
+  #tabs button.mid.on .arw{fill:#13294b!important} #tabs button.mid.on .arl{stroke:#8ec5e5!important}
+  /* Amici: banner gialli caldi */
+  #meetBanner{background:linear-gradient(135deg,#f2b738,#f2b738)!important;color:#2b1d00!important}
+  #evBanner{background:linear-gradient(135deg,#f2992e,#f2b738)!important;color:#2b1d00!important}
+  #discoBanner{background:linear-gradient(135deg,#f2992e,#f2b738)!important;color:#2b1d00!important}
+  #meetBanner small,#evBanner small,#discoBanner small{opacity:.8}
+  /* Delivery: rosso */
+  #mkPanel .mkh b{color:var(--c-market)!important} #mkPanel .mkcats button.on{background:var(--c-market)!important;color:#fff!important}
+  #mkOrder{background:var(--c-market)!important;color:#fff!important}
+  /* Gioca: viola */
+  #spPanel .mkh b{color:var(--c-sport)!important} #spPanel .mkcats button.on{background:var(--c-sport)!important;color:#fff!important}
+  #spNew{background:var(--c-sport)!important;color:#fff!important}
+</style>
+</head>
+<body>
+
+
+
+<!-- ============ SPLASH: avviso obbligatorio ============ -->
+<div id="splash">
+  <!-- logo -->
+  <div class="ob hidden" id="ob-brand"><img class="obLogo" src="logo.webp" alt="clickVenice"></div>
+  <!-- 3) accesso o registrazione -->
+  <div class="ob hidden" id="ob-reg">
+    <img class="obLogo small" src="logo.webp" alt="clickVenice">
+    <div class="seg" id="authSeg" style="margin-top:20px"><button data-a="login" class="on">Accedi</button><button data-a="reg">Registrati</button></div>
+    <div class="field"><label>Clickname</label>
+      <div class="cn"><span>@</span><input id="regName" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="il_tuo_nome"></div>
+      <div class="hint" id="regNameHint"></div></div>
+    <div class="field"><label>Password</label><input id="regPass" type="password" autocomplete="current-password" maxlength="72" placeholder="almeno 6 caratteri"></div>
+    <div class="field hidden" id="regPass2Box"><label>Ripeti la password</label><input id="regPass2" type="password" autocomplete="new-password" maxlength="72"></div>
+    <div class="hidden" id="regKindBox">
+      <label class="lbl2">Tipo di account</label>
+      <div class="seg" id="kindSeg"><button data-k="privato" class="on">👤 Persona</button><button data-k="azienda">🏢 Azienda</button></div>
+      <div class="hidden" id="regCo"></div>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="agree">
+      <span>So che la parte nautica <b>non sostituisce la carta nautica</b> né gli avvisi ufficiali: profondità, zone e percorsi sono indicativi. Resto io responsabile della navigazione.</span>
+    </label>
+    <button class="btn" id="enter" disabled>Accedi</button>
+    <p class="hint" id="regMsg" style="text-align:center;margin-top:10px"></p>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+
+  <!-- MAPPA -->
+  <section class="view" id="v-map">
+    <div id="map"></div>
+
+    <!-- ricerca (come Google Maps) -->
+    <button id="strikeBar" class="hidden"></button>
+    <div id="searchBox">
+      <div class="sbar">
+        <span class="sic">🔍</span>
+        <input id="q" type="search" placeholder="Trova" autocomplete="off" enterkeyhint="search">
+        <button id="qClear" class="hidden" aria-label="Cancella">✕</button>
+      </div>
+      <div id="results" class="hidden"></div>
+    </div>
+
+    <!-- pianifica il tragitto: partenza e arrivo -->
+    <button id="letBtn" aria-label="Invia"><span class="lbI" data-noico>💌</span><b>Invia</b><i id="letBadge" class="hidden"></i></button>
+    <div id="letArrive" class="hidden" data-noico></div>
+    <div id="letRead" class="hidden" data-noico><div class="lrBack"></div><div class="lrBox" id="lrBox"></div></div>
+    <div id="corsaBox" class="hidden"><div class="cbHead" id="cbHead"></div><div id="cbList"></div><div class="cbNote" id="cbNote"></div></div>
+    <div id="aeroBox" class="hidden">
+      <div class="aeHead">
+        <span class="aeTtl"><svg viewBox="0 0 24 24"><path d="M2 16l20-6-20-6 4 6-4 6z"/></svg>Marco Polo</span>
+        <span class="aeTabs"><button data-vt="dep" class="on">Partenze</button><button data-vt="arr">Arrivi</button></span>
+        <button id="aeClose" aria-label="Chiudi">×</button>
+      </div>
+      <div id="aeList">Carico i voli…</div>
+      <div class="aeFoot">Orari non ufficiali del Marco Polo · si aggiornano da soli</div>
+    </div>
+    <div id="routeBox" class="hidden">
+      <div class="rb-row"><span class="rb-l">Da</span><button id="rbFrom" class="rb-f">📍 La mia posizione</button><button id="rbSwap" class="rb-sw" title="Inverti">⇅</button></div>
+      <div class="rb-row"><span class="rb-l">A</span><button id="rbTo" class="rb-f">–</button></div>
+      <div id="rbModes" class="rb-modes">
+        <button data-tm="piedi"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><b>A piedi</b><small id="tmPiedi">…</small></button>
+        <button data-tm="barca"><svg viewBox="0 0 24 24"><path d="M3 15.5h18l-2.6 4.5H5.6z"/><path d="M12 3v12.5M12 4.5l6 9h-6"/></svg><b>Barca</b><small id="tmBoat">…</small></button>
+        <button data-tm="auto"><svg viewBox="0 0 24 24"><path d="M4 16.5V12l2-5h12l2 5v4.5z"/><path d="M4 12h16M7.5 19.5v-3M16.5 19.5v-3"/><circle cx="7.5" cy="14.3" r=".8"/><circle cx="16.5" cy="14.3" r=".8"/></svg><b>Auto</b><small id="tmAuto">…</small></button>
+      </div>
+      <div id="rbSubs" class="rb-subs">
+        <div data-sg="barca" class="hidden"><button data-sub="mia">Barca tua<small id="tmBarca">…</small></button><button data-sub="taxi">Taxi acqueo<small id="tmTaxi">…</small></button><button data-sub="vapo">Vaporetto<small id="tmMezzi">…</small></button></div>
+        <div data-sg="auto" class="hidden"><button data-sub="taxi">Taxi<small id="tmAutoTaxi">…</small></button><button data-sub="guida">Percorso in macchina<small id="tmGuida">…</small></button></div>
+      </div>
+      <div id="rbTaxi"></div>
+      <div id="rbInfo" class="rb-info">Calcolo il percorso…</div>
+      <div id="rbMore" class="hidden"></div>
+      <div class="rb-btns"><button class="btn" id="rbGo">▶ Avvia</button><button class="btn ghost" id="rbX">✕</button></div>
+    </div>
+
+
+    <!-- incontra -->
+    <div id="meetTop">
+      <button id="meetBack">‹ myClick</button>
+      <div id="meetModes"><button data-mm="map" class="on">🗺️ Stati</button><button data-mm="match">🔥 Click Match</button><button data-mm="video">🎥 Videochat</button></div>
+      <button id="meetBanner"><span id="mbIcon">✨</span><span id="mbText"><b>Aggiorna il tuo stato</b><small>Fatti trovare da chi è in giro a Venezia</small></span><span>›</span></button>
+      <button id="evBanner"><span class="evi">🎉</span><span class="evt"><b>Feste ed eventi della settimana</b><small id="evSub">Cosa succede a Venezia nei prossimi giorni</small></span><span>›</span></button>
+      <button id="discoBanner"><span class="evi">🪩</span><span class="evt"><b>Discoteche</b><small id="discoSub">Le serate della settimana nei locali di Venezia</small></span><span>›</span></button>
+      <div id="meetFilters">
+        <button data-mf="" class="on">Tutti</button><button data-mf="amicizie">🤝 Amicizie</button><button data-mf="aperitivo">🍹 Aperitivo</button><button data-mf="festa">🎉 Festa</button><button data-mf="incontro">❤️ Incontro</button>
+      </div>
+    </div>
+    <!-- Click Match: selfie dal vivo, clicka / unclicka -->
+    <div id="cmOv" class="ov hidden">
+      <div class="ovh"><b>🔥 Click Match</b><span id="cmMine"></span><button class="ovx" data-ovx>✕</button></div>
+      <div id="cmBody"></div>
+    </div>
+    <!-- Videochat casuale con tutti gli utenti di clickVenice -->
+    <div id="vcOv" class="ov hidden">
+      <video id="vcRemote" autoplay playsinline></video>
+      <video id="vcLocal" autoplay playsinline muted></video>
+      <div id="vcTop"><b id="vcWho">🎥 Videochat</b><span id="vcState">Pronto</span><button class="ovx" data-ovx>✕</button></div>
+      <div id="vcStart" class="vcstart">
+        <div class="big">🎲</div><h3>Roulette video</h3>
+        <p>Parli a caso con chi sta usando clickVenice in questo momento, in tutte le città. Solo maggiorenni.</p>
+        <ul><li>Se qualcuno ti mette a disagio tocca <b>⚑ Segnala</b>: lo blocchi subito e chi riceve più segnalazioni viene sospeso.</li><li>Non mostrare documenti, indirizzi o dati personali.</li><li>Il video passa direttamente tra i due telefoni e non viene registrato.</li></ul>
+        <button class="btn" id="vcGo">🎲 Lancia i dadi</button>
+      </div>
+      <div id="vcBar"><button id="vcMute" title="Microfono">🎙️</button><button id="vcRep" title="Segnala">⚑</button><button id="vcNext" class="vcnext">🎲 Prossimo</button></div>
+    </div>
+    <button class="fab" id="fabMatch" title="I tuoi match">💬<i id="matchBadge" class="hidden"></i></button>
+
+    <!-- trasporti -->
+    <div id="trPanel">
+      <div class="trh"><b>🚤 Trasporti</b><button id="trClose" aria-label="Chiudi">✕</button></div>
+      <div class="seg"><button data-tr="bus" class="on">🚤 Mezzi pubblici</button><button data-tr="taxi">🚕 Taxi</button></div>
+      <div id="trBody">Tocca il tasto della visuale (in basso a destra) per trovare le fermate vicine.</div>
+    </div>
+
+    <!-- Sport: partite ed eventi creati dagli utenti -->
+    <div id="spPanel">
+      <div class="mkh"><b>🎲 Gioca</b><span id="spCount"></span></div>
+      <div class="gseg"><button data-gt="sport" class="on">⚽ Dal vivo</button><button data-gt="tris">🎮 Digitali<i id="trisBadge" class="hidden"></i></button><button data-gt="run">🏃 Corsa</button></div>
+      <div id="spSport">
+        <div class="mkcats" id="spCats"></div>
+        <div id="spList"></div>
+        <button class="btn small" id="spNew">＋ Crea una partita o un evento</button>
+      </div>
+      <div id="spTris" class="hidden"></div>
+      <div id="spRun" class="hidden"></div>
+    </div>
+
+    <!-- Shopping: attività convenzionate sulla mappa -->
+    <div id="mkPanel">
+      <div class="mkh"><b>Food</b><span id="mkCount"></span></div>
+      <div class="mkcats hidden" id="dlvCats"><button data-dc="conv">🍽️ Convenzionati</button><button data-dc="food">Food</button><button data-dc="negozi">Negozi</button><button data-dc="tabacchi">Tabaccherie</button><button data-dc="farmacie">Farmacie</button></div>
+      <div id="mkList"></div>
+      <button class="btn small" id="mkOrder">🍝 Ordina cibo in barca o a casa</button>
+    </div>
+
+    <!-- manovra durante la navigazione -->
+    <div id="maneuver" class="hidden">
+      <div class="mic" id="mIcon">↑</div>
+      <div class="mtx"><div class="mdist" id="mDist">–</div><div class="mtxt" id="mText">Calcolo il percorso…</div></div>
+    </div>
+
+    <div id="sosBar" class="hidden"></div>
+    <div id="banner" class="hidden"></div>
+    <div id="shallow" class="hidden"></div>
+    <div id="modeHint" class="hidden"></div>
+
+    <!-- icone piccole: accendono e spengono gli strumenti -->
+    <div id="toggles">
+      <button id="tgDash" class="dashbtn" title="Cruscotto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="14" rx="2.5"/><circle cx="12" cy="10.5" r="4"/><path d="M12 6.5v1.4M12 13.1v1.4M8 10.5h1.4M14.6 10.5H16"/><path d="M12 10.5l1.8-1.8"/><path d="M8 21h8M12 17.5V21"/></svg></button>
+    </div>
+
+    <!-- mini widget: tutti gli strumenti in un colpo d'occhio -->
+    <div id="miniW">
+      <div class="mwc" data-mw="spd"><i>⚡</i><b id="mwSpd">–</b><small>km/h</small></div>
+      <div class="mwc" data-mw="vx"><i>📷</i><b id="mwVx">–</b><small id="mwVxL">velox</small></div>
+      <div class="mwc" data-mw="meteo"><i id="mwMetI">☁️</i><b id="mwMet">–</b><small id="mwMetL">meteo</small></div>
+      <div class="mwc" data-mw="tide"><i>🌊</i><b id="mwTide">–</b><small>marea</small></div>
+      <div class="mwc" data-mw="dep"><i>〰</i><b id="mwDep">–</b><small>scandaglio</small></div>
+    </div>
+    <!-- strumenti -->
+    <div id="inst">
+      <div class="ic-card" id="i-depth">
+        <div class="ic-h">SCANDAGLIO <span id="dSrc"></span></div>
+        <div class="ic-row"><div class="ic-big" id="dUnder">–</div><div class="ic-u">sotto il piede</div></div>
+        <canvas id="sonar" width="320" height="76"></canvas>
+        <div class="ic-s" id="dInfo">Imposta la tua barca per il calcolo</div>
+        <div class="chips" id="engChips"></div>
+      </div>
+      <div class="ic-card" id="i-velox">
+        <div class="ic-h">VELOX <span id="vxTr"></span></div>
+        <div class="ic-row"><div class="ic-big" id="vxAvg">–</div><div class="ic-u" id="vxLim">media della tratta</div></div>
+        <div class="ic-s" id="vxInfo">Nessuna tratta attiva</div>
+      </div>
+      <div class="ic-card" id="i-tide">
+        <div class="ic-h">MAREA <span id="tNext"></span></div>
+        <div class="ic-row"><div class="ic-big" id="tVal">–</div><div class="ic-u" id="tSub">cm</div></div>
+        <canvas id="tideC" width="320" height="70"></canvas>
+      </div>
+      <div class="ic-card small" id="i-head">
+        <div class="ic-h">ROTTA</div>
+        <div class="ic-row"><div class="ic-big" id="hVal">–</div><div class="ic-u" id="hSub"></div></div>
+      </div>
+      <div class="speedwrap" id="i-speed">
+        <div class="speed"><div class="v" id="spd">–</div><div class="u">km/h · <span id="kn">– nodi</span></div></div>
+        <div id="limitSign" class="hidden"><span id="limitVal">5</span></div>
+      </div>
+    </div>
+
+    <div class="fabs">
+      <button class="fab sosfab" id="fabSos" title="Emergenza">SOS</button>
+      <button class="fab" id="fabSat" title="Tipo di mappa" style="display:none">🗺️</button>
+      <button class="fab" id="fabView" title="Prima persona / nord in alto" style="display:none">3D</button>
+      <button class="fab" id="fabSet" title="Impostazioni della mappa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="fab taxifab" id="fabMenu" title="Taxi" aria-label="Taxi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.5V12l2-5h12l2 5v4.5z"/><path d="M4 12h16M7.5 19.5v-3M16.5 19.5v-3M9.5 7V5h5v2"/><circle cx="7.5" cy="14.3" r=".8"/><circle cx="16.5" cy="14.3" r=".8"/></svg></button>
+      <button class="fab big" id="fabGps" title="Prima persona · tocca per cambiare visuale" data-noico><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.3" r="2.6"/><path d="M12 8.4v6.4M7.8 11.2l4.2-1.6 4.2 1.6M9.3 21l2.7-6.2 2.7 6.2"/></svg></button>
+    </div>
+
+    <!-- impostazioni della mappa: tocca una voce per mostrarla o nasconderla -->
+    <div id="setPanel" class="hidden">
+      <div class="sh">MOSTRA SULLA MAPPA</div>
+      <button class="srow" data-set="bricole"><svg viewBox="0 0 24 24"><path d="M7 5v15M12 3.5V20M17 5v15M4.5 20h15M7 8h0M12 7h0M17 8h0"/></svg><span>Bricole</span><i class="sw"></i></button>
+      <button class="srow" data-set="velox"><svg viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="12" rx="2.5"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8.5 7.5L10 5h4l1.5 2.5"/></svg><span>Velox</span><i class="sw"></i></button>
+      <button class="srow" data-set="actv"><svg viewBox="0 0 24 24"><path d="M3 16h18l-2.2 4H5.2z"/><rect x="6" y="9" width="12" height="7" rx="1.5"/><path d="M9.5 9V6.5h5V9M9 12.5h1.5M13.5 12.5H15"/></svg><span>ACTV</span><i class="sw"></i></button>
+      <button class="srow" data-set="alilaguna"><svg viewBox="0 0 24 24"><path d="M4 16.5h16l-2.3 4H6.3z"/><path d="M12 3.5v8M12 3.5l4.5 1.6L12 6.7"/><path d="M8.5 11.5h7l-1 5h-5z"/></svg><span>Alilaguna</span><i class="sw"></i></button>
+      <button class="srow" data-set="canali"><svg viewBox="0 0 24 24"><path d="M3 17c3-1 5-6 9-6s6 5 9 6"/><path d="M3 21c3-1 5-6 9-6s6 5 9 6" stroke-dasharray="2 2.5"/><path d="M7 4v6M17 4v6"/></svg><span>Canali lagunari</span><i class="sw"></i></button>
+      <button class="srow" data-set="rive"><svg viewBox="0 0 24 24"><path d="M4 18h16M6 18V9M18 18V9"/><path d="M12 3.5v9M12 12.5a3 3 0 0 1-3-3M12 12.5a3 3 0 0 0 3-3M10 5.5h4"/></svg><span>Rive sosta diporto</span><i class="sw"></i></button>
+      <button class="srow" data-set="cantieri"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5l-5.6 5.6a1.6 1.6 0 0 0 2.3 2.3l5.6-5.6a4 4 0 0 0 5-5.4l-2.4 2.4-2.1-.4-.4-2.1z"/></svg><span>Cantieri nautici</span><i class="sw"></i></button>
+      <button class="srow" data-set="benzinai"><svg viewBox="0 0 24 24"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M7 8h5"/><path d="M14 10h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8l-2.5-2.5"/></svg><span>Benzinai</span><i class="sw"></i></button>
+      <button class="srow" data-set="correnti"><svg viewBox="0 0 24 24"><path d="M3 8c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M3 13c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></svg><span>Correnti di marea</span><i class="sw"></i></button>
+      <button class="srow" data-set="water"><svg viewBox="0 0 24 24"><path d="M12 3.5c3.5 4.3 6 7.6 6 10.5a6 6 0 0 1-12 0c0-2.9 2.5-6.2 6-10.5z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg><span>Secca</span><i class="sw"></i></button>
+      <button class="srow" data-set="d3"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Vista 3D</span><i class="sw"></i></button>
+      <button class="srow" data-set="sat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.8 5.4 3.8 8.5s-1.3 5.9-3.8 8.5c-2.5-2.6-3.8-5.4-3.8-8.5S9.5 6.1 12 3.5z"/></svg><span>Satellitare</span><i class="sw"></i></button>
+      <label class="srow hidden" id="waterColRow"><svg viewBox="0 0 24 24"><path d="M3 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M3 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M12 3.5c2.4 3 4 5.2 4 7a4 4 0 0 1-8 0c0-1.8 1.6-4 4-7z"/></svg><span>Colore dell'acqua</span><input type="color" id="waterCol" value="#3dc991"><button type="button" id="waterColReset" title="Colore di default">↺</button></label>
+      <button class="srow" data-set="tesori"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 14.5h6M12 7v10"/></svg><span>Tesori</span><i class="sw"></i></button>
+      <button class="srow" data-set="webcam"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg><span>Webcam live</span><i class="sw"></i></button>
+      <button class="srow" data-set="esperienze"><svg viewBox="0 0 24 24"><path d="M12 3l2.4 5 5.4.6-4 3.8 1.1 5.4L12 15.1l-4.9 2.7 1.1-5.4-4-3.8 5.4-.6z"/></svg><span>Esperienze</span><i class="sw"></i></button>
+      <button class="srow" data-set="gondole"><svg viewBox="0 0 24 24"><path d="M3 15c4 3 14 3 18-3M6 14l2-7M10 14.5V9"/></svg><span>Gondole e traghetti</span><i class="sw"></i></button>
+      <button class="srow" data-set="segnal"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Segnalazioni</span><i class="sw"></i></button>
+      <button class="srow" data-set="boat"><svg viewBox="0 0 24 24"><path d="M3 15.5h18l-2.6 4.5H5.6z"/><path d="M12 3v12.5M12 4.5l6 9h-6"/></svg><span>La tua barca</span><i class="sw"></i></button>
+      <div class="sh">DIMENSIONI</div>
+      <label class="srng"><span>Avatar <b id="szManV">100%</b></span><input type="range" id="szMan" min="0.4" max="3" step="0.1" value="1"></label>
+      <label class="srng"><span>Barca <b id="szBoatV">100%</b></span><input type="range" id="szBoat" min="0.4" max="3" step="0.1" value="1"></label>
+      <div id="admSet" class="hidden"><div class="sh">MODIFICA MAPPA · SOLO TROPSS</div>
+        <button class="srow" id="admEdit"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Modifica un luogo<small>poi tocca il luogo sulla mappa</small></span><i class="sw"></i></button>
+        <button class="srow" id="admTes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 14.5h6M12 7v10"/></svg><span>Aggiungi un tesoro<small>poi tocca la mappa dove metterlo</small></span></button>
+        <button class="srow" id="admList"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Luoghi modificati</span></button>
+        <button class="srow" id="admHid"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1 13H6zM9 7V4h6v3"/></svg><span>Luoghi eliminati</span></button>
+        <button class="srow" id="admBle"><svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span>Pannello interruttori BLE<small>test e comandi del pannello 12/24V via Bluetooth</small></span></button></div>
+    </div>
+
+    <!-- tipo di mappa -->
+    <div id="modes" class="hidden">
+      <button class="mi" data-mode="simple">🗺️ Mappa semplice</button>
+      <button class="mi" data-mode="sat">🛰 Satellite</button>
+    </div>
+    <div id="depthLegend" class="hidden">
+      <div class="lg-t">SECCA ADESSO</div>
+      <div class="lg-bar"></div>
+      <div class="lg-ticks"><span>0</span><span>0,5</span><span>1</span><span>1,5</span><span>2 m</span></div>
+      <div class="lg-r"><i style="background:#780c0c"></i>asciutto / barena</div>
+    </div>
+
+    <!-- menu "altro" -->
+    <div id="menu" class="hidden"></div>
+
+    <!-- barra in basso durante la navigazione -->
+    <div id="navBar" class="hidden">
+      <div><div class="eta" id="eta">–</div><div class="muted" id="etaSub">–</div></div>
+      <button class="btn small danger" id="stopNav">Fine</button>
+    </div>
+  </section>
+
+  <!-- cruscotto a schermo intero -->
+  <div id="swp" class="hidden" role="dialog" aria-label="Tullio Abbate">
+  <i class="taScrew a"></i><i class="taScrew b"></i><i class="taScrew c"></i><i class="taScrew d"></i>
+  <div class="swTop"><img class="taLogo" src="ta-logo.webp" alt="Tullio Abbate" title="Tieni premuto per le impostazioni" draggable="false"><button class="swX" id="swX" aria-label="Chiudi">✕</button></div>
+  <div class="taBody" id="taBody">
+    <div class="taGrid" id="taInst">
+      <div class="taDisp" id="taSpd" role="img" aria-label="Velocità" title="Velocità"><div class="taScr"><b class="taVal"><span id="taSpdV">–</span><em>km/h</em></b></div><span class="taBar"></span></div>
+      <div class="taDisp" id="taMax" role="img" aria-label="Velocità massima" title="Velocità massima"><div class="taScr"><b class="taVal"><span id="taMaxV">–</span><em>km/h</em></b></div><span class="taBar"></span></div>
+      <div class="taDisp" id="taTmp" role="img" aria-label="Temperatura" title="Temperatura"><div class="taScr"><b class="taVal"><span id="taTmpV">–</span><em>°C</em></b></div><span class="taBar"></span></div>
+      <div class="taDisp" id="taHum" role="img" aria-label="Umidità" title="Umidità"><div class="taScr"><b class="taVal"><span id="taHumV">–</span><em>%</em></b></div><span class="taBar"></span></div>
+      <div class="taDisp" id="taTide" role="img" aria-label="Marea" title="Marea"><div class="taScr"><b class="taVal"><span id="taTideV">–</span><em>cm</em><i class="taTr" id="taTideTr"></i></b></div><span class="taBar"></span></div>
+      <div class="taDisp" id="taEco" role="img" aria-label="Ecoscandaglio" title="Ecoscandaglio"><div class="taScr"><b class="taVal"><span id="taEcoV">–</span><em>m</em></b></div><span class="taBar"></span></div>
+    </div>
+    <div class="swSt" id="swSt"><i></i><span>Non collegato</span></div>
+    <div class="swBtns"><button class="pri" id="swConn">Collega</button></div>
+    <div class="taGrid swGrid" id="swGrid"></div>
+    <!-- senza pannello collegato: altri strumenti al posto dei tasti -->
+    <div class="taGrid" id="taExtra">
+      <div class="taDisp taWide" id="taStop" role="button" aria-label="Prossima fermata" title="Prossima fermata"><div class="taScr"><small class="taK">PROSSIMA FERMATA</small><b class="taName" id="taStopN">Nessuna</b><small class="taMetT" id="taStopS">tocca per caricare le consegne</small></div></div>
+      <div class="taDisp" id="taWind" role="button" aria-label="Vento" title="Vento"><div class="taScr"><b class="taVal"><span id="taWindV">–</span><em>km/h</em></b><small class="taMetT"><i class="taArr" id="taWindA">↓</i> <span id="taWindN">vento</span></small></div></div>
+      <div class="taDisp" id="taFish" role="button" aria-label="Pesca" title="Pesca"><div class="taScr"><small class="taK">PESCA ADESSO</small><b class="taName" id="taFishN">–</b><small class="taMetT" id="taFishS"></small></div></div>
+    </div>
+    <div class="swBtns taConnSm"><button id="swConn2">Collega il pannello</button></div>
+  </div>
+  <select id="swN" hidden><option>12</option></select>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="swMet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#c9d1da"/><stop offset=".55" stop-color="#8d97a3"/><stop offset="1" stop-color="#e3e8ee"/></linearGradient>
+    <linearGradient id="swMetF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#9aa4af"/><stop offset="1" stop-color="#dfe4ea"/></linearGradient>
+    <linearGradient id="swRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5b"/><stop offset="1" stop-color="#a3120a"/></linearGradient>
+    <linearGradient id="swGreen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ee38a"/><stop offset="1" stop-color="#0a7a3a"/></linearGradient>
+    <radialGradient id="swRedDisc" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ff5a4a"/><stop offset=".7" stop-color="#b3150c"/><stop offset="1" stop-color="#6e0a05"/></radialGradient>
+  </defs></svg>
+</div>
+<div id="dash" class="hidden">
+    <div class="ckTop"><b class="ckTitle">BUSSOLA <span id="ckHead">–</span></b><span class="ckGps" id="ckGps">GPS in attesa…</span><button class="ckX" id="dashClose" aria-label="Chiudi">✕</button></div>
+    <div class="ckPanel"><div id="ckBox"></div>
+      <div class="ckRow"><div><small>VELOX</small><b id="ckVx">–</b></div><div><small id="ckNavL">VELOCITÀ MAX</small><b id="ckNav">–</b></div><div><small>ARRIVO</small><b id="ckEta">–</b></div><div><small>ORA</small><b id="ckClock">--:--</b></div></div></div>
+    <div class="dmore" id="dashMore">
+      <button class="dm hidden" id="fabVoice" style="display:none">🔈 Voce</button>
+      <button class="dm" id="fabRec">● Insegna un tragitto</button>
+      <button class="dm" id="fabDepth">≈ Segnala fondale misurato</button>
+      <button class="dm" id="goPontili">⚓ Pontili pubblici</button>
+      <button class="dm" id="goTr">🚏 Orari vaporetti e taxi</button>
+      <button class="dm" id="goBoat">⛵ La mia barca</button>
+    </div>
+  </div>
+
+  <!-- tabellone stile stazione -->
+  <div id="board" class="hidden">
+    <div class="bdtop"><div><b id="bdTitle">PARTENZE</b><i id="bdTitleEn">DEPARTURES</i></div><div class="bdst" id="bdSt"></div><span style="flex:1"></span><div class="bdclk" id="bdClock">--:--</div></div>
+    <div class="bdtabs"><button data-bv="partenze" class="on">Partenze</button><button data-bv="arrivi">Arrivi</button><span class="bdst2" id="bdSt2"></span><button id="bdGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button id="bdX" onclick="closeBoard()">✕</button></div>
+    <div class="bdhead" id="bdHead"></div>
+    <div class="bdrows" id="bdRows"></div>
+    <div class="bdnote" id="bdNote"></div>
+  </div>
+
+  <!-- LA MIA BARCA -->
+  <section class="view hidden" id="v-boat">
+    <div class="scroll">
+      <div class="backbar" data-back="1">‹ myClick</div>
+      <h2>La mia barca</h2>
+      <p class="sub">Più dati inserisci, più l'ecoscandaglio e i percorsi sono precisi.</p>
+      <div class="card">
+        <div class="row" style="align-items:flex-end">
+          <div style="flex:1"><label class="lbl2">Barca attiva</label><div class="boatpick" id="boatSel"></div></div>
+        </div>
+      </div>
+      <div id="boatForm"></div>
+      <div class="card">
+        <label class="check" style="margin:0;background:none;border:0;padding:0"><input type="checkbox" id="boatShare">
+          <span>Aggiungi i dati tecnici al catalogo delle barche di Venezia (senza nome né targa)</span></label>
+      </div>
+      <button class="btn ghost" id="boatDel" style="margin-top:6px">Elimina questa barca</button>
+      <p class="muted" id="boatSaved" style="text-align:center;margin-top:12px"></p>
+    </div>
+  </section>
+
+  <!-- ORDINA -->
+  <section class="view hidden" id="v-order">
+    <div class="scroll">
+      <div class="backbar" data-back="market">‹ Food</div>
+      <h2>Food</h2>
+      <div class="seg hidden" id="mktSeg">
+        <button data-k="food" class="on">🍝 Food</button>
+      </div>
+      <div id="mkt-other" class="hidden"></div>
+      <div id="mkt-food">
+      <p class="sub">Cibo consegnato alla tua barca o a casa, a piedi.</p>
+      <div class="seg" id="modeSeg">
+        <button data-m="boat" class="on">🚤 In barca</button>
+        <button data-m="foot">🚶 A piedi</button>
+      </div>
+      <div id="restList"></div>
+      <div id="menuBox" class="hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MARKETPLACE: negozi, barche e usato (il cibo resta in Delivery) -->
+  <section class="view hidden" id="v-shop">
+    <div class="scroll lightv" id="shopScroll">
+      <div class="igh"><img src="barketplace.webp" alt="" class="bkLogo"><h2 class="bkBrand"><i>bark</i><i>etplace</i><i>.it</i></h2><button class="mpadd hidden" id="mpAdd" hidden>+ Vendi o segnala</button></div>
+      <div id="bkBox"></div>
+      <div id="mpUsato" class="hidden">
+      <div class="mpbar"><button id="mpCatBtn" class="mpcat">☰ <span id="mpCatName">Tutte le categorie</span></button><button id="mpMine" class="mpcat">I miei</button></div>
+      <div id="mpCatMenu" class="mpmenu hidden"></div>
+      <div class="field" style="margin:8px 0 10px"><input id="shopQ" type="search" placeholder="Cerca negli annunci…"></div>
+      <div id="shopBody" class="mpgrid"></div>
+      <button class="btn ghost hidden" id="mpMore" style="margin-top:12px">Altri annunci</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SERVIZI (prima: Spedisci) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sv5-boat" viewBox="0 0 24 24"><path d="M3 15.5l1.6 3.2c.3.5.8.8 1.4.8h12c.6 0 1.1-.3 1.4-.8l1.6-3.2"/><path d="M4 15.5h16l-2-5H6z"/><path d="M8 10.5V7h6l2 3.5"/><path d="M11 7V4.5"/></symbol>
+  <symbol id="sv5-car" viewBox="0 0 24 24"><path d="M5 17h14v-4.5l-1.8-4.6A2 2 0 0 0 15.3 6.5H8.7a2 2 0 0 0-1.9 1.4L5 12.5z"/><path d="M5 12.5h14"/><circle cx="8" cy="17" r="1.8"/><circle cx="16" cy="17" r="1.8"/></symbol>
+  <symbol id="sv5-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5h6.5L10 21.5l8.5-11H12z"/></symbol>
+  <symbol id="sv5-box" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/><path d="M7.5 5.5l9 5"/></symbol>
+  <symbol id="sv5-sail" viewBox="0 0 24 24"><path d="M11 3v13H4z"/><path d="M13 6c3 2.5 4.5 6 4.5 10H13z"/><path d="M3 19.5c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0"/></symbol>
+  <symbol id="sv5-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3"/><path d="M16.5 6.5l2.5 2.5"/><path d="M14 9l2 2"/></symbol>
+  <symbol id="sv5-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19"/><path d="M6 15h4"/></symbol>
+  <symbol id="sv5-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L22 13.6"/><path d="M14.7 6.3L17 4a4 4 0 0 0-5.3 5.3L3.5 17.5a2.1 2.1 0 0 0 3 3l8.2-8.2"/></symbol>
+  <symbol id="sv5-inbox" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V13z"/></symbol>
+  <symbol id="sv5-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></symbol>
+  <symbol id="sv5-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+  <symbol id="sv5-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="sv5-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="sv5-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="sv5-pin" viewBox="0 0 24 24"><path d="M12 21s-7-5.8-7-11.5a7 7 0 0 1 14 0C19 15.2 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="sv5-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="sv5-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+  <symbol id="sv5-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="sv5-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="sv5-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="sv5-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="sv5-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v14"/><path d="M8 11h8"/><path d="M4.5 14a7.5 7.5 0 0 0 15 0"/></symbol>
+  <symbol id="sv5-food" viewBox="0 0 24 24"><path d="M6 3v7a2 2 0 0 0 4 0V3"/><path d="M8 10v11"/><path d="M17 21V3c-2 1.5-3 4-3 7v3h3"/></symbol>
+  <symbol id="sv5-nav" viewBox="0 0 24 24"><path d="M3.5 11L20.5 3.5 13 20.5l-2-7.5z"/></symbol>
+  <symbol id="sv5-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
+  <symbol id="sv5-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="sv5-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+</svg>
+  <section class="view hidden" id="v-food" data-theme="dark">
+    <div class="scroll fd5" id="foodScroll"></div>
+  </section>
+  <section class="view hidden" id="v-ship" data-theme="dark">
+    <div class="scroll lightv sv5" id="shipScroll">
+      <div id="shipTypes"></div>
+      <div id="shipAdmin"></div>
+      <h4 class="svH2" style="color:#0f172a">Le tue richieste</h4>
+      <div id="shipMine"><p class="muted">Nessuna richiesta per ora.</p></div>
+    </div>
+  </section>
+
+  <!-- INCONTRA -->
+  <section class="view hidden" id="v-meet">
+    <div class="scroll" id="meetBox"></div>
+  </section>
+
+  <!-- PROFILO -->
+  <section class="view hidden" id="v-profile" data-theme="dark">
+    <div class="scroll lightv" id="pfScroll">
+      <div class="mchead igh"><h2>my<span>Click</span></h2>
+        <button id="pfBagBtn" class="mcic" style="display:none" title="Zaino" aria-label="Zaino"><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 0 1 10 0v12H7z"/><path d="M9.5 8V6.5a2.5 2.5 0 0 1 5 0V8M9 13h6"/></svg></button>
+        <button id="pfShopBtn" class="mcic" style="display:none" title="Negozio" aria-label="Negozio"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></button>
+        <button id="pfGameBtn" class="mcic" style="display:none" title="Gioca" aria-label="Gioca"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.3" cy="8.3" r="1.1" class="f"/><circle cx="15.7" cy="15.7" r="1.1" class="f"/><circle cx="12" cy="12" r="1.1" class="f"/></svg></button>
+        <button id="pfSetBtn" class="mcic" title="Impostazioni del profilo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z"/></svg></button>
+        <button id="pfRouBtn" class="mcic" style="display:none" title="Roulette video"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.3" cy="8.3" r="1.1" class="f"/><circle cx="15.7" cy="15.7" r="1.1" class="f"/><circle cx="12" cy="12" r="1.1" class="f"/><circle cx="15.7" cy="8.3" r="1.1" class="f"/><circle cx="8.3" cy="15.7" r="1.1" class="f"/></svg></button>
+        <button id="pfCmBtn" class="mcic" style="display:none" title="Click Match"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><i id="pfChatBadge" class="hidden"></i></button>
+        <button id="pfAmBtn" class="mcic" title="Amici"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.5 14c2.3.2 4 1.7 4.5 4.4"/></svg><i id="pfAmBadge" class="hidden"></i></button>
+        <button id="pfLetBtn" class="mcic" title="Lettere"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><i id="pfLetBadge" class="hidden"></i></button>
+        <button class="mcic mcTheme" id="mcThemeBtn" title="Tema" aria-label="Cambia tema"><svg viewBox="0 0 24 24" class="moon"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg></button>
+      </div>
+      <div id="mcHero" role="button" tabindex="0" aria-label="Il tuo profilo"></div>
+      <div class="igtabs" id="pfSeg">
+        <button data-pt="home" class="on" title="Home"><svg viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7v9h-5.5v-5.5h-6V20H3.5z"/></svg><span>Home</span></button>
+        <button data-pt="work" title="Lavoro"><svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5h6v2M3.5 12.5h17"/></svg><span>Lavoro</span></button>
+        <button data-pt="serv" title="Servizi"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Servizi</span></button>
+        <button data-pt="cal" title="Calendario"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></button>
+      </div>
+      <span id="pfMini" class="hidden" data-noico></span><i id="frBadge" class="hidden"></i>
+
+      <div id="pt-home">
+        <div class="igstories hidden" id="pfStati"></div>
+        <div class="card compose">
+          <div class="cmrow"><span class="av" id="cmAv" data-noico>?</span><textarea id="cmText" maxlength="1000" rows="2" placeholder="A cosa stai pensando?"></textarea></div>
+          <img id="cmImg" class="hidden" alt="">
+          <div class="cmbar"><label class="btn small ghost cmph">📷 Foto<input type="file" id="cmFile" accept="image/*" hidden></label><button class="btn small ghost hidden" id="cmNoImg">✕ Togli foto</button><button class="btn small" id="cmGo">Pubblica</button></div>
+        </div>
+        <div id="feed"><p class="muted">Carico gli aggiornamenti…</p></div>
+        <button class="btn ghost hidden" id="feedMore">Mostra altri</button>
+      </div>
+
+      <div id="pt-friends" class="hidden">
+        <div class="card">
+          <h4>👥 Amici <span class="muted" id="frCount"></span></h4>
+          <div class="row" style="gap:8px;align-items:center">
+            <div class="field" style="flex:1;margin:0"><input id="frName" placeholder="Aggiungi con il clickname" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+            <button class="btn small" id="frAdd" style="flex:0 0 auto">Aggiungi</button>
+          </div>
+          <p class="muted" id="frMsg" style="margin:8px 0 0;min-height:1em"></p>
+          <div id="frReq"></div>
+          <div id="frList"><p class="muted">Carico…</p></div>
+          <div id="frSent"></div>
+        </div>
+      </div>
+
+      <div id="pt-cal" class="hidden">
+        <div class="calHd"><h3>Calendario</h3><button class="btn small" id="calAdd">+ Evento</button></div>
+        <div id="calList"><p class="muted">Carico…</p></div>
+      </div>
+
+      <div id="pt-work" class="hidden">
+        <div class="field" style="margin-bottom:8px"><input id="wkQ" type="search" placeholder="🔍 Cerca lavoro, competenze, zona…"></div>
+        <div class="seg wkseg" id="wkSeg"><button data-wt="jobs" class="on">📋 Offerte</button><button data-wt="people">🧑‍🔧 Lavoratori</button><button data-wt="mine">⭐ Il mio spazio</button><button data-wt="pro">🤝 Lavora con noi</button></div>
+        <div id="wkBody"><p class="muted">Carico la bacheca…</p></div>
+      </div>
+
+      <div id="pt-me" class="hidden">
+        <div class="backbar" id="pfMeBack" style="cursor:pointer">‹ myClick</div>
+        <h3 style="margin:0 0 10px">Impostazioni del profilo</h3>
+        <div class="card" style="text-align:center;padding:22px">
+          <div class="avatar" id="pfAvatar" data-noico>?</div>
+          <h2 id="pfName" style="margin-top:10px">@</h2>
+          <p class="sub" id="pfSub" style="margin:0"></p>
+          <button class="btn small ghost" id="pfCustom" style="margin-top:12px">✏️ Personalizza il profilo</button>
+        </div>
+        <div class="card avcard" id="pfAvCard">
+          <h3 style="margin:0 0 10px">Avatar</h3>
+          <div class="avwrap"><canvas id="avPrev" width="150" height="230"></canvas><div id="avOpts" class="avopts"></div></div>
+          <button class="btn small" id="pfShop2" style="margin-top:10px">🛍️ Negozio: vestiti e mascotte</button>
+        </div>
+        <button class="card rowbtn" id="pfMatches" style="display:none">💬 I tuoi match <span>›</span></button>
+        <button class="card rowbtn" id="pfShare">📍 Posizione agli amici <span id="pfShareSub">No ›</span></button>
+        <button class="card rowbtn" data-go="boat">⛵ La mia barca <span>›</span></button>
+        <button class="card rowbtn" id="pfPark">⚓ Parcheggio della barca nel gioco <span id="pfParkSub">Scegli ›</span></button>
+        <button class="card rowbtn hidden" id="pfLuogo">📍 Aggiungi un luogo (tabaccheria, ristorante…) <span>›</span></button>
+        <button class="card rowbtn" id="pfOff">📥 Mappa e dati sul telefono <em id="pfOffV" style="font-style:normal;color:#64748b;margin-left:auto;margin-right:6px">…</em><span>›</span></button>
+        <button class="card rowbtn" id="pfNight">🌙 Mappa di notte <em id="pfNightV" style="font-style:normal;color:#64748b;margin-left:auto;margin-right:6px">Automatica</em><span>›</span></button>
+        <button class="card rowbtn hidden" id="pfValida">✓ Valida segnalazioni <i class="pfBdg hidden"></i><span>›</span></button>
+        <button class="card rowbtn hidden" id="pfHidden">🙈 Cose eliminate dalla mappa <span>›</span></button>
+        <button class="card rowbtn" data-go="rider">🚶 Rider <span>›</span></button>
+        <button class="card rowbtn" data-go="info">ⓘ Impostazioni e info <span>›</span></button>
+        <button class="card rowbtn" id="pfEdit">🔑 Cambia PIN <span>›</span></button>
+        <button class="card rowbtn" id="pfLogout" style="color:#d95f26">⎋ Esci dall'account <span>›</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIDER -->
+  <section class="view hidden" id="v-rider">
+    <div class="scroll">
+      <div class="backbar" data-back="1">‹ myClick</div>
+      <h2>Rider</h2>
+      <p class="sub">Le tue consegne a piedi e il totale dell'anno.</p>
+      <div class="card">
+        <div class="field"><label>Il tuo nome</label><input id="riderName" placeholder="Nome e cognome"></div>
+        <div class="muted">Totale compensi <span id="yearLbl"></span></div>
+        <div class="big" id="yearTot">0,00 €</div>
+        <div class="bar" id="yearBar"><div style="width:0%"></div></div>
+        <div class="muted" id="yearNote"></div>
+      </div>
+      <div class="card">
+        <h4>Nuova consegna</h4>
+        <button class="btn" id="rAdd">＋ Aggiungi una consegna</button>
+      </div>
+      <div class="card">
+        <h4>Storico</h4>
+        <div id="rList" class="muted">Nessuna consegna registrata.</div>
+      </div>
+      <p class="muted" style="line-height:1.45">I 5.000 € l'anno sono la soglia per i contributi INPS della prestazione occasionale, non un tetto al compenso: oltre si pagano i contributi sulla parte che supera. La collaborazione deve comunque restare saltuaria e non continuativa.</p>
+    </div>
+  </section>
+
+  <!-- INFO -->
+  <section class="view hidden" id="v-info">
+    <div class="scroll">
+      <div class="backbar" data-back="1">‹ myClick</div>
+      <h2>Info</h2>
+      <p class="sub">clickVenice · versione 4.98</p>
+      <div class="card">
+        <h4>📲 App sul telefono</h4>
+        <button class="btn" id="instBtn">📲 Installa clickVenice</button>
+        <p class="muted" id="instTxt" style="line-height:1.45;margin:8px 0 12px">Si apre a schermo intero dall'icona, come un'app.</p>
+        <button class="btn ghost" id="vibBtn">📳 Prova la vibrazione</button>
+        <p class="muted" id="vibTxt" style="line-height:1.45;margin:8px 0 0"></p>
+      </div>
+      <div class="card">
+        <h4>Avviso</h4>
+        <p class="muted" style="line-height:1.45">L'app non sostituisce la carta nautica né le ordinanze ufficiali. Le zone controllate e le profondità sono indicative: quelle precaricate sono <b>esempi da verificare</b>, le altre sono segnalazioni degli utenti.</p>
+      </div>
+      <div class="card">
+        <h4>Direzione della mappa</h4>
+        <div class="boatpick" id="hsrc"><button data-hs="phone">🧭 Dove punta il telefono</button><button data-hs="course">🛥️ Direzione di marcia (GPS)</button></div>
+        <p class="muted" style="line-height:1.45">Con la bussola la mappa gira quando giri il telefono. Tienilo lontano da motore e parti in ferro, che disturbano la bussola.</p>
+        <div id="cmpDiag" style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(127,127,127,.12);font:600 13px/1.5 ui-monospace,monospace;white-space:pre-wrap">Bussola: tocca «Prova bussola»</div>
+        <button class="btn" id="cmpTest" style="margin-top:8px;width:100%">🧭 Prova bussola</button>
+      </div>
+      <div class="card">
+        <h4>Imparare i tragitti</h4>
+        <label class="check" style="margin:8px 0;background:none;border:0;padding:0"><input type="checkbox" id="learn"><span>Quando navighi, l'app impara il tragitto che fai davvero e lo propone a tutti la volta dopo. Puoi anche toccare ● sulla mappa per insegnare un tragitto senza navigazione.</span></label>
+        <p class="muted" style="line-height:1.45">Si salvano solo le linee del percorso, senza i primi e gli ultimi 80 metri, senza orari né nomi.</p>
+      </div>
+      <div class="card">
+        <h4>Le tue segnalazioni</h4>
+        <p class="muted" id="statsTxt"></p>
+        <button class="btn ghost" id="exportBtn" style="margin-bottom:10px">Esporta segnalazioni (JSON)</button>
+        <button class="btn ghost" id="resetBtn">Cancella le mie segnalazioni</button>
+      </div>
+      <div class="card">
+        <h4>Mappe</h4>
+        <p class="muted" style="line-height:1.45">Mappa © OpenStreetMap contributors, stile OpenFreeMap. Numeri civici di Venezia: Comune di Venezia, toponimi e numeri civici (licenza IODL 2.0). Bricole e segnali da OpenStreetMap / OpenSeaMap (disegnate in 3D e ingrandite per vederle meglio). Foto satellitare © Esri, Maxar, Earthstar Geographics. Orari dei vaporetti: ACTV (dati aperti GTFS). Ricerca dei posti: Nominatim e Photon (OpenStreetMap). Marea, previsioni, fondali e pontili pubblici: Comune di Venezia (le mappe dei fondali del Comune sono indicate come non ufficiali e non valide per la navigazione). Percorsi: rete dei canali OpenStreetMap e tragitti abituali delle barche di lavoro.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav id="dock">
+    <div id="tabs" role="tablist" aria-label="Modalità"></div>
+    <div id="verMark" class="hidden"></div>
+    <div id="regPop" class="hidden"><div class="rpCard">
+      <div class="rpHead"><img class="rpLogo" src="logo-mark.webp" alt=""><button id="rpMode" class="rpSw">Accedi</button></div>
+      <div id="rpS1">
+        <div class="rpT" id="rpT1">Scegli il tuo nome utente</div>
+        <div class="cn rpName"><span>@</span><input id="rpName" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20" placeholder="nome utente" enterkeyhint="next"></div>
+        <div class="hint" id="rpNameHint"></div>
+        <button class="btn" id="rpNext" disabled>Avanti</button>
+      </div>
+      <div id="rpS2" class="hidden">
+        <button class="rpBack" id="rpBack">‹ <span id="rpWho"></span></button>
+        <div class="rpT" id="rpT2">Scegli un PIN di 4 numeri</div>
+        <label class="pinrow" id="rpPinRow"><input id="rpPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"><i></i><i></i><i></i><i></i></label>
+        <div class="hidden" id="rpPassBox"><div class="cn rpName"><input id="rpPass" type="password" autocomplete="current-password" maxlength="72" placeholder="La tua password"></div><button class="btn" id="rpGo">Entra</button></div>
+        <p class="hint" id="rpMsg"></p>
+        <a href="#" id="rpOld" class="rpOld hidden">Usi ancora una password?</a>
+      </div>
+      <p class="rpLegal">La parte nautica è indicativa: non sostituisce carta nautica e avvisi ufficiali.</p>
+    </div></div>
+    <div id="gmUi" class="hidden">
+      <canvas id="gmReal" width="360" height="360"></canvas>
+      <canvas id="gmAv" width="360" height="360"></canvas>
+      <div id="gmMini"><div id="gmMiniMap"></div><i class="gmMe"></i><b class="gmN">N</b>
+        <div class="gmBigBar"><span>🎯 Tocca dove vuoi andare</span><button id="gmBigClr">Togli meta</button><button id="gmBigX">✕</button></div></div>
+      <div class="gmTop"><span id="gmMode">🚶 A piedi</span><span id="gmSpd">0 km/h</span><span id="gmDest" class="hidden"></span><button id="gmX" aria-label="Esci dal gioco">✕</button></div>
+      <div class="gmPad r" id="gmL"><i></i><small>muovi</small></div>
+      <button id="gmAct" class="hidden"></button>
+      <button id="gmSet" aria-label="Cosa vedere sulla mappa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z"/></svg></button>
+    </div>
+    <div id="hud" class="hidden"><button id="hudHide" class="hidden" hidden data-noico></button><button id="hudAdm" class="hidden" hidden><i class="hidden"></i></button><button id="hudCoin" aria-label="I tuoi schei"></button></div>
+    <button id="tesBtn" class="hidden"></button>
+    <button id="luogoBtn" class="hidden"></button>
+  </nav>
+</div>
+
+<div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
+
+<script>window.CV_PAGE = "food";</script>
+<script src="app.js?v=4.98"></script>
+</body>
+</html>

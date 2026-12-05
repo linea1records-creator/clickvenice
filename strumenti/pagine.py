@@ -4,7 +4,7 @@ Da lanciare dopo ogni modifica a index.html:  python3 strumenti/pagine.py
 Ogni pagina è index.html senza la libreria della mappa e con window.CV_PAGE impostato."""
 import re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGINE = {"servizi": "Servizi"}
+PAGINE = {"servizi": "Servizi", "food": "Food", "barketplace": "Barketplace", "myclick": "myClick"}
 src = (ROOT / "index.html").read_text()
 for slug, nome in PAGINE.items():
     s = src
