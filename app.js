@@ -4286,6 +4286,22 @@ function waterSnap(lat, lng, maxM, okE){
   best.n = best.t < 0.5 ? best.u : best.v; best.o = best.n === best.u ? best.v : best.u;   // nodo più vicino e l'altro capo del tratto
   return best;
 }
+// tratti del percorso controllati dai velox: ogni velox si proietta sul percorso; tra due velox collegati (una tratta) il pezzo è controllato.
+// Le tratte attaccate si uniscono: in Canal Grande il giallo va dal primo all'ultimo velox, esattamente da velox a velox.
+function vxSegments(R){
+  if (!R || !R.pts || R.pts.length < 2 || !VELOX.tratte || !VELOX.tratte.length) return [];
+  const P = R.pts, C = R.cum, kx = 111320 * Math.cos(P[0][0] * Math.PI / 180), ky = 111320;
+  const proj = q => { let best = null; for (let i = 0; i + 1 < P.length; i++){ const ax = (P[i][1] - q.lng) * kx, ay = (P[i][0] - q.lat) * ky, bx = (P[i + 1][1] - q.lng) * kx, by = (P[i + 1][0] - q.lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy); if (!best || d < best.d) best = { d, at: C[i] + Math.sqrt(L) * t }; } return best; };
+  const iv = [];
+  VELOX.tratte.forEach(t => { const a = ctr(t.A), b = ctr(t.B); if (!a || !b) return; const pa = proj(a), pb = proj(b);
+    if (pa && pb && pa.d < 70 && pb.d < 70 && Math.abs(pa.at - pb.at) > 15) iv.push([Math.min(pa.at, pb.at), Math.max(pa.at, pb.at), +t.v || 7]); });
+  if (!iv.length) return [];
+  iv.sort((x, y) => x[0] - y[0]); const M = [];
+  iv.forEach(x => { const l = M[M.length - 1]; if (l && x[0] <= l[1] + 25){ l[1] = Math.max(l[1], x[1]); l[2] = Math.min(l[2], x[2]); } else M.push(x.slice()); });
+  const at = d => { let i = 0; while (i < C.length - 2 && C[i + 1] < d) i++; const s = C[i + 1] - C[i] || 1, u = Math.max(0, Math.min(1, (d - C[i]) / s)); return [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][1] + (P[i + 1][1] - P[i][1]) * u]; };
+  return M.map(([d0, d1, v]) => { const pts = [at(d0)]; for (let i = 0; i < P.length; i++) if (C[i] > d0 && C[i] < d1) pts.push(P[i]); pts.push(at(d1)); return { pts, v, len: d1 - d0 }; });
+}
 function computeRoute(from, to){
   // partenza e arrivo sulla terra: la rotta parte e finisce nel punto d'acqua più vicino, mai sopra le case
   try{ wmRefresh(); }catch(e){}
@@ -4330,8 +4346,7 @@ function computeRoute(from, to){
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
         if (e && j > 0){ sec += edgeCost(res.path[j - 1], e) / (30 / 3.6);
-          const u = res.path[j - 1], f = VXF && VXF.get(Math.min(u, n) * 4194304 + Math.max(u, n));   // tratto controllato dai velox
-          if (f) vxs.push([G.la[u], G.lo[u], G.la[n], G.lo[n], Math.round(30 / f)]); } });
+        } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
     }
   }
@@ -4349,7 +4364,7 @@ function computeRoute(from, to){
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
   if (sec > 0) R.sec = sec + 60;   // un minuto in più per partire e attraccare
-  R.vx = vxs;   // tratti con i velox: si disegnano di un altro colore
+  R.vx = vxSegments(R);   // tratti con i velox: dal primo all'ultimo velox collegato, di un altro colore
   makeSteps(R); return R;
 }
 // manovre: dove la rotta gira davvero (angolo misurato su almeno 15 m prima e dopo)
@@ -4490,7 +4505,7 @@ function drawRoute(){
       map.addLayer({ id: "routevx-case", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#050706", "line-width": 13 } }, map.getLayer("route") ? "route" : undefined);
       map.addLayer({ id: "routevx", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffd400", "line-width": 8 } }); }
     const VX = R && !R.walk && !R.car && R.src !== "aria" && R.vx ? R.vx : [];
-    map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v[4] }, geometry: { type: "LineString", coordinates: [[v[1], v[0]], [v[3], v[2]]] } })) });
+    map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v.v }, geometry: { type: "LineString", coordinates: v.pts.map(p => [p[1], p[0]]) } })) });
     const W = R && !R.walk && !R.car && R.walkEnd;
     map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
@@ -5123,7 +5138,7 @@ function paintTravel(fit){
       info.textContent = `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
-      const vxM = (R.vx || []).reduce((s2, v) => s2 + hav(v[0], v[1], v[2], v[3]), 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v[4])) : 0;
+      const vxM = (R.vx || []).reduce((s2, v) => s2 + v.len, 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v.v)) : 0;
       const vxTxt = vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "";
       if (R.riva){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
       else if (piedi){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
