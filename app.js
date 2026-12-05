@@ -4377,7 +4377,7 @@ async function startNav(dest, opt){
   if (!lastPos && !opt.from) toast("GPS non ancora pronto: calcolo dal centro della mappa.");
   if (walk){   // a piedi: percorso sulle calli e sui ponti, non si registra come tragitto in barca
     NAV.R = opt.R || walkAir(from, dest); NAV.lastCalc = Date.now();
-    if (!opt.R) walkRoute(from, dest).then(W => { if (NAV === myNav){ NAV.R = W; NAV.idx = 0; drawRoute(); navTick(lastPos); } });
+    if (!opt.R) walkRoute(from, dest).then(W => { if (NAV === myNav){ NAV.R = W; NAV.idx = 0; NAV.done = 0; NAV.proj = null; drawRoute(); navTick(lastPos); } });
     drawRoute();
     if (!lastPos){ const b = new maplibregl.LngLatBounds(); NAV.R.pts.forEach(p => b.extend([p[1], p[0]])); map.fitBounds(b, { padding: 80, duration: 800 }); droneStart(); }
     else { setFollow(true); camera(true); }
@@ -4388,7 +4388,7 @@ async function startNav(dest, opt){
     NAV.R = computeRoute(from, dest);           // intanto linea d'aria, così non resta bloccato
     drawRoute(); navTick(lastPos);
     $("#etaSub").textContent = "Scarico la rete dei canali…";
-    loadGraph().then(() => { if (NAV === myNav){ NAV.R = computeRoute(NAV.pending ? NAV.origin : (lastPos || from), dest); NAV.idx = 0; drawRoute(); navTick(lastPos); say("Percorso calcolato"); } });
+    loadGraph().then(() => { if (NAV === myNav){ NAV.R = computeRoute(NAV.pending ? NAV.origin : (lastPos || from), dest); NAV.idx = 0; NAV.done = 0; NAV.proj = null; drawRoute(); navTick(lastPos); say("Percorso calcolato"); } });
     if (!lastPos){ const b = new maplibregl.LngLatBounds(); NAV.R.pts.forEach(p => b.extend([p[1], p[0]])); map.fitBounds(b, { padding: 80, duration: 800 }); droneStart(); }
     else { setFollow(true); camera(true); }
     if (!NAV.pending) startRec(true);
@@ -4415,7 +4415,8 @@ function drawRoute(){
   if (map.getSource("tripv")){ const tg = (PLAN && effMode() === "mezzi" && PLAN.tripGeo) || (NAV && NAV.tripGeo) || null;
     map.getSource("tripv").setData({ type: "FeatureCollection", features: tg || [] }); }
   const R = NAV ? NAV.R : (PLAN && PLAN.R);
-  const coords = R && R.src !== "aria" ? R.pts.slice(NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) : 0).map(p => [p[1], p[0]]) : [];
+  const coords = R && R.src !== "aria" ? R.pts.slice(NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) + (NAV.proj ? 1 : 0) : 0).map(p => [p[1], p[0]]) : [];
+  if (NAV && !NAV.pending && NAV.proj && R && R.src !== "aria") coords.unshift([NAV.proj[1], NAV.proj[0]]);
   if (NAV && !NAV.pending && R && lastPos && coords.length) coords.unshift([lastPos.lng, lastPos.lat]);
   map.getSource("route").setData({ type: "FeatureCollection", features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] });
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
@@ -4575,12 +4576,63 @@ async function tripActv(from, to){
   }catch(e){ return { err: "Non riesco a calcolare il vaporetto: controlla la connessione." }; }
 }
 const fmtMin = m => m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+// tra due punti c'è solo acqua? (allora sei nello stesso canale o specchio d'acqua del percorso)
+function navWaterLine(a, b){
+  const d = hav(a.lat, a.lng, b[0], b[1]), n = Math.max(1, Math.ceil(d / 10));
+  const land = (la, lo) => { let w = null; try{ w = wmAt(la, lo); }catch(e){} if (w !== null) return !w;   // maschera precisa da 2 m
+    if (WMASK.m) return wmLand(la, lo); return !onWater(la, lo); };                                       // poi quella da 75 m, poi i poligoni della mappa
+  for (let k = 1; k < n; k++){ const t = k / n; if (land(a.lat + (b[0] - a.lat) * t, a.lng + (b[1] - a.lng) * t)) return false; }
+  return true;
+}
+// posizione lungo il percorso: proietta sui tratti, guarda solo avanti (fino a 2,5 km), accetta tutta la larghezza del canale
+function navProgress(p, R){
+  if (!R || !R.pts || R.pts.length < 2) return null;
+  const P = R.pts, cum = R.cum, done = NAV.done != null ? NAV.done : (cum[NAV.idx] || 0);
+  const kLat = 111320, kLng = 111320 * Math.cos(p.lat * Math.PI / 180);
+  let i0 = Math.max(0, (NAV.idx || 0) - 2), best = null;
+  for (let i = i0; i < P.length - 1; i++){
+    if (cum[i] > done + 2500) break;
+    const ax = (P[i][1] - p.lng) * kLng, ay = (P[i][0] - p.lat) * kLat, bx = (P[i + 1][1] - p.lng) * kLng, by = (P[i + 1][0] - p.lat) * kLat;
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1e-9, t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / L2));
+    const qx = ax + vx * t, qy = ay + vy * t, d = Math.hypot(qx, qy), along = cum[i] + Math.sqrt(L2) * t;
+    if (along < done - 25) continue;                                   // mai all'indietro: i punti già passati restano passati
+    const q = [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t];
+    const score = d + Math.max(0, along - done) * 0.08;                // a parità di distanza preferisce il tratto più vicino a dove eri
+    if (!best || score < best.score) best = { i, d, along, q, score };
+  }
+  if (!best) return null;
+  if (best.d <= 45) return best;                                       // sulla linea o quasi
+  if (best.d <= 450 && navWaterLine(p, best.q)) return best;           // largo ma nello stesso canale: va bene così
+  // magari il percorso torna verso di te più avanti: cerca il tratto più vicino raggiungibile in linea d'acqua
+  let alt = null;
+  for (let i = Math.max(0, best.i - 3); i < P.length - 1; i++){
+    if (cum[i] > done + 2500) break; if (cum[i + 1] < done - 25) continue;
+    const d = hav(p.lat, p.lng, P[i + 1][0], P[i + 1][1]);
+    if (d <= 300 && (!alt || d < alt.d) && navWaterLine(p, P[i + 1])) alt = { i: i + 1 < P.length - 1 ? i + 1 : i, d, along: cum[i + 1], q: P[i + 1] };
+  }
+  return alt;
+}
+// ricalcolo: se il nuovo percorso parte all'indietro rispetto a dove stai andando, lo fa ripartire più avanti
+function navReroute(p, dest){
+  let R = computeRoute(p, dest);
+  try{
+    if (R && R.pts.length > 3 && courseHeading != null && speedMs > 1.5){
+      let j = 1; while (j < R.pts.length - 1 && R.cum[j] < 60) j++;
+      const b0 = bearing(p.lat, p.lng, R.pts[j][0], R.pts[j][1]), diff = Math.abs(((b0 - courseHeading) % 360 + 540) % 360 - 180);
+      if (diff > 110){   // ti farebbe girare: riparti da un punto d'acqua 80 m avanti nella tua direzione
+        const r = courseHeading * Math.PI / 180, ah = { lat: p.lat + Math.cos(r) * 80 / 111320, lng: p.lng + Math.sin(r) * 80 / (111320 * Math.cos(p.lat * Math.PI / 180)) };
+        if (!wmLand(ah.lat, ah.lng) && navWaterLine(p, [ah.lat, ah.lng])){ const R2 = computeRoute(ah, dest); if (R2 && R2.len < R.len + 400){ R2.pts.unshift([p.lat, p.lng]); R2.cum = R2.cum.map(c => c + 80); R2.cum.unshift(0); R2.len += 80; R2.steps.forEach(st => st.at += 80); R = R2; } }
+      }
+    }
+  }catch(e){}
+  return R;
+}
 function navTick(p){
   if (!NAV || !NAV.R || !p) return;
   const R = NAV.R;
   if (NAV.pending){
     const o = NAV.origin, d0 = hav(p.lat, p.lng, o.lat, o.lng);
-    if (d0 < 80){ NAV.pending = false; NAV.idx = 0; NAV.lastCalc = Date.now(); say("Sei alla partenza, inizia la navigazione"); buzz(150); if (NAV.travel !== "piedi") startRec(true); }
+    if (d0 < 80){ NAV.pending = false; NAV.idx = 0; NAV.done = 0; NAV.proj = null; NAV.lastCalc = Date.now(); say("Sei alla partenza, inizia la navigazione"); buzz(150); if (NAV.travel !== "piedi") startRec(true); }
     else {
       $("#maneuver").classList.remove("off"); $("#mIcon").textContent = "⚐"; $("#mDist").textContent = fmtDist(d0);
       $("#mText").textContent = "Vai al punto di partenza" + (o.name ? " · " + o.name : "");
@@ -4588,27 +4640,29 @@ function navTick(p){
       drawRoute(); return;
     }
   }
-  // punto più vicino lungo il percorso (cerca vicino all'ultimo, poi ovunque)
-  let bi = NAV.idx, bd = Infinity;
-  const from = Math.max(0, NAV.idx - 5), to = Math.min(R.pts.length - 1, NAV.idx + 60);
-  for (let i = from; i <= to; i++){ const d = hav(p.lat, p.lng, R.pts[i][0], R.pts[i][1]); if (d < bd){ bd = d; bi = i; } }
-  if (bd > 60) for (let i = 0; i < R.pts.length; i++){ const d = hav(p.lat, p.lng, R.pts[i][0], R.pts[i][1]); if (d < bd){ bd = d; bi = i; } }
-  NAV.idx = bi;
+  // dove sei lungo il percorso: sul tratto (non sul punto) più vicino, solo in avanti, e con un corridoio largo quanto il canale
+  const pr = navProgress(p, R);
+  let bi = pr ? pr.i : NAV.idx, bd = pr ? pr.d : Infinity;
+  if (pr){ NAV.idx = pr.i; NAV.done = pr.along; NAV.proj = pr.q; }
   const toDest = Math.min(hav(p.lat, p.lng, NAV.dest.lat, NAV.dest.lng), R.end ? hav(p.lat, p.lng, R.end.lat, R.end.lng) : Infinity);   // in barca si arriva al punto d'acqua più vicino
   if (toDest < 30){
     if (!NAV.arrived){ NAV.arrived = true; say("Sei arrivato"); buzz([200, 100, 200]); if (REC && REC.auto) stopRec(); }
     $("#mIcon").textContent = "⚑"; $("#mDist").textContent = "Sei arrivato"; $("#mText").textContent = NAV.dest.name;
     $("#eta").textContent = "Arrivato"; $("#etaSub").textContent = NAV.dest.name; drawRoute(); return;
   }
-  if (bd > 70){
+  if (!pr){
+    // fuori dal corridoio: si ricalcola solo se resti fuori per qualche secondo (un salto del GPS non conta)
+    NAV.offSince = NAV.offSince || Date.now();
+    if (Date.now() - NAV.offSince < 7000){ drawRoute(); return; }
     $("#maneuver").classList.add("off"); $("#mIcon").textContent = "⟲"; $("#mDist").textContent = "Fuori percorso"; $("#mText").textContent = "Ricalcolo…";
     if (NAV.travel === "piedi"){
-      if (Date.now() - NAV.lastCalc > 15000){ NAV.lastCalc = Date.now(); say("Ricalcolo il percorso"); const me = NAV; walkRoute(p, NAV.dest).then(W => { if (NAV === me){ NAV.R = W; NAV.idx = 0; drawRoute(); } }); }
-    } else if (Date.now() - NAV.lastCalc > 8000){ NAV.lastCalc = Date.now(); NAV.R = computeRoute(p, NAV.dest); NAV.idx = 0; say("Ricalcolo il percorso"); drawRoute(); }
+      if (Date.now() - NAV.lastCalc > 15000){ NAV.lastCalc = Date.now(); say("Ricalcolo il percorso"); const me = NAV; walkRoute(p, NAV.dest).then(W => { if (NAV === me){ NAV.R = W; NAV.idx = 0; NAV.done = 0; NAV.proj = null; drawRoute(); } }); }
+    } else if (Date.now() - NAV.lastCalc > 8000){ NAV.lastCalc = Date.now(); NAV.R = navReroute(p, NAV.dest); NAV.idx = 0; NAV.done = 0; NAV.proj = null; NAV.offSince = 0; say("Ricalcolo il percorso"); drawRoute(); }
     return;
   }
+  NAV.offSince = 0;
   $("#maneuver").classList.remove("off");
-  const done = R.cum[bi], rest = Math.max(toDest, R.len - done);
+  const done = NAV.done != null ? NAV.done : R.cum[bi], rest = Math.max(toDest, R.len - done);
   const nx = R.steps.find(s => s.at > done + 5);
   if (nx){
     const dd = nx.at - done;
