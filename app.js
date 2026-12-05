@@ -13479,6 +13479,7 @@ function fsHub(){
   const attivi = FS.st.filter(s => (s.best || []).includes(m) && s.leg.c !== "rosso").length;
   $(".fsTop b").innerHTML = "🎣 Pesca in laguna"; FS.stack = []; FS.wire = fsHubWire;
   $("#fsBody").innerHTML = `<div id="fsHubG">
+    <button class="fsTile bz" data-go="bz"><span class="fsTi">🐟</span><b>Branzin: il momento perfetto</b><small>Marea, ora e meteo giusti · dove andare adesso o quando andare in un posto</small></button>
     <div class="fsBig">
       <button class="fsTile hot" data-go="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
       <button class="fsTile hot" data-go="cons"><span class="fsTi">🧭</span><b>Consigliere</b><small>Esca → posto → acqua: dove e cosa pescare</small></button>
@@ -13492,7 +13493,7 @@ function fsHub(){
     <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015) · licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
   fsHubWire();
 }
-function fsHubWire(){ document.querySelectorAll("#fsHubG [data-go]").forEach(b => b.onclick = () => { haptic(); ({ scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.go](); }); }
+function fsHubWire(){ document.querySelectorAll("#fsHubG [data-go]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.go](); }); }
 
 /* ---------- 1. Cosa ho preso? ---------- */
 function fsScan(){
@@ -13734,3 +13735,146 @@ function fsSchWire(id, focus){
   T.addEventListener("click", e => { if (Date.now() - fsGestDone < 700 && e.target.closest('[data-pm="nautica"]')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();
 var fsGestDone = 0;
+
+/* ---------- BRANZIN: il momento perfetto ----------
+   Punteggio ora per ora (prossimi 3 giorni) da marea del Comune, alba/tramonto, meteo Open-Meteo (pressione, vento, pioggia, nuvole) e stagione.
+   Regole di spinning: prime 2 ore di calante, cambio di luce, pressione che scende, acqua velata (consigli da mareecielo.it + guida). */
+const BZ_POSTI = [   // punti indicativi: controlla sempre divieti locali (zone del MOSE, canali navigabili)
+  { id: "nicolo", n: "Diga di San Nicolò (Lido)", t: "bocca", lat: 45.4195, lng: 12.4185, acc: "riva", ripar: 0, d: "Bocca di Lido: corrente forte sulla punta e lungo i massi." },
+  { id: "sabbioni", n: "Diga di Punta Sabbioni", t: "bocca", lat: 45.4365, lng: 12.4260, acc: "riva", ripar: 0, d: "Lato nord della bocca di Lido, i vortici a fine diga." },
+  { id: "alberoni", n: "Diga degli Alberoni", t: "bocca", lat: 45.3400, lng: 12.3290, acc: "riva", ripar: 0, d: "Bocca di Malamocco: acqua profonda e corrente sostenuta." },
+  { id: "sottomarina", n: "Diga di Sottomarina", t: "bocca", lat: 45.2290, lng: 12.3120, acc: "riva", ripar: 0, d: "Bocca di Chioggia: massi e corrente di marea." },
+  { id: "treporti", n: "Canale di Treporti, bordo velme", t: "velma", lat: 45.4570, lng: 12.4310, acc: "barca", ripar: 1, d: "Dove il canale profondo incontra la velma: il branzino aspetta sul ciglio." },
+  { id: "sanfelice", n: "Canale di San Felice", t: "velma", lat: 45.4740, lng: 12.4240, acc: "barca", ripar: 1, d: "Canale profondo tra velme e barene della laguna nord." },
+  { id: "serasmo", n: "Velme di Sant'Erasmo", t: "velma", lat: 45.4550, lng: 12.3870, acc: "barca", ripar: 1, d: "Bassi fondali che si svuotano con la calante: il pesce scende nei canali." },
+  { id: "liopiccolo", n: "Ghebi e canneti di Lio Piccolo", t: "canneto", lat: 45.4980, lng: 12.4760, acc: "barca", ripar: 2, d: "Ghebi stretti e canneti: si pesca dentro i rifugi con esche weedless." },
+  { id: "sile", n: "Foce del Silone (Portegrandi)", t: "foce", lat: 45.5350, lng: 12.4380, acc: "riva", ripar: 2, d: "Acqua dolce che entra: dopo la pioggia l'acqua velata attira il branzino." },
+  { id: "navi", n: "Briccole del Canale delle Navi", t: "canale", lat: 45.4370, lng: 12.3720, acc: "barca", ripar: 1, d: "Pali e briccole lungo il canale: solo in barca e fuori dal passaggio delle navi." } ];
+const BZ_T = { bocca: "Bocca di porto", velma: "Canale e velma", canneto: "Ghebi e canneti", foce: "Foce", canale: "Canale e briccole" };
+let BZ_WX = null, bzWxAt = 0;
+async function bzWx(){
+  if (BZ_WX && Date.now() - bzWxAt < 30 * 60000) return BZ_WX;
+  const j = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=45.43&longitude=12.36&hourly=pressure_msl,cloud_cover,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&past_days=1&forecast_days=4&timezone=Europe%2FRome", {}, 15000).then(r => r.json());
+  if (j && j.hourly){ const H = j.hourly; BZ_WX = H.time.map((t, i) => ({ ts: Date.parse(t), p: H.pressure_msl[i], cl: H.cloud_cover[i], r: H.precipitation[i], w: H.wind_speed_10m[i], wd: H.wind_direction_10m[i], g: H.wind_gusts_10m[i], tC: H.temperature_2m[i] })); bzWxAt = Date.now(); }
+  return BZ_WX;
+}
+function bzHour(ts){ if (!BZ_WX) return null; let best = null, bd = 4e6; for (const h of BZ_WX){ const d = Math.abs(h.ts - ts); if (d < bd){ bd = d; best = h; } } return bd < 3700e3 ? best : null; }
+// la marea in quel momento: fase, ore dal picco, escursione
+function bzTide(ts){
+  const a = tideAt(ts), b = tideAt(ts + 30 * 60000); if (a == null || b == null || !TFC) return null;
+  const P = TFC.pts, prev = [...P].reverse().find(p => p.ts <= ts), next = P.find(p => p.ts > ts);
+  const rate = b - a, amp = prev && next ? Math.abs(next.cm - prev.cm) : 50;
+  const ore = prev ? (ts - prev.ts) / 3600e3 : 9, oreNx = next ? (next.ts - ts) / 3600e3 : 9;
+  const fase = Math.abs(rate) < 1.2 || oreNx < .4 || ore < .4 ? "stanca" : rate < 0 ? "cala" : "sale";
+  return { cm: a, rate, amp, fase, ore, oreNx, prev, next };
+}
+function bzScore(ts, posto){
+  const T = bzTide(ts); if (!T) return null;
+  const why = [], d = new Date(ts), mese = d.getMonth() + 1, pl = posto || { t: "bocca", ripar: 0 };
+  // marea: le prime 2 ore di calante sono le migliori, poi la calante, poi la montante con corrente; la stanca è morta
+  let mt = T.fase === "stanca" ? .12 : T.fase === "cala" ? (T.ore <= 2.2 ? 1 : .78) : (pl.t === "bocca" ? .72 : pl.t === "foce" ? .62 : .5);
+  mt *= T.amp >= 80 ? 1 : T.amp >= 50 ? .9 : T.amp >= 30 ? .78 : .65;
+  why.push(T.fase === "stanca" ? ["marea", "Marea stanca: il pesce non si muove", 0] : T.fase === "cala" ? ["marea", T.ore <= 2.2 ? `Prime ore di calante (${Math.max(0, Math.round(T.ore * 10) / 10).toString().replace(".", ",")} h dal picco): il foraggio esce dalle velme` : "Marea che cala", T.ore <= 2.2 ? 2 : 1] : ["marea", "Marea che sale" + (pl.t === "bocca" ? ": buona corrente in bocca" : ""), 1]);
+  if (T.amp < 30) why.push(["marea", `Escursione piccola (${Math.round(T.amp)} cm): poca corrente`, 0]);
+  // luce: alba e tramonto; d'inverno anche le ore centrali
+  const st = sunTimes(d, 45.43, 12.36), dl = Math.min(Math.abs(ts - st.alba), Math.abs(ts - st.tramonto)) / 3600e3, notte = ts < st.alba || ts > st.tramonto, inverno = [11, 12, 1, 2].includes(mese);
+  const lt = dl <= 1 ? 1 : dl <= 2 ? .78 : notte ? .6 : inverno ? .7 : .35;
+  why.push(dl <= 1 ? ["luce", ts < st.alba + 2 * 3600e3 && Math.abs(ts - st.alba) < Math.abs(ts - st.tramonto) ? "Alba: cambio di luce" : "Tramonto: cambio di luce", 2] : notte ? ["luce", "Notte", 1] : inverno ? ["luce", "Ore centrali d'inverno: rendono anche queste", 1] : ["luce", "Pieno giorno: il momento più difficile", 0]);
+  // meteo: pressione che scende, vento giusto, acqua velata dopo la pioggia
+  const h = bzHour(ts), h3 = bzHour(ts - 3 * 3600e3); let wx = .6, torb = false;
+  if (h){
+    const dp = h3 ? h.p - h3.p : 0, pf = dp <= -1.5 ? 1 : dp <= -.5 ? .82 : dp < .8 ? .58 : .42;
+    const rip = pl.ripar || 0, w = h.w - rip * 6, wf = h.g > 50 ? .12 : w > 32 ? .3 : w > 22 ? .68 : w >= 7 ? 1 : .82;
+    let rain = 0; BZ_WX.forEach(x => { if (x.ts <= ts && x.ts > ts - 24 * 3600e3) rain += x.r || 0; }); torb = rain >= 3;
+    wx = Math.min(1, pf * .55 + wf * .45 + (torb && (pl.t === "foce" || pl.t === "bocca" || pl.t === "canneto") ? .1 : 0) + (!notte && h.cl > 75 ? .05 : 0));
+    why.push(["meteo", dp <= -.5 ? `Pressione in calo (${dp.toFixed(1).replace(".", ",")} hPa in 3 ore): si attiva` : dp >= .8 ? "Pressione in salita: pesce più svogliato" : "Pressione stabile", dp <= -.5 ? 2 : dp >= .8 ? 0 : 1]);
+    why.push(["meteo", `Vento ${Math.round(h.w)} km/h ${ventoNome(h.wd)}${h.g - h.w >= 12 ? ", raffiche " + Math.round(h.g) : ""}${wf <= .3 ? ": troppo forte, pericoloso" : wf < 1 && h.w > 22 ? ": forte" : wf === 1 ? ": acqua increspata, bene" : ""}`, wf >= 1 ? 2 : wf >= .68 ? 1 : 0]);
+    if (torb) why.push(["meteo", `Acqua velata dopo la pioggia (${Math.round(rain)} mm in 24 h)`, 2]);
+    if (!notte && h.cl > 75) why.push(["meteo", "Cielo coperto: luce bassa", 2]);
+  }
+  // stagione
+  const sf = [10, 11, 12, 1, 2, 3].includes(mese) ? 1 : [7, 8].includes(mese) ? .62 : .8;
+  if (sf === 1) why.push(["stagione", "Stagione migliore (ottobre–marzo)", 2]);
+  const sc = Math.round(100 * Math.pow(mt, .36) * Math.pow(lt, .26) * Math.pow(wx, .24) * Math.pow(sf, .14));
+  return { sc, ts, T, why, torb, notte, luce: dl <= 1, wind: h ? h.w : null, h };
+}
+const bzLbl = s => s >= 80 ? ["Perfetto", "#22c55e"] : s >= 65 ? ["Buono", "#a3e635"] : s >= 48 ? ["Così così", "#facc15"] : ["Lascia stare", "#ef4444"];
+// che esca usare in quelle condizioni (consigli di spinning in laguna)
+function bzEsca(r, pl){
+  const L = [];
+  if (pl && pl.t === "canneto") L.push(["Soft bait weedless", "per entrare nei canneti e nei ghebi senza incagliarti"]);
+  if (r.luce || r.notte || (r.h && r.h.cl > 75)) L.push(["Topwater (WTD o popper)", "con poca luce o se vedi cacciate in superficie"]);
+  if (r.wind != null && r.wind > 14) L.push(["Hard bait long casting / jerkbait", "col vento in faccia, per coprire tanta acqua"]);
+  if (r.torb) L.push(["Colori bianco pieno, giallo fluo o firetiger", "nell'acqua velata si vedono di più"]);
+  else L.push(["Livree naturali: cefalo o alice", "nell'acqua chiara"]);
+  if (pl && (pl.t === "velma" || pl.t === "canale")) L.push(["Jerkbait sotto i 10 g", "lungo il ciglio tra canale e velma; prova prima come galleggia: in laguna affonda più che in mare"]);
+  return L.slice(0, 3);
+}
+function bzRing(sc, size){ const [l, c] = bzLbl(sc); return `<div class="bzRing" style="--s:${sc};--c:${c};--z:${size || 120}px"><b>${sc}</b><small>${l}</small></div>`; }
+function bzWhy(r){ return `<ul class="bzWhy">${r.why.map(([k, t, v]) => `<li class="v${v}">${esc(t)}</li>`).join("")}</ul>`; }
+const bzOra = ts => new Date(ts).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+// le ore dei prossimi 3 giorni (ogni 30 minuti) con il punteggio
+function bzSerie(pl){ const out = [], t0 = Math.ceil(Date.now() / 1800e3) * 1800e3; for (let t = t0; t < t0 + 72 * 3600e3; t += 1800e3){ const r = bzScore(t, pl); if (r) out.push(r); } return out; }
+function bzFinestre(S, n){   // le migliori finestre (picchi separati da almeno 3 ore)
+  const ord = S.slice().sort((a, b) => b.sc - a.sc), out = [];
+  for (const r of ord){ if (out.length >= n) break; if (out.some(o => Math.abs(o.ts - r.ts) < 3 * 3600e3)) continue; out.push(r); }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+async function fsBranzin(){
+  FS.focus = 3;
+  fsView("Branzin: il momento perfetto", `<p class="fsLoad">Leggo marea, meteo e luce…</p>`, null);
+  try{ await Promise.all([loadForecast(), bzWx()]); }catch(e){}
+  if (!TFC){ fsSwap(`<p class="fsLoad">Mi manca la previsione della marea: riprova quando c'è connessione.</p>`); return; }
+  bzPaint("dove", 0);
+}
+function bzPaint(mode, slot, pid){
+  const now = bzScore(Date.now(), null), s = FS.by["dicentrarchus-labrax"];
+  // momenti da scegliere per "Dove vado?"
+  const st0 = sunTimes(new Date(), 45.43, 12.36), st1 = sunTimes(new Date(Date.now() + 864e5), 45.43, 12.36);
+  const tram = st0.tramonto > Date.now() ? st0.tramonto : st1.tramonto, alba = st0.alba > Date.now() ? st0.alba : st1.alba;
+  const best = bzFinestre(bzSerie(null), 1)[0];
+  const SLOT = [["Adesso", Date.now()], ["Tra 3 ore", Date.now() + 3 * 3600e3], ["Al tramonto", tram], ["All'alba", alba]].concat(best ? [["⭐ Il migliore", best.ts]] : []);
+  let body = "";
+  if (mode === "dove"){
+    const ts = SLOT[slot] ? SLOT[slot][1] : Date.now();
+    const L = BZ_POSTI.map(p => ({ p, r: bzScore(ts, p) })).filter(x => x.r).sort((a, b) => b.r.sc - a.r.sc);
+    body = `<div class="fsSeg wrap">${SLOT.map(([n], i) => `<button class="${i === slot ? "on" : ""}" data-sl="${i}">${n}</button>`).join("")}</div>
+      <p class="fsHint">${esc(bzOra(ts))} · i posti dal migliore</p>
+      ${L.length ? L.map(({ p, r }, i) => `<div class="bzPl${i === 0 ? " top" : ""}">${bzRing(r.sc, 64)}<div class="bzPlT"><b>${esc(p.n)}</b><small>${BZ_T[p.t]} · ${p.acc === "barca" ? "in barca" : "da riva"}</small><p>${esc(p.d)}</p>
+        <details><summary>Perché e con cosa</summary>${bzWhy(r)}<ul class="bzEsca">${bzEsca(r, p).map(([a, b]) => `<li><b>${esc(a)}</b> ${esc(b)}</li>`).join("")}</ul></details>
+        <div class="fsRow"><button class="fsBtn ghost" data-when="${p.id}">Quando andarci</button><button class="fsBtn" data-go="${p.id}">Portami qui</button></div></div></div>`).join("")
+        : `<p class="fsHint">Per quell'ora non ho la previsione della marea.</p>`}`;
+  } else {
+    const pl = BZ_POSTI.find(p => p.id === pid) || BZ_POSTI[0], S = bzSerie(pl), W = bzFinestre(S, 3);
+    const max = Math.max(...S.map(r => r.sc), 1);
+    body = `<div class="bzPick">${BZ_POSTI.map(p => `<button class="${p.id === pl.id ? "on" : ""}" data-pl="${p.id}">${esc(p.n)}</button>`).join("")}</div>
+      <p class="fsHint">${BZ_T[pl.t]} · ${esc(pl.d)}</p>
+      <div class="bzTl" id="bzTl">${S.map((r, i) => { const d = new Date(r.ts), nd = d.getHours() === 0 && d.getMinutes() === 0;
+        return `<i data-i="${i}" class="${nd ? "nd" : ""}${r.luce ? " lu" : ""}" style="--h:${Math.max(4, r.sc)}%;--c:${bzLbl(r.sc)[1]}"></i>`; }).join("")}</div>
+      <div class="bzDays">${S.map((r, i) => { const d = new Date(r.ts); return `<span>${i === 0 || (d.getHours() === 12 && d.getMinutes() === 0) ? `<em>${i === 0 ? "ora" : d.toLocaleDateString("it-IT", { weekday: "short" })}</em>` : ""}</span>`; }).join("")}</div>
+      <p class="bzLeg"><i class="lu"></i> alba e tramonto · tocca una barra per i dettagli</p><div id="bzDet"></div>
+      <h4>Le 3 finestre migliori</h4>${W.map(r => `<div class="bzWin">${bzRing(r.sc, 58)}<div><b>${esc(bzOra(r.ts))}</b><small>marea ${r.T.fase === "cala" ? "che cala" : r.T.fase === "sale" ? "che sale" : "stanca"}${r.wind != null ? " · vento " + Math.round(r.wind) + " km/h" : ""}</small>${bzWhy({ why: r.why.filter(w => w[2] === 2) })}</div></div>`).join("")}
+      <div class="fsRow"><button class="fsBtn" data-go="${pl.id}">Portami qui</button></div>`;
+  }
+  const html = `<div class="bzNow">${now ? bzRing(now.sc, 116) : ""}<div><b>Adesso in laguna</b>${now ? bzWhy({ why: now.why.slice(0, 4) }) : "<p class='fsHint'>Marea non disponibile</p>"}</div></div>
+    <div class="fsSeg"><button class="${mode === "dove" ? "on" : ""}" data-m="dove">📍 Dove vado?</button><button class="${mode === "quando" ? "on" : ""}" data-m="quando">🕰️ Quando vado?</button></div>
+    ${body}
+    <details class="bzGear"><summary>🎣 Attrezzatura da spinning in laguna</summary><ul>
+      <li>Canna 7'–7'6", 5–21 g, azione veloce</li><li>Mulinello 2500–3000 con frizione fluida</li><li>Trecciato sottile (PE 0,6–0,8) e finale in fluorocarbon 0,22–0,25 lungo almeno 1,5 m</li>
+      <li>Niente cavetto d'acciaio e niente fili grossi: si vedono e fanno rumore</li><li>Recupero a jerk: conta l'inganno, non la forza</li></ul></details>
+    <p class="fsSrc">Taglia minima del branzino: 25 cm · massimo 5 kg di pesce al giorno. Punteggio indicativo da marea del Comune, meteo Open-Meteo, alba e tramonto. Consigli di spinning da mareecielo.it. I punti sono indicativi: rispetta i divieti (zone del MOSE, canali navigabili) e non uscire con vento forte.</p>`;
+  const wire = () => {
+    document.querySelectorAll("#fsBody [data-m]").forEach(b => b.onclick = () => { haptic(); bzPaint(b.dataset.m, 0, pid); });
+    document.querySelectorAll("#fsBody [data-sl]").forEach(b => b.onclick = () => { haptic(); bzPaint("dove", +b.dataset.sl); });
+    document.querySelectorAll("#fsBody [data-pl]").forEach(b => b.onclick = () => { haptic(); bzPaint("quando", 0, b.dataset.pl); });
+    document.querySelectorAll("#fsBody [data-when]").forEach(b => b.onclick = () => { haptic(); bzPaint("quando", 0, b.dataset.when); });
+    document.querySelectorAll("#fsBody [data-go]").forEach(b => b.onclick = () => { const p = BZ_POSTI.find(x => x.id === b.dataset.go); if (!p) return; fsClose();
+      try{ if (cvAway("nautica")) return cvGo("nautica", "azione=vai&lat=" + p.lat + "&lng=" + p.lng); setMode("nautica"); PLAN = null; openPlan({ name: p.n, lat: p.lat, lng: p.lng }); }catch(e){} });
+    const tl = $("#bzTl"); if (tl){ const pl = BZ_POSTI.find(p => p.id === pid) || BZ_POSTI[0], S = bzSerie(pl);
+      const show = i => { const r = S[i]; if (!r) return; tl.querySelectorAll("i").forEach((x, k) => x.classList.toggle("sel", k === i));
+        $("#bzDet").innerHTML = `<div class="bzWin">${bzRing(r.sc, 58)}<div><b>${esc(bzOra(r.ts))}</b><small>marea ${Math.round(r.T.cm)} cm, ${r.T.fase === "cala" ? "cala" : r.T.fase === "sale" ? "sale" : "stanca"}</small>${bzWhy(r)}<ul class="bzEsca">${bzEsca(r, pl).map(([a, b]) => `<li><b>${esc(a)}</b> ${esc(b)}</li>`).join("")}</ul></div></div>`; };
+      const pick = e => { const x = e.target.closest("i[data-i]") || document.elementFromPoint(e.clientX, (tl.getBoundingClientRect().bottom - 10)); if (x && x.dataset && x.dataset.i) show(+x.dataset.i); };
+      tl.addEventListener("pointerdown", pick); tl.addEventListener("pointermove", e => { if (e.buttons) pick(e); }); show(0); }
+  };
+  fsSwap(html, wire);
+}
