@@ -6106,6 +6106,7 @@ const BOAT_CAT = [
   ["Brube (Floating Dreams)", "Topa Bacan 6 (6,00 m)", "Topa", 6.0, 1.8, 500, 60, 100, 0],
   ["Brube (Floating Dreams)", "Topa Bacan 7 (6,74 m)", "Topa", 6.74, 1.8, 600, 60, 100, 0],
   ["Brube (Floating Dreams)", "Paugo (4,80 m)", "Sanpierota", 4.8, 1.63, 300, 25, 90, 0],
+  ["Gobbi", "Gobbi 21 Sport (6,00 m)", "Motoscafo", 6.0, 2.0, 1620, 50, 150, 200],   // anni '80, entrofuoribordo Volvo Penta
   ["Acquaviva (Aquaviva)", "Acquaviva 635 (6,40 m)", "Altro", 6.4, 2.3, 700, 50, 150, 0],
   ["Zaniboni (Ghibli)", "Ghibli Junior (4,50 m)", "Barchino", 4.5, 2.0, 400, 30, 110, 0],
   ["Tradizionale veneziana", "Topa", "Topa", 7.0, 2.2, 900, 35, 110, 40],
