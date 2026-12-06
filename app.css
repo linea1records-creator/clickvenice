@@ -1458,6 +1458,7 @@
   /* icone delle stazioni: fondo bianco, disegno nero */
   .stz i{background:#fff;border:2px solid #111}
   .stz svg{stroke:#111}
+  .stz-stadio i{background:linear-gradient(135deg,#f07d00 50%,#0b8a3e 50%);border-color:#111} .stz-stadio svg{stroke:#fff}   /* Penzo resta arancio e verde */
   #modeHint{background:#111;color:#fff} #gToast{background:#111;color:#fff}
   /* schei e tesori visibili a tutti, anche fuori dal videogioco */
   /* negozio e gioca accanto all'avatar nel videogioco */
