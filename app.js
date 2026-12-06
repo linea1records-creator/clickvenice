@@ -13475,7 +13475,9 @@ function fsOpen(){
   $("#fsX").onclick = fsClose;
   fsLoad().then(fsHub).catch(() => { $("#fsBody").innerHTML = `<p class="fsLoad">Non riesco a caricare i pesci: controlla la connessione.</p>`; });
 }
-function fsClose(){ const F = $("#fish"); if (F) F.classList.add("hidden"); document.body.classList.remove("fishOn"); const r = $("#fsRul"); if (r) r.remove(); haptic(); }
+function fsClose(){ const F = $("#fish"); if (F) F.classList.add("hidden"); document.body.classList.remove("fishOn");
+  try{ window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; if (map) map.resize(); }catch(e){}   // la pagina torna al suo posto
+  const r = $("#fsRul"); if (r) r.remove(); haptic(); }
 // navigazione interna: ogni vista si mette in pila, "‹" torna a quella prima
 // ogni vista ha la sua funzione che collega i tasti: tornando indietro si rimette l'HTML e si ricollegano
 function fsView(title, html, wire){
@@ -13492,21 +13494,21 @@ function fsHub(){
   const attivi = FS.st.filter(s => (s.best || []).includes(m) && s.leg.c !== "rosso").length;
   $(".fsTop b").innerHTML = "🎣 Pesca in laguna"; FS.stack = []; FS.wire = fsHubWire;
   $("#fsBody").innerHTML = `<div id="fsHubG">
-    <button class="fsTile bz" data-go="bz"><span class="fsTi">🐟</span><b>Branzin: il momento perfetto</b><small>Marea, ora e meteo giusti · dove andare adesso o quando andare in un posto</small></button>
+    <button class="fsTile bz" data-fsgo="bz"><span class="fsTi">🐟</span><b>Branzin: il momento perfetto</b><small>Marea, ora e meteo giusti · dove andare adesso o quando andare in un posto</small></button>
     <div class="fsBig">
-      <button class="fsTile hot" data-go="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
-      <button class="fsTile hot" data-go="cons"><span class="fsTi">🧭</span><b>Consigliere</b><small>Esca → posto → acqua: dove e cosa pescare</small></button>
+      <button class="fsTile hot" data-fsgo="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
+      <button class="fsTile hot" data-fsgo="cons"><span class="fsTi">🧭</span><b>Consigliere</b><small>Esca → posto → acqua: dove e cosa pescare</small></button>
     </div>
-    <button class="fsRulBtn" data-go="rul">📏 Righello sullo schermo</button>
+    <button class="fsRulBtn" data-fsgo="rul">📏 Righello sullo schermo</button>
     <div class="fsSmall">
-      <button class="fsTile" data-go="clock"><span class="fsTi">🕰️</span><b>Orologio biologico</b><small>${FS_MESI[m - 1]} · ${attivi} attivi${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</small></button>
-      <button class="fsTile" data-go="alb"><span class="fsTi">📒</span><b>Album della laguna</b><small>${n} di ${FS.st.length} presi</small></button>
-      <button class="fsTile" data-go="cook"><span class="fsTi">🍳</span><b>Dal secchio alla padella</b><small>Cucina veneziana del pescato</small></button>
+      <button class="fsTile" data-fsgo="clock"><span class="fsTi">🕰️</span><b>Orologio biologico</b><small>${FS_MESI[m - 1]} · ${attivi} attivi${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</small></button>
+      <button class="fsTile" data-fsgo="alb"><span class="fsTi">📒</span><b>Album della laguna</b><small>${n} di ${FS.st.length} presi</small></button>
+      <button class="fsTile" data-fsgo="cook"><span class="fsTi">🍳</span><b>Dal secchio alla padella</b><small>Cucina veneziana del pescato</small></button>
     </div>
     <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015) · licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
   fsHubWire();
 }
-function fsHubWire(){ document.querySelectorAll("#fsHubG [data-go]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.go](); }); }
+function fsHubWire(){ document.querySelectorAll("#fsHubG [data-fsgo]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.fsgo](); }); }
 
 /* ---------- 1. Cosa ho preso? ---------- */
 function fsScan(){
@@ -13643,7 +13645,8 @@ function fsClock(mSel, inner){
     ${m === now && td ? `<div class="fsTideB">🌊 Adesso la marea ${td === "stanca" ? "è stanca" : td === "sale" ? "sale" : "cala"}${marea.length ? ": mangiano di più " + marea.slice(0, 5).map(s => esc(fsName(s))).join(", ") : ""}</div>` : ""}
     ${sec("🔥 Attivi, periodo migliore", attivi, "hot")}${sec("✅ Ci sono", ci, "")}${sec("⬆️ In arrivo il mese prossimo", arr, "in")}${sec("⬇️ In uscita", usc, "out")}`;
   const wire = () => { document.querySelectorAll(".fsMonths button").forEach(b => b.onclick = () => { haptic(); fsClock(+b.dataset.m, true); });
-    const on = document.querySelector(".fsMonths .on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); };
+    // centra il mese scorrendo solo la sua fila (scrollIntoView spostava tutta la pagina e, chiudendo Pesca, la mappa restava fuori schermo)
+    const on = document.querySelector(".fsMonths .on"), row = on && on.parentElement; if (row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; };
   if (inner) fsSwap(html, wire); else fsView("Orologio biologico", html, wire);
 }
 function fsMesiTxt(L){ if (!L || !L.length) return ""; if (L.length === 12) return "tutto l'anno";
@@ -13855,7 +13858,7 @@ function bzPaint(mode, slot, pid){
       <p class="fsHint">${esc(bzOra(ts))} · i posti dal migliore</p>
       ${L.length ? L.map(({ p, r }, i) => `<div class="bzPl${i === 0 ? " top" : ""}">${bzRing(r.sc, 64)}<div class="bzPlT"><b>${esc(p.n)}</b><small>${BZ_T[p.t]} · ${p.acc === "barca" ? "in barca" : "da riva"}</small><p>${esc(p.d)}</p>
         <details><summary>Perché e con cosa</summary>${bzWhy(r)}<ul class="bzEsca">${bzEsca(r, p).map(([a, b]) => `<li><b>${esc(a)}</b> ${esc(b)}</li>`).join("")}</ul></details>
-        <div class="fsRow"><button class="fsBtn ghost" data-when="${p.id}">Quando andarci</button><button class="fsBtn" data-go="${p.id}">Portami qui</button></div></div></div>`).join("")
+        <div class="fsRow"><button class="fsBtn ghost" data-when="${p.id}">Quando andarci</button><button class="fsBtn" data-fsgo="${p.id}">Portami qui</button></div></div></div>`).join("")
         : `<p class="fsHint">Per quell'ora non ho la previsione della marea.</p>`}`;
   } else {
     const pl = BZ_POSTI.find(p => p.id === pid) || BZ_POSTI[0], S = bzSerie(pl), W = bzFinestre(S, 3);
@@ -13867,7 +13870,7 @@ function bzPaint(mode, slot, pid){
       <div class="bzDays">${S.map((r, i) => { const d = new Date(r.ts); return `<span>${i === 0 || (d.getHours() === 12 && d.getMinutes() === 0) ? `<em>${i === 0 ? "ora" : d.toLocaleDateString("it-IT", { weekday: "short" })}</em>` : ""}</span>`; }).join("")}</div>
       <p class="bzLeg"><i class="lu"></i> alba e tramonto · tocca una barra per i dettagli</p><div id="bzDet"></div>
       <h4>Le 3 finestre migliori</h4>${W.map(r => `<div class="bzWin">${bzRing(r.sc, 58)}<div><b>${esc(bzOra(r.ts))}</b><small>marea ${r.T.fase === "cala" ? "che cala" : r.T.fase === "sale" ? "che sale" : "stanca"}${r.wind != null ? " · vento " + Math.round(r.wind) + " km/h" : ""}</small>${bzWhy({ why: r.why.filter(w => w[2] === 2) })}</div></div>`).join("")}
-      <div class="fsRow"><button class="fsBtn" data-go="${pl.id}">Portami qui</button></div>`;
+      <div class="fsRow"><button class="fsBtn" data-fsgo="${pl.id}">Portami qui</button></div>`;
   }
   const html = `<div class="bzNow">${now ? bzRing(now.sc, 116) : ""}<div><b>Adesso in laguna</b>${now ? bzWhy({ why: now.why.slice(0, 4) }) : "<p class='fsHint'>Marea non disponibile</p>"}</div></div>
     <div class="fsSeg"><button class="${mode === "dove" ? "on" : ""}" data-m="dove">📍 Dove vado?</button><button class="${mode === "quando" ? "on" : ""}" data-m="quando">🕰️ Quando vado?</button></div>
@@ -13881,7 +13884,7 @@ function bzPaint(mode, slot, pid){
     document.querySelectorAll("#fsBody [data-sl]").forEach(b => b.onclick = () => { haptic(); bzPaint("dove", +b.dataset.sl); });
     document.querySelectorAll("#fsBody [data-pl]").forEach(b => b.onclick = () => { haptic(); bzPaint("quando", 0, b.dataset.pl); });
     document.querySelectorAll("#fsBody [data-when]").forEach(b => b.onclick = () => { haptic(); bzPaint("quando", 0, b.dataset.when); });
-    document.querySelectorAll("#fsBody [data-go]").forEach(b => b.onclick = () => { const p = BZ_POSTI.find(x => x.id === b.dataset.go); if (!p) return; fsClose();
+    document.querySelectorAll("#fsBody [data-fsgo]").forEach(b => b.onclick = () => { const p = BZ_POSTI.find(x => x.id === b.dataset.fsgo); if (!p) return; fsClose();
       try{ if (cvAway("nautica")) return cvGo("nautica", "azione=vai&lat=" + p.lat + "&lng=" + p.lng); setMode("nautica"); PLAN = null; openPlan({ name: p.n, lat: p.lat, lng: p.lng }); }catch(e){} });
     const tl = $("#bzTl"); if (tl){ const pl = BZ_POSTI.find(p => p.id === pid) || BZ_POSTI[0], S = bzSerie(pl);
       const show = i => { const r = S[i]; if (!r) return; tl.querySelectorAll("i").forEach((x, k) => x.classList.toggle("sel", k === i));
