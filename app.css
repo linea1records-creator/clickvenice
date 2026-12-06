@@ -2446,3 +2446,50 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 /* iPhone: tenendo premuti i tasti in basso non deve selezionare il testo né aprire il menu (serve al gesto della canna su Naviga) */
 #tabs,#tabs *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #tabs img{-webkit-user-drag:none;pointer-events:none}
+
+/* ---------- Piazzale Roma: autostazione vivace ---------- */
+#prPg{position:fixed;inset:0;z-index:3600;background:#f4f6fb;color:#111;display:flex;flex-direction:column;overflow:hidden;font-family:inherit}
+#prPg.hidden{display:none}
+.prHero{position:relative;height:150px;flex:none;background:linear-gradient(180deg,#ffb347 0%,#ff7a59 45%,#e4002b 100%);overflow:hidden;padding-top:var(--safe-t)}
+.prSky i{position:absolute;width:70px;height:22px;border-radius:20px;background:rgba(255,255,255,.55);animation:prCloud 26s linear infinite}
+.prSky i::before{content:"";position:absolute;left:14px;top:-10px;width:30px;height:24px;border-radius:50%;background:inherit}
+.prSky i:nth-child(1){top:calc(16px + var(--safe-t));left:-80px} .prSky i:nth-child(2){top:calc(46px + var(--safe-t));left:-80px;animation-duration:38s;animation-delay:-14s;transform:scale(.7)} .prSky i:nth-child(3){top:calc(26px + var(--safe-t));left:-80px;animation-duration:31s;animation-delay:-24s}
+@keyframes prCloud{to{left:110%}}
+.prRoad{position:absolute;left:0;right:0;bottom:0;height:30px;background:#2b2b2b;border-top:3px solid #555}
+.prRoad::after{content:"";position:absolute;left:0;right:0;top:13px;height:3px;background:repeating-linear-gradient(90deg,#ffd54a 0 22px,transparent 22px 44px);animation:prLane 1s linear infinite}
+@keyframes prLane{to{background-position:-44px 0}}
+.prBus{position:absolute;bottom:14px;left:-80px;width:74px;z-index:1;animation:prDrive 9s linear infinite} .prBus svg{display:block;width:100%;height:auto;animation:prBob .5s ease-in-out infinite alternate}
+.prBus.b2{animation-delay:-4.5s;width:62px;filter:hue-rotate(200deg)}
+@keyframes prDrive{to{left:110%}} @keyframes prBob{to{transform:translateY(-1.5px)}}
+@media (prefers-reduced-motion:reduce){.prSky i,.prBus,.prBus svg,.prRoad::after{animation:none}.prBus{left:20px}.prBus.b2{display:none}}
+.prX{position:absolute;right:12px;top:calc(10px + var(--safe-t));z-index:2;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:17px;font-weight:800}
+.prTit{position:absolute;left:16px;top:calc(18px + var(--safe-t));z-index:2;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.35)}
+.prTit small{display:block;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.95}
+.prTit b{display:block;font-size:30px;font-weight:900;line-height:1.05}
+.prTit span{display:inline-block;margin-top:4px;font-size:13px;font-weight:800;background:rgba(0,0,0,.3);padding:2px 9px;border-radius:99px;font-variant-numeric:tabular-nums}
+.prTabs{display:flex;gap:8px;padding:12px 14px 6px;flex:none}
+.prTabs button{flex:1;padding:10px;border-radius:14px;border:0;background:#fff;color:#444;font:inherit;font-weight:800;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.prTabs button.on{background:#e4002b;color:#fff;box-shadow:0 4px 12px rgba(228,0,43,.35)}
+.prChips{display:flex;gap:6px;padding:4px 14px 8px;overflow-x:auto;flex:none;scrollbar-width:none} .prChips::-webkit-scrollbar{display:none}
+.prChips button{flex:none;display:flex;align-items:center;gap:5px;padding:7px 12px;border-radius:99px;border:1.5px solid #e1e4ea;background:#fff;color:#333;font:inherit;font-size:13px;font-weight:700}
+.prChips button svg,.prLine svg,.prSpin svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.prChips button.on{background:#111;color:#fff;border-color:#111}
+.prList{flex:1;overflow-y:auto;padding:0 14px 10px}
+.prSec{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#7a808a;margin:10px 2px 6px}
+.prRow{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:9px 10px;margin-bottom:7px;box-shadow:0 1px 4px rgba(0,0,0,.06);border-left:5px solid var(--lc)}
+.prRow.big{padding:13px 12px;box-shadow:0 4px 14px rgba(0,0,0,.09)}
+.prLine{flex:none;min-width:54px;display:flex;align-items:center;justify-content:center;gap:4px;background:var(--lc);color:#fff;border-radius:10px;padding:6px 8px}
+.prLine b{font-size:16px;font-weight:900} .prRow.big .prLine{min-width:62px;padding:9px 8px} .prRow.big .prLine b{font-size:19px}
+.prDest{flex:1;min-width:0;display:flex;flex-direction:column} .prDest b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .prDest small{color:#7a808a;font-size:12px}
+.prRow.big .prDest b{font-size:16.5px}
+.prMin{flex:none;text-align:center;min-width:48px;display:flex;flex-direction:column;align-items:center;line-height:1}
+.prMin b{font-size:20px;font-weight:900;color:#111;font-variant-numeric:tabular-nums} .prMin small{font-size:11px;color:#7a808a;font-weight:700;margin-top:2px}
+.prRow.big .prMin b{font-size:24px}
+.prMin b.now{font-size:13px;color:#fff;background:#00a650;padding:5px 8px;border-radius:99px;animation:prPulse 1s ease-in-out infinite alternate}
+@keyframes prPulse{to{transform:scale(1.08)}}
+.prMsg{padding:40px 10px;text-align:center;color:#7a808a;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:10px}
+.prSpin{color:#e4002b;animation:prBob .4s ease-in-out infinite alternate} .prSpin svg{width:34px;height:34px}
+.prFoot{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px calc(10px + var(--safe-b));background:#fff;border-top:1px solid #e8ebf0}
+.prBuy{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#e4002b;color:#fff;font-weight:800;font-size:14px;text-decoration:none}
+.prBuy.alt{background:#2f5bea} .prNav{padding:11px 14px;border-radius:12px;border:0;background:#111;color:#fff;font:inherit;font-weight:800;font-size:14px}
+.prFoot p{flex-basis:100%;margin:0;font-size:11px;color:#7a808a;text-align:center}

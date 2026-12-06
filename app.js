@@ -8742,7 +8742,7 @@ function addStations(){
   if (STZ_MK.length || !map) return;
   STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz stz-" + st.k;
     el.innerHTML = `<i><svg viewBox="0 0 24 24">${st.ic}</svg></i><span>${st.n}</span>`;
-    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "treni" || (st.k === "bus" && st.luogo !== "proma")) openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
+    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo === "proma") openProma(st); else if (st.k === "treni" || st.k === "bus") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
 // tabellone come quello vero della stazione: fondo nero, scritte giallo ambra, colonne fisse
@@ -8825,6 +8825,63 @@ async function trainStops(d){
 }
 function closeBoard(){ $("#board").classList.add("hidden"); clearInterval(stzTimer); const p = $("#bdStops"); if (p) p.remove(); }
 setInterval(() => { const c = $("#bdClock"); if (c && !$("#board").classList.contains("hidden")) c.textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }, 1000);
+/* ---------- Piazzale Roma: autostazione vivace, bus e tram ACTV con il conto alla rovescia ---------- */
+const PR_COL = ["#e4002b", "#ff7a00", "#f5b800", "#00a650", "#00a3e0", "#2f5bea", "#8e44ad", "#e83e8c", "#00b3a4", "#7cb800"];
+const prCol = l => { if (/^PM/i.test(l)) return "#111"; if (/^T\d/i.test(l)) return "#e4002b"; if (/^N/i.test(l)) return "#1b2a6b"; if (/^5$/.test(l)) return "#2f5bea";
+  let h = 0; for (const c of String(l)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PR_COL[h % PR_COL.length]; };
+const prCat = c => /^PM/i.test(c.linea) ? "pm" : /^T\d/i.test(c.linea) ? "tram" : /^N/i.test(c.linea) ? "notte" : /aeroporto|marco polo/i.test(c.luogo) ? "aereo" : "bus";
+const PR_IC = {
+  bus: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v2.5M17 18v2.5M8 6.5h8"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/></svg>',
+  tram: '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="3"/><path d="M8 3h8M12 3v3M5 12h14M8 18l-2 3M16 18l2 3"/><circle cx="9" cy="15" r=".9"/><circle cx="15" cy="15" r=".9"/></svg>',
+  pm: '<svg viewBox="0 0 24 24"><path d="M2 7h20"/><rect x="5" y="9" width="14" height="9" rx="2"/><path d="M12 7v2M8 12h3M13 12h3"/><path d="M3 21h18"/></svg>',
+  aereo: '<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.4.7 1.4 1.5v5.6l7.6 4.6v2l-7.6-2.3v4.7l2.2 1.6v1.5L12 20.8l-3.6.9v-1.5l2.2-1.6v-4.7L3 16.2v-2l7.6-4.6V4c0-.8.6-1.5 1.4-1.5z"/></svg>',
+  notte: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>' };
+const PR = { verso: "partenze", f: "tutti", timer: null, j: null };
+function openProma(st){
+  let P = $("#prPg"); if (!P){ P = document.createElement("div"); P.id = "prPg"; document.body.appendChild(P); }
+  P.innerHTML = `<div class="prHero"><div class="prSky"><i></i><i></i><i></i></div><div class="prRoad"><span class="prBus">${PR_BUS}</span><span class="prBus b2">${PR_BUS}</span></div>
+      <button class="prX" id="prX" aria-label="Chiudi">✕</button><div class="prTit"><small>Autostazione · ACTV</small><b>Piazzale Roma</b><span id="prClk">--:--</span></div></div>
+    <div class="prTabs"><button data-pv="partenze">Partenze</button><button data-pv="arrivi">Arrivi</button></div>
+    <div class="prChips" id="prChips">${[["tutti", "Tutti"], ["bus", "Bus"], ["tram", "Tram"], ["aereo", "Aeroporto"], ["pm", "People Mover"], ["notte", "Notturni"]].map(([k, n]) => `<button data-pf="${k}">${k !== "tutti" ? PR_IC[k] : ""}${n}</button>`).join("")}</div>
+    <div class="prList" id="prList"><div class="prMsg"><span class="prSpin">${PR_IC.bus}</span>Carico gli orari…</div></div>
+    <div class="prFoot"><a class="prBuy" href="https://actv.avmspa.it/" target="_blank" rel="noopener">🎟️ Biglietti ACTV</a><a class="prBuy alt" href="https://www.atvo.it/" target="_blank" rel="noopener">🛫 ATVO aeroporto</a><button class="prNav" id="prGo">Naviga</button>
+      <p>Orari programmati ACTV (bus, tram e People Mover) · si aggiorna ogni 30 secondi</p></div>`;
+  P.classList.remove("hidden"); document.body.classList.add("prOpen");
+  $("#prX").onclick = closeProma;
+  $("#prGo").onclick = () => { closeProma(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
+  P.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => { PR.verso = b.dataset.pv; prLoad(); });
+  P.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { PR.f = b.dataset.pf; prPaint(); });
+  prLoad(); clearInterval(PR.timer); PR.timer = setInterval(() => { if (!$("#prPg") || $("#prPg").classList.contains("hidden")) return clearInterval(PR.timer); prLoad(); }, 30000);
+}
+const PR_BUS = '<svg viewBox="0 0 64 30"><rect x="2" y="3" width="58" height="20" rx="5" fill="#e4002b"/><rect x="2" y="15" width="58" height="3" fill="#fff" opacity=".9"/><g fill="#bfe6ff"><rect x="7" y="6" width="9" height="7" rx="1.5"/><rect x="19" y="6" width="9" height="7" rx="1.5"/><rect x="31" y="6" width="9" height="7" rx="1.5"/><rect x="43" y="6" width="7" height="7" rx="1.5"/><rect x="53" y="6" width="6" height="10" rx="1.5"/></g><circle cx="15" cy="24" r="4.5" fill="#222"/><circle cx="15" cy="24" r="1.8" fill="#aaa"/><circle cx="48" cy="24" r="4.5" fill="#222"/><circle cx="48" cy="24" r="1.8" fill="#aaa"/><rect x="58" y="18" width="3" height="3" rx="1" fill="#ffd54a"/></svg>';
+function closeProma(){ const P = $("#prPg"); if (P) P.classList.add("hidden"); document.body.classList.remove("prOpen"); clearInterval(PR.timer); }
+async function prLoad(){
+  const P = $("#prPg"); if (!P) return;
+  P.querySelectorAll("[data-pv]").forEach(b => b.classList.toggle("on", b.dataset.pv === PR.verso));
+  $("#prClk").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  const v = PR.verso; let j;
+  try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=bus&luogo=proma&verso=" + v, {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
+  if (PR.verso !== v || !$("#prList")) return;
+  PR.j = j; prPaint();
+}
+function prPaint(){
+  const P = $("#prPg"), j = PR.j; if (!P || !$("#prList")) return;
+  P.querySelectorAll("[data-pf]").forEach(b => b.classList.toggle("on", b.dataset.pf === PR.f));
+  const box = $("#prList");
+  if (!j){ return; }
+  if (j.errore || !Array.isArray(j.corse)){ box.innerHTML = `<div class="prMsg">Orari non disponibili adesso: controlla la connessione.</div>`; return; }
+  const arr = PR.verso === "arrivi";
+  const L = j.corse.map(c => ({ ...c, cat: prCat(c), dove: arr ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "") }))
+    .filter(c => PR.f === "tutti" || c.cat === PR.f);
+  if (!L.length){ box.innerHTML = `<div class="prMsg">Nessuna corsa ${PR.f === "tutti" ? "" : "di questo tipo "}nelle prossime 3 ore.</div>`; return; }
+  const tra = m => m <= 0 ? `<b class="now">${arr ? "arriva" : "parte"}</b>` : m < 60 ? `<b>${m}</b><small>min</small>` : `<b>${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}</b>`;
+  const card = (c, big) => `<div class="prRow${big ? " big" : ""}${c.tra_min <= 0 ? " go" : ""}" style="--lc:${prCol(c.linea)}">
+      <span class="prLine">${PR_IC[c.cat]}<b>${esc(c.linea)}</b></span>
+      <span class="prDest"><b>${esc(c.dove)}</b><small>${arr ? "arrivo" : "partenza"} ${esc(c.ora)}${c.cat === "aereo" ? " · per l'aeroporto" : c.cat === "pm" ? " · navetta per Tronchetto" : ""}</small></span>
+      <span class="prMin">${tra(c.tra_min)}</span></div>`;
+  box.innerHTML = `<div class="prSec">${arr ? "In arrivo" : "Prossime partenze"}</div>` + L.slice(0, 3).map(c => card(c, true)).join("")
+    + (L.length > 3 ? `<div class="prSec">Più tardi</div>` + L.slice(3).map(c => card(c)).join("") : "");
+}
 /* ---------- stadio Penzo: prossime 5 partite del Venezia in casa, a tema arancioneroverde, con biglietti ---------- */
 let STADIO = null, STADIO_BIG = null;
 const SD_BALL = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#111" stroke-width="2.5"/><path d="M32 20l11 8-4 13H25l-4-13z" fill="#111"/><path d="M32 20V6M43 28l13-5M39 41l8 12M25 41l-8 12M21 28L8 23" stroke="#111" stroke-width="2.5" fill="none"/><path d="M24 4.5l8 1.5 8-1.5M58 19l-2 4 3.5 8M52 52l-5 1-4.5 7M12 52l5 1 4.5 7M6 19l2 4-3.5 8" stroke="#111" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>`;
