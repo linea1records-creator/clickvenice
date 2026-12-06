@@ -763,6 +763,40 @@
   #board .bdmsg{padding:30px 14px;text-align:center;color:#f2992e;text-shadow:0 0 5px rgba(255,150,0,.7);font-weight:700;letter-spacing:.05em}
   #board .bdnote{padding:6px 12px 0;font:11px Arial,sans-serif;color:#7a7a7a}
   .sdr{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  /* stadio Penzo: scheda arancioneroverde a tema calcio */
+  #sheet .in.stadSheet{background:#0b5e2c;color:#fff;padding-top:0;overflow-x:hidden;max-height:88vh;overflow-y:auto;
+    background-image:radial-gradient(circle at 20% 30%,rgba(255,255,255,.06) 0 22px,transparent 23px),radial-gradient(circle at 80% 70%,rgba(255,255,255,.05) 0 30px,transparent 31px),
+    repeating-linear-gradient(180deg,#0b6a31 0 46px,#0a5f2c 46px 92px)}
+  .sdHero{position:relative;margin:0 -20px 14px;padding:26px 20px 20px;background:linear-gradient(135deg,#f07d00 0 48%,#111 48% 52%,#0b8a3e 52%);overflow:hidden;border-radius:20px 20px 0 0}
+  .sdHero h3{position:relative;margin:0;font-size:22px;font-weight:900;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.45);max-width:78%}
+  .sdHero p{position:relative;margin:4px 0 0;font-weight:700;color:#fff;opacity:.95;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .sdStripe{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex} .sdStripe i{flex:1;background:#f07d00} .sdStripe i:nth-child(2){background:#111} .sdStripe i:nth-child(3){background:#0b8a3e}
+  .sdBalls svg{position:absolute;width:70px;height:70px;opacity:.13;transform:rotate(15deg)} .sdBalls svg:nth-child(1){left:-18px;top:-20px} .sdBalls svg:nth-child(2){left:42%;bottom:-30px;width:90px;height:90px} .sdBalls svg:nth-child(3){right:30%;top:-26px;width:50px;height:50px}
+  .sdBounce{position:absolute;right:20px;top:20px;width:50px;height:50px;animation:sdBounce 1.4s cubic-bezier(.3,0,.7,1) infinite;filter:drop-shadow(0 4px 4px rgba(0,0,0,.35))}
+  .sdBounce svg{width:100%;height:100%;animation:sdSpin 2.8s linear infinite}
+  @keyframes sdBounce{0%,100%{transform:translateY(-6px)}50%{transform:translateY(14px) scaleY(.94)}} @keyframes sdSpin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.sdBounce,.sdBounce svg{animation:none}}
+  .sdMuted{color:rgba(255,255,255,.78)}
+  .sdCard{background:#fff;color:#111;border-radius:16px;padding:12px 14px;margin-bottom:10px;border-left:6px solid #f07d00;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  .sdCard.first{border-left-color:#0b8a3e;box-shadow:0 0 0 3px #f07d00,0 6px 18px rgba(0,0,0,.3)}
+  .sdTop{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .sdDate{display:flex;flex-direction:column} .sdDate b{font-size:14.5px;text-transform:capitalize} .sdDate small{color:#5b6068;font-size:12px}
+  .sdWhen{font-style:normal;font-size:11.5px;font-weight:800;background:#111;color:#f07d00;padding:3px 9px;border-radius:99px;white-space:nowrap}
+  .sdMatch{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 8px}
+  .sdTeam{flex:1;font-size:17px;font-weight:900;text-align:left} .sdTeam.home{text-align:right;color:#0b8a3e}
+  .sdVs{width:26px;height:26px;flex:none} .sdVs svg{width:100%;height:100%}
+  .sdFoot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+  .sdChip{font-size:12px;font-weight:800;padding:4px 10px;border-radius:99px}
+  .sdChip.ok{background:#dcf5e6;color:#0b6a31} .sdChip.warn{background:#fff0d6;color:#b45309} .sdChip.ko{background:#fde2e2;color:#b91c1c}
+  .sdChip.info{background:#e6eefb;color:#1e4fa3} .sdChip.off,.sdChip.wait{background:#eef0f2;color:#5b6068}
+  .sdChip.warn::before{content:"⚠️ "} .sdChip.ko::before{content:"⛔ "} .sdChip.ok::before{content:"✅ "}
+  .sdPrice{font-size:12.5px;font-weight:700;color:#5b6068}
+  .sdBtns{margin-left:auto;display:flex;gap:6px}
+  .sdBtns a{font-size:13px;font-weight:800;text-decoration:none;padding:7px 12px;border-radius:12px}
+  .sdInfo{background:#f1f2f4;color:#111} .sdBuy{background:#f07d00;color:#fff;box-shadow:0 2px 0 #b45d00}
+  .sdSrc{font-size:11.5px;color:rgba(255,255,255,.7);margin:6px 2px 0}
+  .stadSheet .btn.sdNav{background:#f07d00;color:#fff;border-color:#f07d00} .stadSheet .btn.sdClose{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}
+  .stadSheet .btn.sdNav .navIc{fill:#fff;stroke:none}
   .sdd{flex:0 0 46%;display:flex;flex-direction:column}
   .sdd small{color:var(--muted);font-size:12px}
   .sdm{flex:1;display:flex;gap:6px;justify-content:flex-end;align-items:center;font-size:15px}

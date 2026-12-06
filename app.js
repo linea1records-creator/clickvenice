@@ -8798,22 +8798,47 @@ async function openStation(st, verso){
 }
 function closeBoard(){ $("#board").classList.add("hidden"); clearInterval(stzTimer); }
 setInterval(() => { const c = $("#bdClock"); if (c && !$("#board").classList.contains("hidden")) c.textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }, 1000);
-/* ---------- stadio Penzo: prossime 5 partite del Venezia in casa ---------- */
-let STADIO = null;
+/* ---------- stadio Penzo: prossime 5 partite del Venezia in casa, a tema arancioneroverde, con biglietti ---------- */
+let STADIO = null, STADIO_BIG = null;
+const SD_BALL = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#111" stroke-width="2.5"/><path d="M32 20l11 8-4 13H25l-4-13z" fill="#111"/><path d="M32 20V6M43 28l13-5M39 41l8 12M25 41l-8 12M21 28L8 23" stroke="#111" stroke-width="2.5" fill="none"/><path d="M24 4.5l8 1.5 8-1.5M58 19l-2 4 3.5 8M52 52l-5 1-4.5 7M12 52l5 1 4.5 7M6 19l2 4-3.5 8" stroke="#111" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>`;
+const SD_STATO = { vendita: ["In vendita", "ok"], quasi: ["Quasi esauriti", "warn"], esaurito: ["Esauriti", "ko"], annunciata: ["Prevendita annunciata", "info"], presto: ["Non ancora in vendita", "off"], nd: ["Stato non disponibile", "off"] };
 async function openStadium(st){
-  openSheet(`<h3>🏟️ ${esc(st.full)}</h3><p class="muted" style="margin:-6px 0 10px">Le prossime partite del Venezia in casa</p><div id="sdBody"><p class="muted">Carico il calendario…</p></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" id="sdGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" onclick="closeSheet()">Chiudi</button></div>`);
+  openSheet(`<div class="sdHero"><div class="sdBalls" aria-hidden="true">${SD_BALL}${SD_BALL}${SD_BALL}</div>
+      <div class="sdStripe"><i></i><i></i><i></i></div>
+      <h3>${esc(st.full)}</h3><p>Le prossime partite del Venezia in casa</p><span class="sdBounce">${SD_BALL}</span></div>
+    <div id="sdBody"><p class="sdMuted">Carico il calendario…</p></div>
+    <p class="sdSrc">Stato dei biglietti dal sito ufficiale del Venezia FC, aggiornato ogni 20 minuti. L'acquisto si fa su Vivaticket, il venditore ufficiale del club.</p>
+    <div class="row" style="margin-top:12px"><button class="btn sdNav" id="sdGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga allo stadio</button><button class="btn sdClose" onclick="closeSheet()">Chiudi</button></div>`, "stadSheet");
   $("#sdGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
   if (!STADIO){ try{ STADIO = await fetch("stadio.json", { cache: "no-cache" }).then(r => r.json()); }catch(e){} }
-  const box = $("#sdBody"); if (!box) return;
-  if (!STADIO){ box.innerHTML = `<p class="muted">Calendario non disponibile: controlla la connessione.</p>`; return; }
+  if (!$("#sdBody")) return;
+  if (!STADIO){ $("#sdBody").innerHTML = `<p class="sdMuted">Calendario non disponibile: controlla la connessione.</p>`; return; }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const next = STADIO.partite.filter(m => new Date(m.a + "T23:59:00") >= today).slice(0, 5);
-  if (!next.length){ box.innerHTML = `<p class="muted">Nessuna partita in casa in calendario.</p>`; return; }
-  const day = d => new Date(d + "T12:00:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
-  box.innerHTML = next.map(m => `<div class="sdr"><div class="sdd"><b>${m.da === m.a ? day(m.da) : day(m.da) + " / " + day(m.a)}</b><small>${m.ora ? "ore " + esc(m.ora) : "orario da definire"} · ${m.g}ª giornata</small></div>
-      <div class="sdm"><b>Venezia</b><span>–</span><b>${esc(m.vs)}</b></div></div>`).join("")
-    + `<p class="muted" style="font-size:12px;margin-top:8px">${esc(STADIO.stagione)}. Data e ora esatte le fissa la Lega qualche settimana prima.</p>`;
+  if (!next.length){ $("#sdBody").innerHTML = `<p class="sdMuted">Nessuna partita in casa in calendario.</p>`; return; }
+  const paint = () => { const box = $("#sdBody"); if (!box) return;
+    const big = STADIO_BIG && STADIO_BIG.d ? STADIO_BIG.d : {};
+    box.innerHTML = next.map((m, k) => { const b = big[m.vs] || null;
+      let da = m.da, a = m.a, ora = m.ora;
+      if (b && b.quando){ const y = +m.da.slice(0, 4) + (b.quando.m < +m.da.slice(5, 7) - 6 ? 1 : 0); da = a = `${y}-${String(b.quando.m).padStart(2, "0")}-${String(b.quando.g).padStart(2, "0")}`; ora = b.quando.ora; }
+      const d0 = new Date(da + "T12:00:00"), gg = Math.round((d0 - today) / 864e5);
+      const quando = gg <= 0 ? "oggi" : gg === 1 ? "domani" : da === a ? "tra " + gg + " giorni" : "";
+      const day = d => new Date(d + "T12:00:00").toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+      const [lab, cls] = b ? SD_STATO[b.stato] || SD_STATO.presto : ["Controllo i biglietti…", "wait"];
+      const compra = b && b.stato !== "esaurito" && b.stato !== "presto";
+      return `<div class="sdCard${k ? "" : " first"}">
+        <div class="sdTop"><span class="sdDate"><b>${da === a ? day(da) : day(da) + " / " + day(a)}</b><small>${ora ? "ore " + esc(ora) : "orario da definire"} · ${m.g}ª giornata</small></span>${quando ? `<em class="sdWhen">${quando}</em>` : ""}</div>
+        <div class="sdMatch"><span class="sdTeam home">Venezia</span><i class="sdVs">${SD_BALL}</i><span class="sdTeam">${esc(m.vs)}</span></div>
+        <div class="sdFoot"><span class="sdChip ${cls}">${lab}</span>${b && b.prezzo ? `<span class="sdPrice">da ${b.prezzo} €</span>` : ""}
+          <span class="sdBtns">${b ? `<a class="sdInfo" href="${esc(b.info)}" target="_blank" rel="noopener">Info</a>` : ""}${compra ? `<a class="sdBuy" href="${esc(b.compra)}" target="_blank" rel="noopener">🎟️ Biglietti</a>` : ""}</span></div></div>`; }).join("")
+      + `<p class="sdMuted" style="font-size:12px;margin-top:8px">${esc(STADIO.stagione)}. Data e ora esatte le fissa la Lega qualche settimana prima.</p>`; };
+  paint();
+  if (!STADIO_BIG || Date.now() - STADIO_BIG.t > 15 * 60e3){
+    try{ const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stadio?vs=" + encodeURIComponent(next.map(m => m.vs).join(",")), {}, 25000).then(r => r.json());
+      const d = {}; (j.partite || []).forEach(p => d[p.vs] = p); STADIO_BIG = { t: Date.now(), d };
+    }catch(e){ STADIO_BIG = { t: Date.now() - 14 * 60e3, d: Object.fromEntries(next.map(m => [m.vs, { vs: m.vs, stato: "nd", info: "https://www.veneziafc.it/tickets/biglietteria", compra: "https://veneziafc.vivaticket.it/", err: 1 }])) }; }
+  }
+  paint();
 }
 /* dissolvenza di mezzo secondo quando uno strato appare o sparisce (cambio modalità, impostazioni) */
 const FADE_P = { circle: ["circle-opacity", "circle-stroke-opacity"], symbol: ["icon-opacity", "text-opacity"], line: ["line-opacity"], fill: ["fill-opacity"],
