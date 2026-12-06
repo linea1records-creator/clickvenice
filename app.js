@@ -2501,7 +2501,10 @@ setInterval(loadFriendsGame, 4000);
 function drawFriends(){
   if (!map || !map.getSource("frman")) return;
   const list = (appMode === "nautica" ? FR_LOC.concat(FR_GAME.map(g => Object.assign({ gioco: true, minuti: 0 }, g))) : []).filter(f => typeof isHidden !== "function" || !isHidden("frman", "n=" + f.nome)), feats = [];
-  list.forEach(f => { const k = feats.length; manFeatures(f.lat, f.lng, f.hdg || 0, f.avatar || {}, feats, 0, f.barca === true); for (let i = k; i < feats.length; i++) feats[i].properties.n = f.nome; });
+  // fuori dal gioco ogni amico va in giro con la barca che si è costruito (colori, modello, motore), non con quella del gioco
+  list.forEach(f => { const k = feats.length, av = Object.assign({}, f.avatar || {}), bb = av.bb; delete av.bb;
+    if (!f.gioco && bb && typeof bb === "object"){ Object.assign(av, bb); if (!bb.boatm) delete av.boatm; delete av.motor; }
+    manFeatures(f.lat, f.lng, f.hdg || 0, av, feats, 0, f.barca === true); for (let i = k; i < feats.length; i++) feats[i].properties.n = f.nome; });
   map.getSource("frman").setData({ type: "FeatureCollection", features: feats });
   map.getSource("frdot").setData({ type: "FeatureCollection", features: list.map(f => ({ type: "Feature", properties: { c: (f.avatar && f.avatar.shirt) || "#d95f26", n: f.nome }, geometry: { type: "Point", coordinates: [f.lng, f.lat] } })) });
   FR_MK.forEach(m => m.remove()); FR_MK = list.map(f => { const el = document.createElement("div"); el.className = "me fr";
@@ -2514,6 +2517,14 @@ async function loadFriendsLoc(){
   try{ const r = await rpc("loc_friends", {}); FR_LOC = Array.isArray(r) ? r : []; }catch(e){ return; }
   drawFriends();
 }
+// la mia barca costruita va sul profilo, così gli amici la vedono uguale (si manda solo quando cambia)
+async function bbPublish(){
+  if (typeof PROFILE === "undefined" || !PROFILE) return;
+  let o = null; try{ const b = activeBoat(); if (!store.get("ln_boat_std", false) && b && b.bb){ const a = bbAv(b); o = { boatm: a.boatm || null, bc: a.bc, cv: a.cv || 0, noMotor: !!a.noMotor }; } }catch(e){}
+  const k = PROFILE.clickname + ":" + JSON.stringify(o); if (k === store.get("ln_bb_pub", "")) return;
+  try{ const r = await rpc("barca_pubblica_set", { p_bb: o }); if (r && r.ok) store.set("ln_bb_pub", k); }catch(e){}
+}
+setTimeout(() => { bbPublish(); setInterval(bbPublish, 20000); }, 6000);
 function pushMyLoc(p){
   if (!store.get("ln_share", false) || typeof PROFILE === "undefined" || !PROFILE || Date.now() - frPush < 10000) return;
   frPush = Date.now(); const b = !!manWat;
@@ -13746,7 +13757,8 @@ function fsSchWire(id, focus){
     if (dy > 120){ const b = st.b; stop(); fsGestDone = Date.now(); try{ navigator.vibrate && navigator.vibrate([40, 30, 80]); }catch(er){} fsOpen(); }
   });
   ["pointerup", "pointercancel"].forEach(ev => T.addEventListener(ev, e => { if (st && st.used) fsGestDone = Date.now(); stop(); }));
-  T.addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="nautica"]') && isTropss()) e.preventDefault(); });
+  T.addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="nautica"]')) e.preventDefault(); });
+  T.addEventListener("selectstart", e => e.preventDefault());   // iPhone: niente selezione del testo tenendo premuto
   // dopo il gesto il tocco non vale come "Naviga"
   T.addEventListener("click", e => { if (Date.now() - fsGestDone < 700 && e.target.closest('[data-pm="nautica"]')){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();

@@ -2397,3 +2397,6 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 .imbL,.imbB b{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:6px;background:#111;color:#ffd400;font-weight:900;font-size:13px;padding:0 4px}
 .imbB{display:flex;flex-direction:column;align-items:center;margin-right:8px;line-height:1}
 .imbB small{font-size:9px;color:#8a8f98;margin-bottom:2px;text-transform:uppercase}
+/* iPhone: tenendo premuti i tasti in basso non deve selezionare il testo né aprire il menu (serve al gesto della canna su Naviga) */
+#tabs,#tabs *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#tabs img{-webkit-user-drag:none;pointer-events:none}
