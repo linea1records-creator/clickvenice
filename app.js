@@ -8742,7 +8742,7 @@ function addStations(){
   if (STZ_MK.length || !map) return;
   STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz stz-" + st.k;
     el.innerHTML = `<i><svg viewBox="0 0 24 24">${st.ic}</svg></i><span>${st.n}</span>`;
-    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo !== "proma") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
+    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "treni" || (st.k === "bus" && st.luogo !== "proma")) openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
 // tabellone come quello vero della stazione: fondo nero, scritte giallo ambra, colonne fisse
