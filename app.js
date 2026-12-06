@@ -13444,7 +13444,7 @@ function lagNear(p){
 
 
 /* =========================================================
-   PESCA IN LAGUNA (per ora solo tropss): tieni premuto Naviga 1 secondo e tira su, come una canna da pesca.
+   PESCA IN LAGUNA (per tutti): tieni premuto Naviga 1 secondo e tira su, come una canna da pesca.
    Dati: guida Click & Fish (E. Cenci, Univ. Padova, EUT 2015, CC BY-SA 3.0) + regole e pesca in dati/pesca.json
    ========================================================= */
 const FS = { D: null, by: {}, st: [], ven: store.get("ln_pesca_ven", {}) };
@@ -13740,7 +13740,7 @@ function fsSchWire(id, focus){
   const stop = () => { if (!st) return; clearTimeout(st.t); cancelAnimationFrame(st.raf); if (st.b){ st.b.classList.remove("fsHold", "fsArm"); st.b.style.removeProperty("--fp"); }
     const l = $("#fsLine"); if (l) l.remove(); st = null; };
   T.addEventListener("pointerdown", e => {
-    const b = e.target.closest('[data-pm="nautica"]'); if (!b || !isTropss()) return;
+    const b = e.target.closest('[data-pm="nautica"]'); if (!b) return;   // per tutti
     stop(); st = { b, x: e.clientX, y: e.clientY, t0: performance.now(), armed: false, id: e.pointerId };
     try{ b.setPointerCapture(e.pointerId); }catch(er){}
     b.classList.add("fsHold");
