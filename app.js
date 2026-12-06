@@ -6341,8 +6341,8 @@ let WATER_DEFAULT = "#8ec5e5";   // canali principali e laguna (i rii interni pi
 let WATER_RII = "#a3d2ec";
 let WATER_COL = store.get("ln_water_col", null), WATER_ORIG = null;
 // terra bianca (fondamenta, campi, pavimenti) e case color mattone
-const DAY_C = { land: "#f4f1ea", far: "#c97a63", brick: "#c97a63", brickLine: "#b3634d", canal: "#1b365d", water: "#8ec5e5", rii: "#a3d2ec" };
-const NIGHT_C = { land: "#232a36", far: "#4a3a3c", brick: "#5b3f38", brickLine: "#3a2622", canal: "#cfe0f2", water: "#0f2b46", rii: "#173a5c" };   // notte: calli blu ardesia, case mattone scuro, acqua blu notte
+const DAY_C = { land: "#f4f1ea", far: "#c97a63", brick: "#c97a63", brickLine: "#b3634d", canal: "#1b365d", water: "#8ec5e5", rii: "#a3d2ec", barena: "#a8946b" };   // barene: marrone fango, non mattone
+const NIGHT_C = { land: "#232a36", far: "#4a3a3c", brick: "#5b3f38", brickLine: "#3a2622", canal: "#cfe0f2", water: "#0f2b46", rii: "#173a5c", barena: "#4f4532" };   // notte: calli blu ardesia, case mattone scuro, acqua blu notte
 let NIGHT = false;
 const MC = () => NIGHT ? NIGHT_C : DAY_C;
 let LAND_COL = DAY_C.land, LAND_FAR = DAY_C.far, BRICK = DAY_C.brick, BRICK_LINE = DAY_C.brickLine, CANAL_LBL = DAY_C.canal;   // calli e campi avorio caldo, case terracotta desaturata
@@ -6355,6 +6355,8 @@ function applyLandColors(){
       else if (l.type === "fill" && /building/i.test(id)){ map.setPaintProperty(id, "fill-color", BRICK); try{ map.setPaintProperty(id, "fill-outline-color", BRICK_LINE); }catch(e){}
         try{ map.setLayerZoomRange(id, 13, 24); }catch(e){} }   // case piatte a ogni zoom: restano mattone anche col 3D nascosto (2D o Secca)
       else if (l.type === "fill" && /landuse_residential/i.test(id)){ map.setPaintProperty(id, "fill-color", LAND_FAR); try{ map.setPaintProperty(id, "fill-opacity", 1); map.setLayerZoomRange(id, 0, 13.6); }catch(e){} }   // da lontano: zone abitate mattone chiaro
+      else if (l.type === "fill" && /wetland|marsh/i.test(id)){ try{ map.setPaintProperty(id, "fill-pattern", null); }catch(e){}   // barene: tinta unita marrone, senza il disegno dell'erba
+        map.setPaintProperty(id, "fill-color", MC().barena); map.setPaintProperty(id, "fill-opacity", 1); }
       else if (l.type === "fill" && !water) map.setPaintProperty(id, "fill-color", LAND_COL);
       else if (l.type === "symbol" && /water|waterway|marine|ocean|lake|river/i.test(id)){ map.setPaintProperty(id, "text-color", CANAL_LBL); map.setPaintProperty(id, "text-halo-color", LAND_COL); map.setPaintProperty(id, "text-halo-width", 1.6); }
     }catch(e){} });
