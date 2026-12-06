@@ -8745,7 +8745,7 @@ function addStations(){
     el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo !== "proma") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
-// tabellone come quello della stazione: fondo blu, scritte bianche e gialle, colonne fisse
+// tabellone come quello vero della stazione: fondo nero, scritte giallo ambra, colonne fisse
 async function openStation(st, verso){
   const tren = st.k === "treni", B = $("#board");
   B.classList.remove("hidden"); B.dataset.k = st.k + (st.luogo || "");
@@ -8790,13 +8790,40 @@ async function openStation(st, verso){
     $("#bdNote").textContent = "Autorità di Sistema Portuale · solo navi da crociera e passeggeri (niente merci di Marghera) · si aggiorna ogni 30 secondi"; return;
   }
   box.innerHTML = tren
-    ? j.corse.map(c => `<div class="bdr${c.soppresso ? " sop" : ""}"><span class="c-tr">${trn(c.treno)}</span><span class="c-to">${up(c.luogo)}</span><span class="c-h">${esc(c.ora || "")}</span>
+    ? j.corse.map(c => `<div class="bdr${c.soppresso ? " sop" : ""}" data-n="${esc((String(c.treno || "").match(/(\d+)\s*$/) || [])[1] || "")}" data-cat="${esc(String(c.treno || "").split(" ")[0])}" data-o="${verso === "arrivi" ? esc(c.luogo || "") : "VENEZIA"}" data-ita="${c.italo ? 1 : ""}"><span class="c-tr">${trn(c.treno)}</span><span class="c-to">${up(c.luogo)}</span><span class="c-h">${esc(c.ora || "")}</span>
         <span class="c-d">${c.ritardo > 0 && !c.soppresso ? c.ritardo + "'" : ""}</span><span class="c-b${c.cambio_binario ? " chg" : ""}${c.in_stazione ? " blink" : ""}">${up(c.binario)}</span><span class="c-i">${info(c) ? `<b>${info(c)}</b>` : ""}</span></div>`).join("")
     : j.corse.map(c => { const lg = verso === "arrivi" ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma|elisabetta|s\.?m\.?e/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "");
         return `<div class="bdr bus"><span class="c-tr">${up(c.linea)}</span><span class="c-to">${up(lg)}</span><span class="c-h">${esc(c.ora)}</span><span class="c-d">${c.tra_min <= 0 ? "ORA" : c.tra_min + "'"}</span><span class="c-i"></span></div>`; }).join("");
-  $("#bdNote").textContent = tren ? "Dati RFI · ViaggiaTreno e Italo · si aggiorna ogni 30 secondi" : "Orari programmati ACTV · si aggiorna ogni 30 secondi";
+  if (tren){
+    box.querySelectorAll(".bdr[data-n]").forEach(el => { if (el.dataset.n) el.onclick = () => trainStops(el.dataset); });
+    $("#bdNote").innerHTML = `Dati RFI · ViaggiaTreno e Italo · tocca un treno per le fermate · <a href="${TR_BUY.tn}" target="_blank" rel="noopener">🎟️ Trenitalia</a><a href="${TR_BUY.it}" target="_blank" rel="noopener">🎟️ Italo</a>`;
+  } else $("#bdNote").textContent = "Orari programmati ACTV · si aggiorna ogni 30 secondi";
 }
-function closeBoard(){ $("#board").classList.add("hidden"); clearInterval(stzTimer); }
+/* fermate di un treno, nello stile del tabellone, con il link per il biglietto */
+const TR_BUY = { tn: "https://www.trenitalia.com/", it: "https://www.italotreno.com/" };
+async function trainStops(d){
+  let P = $("#bdStops"); if (!P){ P = document.createElement("div"); P.id = "bdStops"; $("#board").appendChild(P); }
+  const ita = !!d.ita, buy = ita ? TR_BUY.it : TR_BUY.tn, cat = (d.cat || "").toUpperCase();
+  P.innerHTML = `<div class="bdsTop"><button id="bdsX">‹ Tabellone</button><div><b>${esc(cat)} ${esc(d.n)}</b><small id="bdsRoute">fermate del treno</small></div></div>
+    <div class="bdsInfo" id="bdsInfo">CARICAMENTO…</div><div class="bdsHead"><span></span><span>stazione<br>station</span><span>arrivo<br>arr.</span><span>partenza<br>dep.</span><span>bin.<br>pl.</span></div>
+    <div class="bdsList" id="bdsList"></div>
+    <div class="bdsFoot"><a class="bdsBuy" href="${buy}" target="_blank" rel="noopener">🎟️ Compra il biglietto ${ita ? "Italo" : "Trenitalia"}</a><span>${ita ? "Italo" : "Dati RFI · ViaggiaTreno"}</span></div>`;
+  P.classList.remove("hidden");
+  $("#bdsX").onclick = () => P.remove();
+  if (ita){ $("#bdsInfo").innerHTML = `LE FERMATE DEI TRENI ITALO NON SONO NEI DATI PUBBLICI RFI · <a class="bdsBuy" href="https://italoinviaggio.italotreno.com/" target="_blank" rel="noopener">Italo in viaggio</a>`; return; }
+  let j; try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/treno?n=" + encodeURIComponent(d.n) + "&o=" + encodeURIComponent(d.o || ""), {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
+  if (!$("#bdsList") || P !== $("#bdStops")) return;
+  if (!j || j.errore || !Array.isArray(j.fermate)){ $("#bdsInfo").textContent = "FERMATE NON DISPONIBILI · RIPROVA TRA POCO"; return; }
+  const up = t => esc(String(t || "").toUpperCase());
+  $("#bdsRoute").textContent = (j.origine || "") + " → " + (j.destinazione || "");
+  $("#bdsInfo").innerHTML = (j.soppresso ? `<span class="late">TRENO SOPPRESSO</span>` : j.ritardo > 0 ? `<span class="late">RITARDO ${j.ritardo} MIN</span>` : j.ritardo < 0 ? `<span class="ok">IN ANTICIPO ${-j.ritardo} MIN</span>` : `<span class="ok">IN ORARIO</span>`)
+    + (j.ultimo ? `<span>ULTIMO RILEVAMENTO: ${up(j.ultimo.st)}${j.ultimo.ora ? " " + esc(j.ultimo.ora) : ""}</span>` : `<span>${j.fermate.length} FERMATE</span>`);
+  const L = j.fermate.length;
+  $("#bdsList").innerHTML = j.fermate.map((f, k) => `<div class="bdsRow${f.fatta ? " done" : ""}${f.venezia ? " ve" : ""}${f.soppressa ? " sop" : ""}"><i></i><span class="n">${up(f.nome)}</span>
+      <span>${k ? esc(f.arrEff || f.arr) : ""}</span><span>${k < L - 1 ? esc(f.parEff || f.par) : ""}</span><span>${up(f.bin)}</span></div>`).join("");
+  const here = $("#bdsList .ve"); if (here && here.offsetTop > 200) $("#bdsList").scrollTop = here.offsetTop - 120;
+}
+function closeBoard(){ $("#board").classList.add("hidden"); clearInterval(stzTimer); const p = $("#bdStops"); if (p) p.remove(); }
 setInterval(() => { const c = $("#bdClock"); if (c && !$("#board").classList.contains("hidden")) c.textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }, 1000);
 /* ---------- stadio Penzo: prossime 5 partite del Venezia in casa, a tema arancioneroverde, con biglietti ---------- */
 let STADIO = null, STADIO_BIG = null;
