@@ -14458,15 +14458,26 @@ function aqeOpen(){
   $("#aqeUndo").onclick = () => { const u = AQE.undo.pop(); if (!u) return toast("Niente da annullare"); u.forEach((v, k) => { const t = AQE.T.get(k); if (t){ t.k = v.k; t.o = v.o; t.stale = true; AQE.dirty.add(k); } }); aqeDraw(); };
   $("#aqeSave").onclick = aqeSave;
   $("#aqeX").onclick = () => { if (AQE.dirty.size && !AQE.warned){ AQE.warned = true; return toast("Ci sono modifiche non salvate: tocca ✕ di nuovo per uscire senza salvare"); } aqeClose(); };
-  // dita sul disegno: un dito disegna; due dita = muovi/zoom (si passa la mano alla mappa)
-  let pid = null, last = null;
-  cv.addEventListener("pointerdown", e => { if (pid !== null){ AQE.stroke = null; pid = null; AQE.lasso = null; return; } pid = e.pointerId; cv.setPointerCapture(pid);
-    AQE.stroke = new Map(); if (AQE.mode === "lasso"){ const rc = cv.getBoundingClientRect(); AQE.lasso = [[e.clientX - rc.left, e.clientY - rc.top]]; } else { last = aqeGP(e); aqeDot(last[0], last[1]); } aqeDraw(); });
-  cv.addEventListener("pointermove", e => { if (e.pointerId !== pid) return;
-    if (AQE.mode === "lasso"){ const rc = cv.getBoundingClientRect(); AQE.lasso.push([e.clientX - rc.left, e.clientY - rc.top]); }
+  // dita sul disegno: un dito disegna; con due dita si sposta e si ingrandisce la mappa (il tratto appena iniziato si annulla)
+  const P = new Map(); let pid = null, last = null, two = null;
+  const loc = e => { const rc = cv.getBoundingClientRect(); return [e.clientX - rc.left, e.clientY - rc.top]; };
+  const undoStroke = () => { if (AQE.stroke) AQE.stroke.forEach((v, k) => { const t = AQE.T.get(k); if (t){ t.k = v.k; t.o = v.o; t.stale = true; } }); AQE.stroke = null; AQE.lasso = null; pid = null; };
+  const twoStart = () => { const [a, b] = [...P.values()], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    two = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: map.getZoom(), geo: map.unproject(c) }; };
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, loc(e));
+    if (P.size >= 2){ undoStroke(); twoStart(); aqeDraw(); return; }
+    pid = e.pointerId; AQE.stroke = new Map();
+    if (AQE.mode === "lasso") AQE.lasso = [loc(e)]; else { last = aqeGP(e); aqeDot(last[0], last[1]); } aqeDraw(); });
+  cv.addEventListener("pointermove", e => { if (!P.has(e.pointerId)) return; P.set(e.pointerId, loc(e));
+    if (two && P.size >= 2){ const [a, b] = [...P.values()], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+      map.jumpTo({ zoom: Math.max(12, Math.min(20, two.z + Math.log2(d / two.d))) }); const p = map.project(two.geo); map.panBy([p.x - c[0], p.y - c[1]], { animate: false }); return; }
+    if (e.pointerId !== pid) return;
+    if (AQE.mode === "lasso") AQE.lasso.push(loc(e));
     else { const p = aqeGP(e), n = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / Math.max(1, AQE.r))); for (let i = 1; i <= n; i++) aqeDot(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n); last = p; }
     aqeDraw(); });
-  const up = e => { if (e.pointerId !== pid) return; pid = null;
+  const up = e => { P.delete(e.pointerId);
+    if (two){ if (P.size < 2) two = null; if (P.size === 1) pid = null; if (!P.size) aqeDraw(); return; }   // finito il movimento a due dita: non si disegna col dito rimasto
+    if (e.pointerId !== pid) return; pid = null;
     if (AQE.mode === "lasso" && AQE.lasso && AQE.lasso.length > 2) aqeFill(AQE.lasso); AQE.lasso = null;
     if (AQE.stroke && AQE.stroke.size){ AQE.undo.push(AQE.stroke); if (AQE.undo.length > 30) AQE.undo.shift(); } AQE.stroke = null; AQE.warned = false; aqeDraw(); };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
