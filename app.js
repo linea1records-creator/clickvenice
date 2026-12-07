@@ -4451,13 +4451,17 @@ function computeRoute(from, to){
   }
   // a zig-zag nei bacini aperti (tragitti GPS): se la linea dritta resta in acqua profonda, nello stesso limite e senza velox, si va dritti
   if (src !== "linea" && FG.ready){
-    const deep = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 20));
-      for (let t = 0; t <= n; t++){ const z = fondoAt(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n); if (z === null || z < 1.5) return false; } return true; };
+    // solo fuori dai centri abitati, e ogni punto della linea dev'essere sicuramente acqua (se la mappa dell'acqua non c'è, niente scorciatoie)
+    const deep = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 8));
+      for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
+        if (ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3])) return false;
+        if (wmAt(la, lo) !== true) return false;
+        if (t % 2 === 0){ const z = fondoAt(la, lo); if (z === null || z < 1.5) return false; } } return true; };
     for (let i = 0; i < pts.length - 2; i++){
       let best = -1;
       for (let j = i + 2; j < Math.min(pts.length, i + 30); j++){
         if (vxf[j] || Math.abs((spd[j] || 0) - (spd[i + 1] || 0)) > 0.3 || kinds[j] === 0) break;   // solo tratti non-canale con lo stesso limite
-        if (segWater(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) && deep(pts[i], pts[j])) best = j; }
+        if (deep(pts[i], pts[j])) best = j; }
       if (best > 0){ const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
     }
   }
