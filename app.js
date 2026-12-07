@@ -4350,6 +4350,15 @@ function edgeLand(u, e){
   return land;
 }
 function edgeLandUV(u, v){ return edgeLand(u, [v]); }
+// rete principale dei canali (quella collegata al Bacino San Marco): il nodo più vicino che ne fa parte
+let MAINC = null, MAINC_N = 0;
+function mainNear(lat, lng){
+  if (!G.done) return null;
+  if (!MAINC || MAINC_N !== G.la.length){ MAINC_N = G.la.length; MAINC = new Uint8Array(G.la.length); const s0 = gNear(45.4300, 12.3420, 800); if (!s0) return null;
+    const Q = [s0.n]; MAINC[s0.n] = 1; while (Q.length){ const u = Q.pop(); for (const e of G.adj[u]) if (!MAINC[e[0]]){ MAINC[e[0]] = 1; Q.push(e[0]); } } }
+  for (const r of [60, 150, 400, 1000, 2500]){ let best = null; nodesAround(lat, lng, r).forEach(n => { if (!MAINC[n]) return; const d = hav(lat, lng, G.la[n], G.lo[n]); if (!best || d < best.d) best = { n, d }; }); if (best) return best; }
+  return null;
+}
 // il punto d'acqua più vicino (acqua vera della mappa, a cerchi di 6 m): da terra si parte dalla riva che hai davanti
 function nearestShoreWater(lat, lng, maxM){
   const kx = 111320 * Math.cos(lat * Math.PI / 180);
@@ -4581,8 +4590,8 @@ function computeRoute(from, to){
   const start = sp ? { lat: sp.lat, lng: sp.lng } : from, end = tp ? { lat: tp.lat, lng: tp.lng } : to;
   let pts = [[start.lat, start.lng]], names = [""], kinds = [1], spd = [null], vxf = [0];   // spd: velocità consentita sul tratto che arriva al punto (m/s); vxf: tratto con velox
   let src = "linea";
-  const a = (sp && { n: sp.n }) || waterEntryNode(from.lat, from.lng, 600) || gNear(from.lat, from.lng, 500),
-        b = (tp && { n: tp.n }) || waterEntryNode(to.lat, to.lng, 800) || gNear(to.lat, to.lng, 700);
+  const a = (sp && { n: sp.n }) || waterEntryNode(from.lat, from.lng, 600) || gNear(from.lat, from.lng, 500) || mainNear(start.lat, start.lng),
+        b = (tp && { n: tp.n }) || waterEntryNode(to.lat, to.lng, 800) || gNear(to.lat, to.lng, 700) || mainNear(end.lat, end.lng);
   try{ veloxEdges(); }catch(e){}
   let sec = 0; const vxs = [];
   if (a && b){
@@ -4606,6 +4615,9 @@ function computeRoute(from, to){
     let res = null;
     DIJ_EDGE_OK = landOk; try{ res = run(); } finally { DIJ_EDGE_OK = null; }
     if (!res) res = run();   // solo se proprio non c'è altra strada
+    // ancora niente: partenza o arrivo agganciati a un pezzetto di canale staccato dal resto. Si riparte dai punti più vicini della rete principale
+    if (!res && G.done){ const a2 = mainNear(start.lat, start.lng), b2 = mainNear(end.lat, end.lng);
+      if (a2 && b2){ res = dijkstra(a2.n, b2.n, null, true) || dijkstra(a2.n, b2.n, null, "tutto"); if (res){ sp = null; } } }
     if (res){
       // il punto d'acqua sta sul tratto tra due nodi: se la rotta passa già dall'altro capo, non va fino in fondo e torna indietro
       if (tp && res.path.length > 1 && res.path[res.path.length - 2] === tp.o){ res.path.pop(); res.segs.pop(); }
