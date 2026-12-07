@@ -2508,3 +2508,7 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 .fastRow button{border:1.5px solid #dfe3e8;background:#fff;border-radius:99px;padding:5px 10px;font:inherit;font-size:13px;font-weight:700;color:#222}
 .fastRow button.on{background:#111;color:#ffd400;border-color:#111}
 .fastRow small{flex-basis:100%;color:#6b717b;font-size:11.5px}
+
+/* legenda dei limiti di velocità del tragitto */
+.spdLeg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 8px;font-size:12px;font-weight:700;color:#333}
+.spdLeg .lgI{display:inline-flex;align-items:center;gap:5px} .spdLeg i{display:inline-block;width:20px;height:7px;border-radius:4px}

@@ -4548,10 +4548,23 @@ function drawRoute(){
   if (map.getSource("tripv")){ const tg = (PLAN && effMode() === "mezzi" && PLAN.tripGeo) || (NAV && NAV.tripGeo) || null;
     map.getSource("tripv").setData({ type: "FeatureCollection", features: tg || [] }); }
   const R = NAV ? NAV.R : (PLAN && PLAN.R);
-  const coords = R && R.src !== "aria" && !R.nessuno ? R.pts.slice(NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) + (NAV.proj ? 1 : 0) : 0).map(p => [p[1], p[0]]) : [];
-  if (NAV && !NAV.pending && NAV.proj && R && R.src !== "aria") coords.unshift([NAV.proj[1], NAV.proj[0]]);
-  if (NAV && !NAV.pending && R && lastPos && coords.length) coords.unshift([lastPos.lng, lastPos.lat]);
-  map.getSource("route").setData({ type: "FeatureCollection", features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] });
+  const k0 = NAV && !NAV.pending ? Math.max(0, NAV.idx || 0) + (NAV.proj ? 1 : 0) : 0;
+  const coords = R && R.src !== "aria" && !R.nessuno ? R.pts.slice(k0).map(p => [p[1], p[0]]) : [];
+  let pre = 0;
+  if (NAV && !NAV.pending && NAV.proj && R && R.src !== "aria"){ coords.unshift([NAV.proj[1], NAV.proj[0]]); pre++; }
+  if (NAV && !NAV.pending && R && lastPos && coords.length){ coords.unshift([lastPos.lng, lastPos.lat]); pre++; }
+  // in barca il tragitto è colorato tratto per tratto secondo il limite di velocità del canale
+  let feats = [];
+  if (coords.length > 1){
+    if (R && R.spd && !R.walk && !R.car){
+      const colAt = j => { const i = Math.min(R.pts.length - 1, Math.max(1, k0 + Math.max(0, j - pre))); return spdClass(routeSpd(R, i) * 3.6).c; };
+      let cur = [coords[0]], c = colAt(1);
+      for (let j = 1; j < coords.length; j++){ const cj = colAt(j); cur.push(coords[j]);
+        if (j < coords.length - 1 && colAt(j + 1) !== cj){ feats.push({ type: "Feature", properties: { c: cj }, geometry: { type: "LineString", coordinates: cur } }); cur = [coords[j]]; } c = cj; }
+      if (cur.length > 1) feats.push({ type: "Feature", properties: { c }, geometry: { type: "LineString", coordinates: cur } });
+    } else feats = [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }];
+  }
+  map.getSource("route").setData({ type: "FeatureCollection", features: feats });
   try{ if (!map.getSource("routewalk")){ map.addSource("routewalk", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "routewalk", type: "line", source: "routewalk", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111111", "line-width": 6, "line-dasharray": [0.1, 1.8] } }); }
     if (R && !R.walk && !R.car && !R.walkEnd && !R._wq && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25){ R._wq = 1;   // tratto a piedi dalla barca
@@ -4559,7 +4572,7 @@ function drawRoute(){
     // tratti con i velox: gialli sopra la linea arancione, "vai piano"
     if (!map.getSource("routevx")){ map.addSource("routevx", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "routevx-case", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#050706", "line-width": 13 } }, map.getLayer("route") ? "route" : undefined);
-      map.addLayer({ id: "routevx", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffd400", "line-width": 8 } }); }
+      map.addLayer({ id: "routevx", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "c"], "#ffd400"], "line-width": 8 } }); }
     let VX = R && !R.walk && !R.car && R.src !== "aria" && R.vx ? R.vx : [];
     // in navigazione il giallo dei velox si accorcia come la linea del tragitto: quello già superato sparisce
     if (VX.length && NAV && !NAV.pending && R.cum && typeof VX[0].d0 === "number"){
@@ -4568,17 +4581,30 @@ function drawRoute(){
       VX = VX.filter(v => v.d1 > dNow + 3).map(v => { if (v.d0 >= dNow) return v;
         const pts = [[pp[0], pp[1]]]; for (let i = 0; i < R.pts.length; i++) if (R.cum[i] > dNow && R.cum[i] < v.d1) pts.push(R.pts[i]);
         pts.push(v.pts[v.pts.length - 1]); return { ...v, pts }; }); }
-    map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v.v }, geometry: { type: "LineString", coordinates: v.pts.map(p => [p[1], p[0]]) } })) });
+    map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v.v, c: vxColor(v.v) }, geometry: { type: "LineString", coordinates: v.pts.map(p => [p[1], p[0]]) } })) });
     const W = R && !R.walk && !R.car && R.walkEnd;
     map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
   if (st !== routeSt && map.getLayer("route")){ routeSt = st;
-    map.setPaintProperty("route", "line-color", st === "b" ? "#d95f26" : st === "c" ? "#2b2f33" : st === "ws" ? "#ffffff" : "#111111");
+    map.setPaintProperty("route", "line-color", st === "b" ? ["coalesce", ["get", "c"], "#d95f26"] : st === "c" ? "#2b2f33" : st === "ws" ? "#ffffff" : "#111111");
     map.setPaintProperty("route", "line-dasharray", st === "b" || st === "c" ? null : [0.1, 1.8]);
     map.setPaintProperty("route", "line-width", st === "b" || st === "c" ? 8 : 7);
     if (map.getLayer("route-case")) map.setPaintProperty("route-case", "line-opacity", st === "b" || st === "c" ? 1 : 0); }
 }
 let routeSt = "b";
+/* colori dei limiti di velocità: dal bordeaux (piano) al verde (veloce), blu per la planata. Il giallo è solo dei velox */
+const SPD_CL = [{ max: 7.5, c: "#8e1b3a", n: "fino a 6 km/h" }, { max: 11.5, c: "#d32f2f", n: "10 km/h" }, { max: 17, c: "#f4511e", n: "15 km/h" },
+  { max: 24, c: "#fb8c00", n: "20 km/h" }, { max: 31, c: "#2e9d4f", n: "30 km/h" }, { max: 999, c: "#1565c0", n: "planata" }];
+const spdClass = kmh => SPD_CL.find(x => kmh <= x.max) || SPD_CL[SPD_CL.length - 1];
+// velox: giallo più scuro e carico se il limite è più basso
+const vxColor = v => v <= 5 ? "#d4a000" : v <= 7 ? "#ffd400" : v <= 11 ? "#ffe45c" : "#fff2a8";
+function spdLegend(R){
+  if (!R || !R.spd || R.walk || R.car) return "";
+  const used = new Map(); for (let i = 1; i < R.pts.length; i++){ const k = spdClass(routeSpd(R, i) * 3.6); used.set(k.c, k.c === "#1565c0" ? "planata " + (R.fast || "") + " km/h" : k.n); }
+  const vx = [...new Set((R.vx || []).map(v => v.v))].sort((a, b) => a - b);
+  const sw = (c, n, vxs) => `<span class="lgI"><i style="background:${c}${vxs ? ";outline:2px solid #050706" : ""}"></i>${n}</span>`;
+  return `<div class="spdLeg">${SPD_CL.filter(k => used.has(k.c)).map(k => sw(k.c, used.get(k.c))).join("")}${vx.map(v => sw(vxColor(v), "velox " + v + " km/h", 1)).join("")}</div>`;
+}
 /* ---------- a piedi: calli e ponti da OpenStreetMap (server di routing pedonale), se non risponde linea d'aria ---------- */
 const WALK_MS = 1.25;   // circa 4,5 km/h
 const walkMin = R => Math.max(1, Math.round(R.len / WALK_MS / 60));
@@ -5267,7 +5293,7 @@ function paintTravel(fit){
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
       const vxM = (R.vx || []).reduce((s2, v) => s2 + v.len, 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v.v)) : 0;
-      const vxTxt = vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "";
+      const vxTxt = spdLegend(R) + (vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "");
       if (R.riva){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
       else if (piedi){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
       else if (vxTxt){ more.innerHTML = vxTxt; more.classList.remove("hidden"); }
