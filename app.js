@@ -4023,12 +4023,12 @@ function loadGraph(){
         gEdge(base + a, base + b, 30 / wayKmh("", G.la[base + a], G.lo[base + a], true), -1, 2);   // tragitti abituali: col limite della zona
       });
       for (let i = base; i < G.la.length; i++){
-        const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 1, -1, 0);
+        const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 30 / wayKmh("", G.la[i], G.lo[i], true), -1, 0);
       }
       // unisce i pezzi dei tragitti vicini tra loro
       for (let i = base; i < G.la.length; i++){
         if (G.adj[i].length > 1) continue;
-        const nb = gNear(G.la[i], G.lo[i], 120, n => n === i || G.adj[i].some(e => e[0] === n)); if (nb) gEdge(i, nb.n, 1.4, -1, 1);
+        const nb = gNear(G.la[i], G.lo[i], 120, n => n === i || G.adj[i].some(e => e[0] === n)); if (nb) gEdge(i, nb.n, 30 / wayKmh("", G.la[i], G.lo[i], true) * 1.2, -1, 1);
       }
     }
     // 3) tragitti imparati da chi usa l'app
@@ -4046,7 +4046,7 @@ function addTrack(pts){
     const n = gAdd(p[0], p[1]);
     if (prev >= 0) gEdge(prev, n, 30 / wayKmh("", p[0], p[1], true), -1, 2);
     const nb = gNear(p[0], p[1], j === 0 || j === pts.length - 1 ? 150 : 35, m => m === n || m === prev);
-    if (nb) gEdge(n, nb.n, 1, -1, 0);
+    if (nb) gEdge(n, nb.n, 30 / wayKmh("", p[0], p[1], true), -1, 0);
     prev = n;
   });
 }
@@ -4196,7 +4196,7 @@ function veloxEdges(){
 /* tempo del percorso tratto per tratto, ai limiti di velocità dei canali.
    Planata (solo Trops, scelta a mano dopo la ricerca): dove non ci sono velox e il canale è veloce (almeno 15 km/h) si va alla velocità scelta */
 let ROUTE_FAST = null;
-function routeSpd(R, i){ const v = R.spd[i] || 12 / 3.6; return R.fast && !R.vxf[i] && v >= 15 / 3.6 ? Math.max(v, R.fast / 3.6) : v; }
+function routeSpd(R, i){ const v = Math.min(R.spd[i] || 11 / 3.6, 20 / 3.6); return R.fast && !R.vxf[i] && v >= 15 / 3.6 ? Math.max(v, R.fast / 3.6) : v; }
 function routeFastApply(R, kmh){
   if (!R || !R.spd || !R.cum) return; R.fast = kmh || null;
   const cs = [0]; for (let i = 1; i < R.cum.length; i++) cs.push(cs[i - 1] + (R.cum[i] - R.cum[i - 1]) / routeSpd(R, i));
@@ -4423,7 +4423,8 @@ function computeRoute(from, to){
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
         if (e && j > 0){ const c = edgeCost(res.path[j - 1], e); sec += c / (30 / 3.6);
-          spd.push(c > 0 && e[4] > 0 ? e[4] / (c / (30 / 3.6)) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
+          const vz = wayKmh("", G.la[n], G.lo[n], true) / 3.6;   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
+          spd.push(c > 0 && e[4] > 0 ? Math.min(vz, e[4] / (c / (30 / 3.6))) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
         } else { spd.push(null); vxf.push(0); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
     }
@@ -4623,7 +4624,7 @@ let routeSt = "b";
 /* colori dei limiti di velocità: dal bordeaux (piano) al verde (veloce), blu per la planata. Il giallo è solo dei velox */
 const SPD_CL = [{ max: 5.5, c: "#8e1b3a", n: "5 km/h" }, { max: 7.5, c: "#d32f2f", n: "7 km/h" }, { max: 9, c: "#f4511e", n: "8 km/h" },
   { max: 12, c: "#fb8c00", n: "11 km/h" }, { max: 21, c: "#2e9d4f", n: "20 km/h" }, { max: 999, c: "#1565c0", n: "planata" }];
-const spdClass = kmh => SPD_CL.find(x => kmh <= x.max) || SPD_CL[SPD_CL.length - 1];
+const spdClass = kmh => SPD_CL.find(x => kmh <= x.max) || SPD_CL[SPD_CL.length - 1];   // il blu (planata) esce solo oltre 21 km/h, cioè solo con "Vado veloce"
 // velox: giallo più scuro e carico se il limite è più basso
 const vxColor = v => v <= 5 ? "#d4a000" : v <= 7 ? "#ffd400" : v <= 11 ? "#ffe45c" : "#fff2a8";
 function spdLegend(R){
