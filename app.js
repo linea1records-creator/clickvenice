@@ -13649,9 +13649,9 @@ async function bbOpen(opts){
   bbExtra(I);   // le barche aggiunte da altri utenti
   const src = opts.edit ? activeBoat() : null;
   BB = Object.assign({ colorHull: "", colorStripe: "", colorDeck: "", colorCab: "", engType: "", engBrand: "", engModel: "", hp: "" }, src ? JSON.parse(JSON.stringify(src)) : {});
-  let scr = src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
+  let scr = opts.modello ? "cerca" : src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
   let el = $("#bb"); if (el) el.remove();
-  el = document.createElement("div"); el.id = "bb"; document.body.appendChild(el);
+  el = document.createElement("div"); el.id = "bb"; el.className = "racing"; document.body.appendChild(el);
   const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da myBarca."); };
   const C2 = cat => { const d = BB_DEF_COL[(BB_CATS[cat] || {}).k] || BB_DEF_COL.cofano; if (!src || !BB.colorHull){ BB.colorHull = d[0]; BB.colorStripe = d[1]; BB.colorDeck = d[2]; }
     if (!BB.engType) BB.engType = (BB_CATS[cat] || {}).k === "kayak" ? "Nessuno (remi o vela)" : "Fuoribordo"; };
@@ -14956,6 +14956,8 @@ function renderMyBarca(){
   if ($("#mbBuild")) $("#mbBuild").onclick = () => bbOpen({ nuova: true });
   $("#mbEdit").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; mbEditOpen(); mbPanel("barca"); } else bbOpen({ nuova: true }); };
   $("#mbCmp").onclick = () => { haptic(); mbCompare(); };
+  $("#mbModel").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; bbOpen({ edit: true, modello: true }); } else bbOpen({ nuova: true }); };
+  $("#mbNew").onclick = () => { haptic(); bbOpen({ nuova: true }); };
   mbStart(shown);
   // utente nuovo: la prima volta che entra in myBarca parte il costruttore
   if (!L.length && !MB_ASKED && !store.get("ln_bb_seen", 0)){ MB_ASKED = true; setTimeout(() => { if (!$("#v-mybarca").classList.contains("hidden") && !$("#bb")) bbOpen({ nuova: true }); }, 700); }
@@ -14988,7 +14990,7 @@ async function mbStart(b){
     const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 10, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); MB.scene.add(sun);
     const fill = new T.DirectionalLight(0x9fc8ff, 0.6); fill.position.set(-6, 3, -4); MB.scene.add(fill);
-    const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x0d0d0f, transparent: true, opacity: 0.92, roughness: 0.3, metalness: 0.4 }));
+    const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x18c6c0, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; MB.scene.add(water); MB.water = water;
     const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0xff2a00, transparent: true, opacity: 0.7 })); ring.position.z = 0.01; water.add(ring);
   }
@@ -15254,7 +15256,9 @@ function mbMT(T, b){
   const hb = t => B / 2 * (t < 0.48 ? 0.9 + 0.1 * Math.sin(t / 0.48 * Math.PI / 2) : Math.pow(Math.max(0, Math.cos((t - 0.48) / 0.52 * Math.PI / 2)), 0.62));
   const ky = t => t < 0.6 ? -0.30 : -0.30 + (ys(1) - 0.04 + 0.30) * Math.pow((t - 0.6) / 0.4, 2.3);   // chiglia che risale nel dritto di prua
   const beta = t => (15 + 32 * Math.pow(Math.max(0, (t - 0.25) / 0.75), 1.4)) * Math.PI / 180;
-  const X = t => -L / 2 + L * t;
+  // scafo allungato del 15% solo nella parte aperta (pozzetto): la prua col cofano resta lunga uguale
+  const Lb = L * 0.48, Lc = L * 1.15 - Lb, LL = Lb + Lc;
+  const X = t => t <= 0.52 ? -LL / 2 + t / 0.52 * Lc : -LL / 2 + Lc + (t - 0.52) / 0.48 * Lb;
   const NS = 70, ts = []; for (let i = 0; i <= NS; i++){ const u = i / NS; ts.push(1 - Math.pow(1 - u, 1.35)); }   // più sezioni verso prua
   const xs = ts.map(X);
   const sect = t => { const w = hb(t), y0 = ky(t), yS = ys(t), tb = Math.tan(beta(t)), hc = w * 0.86, ycRaw = y0 + hc * tb, yc = Math.min(ycRaw, yS - 0.14), hcE = yc < ycRaw ? (yc - y0) / tb : hc;
@@ -15309,7 +15313,7 @@ function mbMT(T, b){
     add(new T.TorusGeometry(r, 0.009, 8, 32).rotateY(Math.PI / 2), chrome, X(tD) - 0.026, py, z); add(new T.SphereGeometry(r * 0.28, 14, 10), M(0x2b2e33, { metalness: 0.5, roughness: 0.3 }), X(tD) - 0.026, py, z).scale.set(0.5, 1, 1); });
   tag = "interni";
   // pozzetto di poppa: il vano del motore dietro una paratia, con il fondo all'altezza dell'incavo dello specchio
-  const tw = 0.11, iw = (Math.min(hb(0), hb(tw)) - 0.1) * 2;
+  const tw = 0.58 / Lc * 0.52, iw = (Math.min(hb(0), hb(tw)) - 0.1) * 2;   // vano motore lungo 58 cm
   add(new T.BoxGeometry(X(tw) - X(0), 0.03, iw), white, (X(0) + X(tw)) / 2, yW - 0.015, 0);
   add(new T.BoxGeometry(0.03, ys(tw) - fy - 0.02, iw), white, X(tw), (ys(tw) + fy) / 2 - 0.01, 0);
   add(new T.BoxGeometry(0.035, 0.035, iw), white, X(tw), ys(tw) - 0.02, 0);

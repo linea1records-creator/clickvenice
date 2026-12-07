@@ -2608,3 +2608,21 @@ body.mbEditing #dock{visibility:hidden}
 .rpBadge{display:flex;flex-direction:column;gap:2px;margin:-2px -4px 10px;padding:10px 12px;border-radius:14px;background:#fff4e5;border:1px solid #ffd08a;color:#7a3f00;text-align:center}
 .rpBadge.hidden{display:none} .rpBadge b{font-size:14px} .rpBadge small{font-size:11.5px;color:#a66a1f}
 .rpHR{display:flex;gap:6px} #rpX.hidden,#rpBack1.hidden,#rpBack.hidden{display:none}
+
+.mbB.mbB2{padding:11px 8px;font-size:12.5px;background:#0e0e10!important;border:1px solid #2a2b2f!important;box-shadow:none!important}
+/* costruttore della barca in stile racing (come myBarca) */
+#bb.racing{background:radial-gradient(90% 45% at 50% 20%,rgba(255,40,0,.14),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000;font-family:inherit}
+#bb.racing .bbTop{position:relative} #bb.racing .bbTop::after{content:"";position:absolute;left:16px;right:16px;bottom:-2px;height:4px;background:linear-gradient(90deg,#ff2a00 0 40%,transparent 40% 42%,#fff 42% 70%,transparent 70% 72%,#ff2a00 72%);transform:skewX(-25deg);opacity:.9}
+#bb.racing h2{font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+#bb.racing h4{color:#ff5a36;font-style:italic;font-weight:900}
+#bb.racing .bbDots i.on{background:#ff2a00} #bb.racing .bbDots i.ok{background:#6b1a0c}
+#bb.racing .bbPrev,#bb.racing .bbHero{background:radial-gradient(120% 100% at 50% 0%,#1a0a06,#000);border:1px solid #2a1208;border-radius:10px}
+#bb.racing .bbNext{background:linear-gradient(135deg,#ff2a00,#b31600);border-radius:6px;transform:skewX(-8deg);font-style:italic;font-weight:900;text-transform:uppercase;box-shadow:0 12px 28px -12px rgba(255,42,0,.85)}
+#bb.racing .bbNext:disabled{background:#1c1d20;box-shadow:none}
+#bb.racing .bbCats button,#bb.racing .bbRes button,#bb.racing .bbSum div,#bb.racing .bbIn input,#bb.racing .bbSeg,#bb.racing .bbCalc{border-radius:8px;background:#0e0e10;border-color:#26272b}
+#bb.racing .bbCats button.on,#bb.racing .bbCols.named button.on{border-color:#ff2a00;background:#2a0c05}
+#bb.racing .bbChips button{border-radius:6px;background:#0e0e10} #bb.racing .bbChips button.on{background:#ff2a00;border-color:#ff2a00}
+#bb.racing .bbSearch{border-color:#ff2a00;border-radius:8px;background:#0e0e10}
+#bb.racing .bbParts button.on{border-color:#ff2a00;background:#2a0c05}
+#bb.racing .bbIn input:focus{border-color:#ff2a00}
+#bb.racing .bbSkip{color:#ff5a36;font-style:italic;text-transform:uppercase;font-weight:900}
