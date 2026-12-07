@@ -3867,7 +3867,7 @@ async function search(){
   const q = qIn.value.trim(); if (q.length < 2){ if (!q) showRecents(); return; }
   if (appMode === "nautica") return searchNav(q);
   const my = ++qSeq;
-  const local = peopleSearch(q).concat(navLocal(q).filter(x => FAMOSI.some(l => l[0] === x.name)), bizSearch(q), objectSearch(q), pontiliSearch(q));
+  const local = ospSearch(q).concat(peopleSearch(q), navLocal(q).filter(x => FAMOSI.some(l => l[0] === x.name)), bizSearch(q), objectSearch(q), pontiliSearch(q));
   if (local.length) renderResults(byRelevance(local, q));
   else { resBox.innerHTML = `<div class="res info">Cerco…</div>`; resBox.classList.remove("hidden"); }
   const [a, b, cv] = await Promise.all([photon(q).catch(() => []), nominatim(q).catch(() => []), civicoSearch(q).catch(() => [])]);
@@ -3910,7 +3910,7 @@ async function civicoSearch(q){
 async function searchNav(q){
   const my = ++qSeq;
   if (!PONTILI_ACTV) loadPontiliActv().then(() => { NAV_IDX = null; });
-  const local = peopleSearch(q).concat(navLocal(q), bizSearch(q), objectSearch(q), pontiliSearch(q));
+  const local = ospSearch(q).concat(peopleSearch(q), navLocal(q), bizSearch(q), objectSearch(q), pontiliSearch(q));
   if (local.length) renderResults(byRelevance(local, q));
   else { resBox.innerHTML = `<div class="res info">Cerco…</div>`; resBox.classList.remove("hidden"); }
   const civ = parseCivico(q);
@@ -14572,4 +14572,86 @@ async function aqeSave(){
 function aqeClose(){
   AQE.on = false; map.off("move", aqeDraw); try{ map.dragPan.enable(); map.dragRotate.enable(); map.touchZoomRotate.enableRotation(); }catch(e){}
   if (AQE.cv) AQE.cv.remove(); const b = $("#aqeBar"); if (b) b.remove(); AQE.cv = null; AQE.dirty.clear(); AQE.T.clear(); AQE.undo = [];
+}
+
+/* =========================================================
+   OSPEDALE SS. GIOVANNI E PAOLO: reparti sulla mappa (dati e mappa dell'Azienda ULSS 3).
+   Si accende quando sei a meno di 5 m dall'area dell'ospedale o quando l'ospedale (o un reparto) è la destinazione.
+   Da lontano un segno per ogni lettera (A, B, C…), ognuna col suo colore (le lettere dello stesso padiglione: tonalità dello stesso colore);
+   molto da vicino ogni codice (B3, F6…) con i suoi reparti, solo dove le scritte non si sovrappongono.
+   ========================================================= */
+let OSP = null, OSP_ON = false;
+fetch("dati/ospedale.json", { cache: "no-cache" }).then(r => r.json()).then(j => { OSP = j; ospCheck(); }).catch(() => {});
+function ospIn(lat, lng){ const P = OSP.contorno; let a = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const [yi, xi] = P[i], [yj, xj] = P[j];
+  if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) a = !a; } return a; }
+function ospDist(lat, lng){
+  if (!OSP) return Infinity; if (ospIn(lat, lng)) return 0;
+  const P = OSP.contorno, kx = 111320 * Math.cos(lat * Math.PI / 180); let best = Infinity;
+  for (let i = 0; i < P.length; i++){ const a = P[i], b = P[(i + 1) % P.length], ax = (a[1] - lng) * kx, ay = (a[0] - lat) * 111320, bx = (b[1] - lng) * kx, by = (b[0] - lat) * 111320, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy)); }
+  return best;
+}
+const ospLetter = c => c[0];
+function ospCheck(){
+  if (!OSP || !map) return;
+  const dest = (NAV && NAV.dest) || (PLAN && PLAN.to) || null;
+  const on = (lastPos && ospDist(lastPos.lat, lastPos.lng) <= 5) || (dest && ospDist(dest.lat, dest.lng) <= 60);
+  if (on !== OSP_ON){ OSP_ON = on; ospShow(on); }
+}
+setInterval(() => { try{ ospCheck(); }catch(e){} }, 2000);
+function ospShow(on){
+  try{
+    if (!map.getSource("osp")){
+      const F = [], G = {};
+      Object.entries(OSP.codici).forEach(([c, v]) => { const l = ospLetter(c), col = OSP.colori[l];
+        (G[l] = G[l] || { c: col, p: [], n: 0 }).p.push(v.p); G[l].n += v.r.length;
+        F.push({ type: "Feature", properties: { k: "c", code: c, c: col, t: c + (v.r.length ? "\n" + v.r.slice(0, 3).join("\n") + (v.r.length > 3 ? "\n+" + (v.r.length - 3) + " altri" : "") : "") }, geometry: { type: "Point", coordinates: [v.p[1], v.p[0]] } }); });
+      Object.entries(G).forEach(([l, g]) => { const la = g.p.reduce((s, p) => s + p[0], 0) / g.p.length, lo = g.p.reduce((s, p) => s + p[1], 0) / g.p.length;
+        F.push({ type: "Feature", properties: { k: "g", code: l, c: g.c, t: l }, geometry: { type: "Point", coordinates: [lo, la] } }); });
+      Object.entries(OSP.punti).forEach(([n, p]) => F.push({ type: "Feature", properties: { k: "p", t: n, c: n === "Pronto soccorso" ? "#d32f2f" : "#111" }, geometry: { type: "Point", coordinates: [p[1], p[0]] } }));
+      F.push({ type: "Feature", properties: { k: "a" }, geometry: { type: "Polygon", coordinates: [OSP.contorno.map(p => [p[1], p[0]]).concat([[OSP.contorno[0][1], OSP.contorno[0][0]]])] } });
+      map.addSource("osp", { type: "geojson", data: { type: "FeatureCollection", features: F } });
+      map.addLayer({ id: "osp-area", type: "line", source: "osp", filter: ["==", ["get", "k"], "a"], paint: { "line-color": "#1d4ed8", "line-width": 2, "line-dasharray": [2, 1.5], "line-opacity": 0.7 } });
+      map.addLayer({ id: "osp-g", type: "circle", source: "osp", maxzoom: 18.3, filter: ["==", ["get", "k"], "g"], paint: { "circle-radius": 15, "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
+      map.addLayer({ id: "osp-gl", type: "symbol", source: "osp", maxzoom: 18.3, filter: ["==", ["get", "k"], "g"], layout: { "text-field": ["get", "t"], "text-size": 15, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true }, paint: { "text-color": "#fff" } });
+      map.addLayer({ id: "osp-c", type: "circle", source: "osp", minzoom: 18.3, filter: ["==", ["get", "k"], "c"], paint: { "circle-radius": 11, "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      map.addLayer({ id: "osp-cl", type: "symbol", source: "osp", minzoom: 18.3, filter: ["==", ["get", "k"], "c"], layout: { "text-field": ["get", "t"], "text-size": 11.5, "text-font": ["Noto Sans Bold"], "text-anchor": "top", "text-offset": [0, 0.9], "text-max-width": 12, "text-allow-overlap": false, "text-optional": false, "symbol-sort-key": 1 },
+        paint: { "text-color": ["get", "c"], "text-halo-color": "#fff", "text-halo-width": 2 } });
+      map.addLayer({ id: "osp-p", type: "symbol", source: "osp", minzoom: 17, filter: ["==", ["get", "k"], "p"], layout: { "text-field": ["get", "t"], "text-size": 11, "text-font": ["Noto Sans Bold"], "text-allow-overlap": false }, paint: { "text-color": ["get", "c"], "text-halo-color": "#fff", "text-halo-width": 2 } });
+      ["osp-g", "osp-gl", "osp-c", "osp-cl"].forEach(id => map.on("click", id, e => { const f = e.features && e.features[0]; if (f) ospSheet(f.properties.code); }));
+    }
+    ["osp-area", "osp-g", "osp-gl", "osp-c", "osp-cl", "osp-p"].forEach(id => map.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
+  }catch(e){ console.warn("osp", e); }
+  let b = $("#ospBtn"); if (on && !b){ b = document.createElement("button"); b.id = "ospBtn"; b.innerHTML = "🏥 Ospedale · reparti e info"; b.onclick = () => ospSheet(); document.body.appendChild(b); }
+  if (b) b.classList.toggle("hidden", !on);
+}
+// scheda: reparti per lettera (colori come sulla mappa), cerca, e le informazioni utili dell'ospedale
+function ospSheet(sel){
+  if (!OSP) return;
+  const L = {}; Object.entries(OSP.codici).forEach(([c, v]) => { const l = ospLetter(c); (L[l] = L[l] || []).push([c, v]); });
+  const letters = Object.keys(L).sort();
+  // sel: una lettera (tocco sul gruppo) o un codice (tocco sul singolo segno); f: testo cercato
+  const lista = f => letters.map(l => {
+    if (sel && l !== sel[0]) return "";
+    const rows = L[l].flatMap(([c, v]) => v.r.map(r => [c, r])).filter(([c, r]) => (!sel || sel.length === 1 || c === sel) && (!f || norm(r).includes(f) || norm(c) === f));
+    if (!rows.length) return "";
+    return `<div class="ospG"><div class="ospGh" style="--c:${OSP.colori[l]}"><b>${l}</b><span>${rows.length} ${rows.length === 1 ? "reparto" : "reparti"}</span></div>`
+      + rows.map(([c, r]) => `<button class="ospR" data-oc="${c}"><i style="background:${OSP.colori[l]}">${c}</i>${esc(r)}</button>`).join("") + `</div>`; }).join("") || `<p class="muted">Nessun reparto trovato.</p>`;
+  openSheet(`<h3>🏥 ${esc(OSP.nome)}</h3>${sel ? `<p class="muted" style="margin-top:-4px">Zona ${esc(sel)} · <a href="#" id="ospAll">tutti i reparti</a></p>` : ""}
+    <div class="field"><input id="ospQ" placeholder="Cerca un reparto (es. cardiologia)"></div><div id="ospL">${lista("")}</div>
+    ${sel ? "" : OSP.info.map(([t, r]) => `<div class="ospI"><b>${esc(t)}</b>${r.map(x => `<span>${esc(x)}</span>`).join("")}</div>`).join("")}
+    <p class="muted" style="font-size:11.5px;margin-top:10px">${esc(OSP.fonte)}. Le posizioni sulla mappa sono indicative: verifica sempre le indicazioni in ospedale.</p>
+    <button class="btn ghost" onclick="closeSheet()">Chiudi</button>`, "light");
+  const wire = () => $("#ospL").querySelectorAll("[data-oc]").forEach(b => b.onclick = () => { const v = OSP.codici[b.dataset.oc]; closeSheet(); setFollow(false);
+    map.flyTo({ center: [v.p[1], v.p[0]], zoom: 19, pitch: 0, duration: 900 }); });
+  $("#ospQ").oninput = e => { sel = null; $("#ospL").innerHTML = lista(norm(e.target.value)); wire(); }; wire();
+  if ($("#ospAll")) $("#ospAll").onclick = ev => { ev.preventDefault(); ospSheet(); };
+}
+// ricerca: l'ospedale e ogni reparto
+function ospSearch(q){
+  if (!OSP) return []; const n = norm(q); if (n.length < 3) return [];
+  const out = [], c0 = OSP.punti["Accesso principale (6:45-21)"];
+  if (/ospedal|giovanni e paolo|civile|pronto soccorso/.test(n)) out.push({ name: OSP.nome, sub: "Ospedale · reparti e informazioni", lat: c0[0], lng: c0[1] });
+  Object.entries(OSP.codici).forEach(([c, v]) => v.r.forEach(r => { if (norm(r).includes(n)) out.push({ name: r, sub: "Ospedale Ss. Giovanni e Paolo · " + c, lat: v.p[0], lng: v.p[1] }); }));
+  return out.slice(0, 8);
 }

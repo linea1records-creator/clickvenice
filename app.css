@@ -2536,3 +2536,12 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 .vxLim{display:inline-block;margin-top:3px;font-size:13px} .vxLim small{color:#999}
 .vxK{flex-wrap:wrap} .vxK button{min-width:34px}
 .vxK button.on{border-color:#111;background:#ffd400}
+
+/* ospedale */
+#ospBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + var(--safe-b));z-index:30;border:0;border-radius:99px;padding:9px 16px;background:#1d4ed8;color:#fff;font:inherit;font-weight:800;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#ospBtn.hidden{display:none}
+.ospG{margin:8px 0} .ospGh{display:flex;align-items:center;gap:8px;margin-bottom:4px} .ospGh b{width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px}
+.ospGh span{font-size:12px;color:#6b717b;font-weight:700}
+.ospR{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:#f5f6f8;border-radius:10px;padding:7px 9px;margin:3px 0;font:inherit;font-size:13.5px;color:#111}
+.ospR i{font-style:normal;flex:none;min-width:30px;text-align:center;color:#fff;font-weight:800;font-size:11.5px;border-radius:7px;padding:3px 4px}
+.ospI{display:flex;flex-direction:column;gap:2px;margin:10px 0;font-size:13px} .ospI b{font-size:14px} .ospI span{color:#444}

@@ -68,8 +68,8 @@ Deno.serve(async (req) => {
     }
     const q = new URL(req.url).searchParams, x = +(q.get("x") || 0), y = +(q.get("y") || 0);
     if (!inZone(x, y)) return json({ errore: "fuori zona" }, 400);
-    if (q.get("ascii")){ const t = await build(x, y), st = S / 64; let out = "";
-      for (let r = 0; r < 64; r++){ for (let c = 0; c < 64; c++){ const n = (r * st + st / 2) * S + c * st + st / 2; out += t.bits[n >> 3] >> (n & 7) & 1 ? "~" : "#"; } out += "\n"; }
+    if (q.get("ascii")){ const t = await build(x, y), st = +(q.get("st") || 8), ox = +(q.get("ox") || 0), oy = +(q.get("oy") || 0), nn = +(q.get("n") || 64); let out = "";
+      for (let r = 0; r < nn; r++){ for (let c = 0; c < nn; c++){ const yy = oy + r * st, xx = ox + c * st; if (yy >= S || xx >= S){ out += " "; continue; } const n = yy * S + xx; out += t.bits[n >> 3] >> (n & 7) & 1 ? "~" : "#"; } out += "\n"; }
       return new Response(out, { headers: { ...H, "Content-Type": "text/plain" } }); }
     const w = await base(x, y), ed = await getPack(`acquaedit14_${x}_${y}`);
     if (q.get("edit")) return new Response(JSON.stringify({ x, y, s: S, w, k: ed ? ed.k : "", o: ed ? ed.o : "" }), { headers: { ...H, "Cache-Control": "no-store" } });
