@@ -4356,6 +4356,103 @@ function nearestShoreWater(lat, lng, maxM){
       return onWater(p.lat, p.lng) === true ? p : best; } }
   return null;
 }
+/* =========================================================
+   MAPPA DELL'ACQUA PER LE ROTTE: tessere z14 da 512×512 (~3,4 m a pixel) preparate dal server (funzione "acqua", dati OpenStreetMap).
+   Sopra si cerca la strada più corta che resta in acqua, a distanza da rive e bricole e fuori dalle secche,
+   nel corridoio attorno alla rotta dei canali; poi la si tende come un filo (linee dritte dove si vede).
+   ========================================================= */
+const AQ = new Map(), AQ_WAIT = new Map(), AQ_N = 16384 * 512;
+const aqPx = (lat, lng) => { const r = lat * Math.PI / 180; return [(lng + 180) / 360 * AQ_N, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * AQ_N]; };
+const aqLL = (x, y) => { const n = Math.PI - 2 * Math.PI * y / AQ_N; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), x / AQ_N * 360 - 180]; };
+async function aqLoad(tx, ty){
+  const k = tx + "/" + ty; if (AQ.has(k)) return; if (AQ_WAIT.has(k)) return AQ_WAIT.get(k);
+  const p = (async () => { try{
+    const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty, {}, 30000).then(r => r.json()); if (!j || !j.b) return;
+    const bin = Uint8Array.from(atob(j.b), c => c.charCodeAt(0));
+    const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
+  }catch(e){} finally { AQ_WAIT.delete(k); } })();
+  AQ_WAIT.set(k, p); return p;
+}
+// tutte le tessere del rettangolo tra partenza e arrivo (con 1,5 km di margine), al massimo 80
+async function aqEnsure(a, b){
+  const m = 1500 / 111320, la0 = Math.min(a.lat, b.lat) - m, la1 = Math.max(a.lat, b.lat) + m, lo0 = Math.min(a.lng, b.lng) - m * 1.42, lo1 = Math.max(a.lng, b.lng) + m * 1.42;
+  const [x0, y0] = aqPx(la1, lo0), [x1, y1] = aqPx(la0, lo1), T = [];
+  for (let ty = Math.floor(y0 / 512); ty <= Math.floor(y1 / 512); ty++) for (let tx = Math.floor(x0 / 512); tx <= Math.floor(x1 / 512); tx++) T.push([tx, ty]);
+  if (T.length > 80) return;
+  await Promise.race([Promise.all(T.map(([x, y]) => aqLoad(x, y))), new Promise(r => setTimeout(r, 12000))]);
+}
+function aqAt(gx, gy){ const m = AQ.get((gx >> 9) + "/" + (gy >> 9)); if (!m) return -1; const n = (gy & 511) * 512 + (gx & 511); return m[n >> 3] >> (n & 7) & 1; }
+
+function gridRoute(P, NM, KD, SP, VX){
+  const pxM = 40075016 * Math.cos(P[0][0] * Math.PI / 180) / AQ_N;   // metri per pixel
+  const G0 = P.map(p => aqPx(p[0], p[1]));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; G0.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  let R = 0; for (const m of [300, 180, 90]){ R = Math.round(m / pxM); if ((x1 - x0 + 2 * R) * (y1 - y0 + 2 * R) <= 5e6) break; }   // corridoio largo quanto si può
+  const X0 = Math.floor(x0) - R, Y0 = Math.floor(y0) - R, W = Math.ceil(x1) + R - X0 + 1, Hh = Math.ceil(y1) + R - Y0 + 1, N = W * Hh;
+  if (N > 6e6) return null;
+  // corridoio: celle entro R dalla rotta dei canali, ognuna col tratto di rotta più vicino
+  const near = new Int32Array(N).fill(-1), dist = new Uint16Array(N), q = new Int32Array(N); let qh = 0, qt = 0;
+  for (let i = 1; i < G0.length; i++){ const [ax, ay] = G0[i - 1], [bx, by] = G0[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+    for (let t = 0; t <= n; t++){ const cx = Math.round(ax + (bx - ax) * t / n) - X0, cy = Math.round(ay + (by - ay) * t / n) - Y0, c = cy * W + cx;
+      if (cx >= 0 && cy >= 0 && cx < W && cy < Hh && near[c] < 0){ near[c] = i; q[qt++] = c; } } }
+  while (qh < qt){ const c = q[qh++], cx = c % W, cy = (c / W) | 0; if (dist[c] >= R) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue; const d = ny * W + nx;
+      if (near[d] < 0){ near[d] = near[c]; dist[d] = dist[c] + 1; q[qt++] = d; } } }
+  // acqua e ostacoli: 0 = libero, 1 = no
+  const blk = new Uint8Array(N); let unk = 0, cells = 0;
+  for (let c = 0; c < N; c++){ if (near[c] < 0){ blk[c] = 1; continue; } cells++; const w = aqAt(X0 + c % W, Y0 + ((c / W) | 0)); if (w !== 1){ blk[c] = 1; if (w < 0) unk++; } }
+  if (unk > cells * 0.02) return null;   // mappa dell'acqua non pronta qui: si usa il metodo di prima
+  // margine dalla riva: in città ~4 m (1 pixel), in laguna ~8 m (2 pixel)
+  const town = (la, lo) => ZTL_AREAS.some(z => la > z[0] && la < z[1] && lo > z[2] && lo < z[3]);
+  const land = blk.slice(), [mLa, mLo] = aqLL(X0 + W / 2, Y0 + Hh / 2), mg = town(mLa, mLo) ? 1 : 2;
+  for (let c = 0; c < N; c++){ if (land[c] || near[c] < 0) continue; const cx = c % W, cy = (c / W) | 0;
+    out: for (let dy = -mg; dy <= mg; dy++) for (let dx = -mg; dx <= mg; dx++){ const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue;
+      const d = ny * W + nx; if (land[d] && near[d] >= 0 && aqAt(X0 + nx, Y0 + ny) === 0){ blk[c] = 1; break out; } } }
+  // file di bricole (e le bricole stesse) come muri
+  const F = bricFence(), mark = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0; if (cx >= 0 && cy >= 0 && cx < W && cy < Hh) blk[cy * W + cx] = 1; };
+  F.segs.forEach(s2 => { const [ax, ay] = aqPx(s2[0], s2[1]), [bx, by] = aqPx(s2[2], s2[3]); if (Math.max(ax, bx) < X0 || Math.min(ax, bx) > X0 + W || Math.max(ay, by) < Y0 || Math.min(ay, by) > Y0 + Hh) return;
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2)); for (let t = 0; t <= n; t++) mark(ax + (bx - ax) * t / n, ay + (by - ay) * t / n); });
+  BRIC.forEach(b => { const [bx, by] = aqPx(b.lat, b.lng); if (bx < X0 || by < Y0 || bx > X0 + W || by > Y0 + Hh) return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mark(bx + dx, by + dy); });
+  // secche (fuori dai centri): fondale sotto 1 m dallo zero
+  if (FG.ready){ const st = 12; for (let cy = 0; cy < Hh; cy += st) for (let cx = 0; cx < W; cx += st){ const [la, lo] = aqLL(X0 + cx + st / 2, Y0 + cy + st / 2); if (town(la, lo)) continue;
+    const z = fondoAt(la, lo); if (z === null || z >= 1.0) continue; for (let y = cy; y < Math.min(Hh, cy + st); y++) for (let x = cx; x < Math.min(W, cx + st); x++) blk[y * W + x] = 1; } }
+  // partenza e arrivo: la cella libera più vicina
+  const free = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0;
+    for (let r = 0; r < 40; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++){ if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const nx = cx + dx, ny = cy + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < Hh && !blk[ny * W + nx]) return ny * W + nx; } return -1; };
+  const S0 = free(G0[0][0], G0[0][1]), T0 = free(G0[G0.length - 1][0], G0[G0.length - 1][1]); if (S0 < 0 || T0 < 0) return null;
+  // velocità per cella: quella del tratto di rotta più vicino (m/s); i velox restano
+  const vOf = c => { const i = near[c]; return Math.max(1, SP[i] || 11 / 3.6); };
+  let vmax = 1; for (let i = 1; i < SP.length; i++) vmax = Math.max(vmax, SP[i] || 0);
+  // A* a 8 direzioni, costo = tempo
+  const g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const heap = [], push = (c, f) => { heap.push([f, c]); let i = heap.length - 1; while (i > 0){ const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length){ heap[0] = last; let i = 0; for (;;){ const l = 2 * i + 1, r = l + 1; let m = i;
+      if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const tx = T0 % W, ty = (T0 / W) | 0, hh = c => { const dx = Math.abs(c % W - tx), dy = Math.abs(((c / W) | 0) - ty); return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * pxM / vmax; };
+  g[S0] = 0; push(S0, hh(S0)); let it = 0;
+  while (heap.length && it++ < 3e6){ const [, c] = pop(); if (done[c]) continue; done[c] = 1; if (c === T0) break;
+    const cx = c % W, cy = (c / W) | 0, vc = vOf(c);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ if (!dx && !dy) continue; const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue;
+      const d = ny * W + nx; if (blk[d] || done[d]) continue; if (dx && dy && (blk[cy * W + nx] || blk[ny * W + cx])) continue;   // niente diagonali che tagliano un angolo
+      const ng = g[c] + (dx && dy ? 1.4142 : 1) * pxM / Math.min(vc, vOf(d)); if (ng < g[d]){ g[d] = ng; from[d] = c; push(d, ng + hh(d)); } } }
+  if (from[T0] < 0 && T0 !== S0) return null;
+  const path = []; for (let c = T0; c >= 0; c = from[c]){ path.push(c); if (c === S0) break; } path.reverse();
+  // filo teso: dal punto si va al più lontano che si vede in linea dritta (senza ostacoli e senza uscire dal corridoio)
+  const los = (a, b) => { const ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0, n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+    for (let t = 1; t < n; t++){ const x = Math.round(ax + (bx - ax) * t / n), y = Math.round(ay + (by - ay) * t / n); if (blk[y * W + x]) return false; } return true; };
+  const keep = [path[0]]; let i = 0;
+  while (i < path.length - 1){ let j = Math.min(path.length - 1, i + 500); while (j > i + 1 && !los(path[i], path[j])) j--; keep.push(path[j]); i = j; }
+  // di nuovo in metri, con nome, limite e velox del tratto di canale vicino (il limite più basso che il tratto dritto attraversa)
+  const out = { pts: [P[0]], names: [NM[0]], kinds: [KD[0]], spd: [SP[0]], vxf: [VX[0]] };
+  for (let k = 1; k < keep.length; k++){ const a = keep[k - 1], b = keep[k], ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0, n = Math.max(1, Math.max(Math.abs(bx - ax), Math.abs(by - ay)));
+    let v = Infinity, vx = 0; for (let t = 0; t <= n; t++){ const c = Math.round(ay + (by - ay) * t / n) * W + Math.round(ax + (bx - ax) * t / n), ni = near[c]; if (ni >= 0){ v = Math.min(v, SP[ni] || Infinity); if (VX[ni]) vx = 1; } }
+    const ni = near[b], [la, lo] = aqLL(X0 + bx + 0.5, Y0 + by + 0.5);
+    out.pts.push(k === keep.length - 1 ? P[P.length - 1] : [la, lo]); out.names.push(NM[ni] || ""); out.kinds.push(KD[ni] ?? 0); out.spd.push(isFinite(v) ? v : null); out.vxf.push(vx); }
+  if (out.pts.length < 2) return null;
+  return out;
+}
 /* file di bricole: ogni bricola unita alle due più vicine (entro 45 m). La rotta in linea dritta non le può attraversare: di là c'è la secca */
 let BRIC_FEN = null, BRIC_FEN_N = -1;
 function bricFence(){
@@ -4520,10 +4617,13 @@ function computeRoute(from, to){
       pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
   }
+  // prima scelta: la rotta più corta sulla mappa dell'acqua (griglia da ~3,4 m preparata dal server), stando lontani da rive, bricole e secche
+  let gridOk = false;
+  if (src !== "linea" && pts.length > 1){ try{ const g = gridRoute(pts, names, kinds, spd, vxf); if (g){ pts = g.pts; names = g.names; kinds = g.kinds; spd = g.spd; vxf = g.vxf; gridOk = true; } }catch(e){ console.warn("gridRoute", e); } }
   // traiettoria corta, "da Formula 1": da ogni punto si punta il più lontano possibile in linea dritta,
   // così nei canali larghi non si va al centro e in curva si sta all'interno. La linea dritta vale solo se:
   // è tutta acqua (con un margine dalla riva), non attraversa le file di bricole né le sfiora, e fuori dai centri non passa sulle secche.
-  if (src !== "linea" && pts.length > 2){
+  if (!gridOk && src !== "linea" && pts.length > 2){
     const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
     const wOk = (la, lo) => onWater(la, lo) === true || (WATER_POLY_NONE() && wmAt(la, lo) === true);
     const fen = bricFence();
@@ -5172,6 +5272,8 @@ async function planBoat(seq){
   PLAN._rbGo = true;
   if (!G.done) await loadGraph();
   await new Promise(r => setTimeout(r, 40));                     // lascia disegnare il pannello prima del calcolo
+  if (!PLAN || seq !== planSeq) return;
+  try{ await aqEnsure(from, PLAN.to); }catch(e){}   // mappa dell'acqua della zona, prima di calcolare
   if (!PLAN || seq !== planSeq) return;
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
   if (!PLAN || seq !== planSeq) return;
