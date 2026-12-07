@@ -4003,7 +4003,7 @@ function loadGraph(){
   G.ready = Promise.all([loadCanals()]).then(([pack]) => { const work = null, tracks = null;
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
-      G.names = pack.n.slice(); const idx = new Map();
+      G.names = pack.n.slice(); const idx = new Map(), UNNAMED = [];
       // un canale con un nome ha un limite solo, lungo tutto il canale: quello della zona dove passa per più metri
       const acc = new Map();
       pack.w.forEach(w => { const nm = pack.n[w[0]] || "", fl = w[2]; if (!nm) return; let L = 0; for (let p = 2; p < fl.length; p += 2) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, fl[p] / 1e6, fl[p + 1] / 1e6);
@@ -4022,16 +4022,22 @@ function loadGraph(){
           if (p) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, la, lo); }
         const lag = !nm && L >= 400, mid = fl.length >> 2 << 1;
         const f = 30 / (nm ? NAME_K.get(nm) : wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag));   // costo = tempo: 1 = 30 km/h
-        let prev = -1;
+        let prev = -1; const wn = [];
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
           if (n === undefined){ n = gAdd(fl[p] / 1e6, fl[p + 1] / 1e6); idx.set(k, n); }
           if (lag) G.lag.add(n);   // canale lagunare senza nome: non è un rio, la ZTL non lo chiude
           if (prev >= 0 && prev !== n) gEdge(prev, n, f, w[0], 0);
-          prev = n;
+          prev = n; wn.push(n);
         }
+        if (!nm) UNNAMED.push(wn);
       });
-      bridgeCanals(); passaggi();
+      // i pezzi senza nome sono parte dell'acqua in cui stanno (un bacino, un canale): prendono il limite del canale con nome a cui si attaccano
+      for (let pass = 0; pass < 3; pass++) UNNAMED.forEach(wn => {
+        let k = 0; [wn[0], wn[wn.length - 1]].forEach(n => G.adj[n].forEach(e => { if (e[2] >= 0 && e[1] > 0 && (G.names[e[2]] || pass) && e[4] > 0) k = Math.max(k, 30 * e[4] / e[1]); }));
+        if (!k) return; for (let i = 1; i < wn.length; i++){ const a = wn[i - 1], b = wn[i];
+          [[a, b], [b, a]].forEach(([u, v]) => G.adj[u].forEach(e => { if (e[0] === v && e[2] >= 0 && !G.names[e[2]]) e[1] = e[4] * 30 / k; })); } });
+      G.canals = G.la.length; bridgeCanals(); passaggi();
     }
     G.canals = G.la.length;
     // 2) tragitti abituali del lavoro: preferiti rispetto agli altri canali
@@ -4092,7 +4098,7 @@ function bridgeCanals(){
   for (let i = 0; i < G.la.length && added < 4000; i++){
     if (G.adj[i].length > 1) continue;
     const ri = f(i), nb = gNear(G.la[i], G.lo[i], 350, n => f(n) === ri);
-    if (nb){ gEdge(i, nb.n, 30 / (ZTL_AREAS.some(q => G.la[i] > q[0] && G.la[i] < q[1] && G.lo[i] > q[2] && G.lo[i] < q[3]) ? 5 : 8), -1, 1); par[f(i)] = f(nb.n); added++; }   // raccordo: in città 5 km/h, fuori 8
+    if (nb){ gEdge(i, nb.n, 30 / Math.min(nearKmh(G.la[i], G.lo[i]), nearKmh(G.la[nb.n], G.lo[nb.n])), -1, 1); par[f(i)] = f(nb.n); added++; }   // raccordo: il limite dei canali che unisce
   }
 }
 /* =========================================================
@@ -4444,7 +4450,7 @@ function computeRoute(from, to){
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
         if (e && j > 0){ const c = edgeCost(res.path[j - 1], e); sec += c / (30 / 3.6);
-          const vz = e[2] >= 0 || PASS_E.has(Math.min(res.path[j - 1], n) * 4194304 + Math.max(res.path[j - 1], n)) ? 99 : 5 / 3.6;   // canali veri e passaggi: il loro limite; raccordi: 5 km/h   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
+          const vz = 99;   // ogni tratto ha già il limite del suo canale   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
           spd.push(c > 0 && e[4] > 0 ? Math.min(vz, e[4] / (c / (30 / 3.6))) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
         } else { spd.push(null); vxf.push(0); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
