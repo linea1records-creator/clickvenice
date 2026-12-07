@@ -3971,10 +3971,12 @@ async function loadWork(){ try{ const r = await fetch("rotte-lavoro.json", { cac
    canali attorno alla città e verso Murano (Fondamente Nove, Sacche, Giudecca, Bacino San Marco…) 11 · laguna aperta 20 (massimo in tutta la laguna).
    I velox abbassano ancora dove ci sono. */
 const SPD_TOWN = [[45.4195, 45.4560, 12.2950, 12.3780], [45.4440, 45.4680, 12.3360, 12.3700], [45.4780, 45.4940, 12.4050, 12.4280], [45.3900, 45.4290, 12.3500, 12.3950]];   // città e isole, con un margine attorno
+// altre isole con darsene e canali interni (si va piano anche se non sono nella ZTL): Certosa, Vignole, San Pietro di Castello e Sant'Elena
+const SPD_ISOLE = [[45.4270, 45.4400, 12.3640, 12.3880], [45.4380, 45.4480, 12.3760, 12.3950]];
 function wayKmh(nm, la, lo, lag){
   nm = nm || "";
   const inBox = a => la > a[0] && la < a[1] && lo > a[2] && lo < a[3];
-  const ven = inBox([45.4245, 45.4480, 12.3000, 12.3700]), isola = ZTL_AREAS.slice(1).some(inBox), town = SPD_TOWN.some(inBox);
+  const ven = inBox([45.4245, 45.4480, 12.3000, 12.3700]), isola = ZTL_AREAS.slice(1).some(inBox) || SPD_ISOLE.some(inBox), town = SPD_TOWN.some(inBox);
   if (/^(rio|riello|ramo|bacino orseolo)\b/i.test(nm)) return 5;
   if (/^(canal grande|canale di cannaregio)$/i.test(nm)) return 7;
   if (!nm && !lag && (ven || isola)) return 5;               // rii senza nome in città
@@ -4438,6 +4440,13 @@ function computeRoute(from, to){
         nn.push(same ? names[j] : ""); kk.push(same ? kinds[j] : 1); ss.push(same ? spd[j] : null); vv.push(same ? vxf[j] : 0); if (same) j++; }
       pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
+  }
+  // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
+  for (let i = 0; i < pts.length - 2; i++){
+    let cut = -1, run = 0;
+    for (let j = i + 1; j < Math.min(pts.length, i + 80); j++){ run += hav(pts[j - 1][0], pts[j - 1][1], pts[j][0], pts[j][1]);
+      if (j > i + 1 && run > 40 && hav(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) < 15) cut = j; }
+    if (cut > 0){ const k = cut - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
   }
   const R = { pts, names, kinds, src, to, end, riva: riva && tp ? riva : null };
   // nessun percorso nella rete: mai una linea dritta sopra le case
