@@ -15478,16 +15478,21 @@ function mt3dSync(){
   if (!map.getLayer("mt3d")){ try{ map.addLayer(mt3dLayer()); }catch(e){ return; } }
   if (!MT3D.r) return;   // il livello si sta preparando
   const key = JSON.stringify(b) + JSON.stringify(avGet());
-  if (key !== MT3D.key){ const T = MT3D.T, keep = MB.env; MB.env = mbEnv(T, MT3D.r);
+  if (key !== MT3D.key){ const T = MT3D.T, keep = MB.env; MB.env = null;
     try{ if (MT3D.model){ MT3D.scene.remove(MT3D.model); MT3D.model.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-      MT3D.model = mbModel(T, b); MT3D.scene.add(MT3D.model); MT3D.key = key; }finally{ MB.env = keep; } }
+      // sulla mappa niente riflessi dell'ambiente e niente vernice lucida (clearcoat): nel contesto della mappa i riflessi venivano neri
+      // e le superfici in piano viste di sbieco (la coperta) diventavano nere anche se bianche
+      MT3D.model = mbModel(T, b); MT3D.model.traverse(o => { const m = o.material; if (!m || o.isSprite) return; m.envMap = null; if ("clearcoat" in m) m.clearcoat = 0;
+        if (m.metalness > 0.5){ m.metalness = 0.5; m.roughness = Math.max(m.roughness, 0.3); } m.needsUpdate = true; });
+      MT3D.scene.add(MT3D.model); MT3D.key = key; }finally{ MB.env = keep; } }
   MT3D.on = true; map.triggerRepaint();
 }
 function mt3dLayer(){
   const T = MT3D.T;
   return { id: "mt3d", type: "custom", renderingMode: "3d",
     onAdd(m, gl){ MT3D.cam = new T.Camera(); MT3D.scene = new T.Scene();
-      MT3D.scene.add(new T.HemisphereLight(0xdfefff, 0x334455, 1.5)); const sun = new T.DirectionalLight(0xffffff, 2); sun.position.set(30, 80, 40); MT3D.scene.add(sun);
+      MT3D.scene.add(new T.HemisphereLight(0xffffff, 0x6b7d8c, 2.2)); const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(30, 80, 40); MT3D.scene.add(sun);
+      const sun2 = new T.DirectionalLight(0xffffff, 0.9); sun2.position.set(-30, 60, -40); MT3D.scene.add(sun2);
       MT3D.r = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); MT3D.r.autoClear = false; MT3D.r.outputColorSpace = T.SRGBColorSpace;
       MT3D.r.toneMapping = T.ACESFilmicToneMapping; MT3D.r.toneMappingExposure = 0.95;
       setTimeout(() => { manKey = ""; drawMan(true); }, 0); },
