@@ -388,7 +388,7 @@ function buildDial(){
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><img class="srvHand" src="srv-hand.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
-    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${TAB_IC[x.k === "mybarca" ? "shop" : x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
+    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${x.k === "mybarca" ? TAB_IC.shop.replace(/#1d4e89/g, "#ff2a00").replace(/#0b2545/g, "#7a1200").replace(/fill="#2b7bba"/g, 'fill="#c41a00"').replace(/stroke="#5bc0eb"/g, 'stroke="#ffd2c7"') : TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
 }
 /* barra in basso: la pillola segue il tasto attivo con una molla, si allunga mentre corre e sparisce su Naviga */
 let tabPillX = null;

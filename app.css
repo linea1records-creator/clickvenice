@@ -2626,3 +2626,8 @@ body.mbEditing #dock{visibility:hidden}
 #bb.racing .bbParts button.on{border-color:#ff2a00;background:#2a0c05}
 #bb.racing .bbIn input:focus{border-color:#ff2a00}
 #bb.racing .bbSkip{color:#ff5a36;font-style:italic;text-transform:uppercase;font-weight:900}
+
+/* meBarca: la barchetta del tasto è rossa come la pagina (anche quando il tasto non è scelto); le onde restano come prima */
+#tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;opacity:1!important}
+#tabs button[data-pm="mybarca"]:not(.on) .bkWaves{filter:grayscale(1);opacity:.62}
+body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;opacity:1!important}
