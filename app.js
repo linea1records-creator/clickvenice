@@ -4176,6 +4176,21 @@ function veloxEdges(){
   }catch(e){ VXF = keep; return; }
   VXF = M.size ? M : null;
 }
+/* tempo del percorso tratto per tratto, ai limiti di velocità dei canali.
+   Planata (solo Trops, scelta a mano dopo la ricerca): dove non ci sono velox e il canale è veloce (almeno 15 km/h) si va alla velocità scelta */
+let ROUTE_FAST = null;
+function routeSpd(R, i){ const v = R.spd[i] || 12 / 3.6; return R.fast && !R.vxf[i] && v >= 15 / 3.6 ? Math.max(v, R.fast / 3.6) : v; }
+function routeFastApply(R, kmh){
+  if (!R || !R.spd || !R.cum) return; R.fast = kmh || null;
+  const cs = [0]; for (let i = 1; i < R.cum.length; i++) cs.push(cs[i - 1] + (R.cum[i] - R.cum[i - 1]) / routeSpd(R, i));
+  R.cs = cs; R.sec = cs[cs.length - 1] + 60;
+}
+// secondi che mancano da "done" metri lungo il percorso, e la velocità del tratto in cui sei
+function routeRest(R, done){
+  const C = R.cum; let lo = 0, hi = C.length - 1; while (lo < hi - 1){ const m = (lo + hi) >> 1; if (C[m] <= done) lo = m; else hi = m; }
+  const i = Math.min(C.length - 1, lo + 1), f = C[i] > C[lo] ? Math.min(1, Math.max(0, (done - C[lo]) / (C[i] - C[lo]))) : 0;
+  const at = R.cs[lo] + (R.cs[i] - R.cs[lo]) * f; return { sec: Math.max(0, R.cs[R.cs.length - 1] - at), v: routeSpd(R, i) * 3.6 };
+}
 // minuti in barca: dal costo del percorso (velocità vere) se c'è, altrimenti 12 km/h
 const boatMin = R => Math.max(1, Math.round(R && R.sec ? R.sec / 60 : (R ? R.len : 0) / (12 / 3.6) / 60));
 function dijkstra(src, dst, bl, noRules){
@@ -4346,7 +4361,7 @@ function computeRoute(from, to){
   if (riva && tp0 && hav(riva.lat, riva.lng, to.lat, to.lng) > tp0.d + 60) riva = null;
   const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : ((riva && waterSnap(riva.lat, riva.lng, 80, motorOk)) || tp0);
   const start = sp ? { lat: sp.lat, lng: sp.lng } : from, end = tp ? { lat: tp.lat, lng: tp.lng } : to;
-  let pts = [[start.lat, start.lng]], names = [""], kinds = [1];
+  let pts = [[start.lat, start.lng]], names = [""], kinds = [1], spd = [null], vxf = [0];   // spd: velocità consentita sul tratto che arriva al punto (m/s); vxf: tratto con velox
   let src = "linea";
   const a = (sp && { n: sp.n }) || waterEntryNode(from.lat, from.lng, 600) || gNear(from.lat, from.lng, 500),
         b = (tp && { n: tp.n }) || waterEntryNode(to.lat, to.lng, 800) || gNear(to.lat, to.lng, 700);
@@ -4379,19 +4394,20 @@ function computeRoute(from, to){
       if (sp && res.path.length > 1 && res.path[1] === sp.o){ res.path.shift(); res.segs.shift(); }
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
-        if (e && j > 0){ sec += edgeCost(res.path[j - 1], e) / (30 / 3.6);
-        } });
+        if (e && j > 0){ const c = edgeCost(res.path[j - 1], e); sec += c / (30 / 3.6);
+          spd.push(c > 0 && e[4] > 0 ? e[4] / (c / (30 / 3.6)) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
+        } else { spd.push(null); vxf.push(0); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
     }
   }
-  pts.push([end.lat, end.lng]); names.push(""); kinds.push(1);
+  pts.push([end.lat, end.lng]); names.push(""); kinds.push(1); spd.push(null); vxf.push(0);
   if (src !== "linea"){                       // la rotta deve restare sull'acqua: ripara i tratti che taglierebbero la terra
     const fixed = repairWater(pts);
     if (fixed.length >= pts.length){
-      const nn = [names[0]], kk = [kinds[0]];
+      const nn = [names[0]], kk = [kinds[0]], ss = [spd[0]], vv = [vxf[0]];
       for (let i = 1, j = 1; i < fixed.length; i++){ const same = j < pts.length && fixed[i][0] === pts[j][0] && fixed[i][1] === pts[j][1];
-        nn.push(same ? names[j] : ""); kk.push(same ? kinds[j] : 1); if (same) j++; }
-      pts = fixed; names = nn; kinds = kk;
+        nn.push(same ? names[j] : ""); kk.push(same ? kinds[j] : 1); ss.push(same ? spd[j] : null); vv.push(same ? vxf[j] : 0); if (same) j++; }
+      pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
   }
   const R = { pts, names, kinds, src, to, end, riva: riva && tp ? riva : null };
@@ -4399,7 +4415,11 @@ function computeRoute(from, to){
   if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)) R.nessuno = true;
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
-  if (sec > 0) R.sec = sec + 60;   // un minuto in più per partire e attraccare
+  // velocità per tratto: i buchi (partenza, arrivo, raccordi) prendono quella del tratto vicino
+  for (let i = 1; i < spd.length; i++) if (spd[i] == null) spd[i] = spd[i - 1];
+  for (let i = spd.length - 2; i >= 0; i--) if (spd[i] == null) spd[i] = spd[i + 1];
+  R.spd = spd.map(v => v || 12 / 3.6); R.vxf = vxf;
+  if (sec > 0){ routeFastApply(R, ROUTE_FAST); }   // tempo rispettando i limiti dei canali (+1 minuto per partire e attraccare)
   R.vx = vxSegments(R);   // tratti con i velox: dal primo all'ultimo velox collegato, di un altro colore
   makeSteps(R); return R;
 }
@@ -4753,7 +4773,7 @@ function navReroute(p, dest){
       const b0 = bearing(p.lat, p.lng, R.pts[j][0], R.pts[j][1]), diff = Math.abs(((b0 - courseHeading) % 360 + 540) % 360 - 180);
       if (diff > 110){   // ti farebbe girare: riparti da un punto d'acqua 80 m avanti nella tua direzione
         const r = courseHeading * Math.PI / 180, ah = { lat: p.lat + Math.cos(r) * 80 / 111320, lng: p.lng + Math.sin(r) * 80 / (111320 * Math.cos(p.lat * Math.PI / 180)) };
-        if (!wmLand(ah.lat, ah.lng) && navWaterLine(p, [ah.lat, ah.lng])){ const R2 = computeRoute(ah, dest); if (R2 && R2.len < R.len + 400){ R2.pts.unshift([p.lat, p.lng]); R2.cum = R2.cum.map(c => c + 80); R2.cum.unshift(0); R2.len += 80; R2.steps.forEach(st => st.at += 80); (R2.vx || []).forEach(v => { if (typeof v.d0 === "number"){ v.d0 += 80; v.d1 += 80; } }); R = R2; } }
+        if (!wmLand(ah.lat, ah.lng) && navWaterLine(p, [ah.lat, ah.lng])){ const R2 = computeRoute(ah, dest); if (R2 && R2.len < R.len + 400){ R2.pts.unshift([p.lat, p.lng]); R2.cum = R2.cum.map(c => c + 80); R2.cum.unshift(0); R2.len += 80; R2.steps.forEach(st => st.at += 80); (R2.vx || []).forEach(v => { if (typeof v.d0 === "number"){ v.d0 += 80; v.d1 += 80; } }); if (R2.spd){ R2.spd.unshift(R2.spd[0]); R2.vxf.unshift(0); routeFastApply(R2, R2.fast); } R = R2; } }
       }
     }
   }catch(e){}
@@ -4806,11 +4826,15 @@ function navTick(p){
   } else {
     $("#mIcon").textContent = "↑"; $("#mDist").textContent = fmtDist(rest); $("#mText").textContent = "Prosegui fino a " + NAV.dest.name;
   }
-  const v = speedMs > 0.8 ? speedMs : (R.walk ? WALK_MS : 12 / 3.6), min = Math.max(1, Math.round(rest / v / 60));
-  const arr = new Date(Date.now() + rest / v * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-  NAV.restM = rest; NAV.arrAt = Date.now() + rest / v * 1000;   // per lo schema delle tappe (tocca la barra)
+  // in barca il tempo è sempre calcolato ai limiti dei canali (o alla planata scelta da Trops), non alla velocità a cui vai adesso
+  const boatEta = !R.walk && R.cs && R.spd;
+  const rr = boatEta ? routeRest(R, done) : null, restS = rr ? rr.sec + 30 : rest / (R.walk ? WALK_MS : speedMs > 0.8 ? speedMs : 12 / 3.6);
+  const min = Math.max(1, Math.round(restS / 60));
+  const arr = new Date(Date.now() + restS * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  NAV.restM = rest; NAV.arrAt = Date.now() + restS * 1000;   // per lo schema delle tappe (tocca la barra)
   $("#eta").textContent = `${min} min · ${fmtDist(rest)}`;
-  $("#etaSub").textContent = `Arrivo ${arr} · ` + (R.walk ? (R.src === "aria" ? "a piedi, linea d'aria" : "a piedi") : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+  $("#etaSub").textContent = `Arrivo ${arr} · ` + (rr ? `${R.fast ? "⚡ " : ""}qui ${Math.round(rr.v)} km/h · media ${Math.round(rest / Math.max(1, rr.sec) * 3.6)} km/h`
+    : R.walk ? (R.src === "aria" ? "a piedi, linea d'aria" : "a piedi") : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
   drawRoute();
 }
 
@@ -4861,7 +4885,7 @@ function pickPlace(r){
 function endFromSearch(){ searchTarget = "to"; qIn.placeholder = "Trova"; $("#qClear").classList.toggle("hidden", !qIn.value); }
 function openPlan(to){
   if (NAV) stopNav();
-  ZTL_SCELTA = null; ROUTE_NO_BR = false; ROUTE_OW_ONLY = false;   // la scelta ZTL vale per un percorso alla volta
+  ZTL_SCELTA = null; ROUTE_NO_BR = false; ROUTE_OW_ONLY = false; ROUTE_FAST = null;   // la scelta ZTL (e la planata) vale per un percorso alla volta
   const bb = activeBoat(); if (bb && !bb.ztl && !store.get("ln_ztl_asked")){ store.set("ln_ztl_asked", 1); setTimeout(() => boatAsk("one", "ztl"), 400); }
   if (appMode !== "nautica" && typeof setAppMode === "function") setAppMode("nautica");
   PLAN = { from: PLAN && PLAN.from && !PLAN.from.me ? PLAN.from : null, to, R: null };
@@ -5237,7 +5261,8 @@ function paintTravel(fit){
     if (m === "taxi" && PLAN.kw && PLAN.kw.terra){ info.textContent = "Il taxi acqueo non arriva in terraferma: scegli Auto → Taxi."; go.disabled = true; }
     else if (!R){ info.textContent = m === "taxi" ? "Calcolo il prezzo del taxi…" : "Calcolo il percorso…"; go.disabled = true; }
     else if (m === "barca"){
-      info.textContent = R.nessuno ? "Non trovo una strada in acqua fino a qui: la rete dei canali non arriva in questo punto. Puoi segnalarlo tenendo premuto sulla mappa." : `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+      const vMed = R.sec > 60 ? Math.round(R.len / (R.sec - 60) * 3.6) : 0;
+      info.textContent = R.nessuno ? "Non trovo una strada in acqua fino a qui: la rete dei canali non arriva in questo punto. Puoi segnalarlo tenendo premuto sulla mappa." : `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (vMed ? (R.fast ? `⚡ planata ${R.fast} km/h, media ${vMed} km/h` : `media ${vMed} km/h ai limiti dei canali`) : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       if (R.nessuno) go.disabled = true;
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
@@ -5249,6 +5274,14 @@ function paintTravel(fit){
       if (!R.walkEnd && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25 && !R._wq){ R._wq = 1;   // tratto a piedi dalla barca: calli e ponti
         walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
       if (!activeBoat()){ more.innerHTML = `<p class="trnote" style="margin-top:0">Imposta la tua barca (cruscotto → La mia barca) per avere fondali e acqua sotto il piede.</p>`; more.classList.remove("hidden"); }
+      // Trops: planata, a mano dopo la ricerca. I tratti con i velox restano al loro limite
+      if (isTropss() && !R.nessuno && R.spd){
+        if (more.classList.contains("hidden")){ more.innerHTML = ""; more.classList.remove("hidden"); }
+        more.insertAdjacentHTML("beforeend", `<div class="fastRow"><span>⚡ Vado veloce</span>${[0, 35, 45, 55, 65].map(v => `<button data-fast="${v}" class="${(R.fast || 0) === v ? "on" : ""}">${v ? v + " km/h" : "No"}</button>`).join("")}
+          <small>Solo dove non ci sono velox e il canale è libero: i tratti coi velox restano al loro limite.</small></div>`);
+        more.querySelectorAll("[data-fast]").forEach(b => b.onclick = () => { ROUTE_FAST = +b.dataset.fast || null; routeFastApply(R, ROUTE_FAST);
+          $("#tmBarca").textContent = fmtMin(boatMin(R)); paintTravel(false); });
+      }
     } else {
       const t = PLAN.tx; info.textContent = `${t.lo}–${t.hi} € · circa ${t.min} min`; go.textContent = "🚕 Chiama un taxi acqueo";
       more.innerHTML = `<p class="trnote" style="margin-top:0">Prezzo indicativo per 2 persone. La richiesta arriva a tutti i tassisti convenzionati: il primo che accetta prende la corsa.</p>`; more.classList.remove("hidden");
