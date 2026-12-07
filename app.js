@@ -3244,7 +3244,7 @@ function onWater(lat, lng){
   if (!map) return false;
   const k = lat.toFixed(4) + "," + lng.toFixed(4); if (WATER_AT.has(k)) return WATER_AT.get(k);
   let res = null, poly = false;
-  try{ const F = map.querySourceFeatures("openmaptiles", { sourceLayer: "water" });
+  try{ const now = Date.now(); if (!onWater.F || now - onWater.t > 1500){ onWater.F = map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }); onWater.t = now; } const F = onWater.F;
     if (F.length){ poly = true; res = F.some(f => { const g = f.geometry, P = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
       return P.some(rings => rings.length && inRing(lng, lat, rings[0]) && !rings.slice(1).some(h => inRing(lng, lat, h))); }); } }catch(e){}
   // la rete dei canali conta solo se i poligoni dell'acqua non ci sono: sulle fondamenta il centro del rio è a pochi metri e l'avatar finiva in barca a terra
@@ -4345,6 +4345,38 @@ function edgeLand(u, e){
   return land;
 }
 function edgeLandUV(u, v){ return edgeLand(u, [v]); }
+/* file di bricole: ogni bricola unita alle due più vicine (entro 45 m). La rotta in linea dritta non le può attraversare: di là c'è la secca */
+let BRIC_FEN = null, BRIC_FEN_N = -1;
+function bricFence(){
+  if (BRIC_FEN && BRIC_FEN_N === BRIC.length) return BRIC_FEN;
+  const cell = 0.0006, grid = new Map(), key = (la, lo) => Math.floor(la / cell) + ":" + Math.floor(lo / cell);
+  BRIC.forEach((p, i) => { const k = key(p.lat, p.lng); (grid.get(k) || grid.set(k, []).get(k)).push(i); });
+  const segs = [], sg = new Map();
+  BRIC.forEach((p, i) => { const gy = Math.floor(p.lat / cell), gx = Math.floor(p.lng / cell), near = [];
+    for (let y = gy - 1; y <= gy + 1; y++) for (let x = gx - 1; x <= gx + 1; x++) (grid.get(y + ":" + x) || []).forEach(j => { if (j !== i){ const d = hav(p.lat, p.lng, BRIC[j].lat, BRIC[j].lng); if (d < 45) near.push([d, j]); } });
+    // la fila: la più vicina e, dall'altra parte (angolo > 120°), la successiva. Così non si chiude il canale tra le due file
+    near.sort((a, c) => a[0] - c[0]); if (!near.length) return;
+    const ang = j => Math.atan2(BRIC[j].lat - p.lat, (BRIC[j].lng - p.lng) * Math.cos(p.lat * Math.PI / 180)), a1 = ang(near[0][1]);
+    const two = [near[0][1]], opp = near.slice(1).find(([, j]) => { let d = Math.abs(ang(j) - a1); if (d > Math.PI) d = 2 * Math.PI - d; return d > 2.1; }); if (opp) two.push(opp[1]);
+    two.forEach(j => { if (j < i && two.length && false) return; const s2 = [p.lat, p.lng, BRIC[j].lat, BRIC[j].lng]; const id = segs.push(s2) - 1;
+      const k = key((s2[0] + s2[2]) / 2, (s2[1] + s2[3]) / 2); (sg.get(k) || sg.set(k, []).get(k)).push(id); }); });
+  BRIC_FEN = { segs, sg, cell, pts: grid }; BRIC_FEN_N = BRIC.length; return BRIC_FEN;
+}
+function fenceHit(F, a, b){
+  if (!F || !F.segs.length) return false;
+  const c = F.cell, y0 = Math.floor(Math.min(a[0], b[0]) / c) - 1, y1 = Math.floor(Math.max(a[0], b[0]) / c) + 1, x0 = Math.floor(Math.min(a[1], b[1]) / c) - 1, x1 = Math.floor(Math.max(a[1], b[1]) / c) + 1;
+  if ((y1 - y0) * (x1 - x0) > 4000) return true;   // troppo lunga da controllare: meglio non tagliare
+  const cr = (p, q, r) => (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){
+    for (const id of F.sg.get(y + ":" + x) || []){ const s2 = F.segs[id], p = [s2[0], s2[1]], q = [s2[2], s2[3]];
+      if (cr(a, b, p) * cr(a, b, q) < 0 && cr(p, q, a) * cr(p, q, b) < 0) return true; }
+    for (const i of F.pts.get(y + ":" + x) || []){ const P = BRIC[i];   // non sfiorare le bricole (5 m), salvo quelle accanto a partenza e arrivo
+      if (hav(P.lat, P.lng, a[0], a[1]) < 10 || hav(P.lat, P.lng, b[0], b[1]) < 10) continue;
+      const kx = 111320 * Math.cos(a[0] * Math.PI / 180), ax = (b[1] - a[1]) * kx, ay = (b[0] - a[0]) * 111320, px = (P.lng - a[1]) * kx, py = (P.lat - a[0]) * 111320, L = ax * ax + ay * ay;
+      const t = L ? Math.max(0, Math.min(1, (px * ax + py * ay) / L)) : 0; if (Math.hypot(px - t * ax, py - t * ay) < 5) return true; }
+  }
+  return false;
+}
 /* secca: i tratti che non sono canali veri (raccordi, tragitti imparati col GPS, tragitti abituali) non possono passare
    dove il fondale è a meno di 80 cm sotto lo zero (mappa dei fondali a celle di 75 m). I canali di OpenStreetMap restano validi. */
 const SECCA_Z = 0.8, EDGE_SECCA = new Map();
@@ -4467,41 +4499,29 @@ function computeRoute(from, to){
       pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
   }
-  // canali larghi e bacini: niente zig-zag, si punta dritti dove si deve andare.
-  // La linea dritta vale solo se è tutta acqua con almeno 12 m d'acqua ai due lati (mappa dell'acqua a ~2 m), non passa su secche,
-  // resta nello stesso limite di velocità e fuori dai velox. Nei rii stretti la prova fallisce e la rotta segue il canale.
-  if (src !== "linea"){
-    const wide = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]); if (d < 25) return false;
-      const n = Math.ceil(d / 6), kx = 111320 * Math.cos(a[0] * Math.PI / 180), ux = (b[1] - a[1]) * kx / d, uy = (b[0] - a[0]) * 111320 / d;
-      for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
-        for (const o of [0, 8, -8]){ const pla = la + ux * o / 111320, plo = lo - uy * o / kx;
-          if (o && (t === 0 || t === n)) continue;   // agli estremi (sul canale) basta il centro
-          if (!(onWater(pla, plo) === true || (WATER_POLY_NONE() && wmAt(pla, plo) === true))) return false; }
-        if (FG.ready && t % 3 === 0){ const z = fondoAt(la, lo); if (z !== null && z < 1.2 && !inTown(la, lo)) return false; } }
-      return true; };
-    const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
-    for (let i = 0; i < pts.length - 2; i++){
-      let best = -1;
-      for (let j = i + 2; j < Math.min(pts.length, i + 40); j++){
-        if (vxf[j] || Math.abs((spd[j] || 0) - (spd[i + 1] || 0)) > 0.3) break;   // stesso limite, niente velox
-        if (wide(pts[i], pts[j])) best = j; }
-      if (best > 0){ const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
-    }
-  }
-  // niente "V" alla partenza e all'arrivo: se sei già in acqua si va dritti verso il punto della rotta che fa risparmiare di più
+  // traiettoria corta, "da Formula 1": da ogni punto si punta il più lontano possibile in linea dritta,
+  // così nei canali larghi non si va al centro e in curva si sta all'interno. La linea dritta vale solo se:
+  // è tutta acqua (con un margine dalla riva), non attraversa le file di bricole né le sfiora, e fuori dai centri non passa sulle secche.
   if (src !== "linea" && pts.length > 2){
+    const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
     const wOk = (la, lo) => onWater(la, lo) === true || (WATER_POLY_NONE() && wmAt(la, lo) === true);
-    const line = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 5)), kx = 111320 * Math.cos(a[0] * Math.PI / 180);
-      const ux = d ? (b[1] - a[1]) * kx / d : 0, uy = d ? (b[0] - a[0]) * 111320 / d : 0;
-      for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
-        for (const o of t === 0 || t === n ? [0] : [0, 6, -6]) if (!wOk(la + ux * o / 111320, lo - uy * o / kx)) return false; }
-      return true; };
-    const trim = (P, A) => { let best = 0, save = 15, run = 0;
-      for (let j = 1; j < Math.min(P.length - 1, 60) && run < 600; j++){ run += hav(P[j - 1][0], P[j - 1][1], P[j][0], P[j][1]);
-        const sv = run - hav(P[0][0], P[0][1], P[j][0], P[j][1]); if (sv > save && line(P[0], P[j])){ save = sv; best = j; } }
-      if (best > 1) A.forEach(X => X.splice(1, best - 1)); };
-    trim(pts, [pts, names, kinds, spd, vxf]);
-    [pts, names, kinds, spd, vxf].forEach(X => X.reverse()); trim(pts, [pts, names, kinds, spd, vxf]); [pts, names, kinds, spd, vxf].forEach(X => X.reverse());
+    const fen = bricFence();
+    const clear = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]); if (d < 3) return true;
+      const n = Math.ceil(d / 5), kx = 111320 * Math.cos(a[0] * Math.PI / 180), ux = (b[1] - a[1]) * kx / d, uy = (b[0] - a[0]) * 111320 / d;
+      for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n, town = inTown(la, lo), m = town ? 4 : 8;
+        for (const o of t === 0 || t === n ? [0] : [0, m, -m]) if (!wOk(la + ux * o / 111320, lo - uy * o / kx)) return false;
+        if (!town && FG.ready && t % 3 === 0){ const z = fondoAt(la, lo); if (z !== null && z < 1.0) return false; } }
+      return !fenceHit(fen, a, b); };
+    for (let i = 0; i < pts.length - 2; i++){
+      let best = -1, run = 0, jMax = i + 1;
+      for (let j = i + 2; j < Math.min(pts.length, i + 70) && run < 1200; j++){ run += hav(pts[j - 1][0], pts[j - 1][1], pts[j][0], pts[j][1]); jMax = j; }
+      for (let j = jMax; j >= i + 2; j--) if (clear(pts[i], pts[j])){ best = j; break; }   // dal più lontano: il primo buono è quello giusto
+      if (best > 0){
+        let v = Infinity, vx = 0; for (let k = i + 1; k <= best; k++){ if (spd[k]) v = Math.min(v, spd[k]); if (vxf[k]) vx = 1; }   // il tratto dritto tiene il limite più basso che taglia
+        spd[best] = v < Infinity ? v : spd[best]; vxf[best] = vx;
+        const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k));
+      }
+    }
   }
   // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
   for (let i = 0; i < pts.length - 2; i++){
