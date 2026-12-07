@@ -14937,7 +14937,8 @@ setInterval(() => { try{ pntCheck(); }catch(e){ PNT_BUSY = false; } }, 800);
 let MB = { three: null, r: null, scene: null, cam: null, boat: null, raf: 0, key: "", t0: 0 }, MB_ASKED = false;
 async function mbThree(){
   if (MB.three) return MB.three;
-  MB.three = await import("https://unpkg.com/three@0.160.0/build/three.module.js");
+  try{ MB.three = await import(new URL("vendor/three.module.min.js", location.href).href); }   // three.js 0.160 (MIT) copiato nel sito
+  catch(e){ MB.three = await import("https://unpkg.com/three@0.160.0/build/three.module.min.js"); }
   return MB.three;
 }
 function mbBoatNow(){ const L = (BOATS || []).filter(b => b.bb); if (store.get("ln_boat_std", false) || !L.length) return null; return L.find(b => b.id === boatId) || L[0]; }
@@ -14968,20 +14969,24 @@ async function mbStart(b){
     MB.r.outputColorSpace = T.SRGBColorSpace; MB.r.shadowMap.enabled = true;
     MB.scene = new T.Scene(); MB.cam = new T.PerspectiveCamera(32, 1, 0.1, 200);
     MB.scene.add(new T.HemisphereLight(0xdfefff, 0x1b2a35, 1.6));
-    const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 10, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 10, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); MB.scene.add(sun);
     const fill = new T.DirectionalLight(0x9fc8ff, 0.6); fill.position.set(-6, 3, -4); MB.scene.add(fill);
     const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x2a6f97, transparent: true, opacity: 0.55, roughness: 0.25, metalness: 0.1 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; MB.scene.add(water); MB.water = water;
-    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0x5bc0eb, transparent: true, opacity: 0.35 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; MB.scene.add(ring);
+    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0x5bc0eb, transparent: true, opacity: 0.35 })); ring.position.z = 0.01; water.add(ring);
   }
   const key = JSON.stringify([b.bbCat, b.model, b.bbBrand, b.colorHull, b.colorStripe, b.colorDeck, b.colorCab, b.engType, b.engBrand, b.hp, b.loa, b.beam, b.parts]);
   if (key !== MB.key){ if (MB.boat){ MB.scene.remove(MB.boat); MB.boat.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
     MB.boat = mbModel(T, b); MB.scene.add(MB.boat); MB.key = key;
     const box = new T.Box3().setFromObject(MB.boat), sz = box.getSize(new T.Vector3()), R = Math.max(sz.x, sz.z, sz.y * 1.4);
-    MB.cam.position.set(0, R * 0.55, R * 1.55); MB.cam.lookAt(0, sz.y * 0.3, 0); MB.water.scale.setScalar(Math.max(0.6, R / 9)); }
+    MB.R = Math.hypot(sz.x, sz.z) / 2 + 0.3; MB.H = sz.y; MB.water.scale.setScalar(Math.max(0.35, MB.R * 1.25 / 9)); MB.fit = 0; }
   $("#mbWait").classList.add("hidden");
-  const size = () => { const w = st.clientWidth, h = st.clientHeight; if (w && (cv.width !== Math.round(w * MB.r.getPixelRatio()) || cv.height !== Math.round(h * MB.r.getPixelRatio()))){ MB.r.setSize(w, h, false); MB.cam.aspect = w / h; MB.cam.updateProjectionMatrix(); } };
+  const size = () => { const w = st.clientWidth, h = st.clientHeight; if (!w || !h) return;
+    if (cv.width !== Math.round(w * MB.r.getPixelRatio()) || cv.height !== Math.round(h * MB.r.getPixelRatio()) || !MB.fit){ MB.r.setSize(w, h, false); MB.cam.aspect = w / h; MB.cam.updateProjectionMatrix();
+      // la barca, mentre gira, deve stare tutta nel riquadro: distanza dalla larghezza (la più stretta tra orizzontale e verticale)
+      const vf = MB.cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * MB.cam.aspect), f = Math.min(vf, hf), dist = Math.max(MB.R, MB.H) / Math.sin(f) * 1.08;
+      MB.cam.position.set(0, dist * 0.42 + MB.H * 0.3, dist * 0.9); MB.cam.lookAt(0, MB.H * 0.28, 0); MB.fit = 1; } };
   mbStop(); MB.t0 = performance.now();
   const loop = t => { MB.raf = requestAnimationFrame(loop); size(); const s = (t - MB.t0) / 1000;
     MB.boat.rotation.y = s * 0.35; MB.boat.position.y = Math.sin(s * 1.3) * 0.03; MB.boat.rotation.z = Math.sin(s * 1.1) * 0.015; MB.boat.rotation.x = Math.sin(s * 0.9) * 0.012;
