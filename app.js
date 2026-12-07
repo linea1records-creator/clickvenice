@@ -4522,6 +4522,23 @@ function computeRoute(from, to){
         const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k));
       }
     }
+    // curve strette: ogni angolo si sposta verso l'interno della curva finché le due linee restano libere (acqua, bricole, secche),
+    // poi si tolgono i punti che non servono più. Come un elastico tirato attorno a rive e bricole.
+    for (let it = 0; it < 4; it++){
+      for (let k = 1; k < pts.length - 1; k++){
+        const a = pts[k - 1], v = pts[k], b = pts[k + 1];
+        const kx = 111320 * Math.cos(v[0] * Math.PI / 180), bx = (b[1] - a[1]) * kx, by = (b[0] - a[0]) * 111320, L = bx * bx + by * by; if (!L) continue;
+        const t0 = Math.max(0, Math.min(1, (((v[1] - a[1]) * kx) * bx + ((v[0] - a[0]) * 111320) * by) / L)), tg = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
+        if (hav(v[0], v[1], tg[0], tg[1]) < 2) continue;
+        let lo = 0, hi = 1;
+        for (let s2 = 0; s2 < 7; s2++){ const m = (lo + hi) / 2, c = [v[0] + (tg[0] - v[0]) * m, v[1] + (tg[1] - v[1]) * m];
+          if (clear(a, c) && clear(c, b)) lo = m; else hi = m; }
+        if (lo > 0) pts[k] = [v[0] + (tg[0] - v[0]) * lo, v[1] + (tg[1] - v[1]) * lo];
+      }
+      for (let k = 1; k < pts.length - 1; k++) if (clear(pts[k - 1], pts[k + 1])){
+        spd[k + 1] = Math.min(spd[k] || Infinity, spd[k + 1] || Infinity); if (!isFinite(spd[k + 1])) spd[k + 1] = null; vxf[k + 1] = vxf[k] || vxf[k + 1];
+        [pts, names, kinds, spd, vxf].forEach(A => A.splice(k, 1)); k--; }
+    }
   }
   // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
   for (let i = 0; i < pts.length - 2; i++){
