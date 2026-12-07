@@ -14954,7 +14954,7 @@ function renderMyBarca(){
   $("#mbMine").innerHTML = L.length > 1 ? `<h4>Le tue barche</h4><div class="mbList">${L.map(x => `<button data-mb="${x.id}" class="${b && b.id === x.id ? "on" : ""}"><span>${bbSvg(x)}</span><b>${esc(x.name || x.model || "Barca")}</b></button>`).join("")}</div>` : "";
   $("#mbMine").querySelectorAll("[data-mb]").forEach(x => x.onclick = () => { haptic(); store.set("ln_boat_std", false); boatId = x.dataset.mb; saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} renderMyBarca(); });
   if ($("#mbBuild")) $("#mbBuild").onclick = () => bbOpen({ nuova: true });
-  $("#mbEdit").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; bbOpen({ edit: true }); } else bbOpen({ nuova: true }); };
+  $("#mbEdit").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; mbEditOpen(); mbPanel("barca"); } else bbOpen({ nuova: true }); };
   $("#mbCmp").onclick = () => { haptic(); mbCompare(); };
   mbStart(shown);
   // utente nuovo: la prima volta che entra in myBarca parte il costruttore
@@ -14977,20 +14977,25 @@ async function mbStart(b){
     cv.addEventListener("pointermove", e => { if (!ptr.has(e.pointerId)) return; const pr = ptr.get(e.pointerId), dx = e.clientX - pr[0], dy = e.clientY - pr[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); MB.idle = performance.now() + 4000;
       if (ptr.size === 1){ MB.yaw += dx * 0.009; MB.vy = dx * 0.009; MB.pitch = Math.max(0.05, Math.min(1.35, MB.pitch + dy * 0.006)); MB.fit = 0; }
       else if (ptr.size === 2 && pd0){ const [a, c] = [...ptr.values()]; MB.zoom = Math.max(0.45, Math.min(1.8, z0 * pd0 / Math.max(20, Math.hypot(a[0] - c[0], a[1] - c[1])))); MB.fit = 0; } });
-    ["pointerup", "pointercancel"].forEach(ev => cv.addEventListener(ev, e => { ptr.delete(e.pointerId); if (ptr.size < 2) pd0 = 0; }));
+    let tap = null;
+    cv.addEventListener("pointerdown", e => { tap = ptr.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    cv.addEventListener("pointermove", e => { if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null; });
+    ["pointerup", "pointercancel"].forEach(ev => cv.addEventListener(ev, e => { ptr.delete(e.pointerId); if (ptr.size < 2) pd0 = 0;
+      if (ev === "pointerup" && tap && performance.now() - tap.t < 450){ const r = cv.getBoundingClientRect(); mbPick((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); } tap = null; }));
     cv.addEventListener("wheel", e => { e.preventDefault(); MB.zoom = Math.max(0.45, Math.min(1.8, MB.zoom * (1 + e.deltaY * 0.001))); MB.idle = performance.now() + 4000; MB.fit = 0; }, { passive: false });
     MB.scene = new T.Scene(); MB.cam = new T.PerspectiveCamera(32, 1, 0.1, 200);
     MB.scene.add(new T.HemisphereLight(0xdfefff, 0x1b2a35, 1.6));
     const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 10, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); MB.scene.add(sun);
     const fill = new T.DirectionalLight(0x9fc8ff, 0.6); fill.position.set(-6, 3, -4); MB.scene.add(fill);
-    const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x2a6f97, transparent: true, opacity: 0.55, roughness: 0.25, metalness: 0.1 }));
+    const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x0d0d0f, transparent: true, opacity: 0.92, roughness: 0.3, metalness: 0.4 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; MB.scene.add(water); MB.water = water;
-    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0x5bc0eb, transparent: true, opacity: 0.35 })); ring.position.z = 0.01; water.add(ring);
+    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0xff2a00, transparent: true, opacity: 0.7 })); ring.position.z = 0.01; water.add(ring);
   }
-  const key = JSON.stringify([b.bbCat, b.model, b.bbBrand, b.colorHull, b.colorStripe, b.colorDeck, b.colorCab, b.engType, b.engBrand, b.hp, b.loa, b.beam, b.parts]);
+  const key = JSON.stringify(b) + JSON.stringify(typeof avGet === "function" ? avGet() : {});
   if (key !== MB.key){ if (MB.boat){ MB.scene.remove(MB.boat); MB.boat.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-    MB.scene.environment = mbEnv(T, MB.r); MB.boat = mbModel(T, b); MB.scene.add(MB.boat); MB.key = key;
+    MB.scene.environment = mbEnv(T, MB.r); const mdl = mbModel(T, b), c0 = new T.Box3().setFromObject(mdl).getCenter(new T.Vector3());
+    mdl.position.x -= c0.x; mdl.position.z -= c0.z; MB.boat = new T.Group(); MB.boat.add(mdl); MB.scene.add(MB.boat); MB.key = key;   // gira attorno al suo centro (motore compreso)
     const box = new T.Box3().setFromObject(MB.boat), sz = box.getSize(new T.Vector3()), R = Math.max(sz.x, sz.z, sz.y * 1.4);
     MB.R = Math.hypot(sz.x, sz.z) / 2 + 0.3; MB.H = sz.y; MB.water.scale.setScalar(Math.max(0.35, MB.R * 1.25 / 9)); MB.fit = 0; }
   $("#mbWait").classList.add("hidden");
@@ -14998,10 +15003,10 @@ async function mbStart(b){
     if (cv.width !== Math.round(w * MB.r.getPixelRatio()) || cv.height !== Math.round(h * MB.r.getPixelRatio()) || !MB.fit){ MB.r.setSize(w, h, false); MB.cam.aspect = w / h; MB.cam.updateProjectionMatrix();
       // la barca, mentre gira, deve stare tutta nel riquadro: distanza dalla larghezza (la più stretta tra orizzontale e verticale)
       const vf = MB.cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * MB.cam.aspect), f = Math.min(vf, hf), dist = Math.max(MB.R, MB.H) / Math.sin(f) * 0.95 * MB.zoom;
-      MB.cam.position.set(0, Math.sin(MB.pitch) * dist + MB.H * 0.2, Math.cos(MB.pitch) * dist); MB.cam.lookAt(0, MB.H * 0.28, 0); MB.fit = 1; } };
+      MB.cam.position.set(0, Math.sin(MB.pitch) * dist + MB.H * 0.2, Math.cos(MB.pitch) * dist); const pan = $("#v-mybarca").classList.contains("edit") && !$("#mbPanel").classList.contains("hidden");
+      MB.cam.lookAt(0, MB.H * 0.28 - (pan ? dist * 0.15 : 0), 0); MB.fit = 1; } };
   mbStop(); MB.t0 = performance.now(); let tl = MB.t0;
   const loop = t => { MB.raf = requestAnimationFrame(loop); size(); const s = (t - MB.t0) / 1000, dt = Math.min(0.05, (t - tl) / 1000); tl = t;
-    if (t > (MB.idle || 0)) MB.yaw += dt * 0.3;
     MB.boat.rotation.y = MB.yaw; MB.boat.position.y = Math.sin(s * 1.3) * 0.03; MB.boat.rotation.z = Math.sin(s * 1.1) * 0.015; MB.boat.rotation.x = Math.sin(s * 0.9) * 0.012;
     MB.r.render(MB.scene, MB.cam); };
   MB.raf = requestAnimationFrame(loop);
@@ -15080,7 +15085,9 @@ function mbModel(T, b){
   if (k === "gondola"){ const fe = add(new T.BoxGeometry(0.05, 0.55, 0.22), M(0xd5d9dd, { metalness: 0.8, roughness: 0.25 })); fe.position.set(X(0.985), top(0.985) + 0.2, 0); }
   // motore fuoribordo dietro lo specchio di poppa
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet";
-  if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E); }
+  if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40, { prop: b.propType, tiller: k === "cofano" }); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E);
+    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), A2 = new T.Group();   // cofano: omino al timone
+      A2.position.set(hand.x + 0.06, floor, 0.34); G.add(A2); G.updateMatrixWorld(true); A2.add(mbAvatar(T, A2.worldToLocal(hand.clone()))); } }
   else if (hasOb){ const hp = +b.hp || 20, s = Math.min(1.7, 0.7 + hp / 150), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"], x = -L / 2 - 0.18 * s, yt = (k === "gommone" ? 0.6 : top(0)) + 0.1;
     const cowl = add(new T.BoxGeometry(0.42 * s, 0.5 * s, 0.34 * s), M(new T.Color(cw[0]), { roughness: 0.3, metalness: 0.2 })); cowl.position.set(x, yt + 0.25 * s, 0);
     const band = add(new T.BoxGeometry(0.43 * s, 0.07 * s, 0.35 * s), M(new T.Color(cw[1]))); band.position.set(x, yt + 0.1 * s, 0);
@@ -15146,7 +15153,8 @@ function mbLabelTex(T, txt, sub, col){
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // Yamaha F40/F70. Origine = punto di attacco sullo specchio (davanti alla staffa, in alto); il motore va verso -x (poppa)
-function mbYamaha(T, hp){
+function mbYamaha(T, hp, o){
+  o = o || {};
   const s = (hp >= 60 ? 1 : hp >= 50 ? 0.95 : 0.88) * 1.2, G = new T.Group(), env = MB.env;
   const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.35, metalness: 0.15, envMap: env }, o || {}));
   const cowl = M(0x2a2d31, { roughness: 0.25, metalness: 0.35 }), low = M(0x3a3e44, { roughness: 0.4 }), blk = M(0x15171a, { roughness: 0.55 }), alu = M(0xc3c8cd, { roughness: 0.22, metalness: 0.9 }), chrome = M(0xe8ecef, { roughness: 0.08, metalness: 1 });
@@ -15184,24 +15192,63 @@ function mbYamaha(T, hp){
   add(new T.ExtrudeGeometry(sk, { depth: 0.018, bevelEnabled: false }).translate(0, 0, -0.009), low, 0, -0.56, 0, H);
   add(new T.BoxGeometry(0.06, 0.02, 0.06), M(0x9aa0a6, { metalness: 0.6 }), -0.40, -0.40, 0, H);
   // elica: mozzo e tre pale svergolate
-  const hub = new T.CylinderGeometry(0.048, 0.04, 0.14, 24); hub.rotateZ(Math.PI / 2); add(hub, alu, -0.50, -0.52, 0, H);
-  add(new T.SphereGeometry(0.04, 16, 12), alu, -0.575, -0.52, 0, H).scale.set(0.7, 1, 1);
+  const propM = /acciaio/i.test(o.prop || "") ? M(0xd9dee2, { roughness: 0.05, metalness: 1 }) : alu;   // elica in acciaio (lucida) o alluminio
+  const hub = new T.CylinderGeometry(0.048, 0.04, 0.14, 24); hub.rotateZ(Math.PI / 2); add(hub, propM, -0.50, -0.52, 0, H);
+  add(new T.SphereGeometry(0.04, 16, 12), propM, -0.575, -0.52, 0, H).scale.set(0.7, 1, 1);
   const bl = new T.Shape(); bl.moveTo(0, -0.035); bl.bezierCurveTo(0.09, -0.06, 0.17, -0.04, 0.175, 0.01); bl.bezierCurveTo(0.17, 0.06, 0.08, 0.06, 0, 0.035); bl.lineTo(0, -0.035);
   for (let i = 0; i < 3; i++){ const bg = new T.ExtrudeGeometry(bl, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.003, bevelSegments: 2, curveSegments: 14 });
     const piv = new T.Group(); piv.position.set(-0.50, -0.52, 0); piv.rotation.x = i * Math.PI * 2 / 3; H.add(piv);
-    const blade = new T.Mesh(bg, alu); blade.castShadow = true; blade.rotation.set(0, Math.PI / 2, 0); blade.rotation.order = "YXZ"; blade.rotateX(0.5); blade.position.set(0, 0.03, 0);
-    const holder = new T.Group(); holder.rotation.z = Math.PI / 2; holder.add(blade); piv.add(holder); MB.prop = MB.prop || []; }
+    const blade = new T.Mesh(bg, propM); blade.castShadow = true; blade.rotation.set(0, Math.PI / 2, 0); blade.rotation.order = "YXZ"; blade.rotateX(0.5); blade.position.set(0, 0.03, 0);
+    const holder = new T.Group(); holder.rotation.z = Math.PI / 2; holder.add(blade); piv.add(holder); }
+  // manetta (barra del timone con la manopola dell'acceleratore), come sui cofani
+  if (o.tiller){ const a0 = new T.Vector3(0.08, 0.20, 0), a1 = new T.Vector3(0.86, 0.34, 0), d = a1.clone().sub(a0), len = d.length();
+    const arm = new T.CylinderGeometry(0.03, 0.045, len, 16); arm.rotateZ(-Math.PI / 2); const am = add(arm, blk, 0, 0, 0, H); am.position.copy(a0.clone().add(a1).multiplyScalar(0.5)); am.rotation.z = Math.atan2(d.y, d.x);
+    add(new T.BoxGeometry(0.12, 0.08, 0.12), blk, 0.10, 0.20, 0, H);
+    const grip = new T.CylinderGeometry(0.03, 0.03, 0.16, 16); grip.rotateZ(-Math.PI / 2); const gm = add(grip, M(0x0b0b0c, { roughness: 0.85 }), a1.x + 0.06, a1.y + 0.01, 0, H); gm.rotation.z = Math.atan2(d.y, d.x);
+    add(new T.CylinderGeometry(0.033, 0.033, 0.02, 16).rotateZ(-Math.PI / 2), M(0xd32f2f), a1.x - 0.03, a1.y - 0.005, 0, H).rotation.z = Math.atan2(d.y, d.x);
+    G.userData.grip = new T.Vector3(a1.x + 0.06, a1.y + 0.01, 0).multiplyScalar(s); }
+  G.userData.part = "motore";
+  return G;
+}
+// l'omino (colori del tuo avatar) che guida in piedi con la mano sulla manetta, a manetta: busto in avanti
+function mbAvatar(T, hand){
+  const a = typeof avGet === "function" ? avGet() : { sex: "m", shirt: "#050706", legs: "#2b3a55", shoe: "#222222", hair: "#8c2d19" }, env = MB.env;
+  const M = c => new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.7, metalness: 0, envMap: env });
+  const skin = M("#e2b48c"), G = new T.Group(), body = new T.Group(); G.add(body); G.userData.part = "avatar";
+  const add = (geo, mat, x, y, z, P) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; (P || G).add(m); return m; };
+  const limb = (p0, p1, r, mat, P) => { const d = p1.clone().sub(p0), m = add(new T.CapsuleGeometry(r, Math.max(0.01, d.length() - r * 2), 6, 12), mat, 0, 0, 0, P);
+    m.position.copy(p0.clone().add(p1).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return m; };
+  // gambe un po' piegate, piedi larghi per tenersi
+  [[0.11, 1], [-0.11, -1]].forEach(([z]) => { const hip = new T.Vector3(0, 0.88, z * 0.9), knee = new T.Vector3(0.1, 0.46, z * 1.15), ft = new T.Vector3(0.02, 0.06, z * 1.3);
+    limb(hip, knee, 0.075, M(a.legs)); limb(knee, ft, 0.065, M(a.legs)); add(new T.BoxGeometry(0.26, 0.08, 0.11), M(a.shoe), ft.x + 0.06, 0.04, ft.z); });
+  // busto inclinato in avanti
+  body.position.set(0, 0.88, 0); body.rotation.z = -0.32;
+  const tor = add(new T.CapsuleGeometry(0.17, 0.36, 8, 16), M(a.shirt), 0, 0.3, 0, body); tor.scale.set(0.8, 1, 1.05);
+  add(new T.SphereGeometry(0.11, 20, 16), skin, 0, 0.72, 0, body);
+  const hair = add(new T.SphereGeometry(0.118, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), M(a.hair), -0.01, 0.73, 0, body); hair.rotation.z = 0.35;
+  if (a.sex === "f") add(new T.CapsuleGeometry(0.07, 0.18, 4, 10), M(a.hair), -0.09, 0.6, 0, body);
+  add(new T.BoxGeometry(0.03, 0.035, 0.2), M("#0b0b0c"), 0.1, 0.74, 0, body);   // occhiali da sole
+  // braccio verso la manetta e braccio libero
+  G.updateMatrixWorld(true);
+  const shR = body.localToWorld(new T.Vector3(0.02, 0.5, -0.19)), shL = body.localToWorld(new T.Vector3(0.02, 0.5, 0.19));
+  const hd = hand ? G.worldToLocal(hand.clone()) : new T.Vector3(0.4, 0.8, -0.3), elR = shR.clone().lerp(hd, 0.5).add(new T.Vector3(-0.05, -0.08, -0.06));
+  limb(shR, elR, 0.055, M(a.shirt)); limb(elR, hd, 0.048, skin); add(new T.SphereGeometry(0.05, 12, 10), skin, hd.x, hd.y, hd.z);
+  const elL = shL.clone().add(new T.Vector3(0.12, -0.25, 0.08)), hL = elL.clone().add(new T.Vector3(0.2, -0.05, 0.02));
+  limb(shL, elL, 0.055, M(a.shirt)); limb(elL, hL, 0.048, skin);
   return G;
 }
 function mbMT(T, b){
   const env = MB.env, G = new T.Group(), P = bbParts(b);
   const L = +b.loa || (+(String(b.model || "").match(/(\d{3})/) || [])[1] / 100) || 5.3, B = +b.beam || 1.95;
   const C = c => new T.Color(bbHex(c));
-  const hullC = C(b.colorHull || "#ffffff"), strC = C(b.colorStripe || "#1d4e89"), deckC = P.deck && b.colorDeck && !/c89b62/i.test(b.colorDeck) ? C(b.colorDeck) : hullC;
+  const hullC = C(b.colorHull || "#ffffff"), strC = C(b.colorStripe || "#1d4e89"), deckC = b.colorCop ? C(b.colorCop) : hullC, rubC = C(b.colorRub || b.colorStripe || "#1d4e89");
+  const intC = C(b.colorInt || "#f3f4f5"), sportC = C(b.colorSport || b.colorStripe || "#1d4e89"), casseC = C(b.colorCasse || "#0b0c0e"), steelB = !b.colorBitte || /acciaio/i.test(b.colorBitte);
+  let tag = "carena";
   const gel = (c, o) => new T.MeshPhysicalMaterial(Object.assign({ color: c, roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMap: env, envMapIntensity: 0.9, side: T.DoubleSide }, o || {}));
   const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5, metalness: 0.05, envMap: env, side: T.DoubleSide }, o || {}));
-  const chrome = M(0xeef2f5, { roughness: 0.06, metalness: 1, side: T.FrontSide }), white = gel(0xf3f4f5), nonskid = M(0xe4e7ea, { roughness: 0.9 }), black = M(0x16181b, { roughness: 0.6 });
-  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; G.add(m); return m; };
+  const chrome = M(0xeef2f5, { roughness: 0.06, metalness: 1, side: T.FrontSide }), white = gel(intC), nonskid = M(intC.clone().multiplyScalar(0.94), { roughness: 0.9 }), black = M(0x16181b, { roughness: 0.6 });
+  const bitte = steelB ? chrome : gel(C(b.colorBitte));
+  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; m.userData.part = tag; G.add(m); return m; };
   // forma della carena (t: 0 poppa → 1 prua)
   const ys = t => 0.47 + 0.07 * t + 0.27 * Math.pow(t, 3);                                   // falchetta
   const hb = t => B / 2 * (t < 0.48 ? 0.9 + 0.1 * Math.sin(t / 0.48 * Math.PI / 2) : Math.pow(Math.max(0, Math.cos((t - 0.48) / 0.52 * Math.PI / 2)), 0.62));
@@ -15223,8 +15270,10 @@ function mbMT(T, b){
   add(mbLoft(T, xs, SC.map((s, i) => { const t = ts[i], fl = 0.06 * t; const x0 = s.hc + 0.04 * Math.min(1, s.w * 4); return [[x0, s.yc - 0.006], [x0 + (s.w - x0) * 0.55 - fl * 0.2, s.yc + (s.yS - s.yc) * 0.45], [s.w, s.yS - 0.04]]; }), true), gel(hullC));
   // falchetta arrotondata e bottazzo
   add(mbLoft(T, xs, SC.map(s => [[s.w, s.yS - 0.04], [s.w + 0.006, s.yS - 0.01], [s.w - 0.012, s.yS + 0.012], [Math.max(0, s.w - 0.09), s.yS + 0.018]]), true), gel(hullC));
+  tag = "bottazzo";
   [1, -1].forEach(sd => { const pts = ts.map((t, i) => new T.Vector3(xs[i], SC[i].yS - 0.03, sd * (SC[i].w + 0.012)));
-    add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 140, 0.022, 10, false), gel(strC, { roughness: 0.35, clearcoat: 0.4 })); });
+    add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 140, 0.022, 10, false), gel(rubC, { roughness: 0.35, clearcoat: 0.4 })); });
+  tag = "carena";
   // specchio di poppa (leggermente inclinato) con i due oblò cromati
   const s0 = SC[0], tr = new T.Shape(); const tp = [[0, s0.y0], [s0.xa, s0.ya], [s0.xa + 0.032, s0.ya + 0.002], [s0.hc, s0.yc], [s0.hc + 0.04, s0.yc - 0.006], [s0.w, s0.yS - 0.04], [s0.w - 0.012, s0.yS + 0.012], [s0.w - 0.09, s0.yS + 0.018]];
   // incavo al centro dello specchio dove sta il motore (pozzetto di poppa)
@@ -15235,9 +15284,11 @@ function mbMT(T, b){
   [1, -1].forEach(sd => { const r = add(new T.TorusGeometry(0.035, 0.009, 10, 24), chrome, X(0) - 0.01, s0.yc + 0.1, sd * (s0.w - 0.22)); r.rotation.y = Math.PI / 2;
     add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), black, X(0) - 0.006, s0.yc + 0.1, sd * (s0.w - 0.22)); });
   // cofano di prua: bombato, dalla paratia (t 0,52) alla punta
+  tag = "coperta";
   const tD = 0.52, dIdx = ts.findIndex(t => t >= tD), dts = ts.slice(dIdx), dxs = dts.map(X);
   add(mbLoft(T, dxs, dts.map(t => { const w = Math.max(0, hb(t) - 0.085), y = ys(t) + 0.018; return [0, 0.25, 0.5, 0.75, 1].map(f => [w * (1 - f), y + 0.07 * Math.min(1, hb(t) * 2) * (1 - Math.pow(1 - f, 2))]).reverse().map(p => p).sort((a, b) => b[0] - a[0]); }), true), gel(deckC));
   // pozzetto: fondo, fiancate interne, panca di poppa, chiusura dello specchio
+  tag = "interni";
   const fy = 0.06, cts = ts.filter(t => t >= 0.03 && t <= tD), cxs = cts.map(X);
   add(mbLoft(T, cxs, cts.map(t => [[hb(t) - 0.16, fy], [0, fy]]), true), nonskid);
   add(mbLoft(T, cxs, cts.map(t => [[hb(t) - 0.09, ys(t) + 0.018], [hb(t) - 0.11, ys(t) - 0.08], [hb(t) - 0.16, fy]]), true), white);
@@ -15247,25 +15298,31 @@ function mbMT(T, b){
   const bhm = add(new T.ShapeGeometry(bh, 12), white); bhm.rotation.y = Math.PI / 2; bhm.position.x = X(tD);
   // sportello delle casse (grande: quasi tutta la paratia) con le tre casse; niente volante (i cofani si guidano a barra)
   const py = Math.max(fy + 0.24, yD - 0.25);
-  const pnl = new T.Mesh(new T.BoxGeometry(0.012, 0.4, Math.min(1.24, wD * 2 - 0.12)), gel(strC, { roughness: 0.3 })); pnl.position.set(X(tD) - 0.008, py, 0); G.add(pnl);
-  const pin = new T.Mesh(new T.BoxGeometry(0.012, 0.32, Math.min(1.12, wD * 2 - 0.24)), black); pin.position.set(X(tD) - 0.014, py, 0); G.add(pin);
-  [[0, 0.13], [-0.34, 0.09], [0.34, 0.09]].forEach(([z, r]) => { add(new T.CylinderGeometry(r, r, 0.01, 32).rotateZ(Math.PI / 2), M(0x0b0c0e, { roughness: 0.8 }), X(tD) - 0.022, py, z);
+  tag = "sportello";
+  add(new T.BoxGeometry(0.012, 0.4, Math.min(1.24, wD * 2 - 0.12)), gel(sportC, { roughness: 0.3 }), X(tD) - 0.008, py, 0);
+  add(new T.BoxGeometry(0.012, 0.32, Math.min(1.12, wD * 2 - 0.24)), black, X(tD) - 0.014, py, 0);
+  tag = "casse";
+  [[0, 0.13], [-0.34, 0.09], [0.34, 0.09]].forEach(([z, r]) => { add(new T.CylinderGeometry(r, r, 0.01, 32).rotateZ(Math.PI / 2), M(casseC, { roughness: 0.8 }), X(tD) - 0.022, py, z);
     add(new T.TorusGeometry(r, 0.009, 8, 32).rotateY(Math.PI / 2), chrome, X(tD) - 0.026, py, z); add(new T.SphereGeometry(r * 0.28, 14, 10), M(0x2b2e33, { metalness: 0.5, roughness: 0.3 }), X(tD) - 0.026, py, z).scale.set(0.5, 1, 1); });
+  tag = "interni";
   // pozzetto di poppa: il vano del motore dietro una paratia, con il fondo all'altezza dell'incavo dello specchio
   const tw = 0.11, iw = (Math.min(hb(0), hb(tw)) - 0.1) * 2;
   add(new T.BoxGeometry(X(tw) - X(0), 0.03, iw), white, (X(0) + X(tw)) / 2, yW - 0.015, 0);
   add(new T.BoxGeometry(0.03, ys(tw) - fy - 0.02, iw), white, X(tw), (ys(tw) + fy) / 2 - 0.01, 0);
   add(new T.BoxGeometry(0.035, 0.035, iw), white, X(tw), ys(tw) - 0.02, 0);
+  tag = "bitte";
   // gallocce, galloccia e luce di prua, targhetta ovale
   [1, -1].forEach(sd => {
-    [0.07, 0.46].forEach(t => { const cl = add(new T.CapsuleGeometry(0.012, 0.12, 4, 10).rotateZ(Math.PI / 2), chrome, X(t), ys(t) + 0.06, sd * (hb(t) - 0.045));
-      add(new T.CylinderGeometry(0.012, 0.016, 0.04, 10), chrome, X(t), ys(t) + 0.035, sd * (hb(t) - 0.045)); });
+    [0.07, 0.46].forEach(t => { add(new T.CapsuleGeometry(0.012, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(t), ys(t) + 0.06, sd * (hb(t) - 0.045));
+      add(new T.CylinderGeometry(0.012, 0.016, 0.04, 10), bitte, X(t), ys(t) + 0.035, sd * (hb(t) - 0.045)); });
+    tag = "carena";
     const bd = add(new T.CylinderGeometry(0.07, 0.07, 0.01, 28).rotateX(Math.PI / 2), chrome, X(0.82), ys(0.82) - 0.13, sd * (hb(0.82) + 0.004)); bd.scale.set(1.7, 0.5, 1);
-    bd.lookAt(X(0.82), ys(0.82) - 0.13, sd * 10); bd.scale.set(1.7, 0.5, 1); });
-  add(new T.CapsuleGeometry(0.012, 0.1, 4, 10).rotateZ(Math.PI / 2), chrome, X(0.9), ys(0.9) + 0.1, 0);
+    bd.lookAt(X(0.82), ys(0.82) - 0.13, sd * 10); bd.scale.set(1.7, 0.5, 1); tag = "bitte"; });
+  add(new T.CapsuleGeometry(0.012, 0.1, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.9), ys(0.9) + 0.1, 0); tag = "carena";
   add(new T.CylinderGeometry(0.02, 0.025, 0.05, 12), M(0xffffff, { emissive: 0x444444 }), X(0.96), ys(0.96) + 0.1, 0);
   // power lift (jack plate) nero a poppa: piastra forata, guide e cilindro idraulico
-  const hasPL = P.pl !== false, plX = X(0), plY = yW + 0.02;
+  tag = "lift";
+  const hasPL = b.liftType ? !/nessuno/i.test(b.liftType) : P.pl !== false, plX = X(0), plY = yW + 0.02;
   let mount = new T.Vector3(plX, plY, 0);
   if (hasPL){
     const al = M(0x101113, { roughness: 0.35, metalness: 0.6, side: T.FrontSide });
@@ -15282,15 +15339,86 @@ function mbMT(T, b){
   // motore
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "");
   if (hasOb){ const hp = +b.hp || 40;
-    if (mbIsYam(b) || !b.engBrand){ const E = mbYamaha(T, hp); E.position.copy(mount); E.position.y += 0.02; G.add(E); }
-    else { const E = mbGenericOb(T, b); E.position.copy(mount); G.add(E); } }
+    const E = mbIsYam(b) || !b.engBrand ? mbYamaha(T, hp, { tiller: true, prop: b.propType }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
+    E.position.copy(mount); E.position.y += 0.02; G.add(E);
+    // l'omino al timone, con la mano sulla manetta
+    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), A2 = new T.Group();
+      A2.position.set(hand.x + 0.06, 0.06, 0.34); G.add(A2); G.updateMatrixWorld(true); A2.add(mbAvatar(T, A2.worldToLocal(hand.clone()))); } }
   G.position.y = 0.2;
   return G;
 }
 // fuoriborbo generico (altre marche) con lo stesso schema del Yamaha ma i colori della marca
-function mbGenericOb(T, b){
-  const E = mbYamaha(T, +b.hp || 40), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"];
+function mbGenericOb(T, b, o){
+  const E = mbYamaha(T, +b.hp || 40, o), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"];
   E.traverse(o => { if (o.isMesh && o.material && o.material.map){ o.visible = false; } });
   const c0 = new T.Color(cw[0]); let n = 0; E.traverse(o => { if (o.isMesh && o.material && o.material.color && n < 1 && o.geometry.type === "ExtrudeGeometry"){ o.material = o.material.clone(); o.material.color = c0; n++; } });
   return E;
+}
+
+/* ---------- myBarca › Personalizza: la barca a schermo intero, tocchi una parte e si apre il suo pannello ---------- */
+const MB_PARTS = [
+  ["carena", "Colore carena", "colorHull"], ["coperta", "Colore coperta", "colorCop"], ["bottazzo", "Bottazzo", "colorRub"], ["bitte", "Colore bitte", "colorBitte", { steel: 1 }],
+  ["interni", "Colore interni", "colorInt"], ["sportello", "Sportello delle casse", "colorSport"], ["casse", "Colore casse", "colorCasse"],
+  ["lift", "Tipo di lift", "liftType", { opts: ["Nessuno", "Manuale", "Bob's Machine", "Sea Star", "Bracket"] }],
+  ["calandra", "Tipo calandra", "cowlType", { opts: ["Di serie"] }], ["elica", "Modello elica", "propType", { opts: ["Alluminio", "Acciaio"] }], ["cuscini", "Colore cuscinetti", "colorCusc"]];
+const MB_DEF = { colorHull: "#ffffff", colorCop: null, colorRub: null, colorBitte: "acciaio", colorInt: "#f3f4f5", colorSport: null, colorCasse: "#0b0c0e", liftType: "Manuale", cowlType: "Di serie", propType: "Alluminio", colorCusc: "#e9eaec" };
+function mbVal(b, key){ const v = b[key]; if (v) return v; if (key === "colorCop") return b.colorHull || "#ffffff"; if (key === "colorRub" || key === "colorSport") return b.colorStripe || "#1d4e89"; return MB_DEF[key]; }
+function mbEditOpen(){ const v = $("#v-mybarca"); v.classList.add("edit"); MB.fit = 0; document.body.classList.add("mbEditing"); }
+function mbEditClose(){ const v = $("#v-mybarca"); v.classList.remove("edit"); $("#mbPanel").classList.add("hidden"); MB.fit = 0; document.body.classList.remove("mbEditing"); }
+$("#mbEdX").onclick = () => { haptic(); mbEditClose(); renderMyBarca(); };
+$("#mbEdBoat").onclick = () => { haptic(); mbPanel("barca"); };
+$("#mbEdEng").onclick = () => { haptic(); mbPanel("motore"); };
+function mbPick(nx, ny){
+  if (!MB.boat || !MB.three) return; const T = MB.three, rc = new T.Raycaster(); rc.setFromCamera(new T.Vector2(nx, ny), MB.cam);
+  const hit = rc.intersectObject(MB.boat, true)[0]; if (!hit) return;
+  let o = hit.object, part = null; while (o && !part){ part = o.userData && o.userData.part; o = o.parent; }
+  const b = mbBoatNow(); if (!b){ bbOpen({ nuova: true }); return; }
+  haptic(); mbEditOpen();
+  if (part === "motore") mbPanel("motore"); else mbPanel("barca", MB_PARTS.some(p => p[0] === part) ? part : null);
+}
+function mbApply(b){ saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} mbStart(b); }
+// pannello a comparsa (widget) sopra la barca a schermo intero
+function mbPanel(kind, part){
+  const b = mbBoatNow(); if (!b) return; const P = $("#mbPanel"); P.classList.remove("hidden"); MB.fit = 0;
+  const sw = c => /acciaio/i.test(c) ? "linear-gradient(135deg,#f4f6f8,#9aa1a9 55%,#e8ecef)" : bbHex(c || "#ffffff");
+  const head = (t, back) => `<div class="mbPH">${back ? `<button class="mbPB" data-pb="${back}">‹</button>` : ""}<b>${t}</b><button class="mbPX" id="mbPX">✕</button></div>`;
+  const wire = () => { $("#mbPX").onclick = () => { P.classList.add("hidden"); MB.fit = 0; }; P.querySelectorAll("[data-pb]").forEach(x => x.onclick = () => mbPanel(x.dataset.pb)); };
+  if (kind === "barca" && !part){
+    P.innerHTML = head("Personalizza barca") + `<div class="mbPG">${MB_PARTS.map(([k, n, key, o]) => { const v = mbVal(b, key); o = o || {};
+      return `<button data-pp="${k}"><i style="background:${o.opts ? "#1c1d20" : sw(v)}">${o.opts ? "⚙" : ""}</i><span>${n}</span><small>${o.opts ? esc(v) : /acciaio/i.test(v) ? "Acciaio" : ""}</small></button>`; }).join("")}</div>
+      <button class="mbPL" id="mbBB">🛠 Cambia tipo o modello di barca</button>`;
+    wire(); P.querySelectorAll("[data-pp]").forEach(x => x.onclick = () => { haptic(); mbPanel("barca", x.dataset.pp); });
+    $("#mbBB").onclick = () => { mbEditClose(); bbOpen({ edit: true }); }; return;
+  }
+  if (kind === "barca"){
+    const [k, n, key, o0] = MB_PARTS.find(p => p[0] === part), o = o0 || {}, v = mbVal(b, key);
+    const later = { lift: "Il disegno dei vari lift arriva più avanti: per ora la scelta si salva.", calandra: "Le altre calandre arriveranno più avanti.", cuscini: "I cuscinetti li disegniamo più avanti: il colore si salva già." }[k];
+    P.innerHTML = head(n, "barca") + (o.opts ? `<div class="mbPO">${o.opts.map(x => `<button data-po="${esc(x)}" class="${x === v ? "on" : ""}">${esc(x)}</button>`).join("")}</div>`
+      : `<div class="mbPC">${o.steel ? `<button data-pc="acciaio" class="steel${/acciaio/i.test(v) ? " on" : ""}" title="Acciaio"><i style="background:${sw("acciaio")}"></i><span>Acciaio</span></button>` : ""}${BB_NAMED.map(([nn, c]) => `<button data-pc="${c}" class="${bbHex(v) === c ? "on" : ""}" title="${esc(nn)}"><i style="background:${c}"></i><span>${esc(nn)}</span></button>`).join("")}</div>
+        <label class="mbPF">Altro colore <input type="color" id="mbPCol" value="${/^#/.test(v) ? bbHex(v) : "#ffffff"}"></label>`) + (later ? `<p class="mbPN">${later}</p>` : "");
+    wire();
+    const set = val => { b[key] = val; if (key === "liftType") b.parts = Object.assign({}, b.parts || {}, { pl: !/nessuno/i.test(val) }); mbApply(b); haptic(); mbPanel("barca", k); };
+    P.querySelectorAll("[data-po]").forEach(x => x.onclick = () => set(x.dataset.po));
+    P.querySelectorAll("[data-pc]").forEach(x => x.onclick = () => set(x.dataset.pc));
+    if ($("#mbPCol")) $("#mbPCol").onchange = e => set(e.target.value);
+    return;
+  }
+  // motore: marca, modello, potenza, calandra, elica
+  P.innerHTML = head("Motore") + `<div class="mbPW">Carico i motori…</div>`; wire();
+  (async () => { let C = null; try{ C = await bkCat(); }catch(e){} const mot = (C && C.motori) || {}, brands = Object.keys(mot);
+    const draw = () => { const models = mot[b.engBrand] || [], none = /Nessuno/.test(b.engType || "");
+      P.innerHTML = head("Motore") + `<h5>Marca</h5><div class="mbPO">${brands.map(x => `<button data-eb="${esc(x)}" class="${!none && x === b.engBrand ? "on" : ""}">${esc(x)}</button>`).join("")}<button data-eb="" class="${none ? "on" : ""}">Senza motore</button></div>
+        ${!none && models.length ? `<h5>Modello</h5><div class="mbPO">${models.map(x => `<button data-em="${esc(x)}" class="${x === b.engModel ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
+        ${none ? "" : `<label class="mbPF">Potenza <input type="number" id="mbHp" min="1" max="600" value="${esc(b.hp || "")}" inputmode="numeric"> CV</label>
+        <h5>Calandra</h5><div class="mbPO">${["Di serie"].map(x => `<button data-ec="${x}" class="${(b.cowlType || "Di serie") === x ? "on" : ""}">${x}</button>`).join("")}</div>
+        <h5>Elica</h5><div class="mbPO">${["Alluminio", "Acciaio"].map(x => `<button data-ep="${x}" class="${(b.propType || "Alluminio") === x ? "on" : ""}">${x}</button>`).join("")}</div>`}
+        <p class="mbPN">Sui cofani il motore ha la manetta (barra del timone) e al timone c'è il tuo avatar.</p>`;
+      wire();
+      P.querySelectorAll("[data-eb]").forEach(x => x.onclick = () => { haptic(); if (!x.dataset.eb){ b.engType = "Nessuno (remi o vela)"; } else { b.engType = "Fuoribordo"; if (b.engBrand !== x.dataset.eb){ b.engBrand = x.dataset.eb; b.engModel = ""; } } mbApply(b); draw(); });
+      P.querySelectorAll("[data-em]").forEach(x => x.onclick = () => { haptic(); b.engModel = x.dataset.em; const h = bbHp(x.dataset.em); if (h) b.hp = h; mbApply(b); draw(); });
+      P.querySelectorAll("[data-ec]").forEach(x => x.onclick = () => { b.cowlType = x.dataset.ec; mbApply(b); draw(); });
+      P.querySelectorAll("[data-ep]").forEach(x => x.onclick = () => { haptic(); b.propType = x.dataset.ep; mbApply(b); draw(); });
+      if ($("#mbHp")) $("#mbHp").onchange = e => { const h = +e.target.value; if (h > 0){ b.hp = h; mbApply(b); } };
+    };
+    draw(); })();
 }
