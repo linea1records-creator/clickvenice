@@ -4404,12 +4404,14 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
   const blk = new Uint8Array(N); let unk = 0, cells = 0;
   for (let c = 0; c < N; c++){ if (near[c] < 0){ blk[c] = 1; continue; } cells++; const w = aqAt(X0 + c % W, Y0 + ((c / W) | 0)); if (w !== 1){ blk[c] = 1; if (w < 0) unk++; } }
   if (unk > cells * 0.02){ gridRoute.why = "mappa dell'acqua non scaricata"; return null; }   // mappa dell'acqua non pronta qui: si usa il metodo di prima
-  // margine dalla riva: in città ~4 m (1 pixel), in laguna ~8 m (2 pixel)
+  // distanza dalla riva (in pixel, fino a 10): vicino alla riva si passa solo se serve (rii stretti), e costa di più
   const town = (la, lo) => ZTL_AREAS.some(z => la > z[0] && la < z[1] && lo > z[2] && lo < z[3]);
-  const land = blk.slice(), [mLa, mLo] = aqLL(X0 + W / 2, Y0 + Hh / 2), mg = town(mLa, mLo) ? 1 : 2;
-  for (let c = 0; c < N; c++){ if (land[c] || near[c] < 0) continue; const cx = c % W, cy = (c / W) | 0;
-    out: for (let dy = -mg; dy <= mg; dy++) for (let dx = -mg; dx <= mg; dx++){ const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue;
-      const d = ny * W + nx; if (land[d] && near[d] >= 0 && aqAt(X0 + nx, Y0 + ny) === 0){ blk[c] = 1; break out; } } }
+  const [mLa, mLo] = aqLL(X0 + W / 2, Y0 + Hh / 2), mg = town(mLa, mLo) ? 1 : 2;
+  const dL = new Uint8Array(N).fill(255); { let h = 0, t = 0; const Q = new Int32Array(N);
+    for (let c = 0; c < N; c++) if (near[c] >= 0 && blk[c] && aqAt(X0 + c % W, Y0 + ((c / W) | 0)) === 0){ dL[c] = 0; Q[t++] = c; }
+    while (h < t){ const c = Q[h++], cx = c % W, cy = (c / W) | 0; if (dL[c] >= 10) continue;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue; const d = ny * W + nx;
+        if (dL[d] === 255){ dL[d] = dL[c] + 1; Q[t++] = d; } } } }
   // le bricole stesse come ostacoli (le zone dove non si passa le segna Trops a mano sulla mappa dell'acqua: le file non si chiudono più da sole)
   const mark = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0; if (cx >= 0 && cy >= 0 && cx < W && cy < Hh) blk[cy * W + cx] = 1; };
   BRIC.forEach(b => { const [bx, by] = aqPx(b.lat, b.lng); if (bx < X0 || by < Y0 || bx > X0 + W || by > Y0 + Hh) return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mark(bx + dx, by + dy); });
@@ -4422,7 +4424,11 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
       if (nx >= 0 && ny >= 0 && nx < W && ny < Hh && !blk[ny * W + nx]) return ny * W + nx; } return -1; };
   const S0 = free(G0[0][0], G0[0][1]), T0 = free(G0[G0.length - 1][0], G0[G0.length - 1][1]); if (S0 < 0 || T0 < 0){ gridRoute.why = "partenza o arrivo fuori dall'acqua"; return null; }
   // velocità per cella: quella del tratto di rotta più vicino (m/s); i velox restano
-  const vOf = c => { const i = near[c]; return Math.max(1, SP[i] || 11 / 3.6); };
+  // il limite di un rio vale dentro il rio: in acqua aperta (a più di ~20 m dalle rive) vale il canale più veloce lì vicino
+  const vOf = c => { const i = near[c]; let v = SP[i] || 11 / 3.6;
+    if (dL[c] >= 6) for (let k = Math.max(1, i - 4); k <= Math.min(SP.length - 1, i + 4); k++) if (SP[k] && !VX[k]) v = Math.max(v, SP[k]);
+    return Math.max(1, v); };
+  const pen = c => dL[c] <= mg ? 3 : 1;   // rasente la riva: solo se non c'è altro
   let vmax = 1; for (let i = 1; i < SP.length; i++) vmax = Math.max(vmax, SP[i] || 0);
   // A* a 8 direzioni, costo = tempo
   const g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
@@ -4435,18 +4441,18 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
     const cx = c % W, cy = (c / W) | 0, vc = vOf(c);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ if (!dx && !dy) continue; const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue;
       const d = ny * W + nx; if (blk[d] || done[d]) continue; if (dx && dy && (blk[cy * W + nx] || blk[ny * W + cx])) continue;   // niente diagonali che tagliano un angolo
-      const ng = g[c] + (dx && dy ? 1.4142 : 1) * pxM / Math.min(vc, vOf(d)); if (ng < g[d]){ g[d] = ng; from[d] = c; push(d, ng + hh(d)); } } }
+      const ng = g[c] + (dx && dy ? 1.4142 : 1) * pxM * pen(d) / Math.min(vc, vOf(d)); if (ng < g[d]){ g[d] = ng; from[d] = c; push(d, ng + hh(d)); } } }
   if (from[T0] < 0 && T0 !== S0){ gridRoute.why = "nessun passaggio nella griglia"; return null; }
   const path = []; for (let c = T0; c >= 0; c = from[c]){ path.push(c); if (c === S0) break; } path.reverse();
   // filo teso: dal punto si va al più lontano che si vede in linea dritta (senza ostacoli e senza uscire dal corridoio)
   const los = (a, b) => { const ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0, n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-    for (let t = 1; t < n; t++){ const x = Math.round(ax + (bx - ax) * t / n), y = Math.round(ay + (by - ay) * t / n); if (blk[y * W + x]) return false; } return true; };
+    for (let t = 1; t < n; t++){ const x = Math.round(ax + (bx - ax) * t / n), y = Math.round(ay + (by - ay) * t / n), c = y * W + x; if (blk[c] || dL[c] <= mg) return false; } return true; };
   const keep = [path[0]]; let i = 0;
   while (i < path.length - 1){ let j = Math.min(path.length - 1, i + 500); while (j > i + 1 && !los(path[i], path[j])) j--; keep.push(path[j]); i = j; }
   // di nuovo in metri, con nome, limite e velox del tratto di canale vicino (il limite più basso che il tratto dritto attraversa)
   const out = { pts: [P[0]], names: [NM[0]], kinds: [KD[0]], spd: [SP[0]], vxf: [VX[0]] };
   for (let k = 1; k < keep.length; k++){ const a = keep[k - 1], b = keep[k], ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0, n = Math.max(1, Math.max(Math.abs(bx - ax), Math.abs(by - ay)));
-    let v = Infinity, vx = 0; for (let t = 0; t <= n; t++){ const c = Math.round(ay + (by - ay) * t / n) * W + Math.round(ax + (bx - ax) * t / n), ni = near[c]; if (ni >= 0){ v = Math.min(v, SP[ni] || Infinity); if (VX[ni]) vx = 1; } }
+    let v = Infinity, vx = 0; for (let t = 0; t <= n; t++){ const c = Math.round(ay + (by - ay) * t / n) * W + Math.round(ax + (bx - ax) * t / n), ni = near[c]; if (ni >= 0){ v = Math.min(v, vOf(c)); if (VX[ni]) vx = 1; } }
     const ni = near[b], [la, lo] = aqLL(X0 + bx + 0.5, Y0 + by + 0.5);
     out.pts.push(k === keep.length - 1 ? P[P.length - 1] : [la, lo]); out.names.push(NM[ni] || ""); out.kinds.push(KD[ni] ?? 0); out.spd.push(isFinite(v) ? v : null); out.vxf.push(vx); }
   if (out.pts.length < 2) return null;
