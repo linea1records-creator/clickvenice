@@ -4041,10 +4041,11 @@ const PASSAGGI = [
     [45.444811, 12.316407], [45.444537, 12.316586], [45.444391, 12.31672], [45.444241, 12.316725], [45.443616, 12.316045], [45.443193, 12.315537], [45.443176, 12.315313], [45.443152, 12.315007],
     [45.443142, 12.314886], [45.442771, 12.314671], [45.442478, 12.314756], [45.442324, 12.314992], [45.441996, 12.314699], [45.441743, 12.314356], [45.44145, 12.313978], [45.441356, 12.313246], [45.441277, 12.312023]] },
 ];
+const PASS_E = new Set();
 function passaggi(){
   PASSAGGI.forEach(P => { let prev = -1;
     P.pts.forEach(([la, lo], j) => { const nb = gNear(la, lo, 6); const n = nb ? nb.n : gAdd(la, lo);
-      G.lag.add(n); if (prev >= 0 && prev !== n) gEdge(prev, n, P.f, -1, 0); prev = n; }); });
+      G.lag.add(n); if (prev >= 0 && prev !== n){ gEdge(prev, n, P.f, -1, 0); PASS_E.add(Math.min(prev, n) * 4194304 + Math.max(prev, n)); } prev = n; }); });
 }
 // unisce i pezzi di rete separati (laguna aperta, bacini) con tratti brevi, penalizzati
 function bridgeCanals(){
@@ -4354,7 +4355,8 @@ function computeRoute(from, to){
   if (a && b){
     const bl = blockedNodes();
     // i tratti di raccordo tra pezzi di rete (non canali veri) non possono attraversare le case
-    const landOk = (u, e) => !edgeLand(u, e);   // nessun tratto sopra la terra, nemmeno i tragitti imparati col GPS
+    // i canali veri di OpenStreetMap e i passaggi indicati (es. sotto i Ponti della Libertà) valgono sempre: lì la maschera dell'acqua vede ponti e stazione come terra
+    const landOk = (u, e) => (e[3] === 0 && e[2] >= 0) || PASS_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0])) || !edgeLand(u, e);
     const run = () => {
       let res = dijkstra(a.n, b.n, bl);
       if (!res){   // con tutte le regole non si arriva: si calcola lo stesso e si avvisa
@@ -4913,19 +4915,36 @@ function routeWhy(from, to, R){
       const e = G.adj[a.n].find(x => x[0] === b.n); if (!e) continue; const why = edgeBanned(a.n, e, Object.assign({}, cx, { onlyOW: false }), ends); if (why && WHY_N[why]) W.regole.add(WHY_N[why]); } }
   W.air = air; return W;
 }
-function whyAsk(W, R){
-  const mF = boatMin(W.F), mR = boatMin(R);
-  const righe = W.ponti.slice(0, 4).map(p => `<li>🌉 <b>${esc(p.n)}</b>: adesso ${p.libero} cm liberi, la tua barca è alta ${W.air} cm</li>`)
-    .concat([...W.regole].map(r => `<li>⛔ ${esc(r)}</li>`));
+// due strade "diverse" solo se cambiano davvero: almeno 2 minuti di differenza e un pezzo di percorso diverso
+function routeSimile(A, B){
+  if (!A || !B) return true;
+  if (Math.abs(boatMin(A) - boatMin(B)) < 2) return true;
+  const near = (P, Q) => { const st = Math.max(1, Math.floor(P.length / 60)); let t = 0, n = 0;
+    for (let i = 0; i < P.length; i += st){ t++; if (Q.some(q => Math.abs(q[0] - P[i][0]) < 0.0005 && hav(q[0], q[1], P[i][0], P[i][1]) < 35)) n++; } return t ? n / t : 1; };
+  return near(A.pts, B.pts) > 0.9 && near(B.pts, A.pts) > 0.9;
+}
+/* scelta della strada, quando ce n'è più di una davvero diversa: una scheda sola, con le strade colorate anche sulla mappa */
+const ALT_COL = ["#1f6feb", "#8e44ad", "#d63a3a"];
+function chooseRoute(O){
+  O.forEach((o, k) => { o.col = ALT_COL[k]; o.L = "ABC"[k]; o.min = boatMin(o.R); });
+  const best = Math.min(...O.map(o => o.min));
+  try{ if (!map.getSource("routeAlt")){ map.addSource("routeAlt", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "routeAlt-case", type: "line", source: "routeAlt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": 10 } });
+      map.addLayer({ id: "routeAlt", type: "line", source: "routeAlt", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 6 } });
+      map.addLayer({ id: "routeAlt-l", type: "symbol", source: "routeAlt", layout: { "symbol-placement": "line-center", "text-field": ["get", "l"], "text-size": 15, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true },
+        paint: { "text-color": "#fff", "text-halo-color": ["get", "c"], "text-halo-width": 3 } }); }
+    map.getSource("routeAlt").setData({ type: "FeatureCollection", features: O.slice().reverse().map(o => ({ type: "Feature", properties: { c: o.col, l: o.L }, geometry: { type: "LineString", coordinates: o.R.pts.map(p => [p[1], p[0]]) } })) });
+    const b = new maplibregl.LngLatBounds(); O.forEach(o => o.R.pts.forEach(p => b.extend([p[1], p[0]])));
+    map.fitBounds(b, { padding: { top: 60, bottom: Math.round(innerHeight * 0.55), left: 40, right: 40 }, duration: 600, maxZoom: 16 }); }catch(e){}
+  const clear = () => { try{ map.getSource("routeAlt").setData({ type: "FeatureCollection", features: [] }); }catch(e){} };
   return new Promise(ok => {
-    openSheet(`<h3>Perché ti faccio fare il giro</h3><p class="muted" style="line-height:1.45">C'è una strada più corta (${fmtMin(mF)} · ${fmtDist(W.F.len)} invece di ${fmtMin(mR)} · ${fmtDist(R.len)}), ma ${righe.length ? "passa da qui:" : "la tengo fuori per sicurezza."}</p>
-      ${righe.length ? `<ul class="whyL">${righe.join("")}</ul>` : ""}
-      ${W.ponti.length ? `<p class="muted" style="font-size:12.5px">Se abbassi tettuccio o parabrezza, o l'altezza della barca è sbagliata, puoi passare lo stesso (l'altezza la correggi in myClick › La mia barca).</p>` : ""}
-      <button class="btn" id="whyGo">Strada corta lo stesso · ${fmtMin(mF)}</button>
-      <button class="btn ghost" id="whyNo" style="margin-top:10px">Va bene il giro · ${fmtMin(mR)}</button>
-      <p class="muted" style="font-size:12px;margin-top:10px">I sensi unici li rispetto sempre.</p>`);
-    $("#whyGo").onclick = () => { closeSheet(); ROUTE_NO_BR = W.ponti.length > 0; ROUTE_OW_ONLY = W.regole.size > 0 || !W.ponti.length; ok(W.F); };
-    $("#whyNo").onclick = () => { closeSheet(); ok(null); };
+    openSheet(`<h3>Scegli la strada</h3><p class="muted" style="margin:-4px 0 10px">Ci sono ${O.length} strade diverse: le vedi colorate sulla mappa.</p>
+      ${O.map((o, k) => `<button class="altC" data-alt="${k}" style="--ac:${o.col}"><span class="altL">${o.L}</span>
+        <span class="altT"><b>${esc(o.tit)}</b>${k === 0 ? `<em>consigliata</em>` : ""}<small>${esc(o.sub)}</small>${(o.warn || []).map(w => `<small class="altW">${esc(w)}</small>`).join("")}</span>
+        <span class="altM"><b>${fmtMin(o.min)}</b><small>${fmtDist(o.R.len)}</small>${o.min > best ? `<small class="altD">+${o.min - best} min</small>` : `<small class="altF">la più veloce</small>`}</span></button>`).join("")}
+      <p class="muted" style="font-size:12px;margin-top:8px">I sensi unici li rispetto sempre, in tutte.</p>`);
+    document.querySelectorAll("[data-alt]").forEach(b => b.onclick = () => { const o = O[+b.dataset.alt]; clear(); closeSheet(); if (o.apply) o.apply(); ok(o); });
+    const sh = $("#sheet"); if (sh){ const obs = new MutationObserver(() => { if (sh.classList.contains("hidden")){ obs.disconnect(); clear(); ok(null); } }); obs.observe(sh, { attributes: true, attributeFilter: ["class"] }); }
   });
 }
 // rotta in barca e prezzo del taxi acqueo: si calcolano solo se scegli Barca o Taxi, dopo che il pannello è già aperto
@@ -4938,25 +4957,23 @@ async function planBoat(seq){
   if (!PLAN || seq !== planSeq) return;
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
   if (!PLAN || seq !== planSeq) return;
-  // ZTL: se la strada più veloce entra nei rii riservati e non sei residente, ti chiedo quale vuoi
-  try{ const bb = activeBoat() || {};
+  // strade alternative (ZTL, ponti bassi, divieti): si chiede solo se sono davvero diverse e fanno risparmiare almeno 2 minuti
+  try{ const bb = activeBoat() || {}, O = [];
     if (R && !ZTL_SCELTA && !/^Sì/.test(bb.ztl || "")){
       ZTL_SCELTA = "ztl"; const Rz = computeRoute(from, PLAN.to); ZTL_SCELTA = "legale"; const Rl = computeRoute(from, PLAN.to); ZTL_SCELTA = null;
-      const entra = Rz && Rz.pts.some(p => ZTL_AREAS.some(a => p[0] > a[0] && p[0] < a[1] && p[1] > a[2] && p[1] < a[3])) && (bb.ztl ? /^No\b/.test(bb.ztl) : true);
-      if (Rz && Rl && (Rl.len - Rz.len > 150 || (entra && Rl.len - Rz.len > 20))){
-        const mz = boatMin(Rz), ml = boatMin(Rl);
-        const scelta = await new Promise(ok => {
-          openSheet(`<h3>Passi dalla ZTL?</h3><p class="muted" style="line-height:1.45">La strada più veloce passa nei rii della zona a traffico limitato: con la barca da diporto ci possono entrare solo i residenti e chi ha un posto barca del Comune.</p>
-            <button class="btn" id="ztlSi">Strada più veloce, dalla ZTL · ${fmtMin(mz)} · ${fmtDist(Rz.len)}</button>
-            <button class="btn ghost" id="ztlNo" style="margin-top:10px">Strada legale, fuori dalla ZTL · ${fmtMin(ml)} · ${fmtDist(Rl.len)}</button>
-            <p class="muted" style="font-size:12px;margin-top:10px">I sensi unici li rispetto sempre, in tutte e due.</p>`);
-          $("#ztlSi").onclick = () => { closeSheet(); ok("ztl"); }; $("#ztlNo").onclick = () => { closeSheet(); ok("legale"); };
-        });
-        if (!PLAN || seq !== planSeq) return;
-        ZTL_SCELTA = scelta; R = scelta === "ztl" ? Rz : Rl;
-      }
-    } }catch(e){ ZTL_SCELTA = null; }
-  try{ const W = R && routeWhy(from, PLAN.to, R); if (W){ const c = await whyAsk(W, R); if (!PLAN || seq !== planSeq) return; if (c) R = c; } }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
+      if (Rl){ R = Rl; O.push({ R: Rl, tit: "Rispetta le regole", sub: "Fuori dai rii della ZTL", apply: () => { ZTL_SCELTA = "legale"; } }); }
+      if (Rz && Rl && boatMin(Rz) < boatMin(Rl) && !routeSimile(Rz, Rl))
+        O.push({ R: Rz, tit: "Più veloce, dalla ZTL", sub: "Dentro i rii della zona a traffico limitato", warn: ["⚠︎ Solo residenti o con posto barca del Comune"], apply: () => { ZTL_SCELTA = "ztl"; } });
+      if (O.length === 1) ZTL_SCELTA = "legale";
+    }
+    if (!O.length && R) O.push({ R, tit: "Rispetta le regole", sub: "Niente ponti bassi né divieti" });
+    const W = R && routeWhy(from, PLAN.to, R);
+    if (W && boatMin(W.F) <= boatMin(R) - 2 && !O.some(o => routeSimile(o.R, W.F)))
+      O.push({ R: W.F, tit: "Più corta", sub: W.ponti.length && W.regole.size ? "Ma passa sotto ponti bassi e in canali vietati" : W.ponti.length ? "Ma passa sotto ponti bassi" : "Ma passa in canali vietati",
+        warn: W.ponti.slice(0, 3).map(p => `🌉 ${p.n}: ${p.libero} cm liberi, la barca è alta ${W.air} cm`).concat([...W.regole].map(r => "⛔ " + r)),
+        apply: () => { ROUTE_NO_BR = W.ponti.length > 0; ROUTE_OW_ONLY = W.regole.size > 0 || !W.ponti.length; } });
+    if (O.length > 1){ const c = await chooseRoute(O); if (!PLAN || seq !== planSeq) return; if (c) R = c.R; }
+  }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
   if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R;
   $("#tmBarca").textContent = fmtMin(boatMin(R));

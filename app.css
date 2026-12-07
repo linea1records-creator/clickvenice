@@ -2493,3 +2493,11 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 .prBuy{flex:1;text-align:center;padding:11px 8px;border-radius:12px;background:#e4002b;color:#fff;font-weight:800;font-size:14px;text-decoration:none}
 .prBuy.alt{background:#2f5bea} .prNav{padding:11px 14px;border-radius:12px;border:0;background:#111;color:#fff;font:inherit;font-weight:800;font-size:14px}
 .prFoot p{flex-basis:100%;margin:0;font-size:11px;color:#7a808a;text-align:center}
+
+/* scelta della strada: schede chiare, colori uguali alle linee sulla mappa */
+.altC{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:2px solid #e6e8ec;border-left:7px solid var(--ac);border-radius:14px;padding:11px 12px;margin-bottom:8px;font:inherit;color:#111}
+.altC:active{background:#f4f6fa}
+.altL{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center}
+.altT{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px} .altT b{font-size:15.5px} .altT em{font-style:normal;align-self:flex-start;font-size:11px;font-weight:800;color:#fff;background:#0b8a3e;padding:1px 7px;border-radius:99px}
+.altT small{color:#6b717b;font-size:12.5px} .altT .altW{color:#b45309;font-weight:700}
+.altM{flex:none;text-align:right;display:flex;flex-direction:column} .altM b{font-size:18px;font-weight:900} .altM small{font-size:12px;color:#6b717b} .altM .altD{color:#b91c1c;font-weight:800} .altM .altF{color:#0b8a3e;font-weight:800}
