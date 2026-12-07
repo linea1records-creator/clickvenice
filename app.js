@@ -4345,6 +4345,17 @@ function edgeLand(u, e){
   return land;
 }
 function edgeLandUV(u, v){ return edgeLand(u, [v]); }
+// il punto d'acqua più vicino (acqua vera della mappa, a cerchi di 6 m): da terra si parte dalla riva che hai davanti
+function nearestShoreWater(lat, lng, maxM){
+  const kx = 111320 * Math.cos(lat * Math.PI / 180);
+  for (let r = 6; r <= maxM; r += 6){ let best = null; const n = Math.max(12, Math.round(2 * Math.PI * r / 6));
+    for (let i = 0; i < n; i++){ const t = i / n * 2 * Math.PI, la = lat + Math.sin(t) * r / 111320, lo = lng + Math.cos(t) * r / kx;
+      if (onWater(la, lo) === true){ best = { lat: la, lng: lo }; break; } }
+    if (best){ // un po' più in fuori, per non partire attaccati alla riva
+      const d = hav(lat, lng, best.lat, best.lng), f = (d + 6) / d; const p = { lat: lat + (best.lat - lat) * f, lng: lng + (best.lng - lng) * f };
+      return onWater(p.lat, p.lng) === true ? p : best; } }
+  return null;
+}
 /* file di bricole: ogni bricola unita alle due più vicine (entro 45 m). La rotta in linea dritta non le può attraversare: di là c'è la secca */
 let BRIC_FEN = null, BRIC_FEN_N = -1;
 function bricFence(){
@@ -4446,7 +4457,17 @@ function computeRoute(from, to){
   let riva = toW ? null : nearestRiva(to, 350);
   if (riva && tp0 && hav(riva.lat, riva.lng, to.lat, to.lng) > tp0.d + 60) riva = null;
   const tpR = riva && waterSnap(riva.lat, riva.lng, 250, motorOk);   // la riva può essere lontana dalla linea centrale di un canale largo
-  const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : (tpR || tp0);
+  // partenza da terra: prima il punto d'acqua vero più vicino a te (la riva davanti), poi da lì la rete dei canali
+  const fromSh = fromW ? null : nearestShoreWater(from.lat, from.lng, 300);
+  let sp = fromW ? null : waterSnap(from.lat, from.lng, 500);
+  if (fromSh){   // dalla riva al canale più vicino raggiungibile in linea dritta sull'acqua (non quello dall'altra parte della punta)
+    const kx = 111320 * Math.cos(fromSh.lat * Math.PI / 180), cand = nodesAround(fromSh.lat, fromSh.lng, 450).map(n => [hav(fromSh.lat, fromSh.lng, G.la[n], G.lo[n]), n]).sort((x, y) => x[0] - y[0]);
+    const ok = n => { const d = hav(fromSh.lat, fromSh.lng, G.la[n], G.lo[n]), m = Math.max(1, Math.ceil(d / 6));
+      for (let t = 1; t <= m; t++) if (onWater(fromSh.lat + (G.la[n] - fromSh.lat) * t / m, fromSh.lng + (G.lo[n] - fromSh.lng) * t / m) !== true) return false; return true; };
+    const hit = cand.slice(0, 60).find(([, n]) => ok(n));
+    if (hit) sp = { n: hit[1], lat: fromSh.lat, lng: fromSh.lng, d: hit[0] };
+  }
+  const tp = toW ? null : (tpR || tp0);
   const start = sp ? { lat: sp.lat, lng: sp.lng } : from, end = tp ? { lat: tp.lat, lng: tp.lng } : to;
   let pts = [[start.lat, start.lng]], names = [""], kinds = [1], spd = [null], vxf = [0];   // spd: velocità consentita sul tratto che arriva al punto (m/s); vxf: tratto con velox
   let src = "linea";
@@ -4534,6 +4555,16 @@ function computeRoute(from, to){
         for (let s2 = 0; s2 < 7; s2++){ const m = (lo + hi) / 2, c = [v[0] + (tg[0] - v[0]) * m, v[1] + (tg[1] - v[1]) * m];
           if (clear(a, c) && clear(c, b)) lo = m; else hi = m; }
         if (lo > 0) pts[k] = [v[0] + (tg[0] - v[0]) * lo, v[1] + (tg[1] - v[1]) * lo];
+      }
+      // angoli che non si possono spostare (la punta di un'isola in mezzo): si smussano, tagliando l'angolo con una corda il più corta possibile
+      for (let k = 1; k < pts.length - 1; k++){
+        const a = pts[k - 1], v = pts[k], b = pts[k + 1], la = hav(a[0], a[1], v[0], v[1]), lb = hav(v[0], v[1], b[0], b[1]); if (la < 8 || lb < 8) continue;
+        let bestC = null, gain = 3;
+        for (let si = 1; si <= 10; si++) for (let ui = 1; ui <= 10; ui++){ const s1 = 1 - si / 10, u1 = ui / 10;
+          const p1 = [a[0] + (v[0] - a[0]) * s1, a[1] + (v[1] - a[1]) * s1], p2 = [v[0] + (b[0] - v[0]) * u1, v[1] + (b[1] - v[1]) * u1];
+          const g = la * (1 - s1) + lb * u1 - hav(p1[0], p1[1], p2[0], p2[1]); if (g > gain && clear(p1, p2)){ gain = g; bestC = [p1, p2]; } }
+        if (bestC){ pts.splice(k, 1, bestC[0], bestC[1]); names.splice(k, 1, names[k], names[k]); kinds.splice(k, 1, kinds[k], kinds[k]);
+          spd.splice(k, 1, spd[k], Math.min(spd[k] || Infinity, spd[k + 1] || Infinity) < Infinity ? Math.min(spd[k] || Infinity, spd[k + 1] || Infinity) : spd[k]); vxf.splice(k, 1, vxf[k], vxf[k] || vxf[k + 1]); k++; }
       }
       for (let k = 1; k < pts.length - 1; k++) if (clear(pts[k - 1], pts[k + 1])){
         spd[k + 1] = Math.min(spd[k] || Infinity, spd[k + 1] || Infinity); if (!isFinite(spd[k + 1])) spd[k + 1] = null; vxf[k + 1] = vxf[k] || vxf[k + 1];
