@@ -15086,8 +15086,8 @@ function mbModel(T, b){
   // motore fuoribordo dietro lo specchio di poppa
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet";
   if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40, { prop: b.propType, tiller: k === "cofano" }); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E);
-    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), A2 = new T.Group();   // cofano: omino al timone
-      A2.position.set(hand.x + 0.06, floor, 0.34); G.add(A2); G.updateMatrixWorld(true); A2.add(mbAvatar(T, A2.worldToLocal(hand.clone()))); } }
+    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone());   // cofano: il tuo avatar seduto al timone
+      mbSeatedMan(T, G, hand, floor, new T.Color(b.colorCusc || "#e9eaec"), null); } }
   else if (hasOb){ const hp = +b.hp || 20, s = Math.min(1.7, 0.7 + hp / 150), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"], x = -L / 2 - 0.18 * s, yt = (k === "gommone" ? 0.6 : top(0)) + 0.1;
     const cowl = add(new T.BoxGeometry(0.42 * s, 0.5 * s, 0.34 * s), M(new T.Color(cw[0]), { roughness: 0.3, metalness: 0.2 })); cowl.position.set(x, yt + 0.25 * s, 0);
     const band = add(new T.BoxGeometry(0.43 * s, 0.07 * s, 0.35 * s), M(new T.Color(cw[1]))); band.position.set(x, yt + 0.1 * s, 0);
@@ -15201,7 +15201,7 @@ function mbYamaha(T, hp, o){
     const blade = new T.Mesh(bg, propM); blade.castShadow = true; blade.rotation.set(0, Math.PI / 2, 0); blade.rotation.order = "YXZ"; blade.rotateX(0.5); blade.position.set(0, 0.03, 0);
     const holder = new T.Group(); holder.rotation.z = Math.PI / 2; holder.add(blade); piv.add(holder); }
   // manetta (barra del timone con la manopola dell'acceleratore), come sui cofani
-  if (o.tiller){ const a0 = new T.Vector3(0.08, 0.20, 0), a1 = new T.Vector3(0.86, 0.34, 0), d = a1.clone().sub(a0), len = d.length();
+  if (o.tiller){ const a0 = new T.Vector3(0.08, 0.20, 0), a1 = new T.Vector3(1.02, 0.30, 0), d = a1.clone().sub(a0), len = d.length();
     const arm = new T.CylinderGeometry(0.03, 0.045, len, 16); arm.rotateZ(-Math.PI / 2); const am = add(arm, blk, 0, 0, 0, H); am.position.copy(a0.clone().add(a1).multiplyScalar(0.5)); am.rotation.z = Math.atan2(d.y, d.x);
     add(new T.BoxGeometry(0.12, 0.08, 0.12), blk, 0.10, 0.20, 0, H);
     const grip = new T.CylinderGeometry(0.03, 0.03, 0.16, 16); grip.rotateZ(-Math.PI / 2); const gm = add(grip, M(0x0b0b0c, { roughness: 0.85 }), a1.x + 0.06, a1.y + 0.01, 0, H); gm.rotation.z = Math.atan2(d.y, d.x);
@@ -15281,8 +15281,11 @@ function mbMT(T, b){
   tr.moveTo(-tp[tp.length - 1][0], tp[tp.length - 1][1]); tp.slice().reverse().forEach(p => tr.lineTo(-p[0], p[1])); tp.forEach(p => tr.lineTo(p[0], p[1]));
   tr.lineTo(NW, tTop); tr.lineTo(NW, yW); tr.lineTo(-NW, yW); tr.lineTo(-NW, tTop);
   const trm = add(new T.ShapeGeometry(tr, 8), gel(hullC)); trm.rotation.y = -Math.PI / 2; trm.position.x = X(0) - 0.001;
+  tag = "luci";
   [1, -1].forEach(sd => { const r = add(new T.TorusGeometry(0.035, 0.009, 10, 24), chrome, X(0) - 0.01, s0.yc + 0.1, sd * (s0.w - 0.22)); r.rotation.y = Math.PI / 2;
-    add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), black, X(0) - 0.006, s0.yc + 0.1, sd * (s0.w - 0.22)); });
+    add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.5 }), X(0) - 0.008, s0.yc + 0.1, sd * (s0.w - 0.22));
+    mbGlow(T, G, new T.Vector3(X(0) - 0.06, s0.yc + 0.1, sd * (s0.w - 0.22)), 0xfff1d6, 0.28); });
+  tag = "carena";
   // cofano di prua: bombato, dalla paratia (t 0,52) alla punta
   tag = "coperta";
   const tD = 0.52, dIdx = ts.findIndex(t => t >= tD), dts = ts.slice(dIdx), dxs = dts.map(X);
@@ -15316,8 +15319,12 @@ function mbMT(T, b){
     [0.07, 0.46].forEach(t => { add(new T.CapsuleGeometry(0.012, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(t), ys(t) + 0.06, sd * (hb(t) - 0.045));
       add(new T.CylinderGeometry(0.012, 0.016, 0.04, 10), bitte, X(t), ys(t) + 0.035, sd * (hb(t) - 0.045)); });
     tag = "carena";
-    const bd = add(new T.CylinderGeometry(0.07, 0.07, 0.01, 28).rotateX(Math.PI / 2), chrome, X(0.82), ys(0.82) - 0.13, sd * (hb(0.82) + 0.004)); bd.scale.set(1.7, 0.5, 1);
-    bd.lookAt(X(0.82), ys(0.82) - 0.13, sd * 10); bd.scale.set(1.7, 0.5, 1); tag = "bitte"; });
+    tag = "luci";
+    const lc = sd > 0 ? 0x22ff55 : 0xff2a1a, lp = new T.Vector3(X(0.82), ys(0.82) - 0.13, sd * (hb(0.82) + 0.004));
+    const bd = add(new T.CylinderGeometry(0.07, 0.07, 0.012, 28).rotateX(Math.PI / 2), chrome, lp.x, lp.y, lp.z); bd.lookAt(lp.x, lp.y, sd * 10); bd.scale.set(1.7, 0.55, 1);
+    const ln = add(new T.CylinderGeometry(0.058, 0.058, 0.02, 28).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: lc, emissive: lc, emissiveIntensity: 2.2, roughness: 0.2 }), lp.x, lp.y, lp.z + sd * 0.006);
+    ln.lookAt(lp.x, lp.y, sd * 10); ln.scale.set(1.7, 0.55, 1); mbGlow(T, G, lp.clone().add(new T.Vector3(0, 0, sd * 0.05)), lc, 0.5);
+    tag = "bitte"; });
   add(new T.CapsuleGeometry(0.012, 0.1, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.9), ys(0.9) + 0.1, 0); tag = "carena";
   add(new T.CylinderGeometry(0.02, 0.025, 0.05, 12), M(0xffffff, { emissive: 0x444444 }), X(0.96), ys(0.96) + 0.1, 0);
   // power lift (jack plate) nero a poppa: piastra forata, guide e cilindro idraulico
@@ -15342,8 +15349,8 @@ function mbMT(T, b){
     const E = mbIsYam(b) || !b.engBrand ? mbYamaha(T, hp, { tiller: true, prop: b.propType }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
     E.position.copy(mount); E.position.y += 0.02; G.add(E);
     // l'omino al timone, con la mano sulla manetta
-    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), A2 = new T.Group();
-      A2.position.set(hand.x + 0.06, 0.06, 0.34); G.add(A2); G.updateMatrixWorld(true); A2.add(mbAvatar(T, A2.worldToLocal(hand.clone()))); } }
+    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone());
+      tag = "cuscini"; mbSeatedMan(T, G, hand, fy, C(b.colorCusc || "#e9eaec"), add); tag = "carena"; } }
   G.position.y = 0.2;
   return G;
 }
@@ -15421,4 +15428,33 @@ function mbPanel(kind, part){
       if ($("#mbHp")) $("#mbHp").onchange = e => { const h = +e.target.value; if (h > 0){ b.hp = h; mbApply(b); } };
     };
     draw(); })();
+}
+// alone delle luci di via: luce vera + bagliore (si vede bene sullo sfondo nero)
+function mbGlow(T, G, pos, col, k){
+  const L = new T.PointLight(col, 0.9 * k, 1.6, 2); L.position.copy(pos); G.add(L);
+  if (!MB.glowTex){ const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.25, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); MB.glowTex = new T.CanvasTexture(c); }
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: MB.glowTex, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9 }));
+  sp.position.copy(pos); sp.scale.setScalar(0.38 * (k / 0.5)); sp.userData.part = "luci"; G.add(sp);
+}
+// il tuo avatar vero (gli stessi blocchetti dell'omino sulla mappa: colori, capelli, vestiti comprati), seduto sul cuscino
+// con la mano sinistra sulla manopola della manetta. In seatedMan: x destra, y avanti, z su, in "blocchetti"
+function mbSeatedMan(T, G, hand, floorY, cushC, addFn){
+  const av = typeof avGet === "function" ? avGet() : {}, girl = av.sex === "f", C = Object.assign({}, MAN_C);
+  ["shirt", "legs", "shoe", "hair"].forEach(k => { if (/^#[0-9a-f]{6}$/i.test(av[k] || "")) C[k] = av[k]; });
+  const B = [], poly = (P, b, t, c) => { const xs = P.map(q => q[0]), ys = P.map(q => q[1]); B.push([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), b, t, C[c] || c]); };
+  seatedMan(poly, C, girl, 1, 1, av);
+  // mano sinistra (avambraccio avanti): x -2.5..-1.6, y 2.4..3.1, z ~5.2; il pagliolo è a z 0.9; il sedere a z 3.2, y -0.8..0.8
+  const ox = 1.4, oy = -4.5, HX = -0.65, HY = -1.75, HZ = 5.2;   // mano sulla manetta, in coordinate della barchetta della mappa
+  const u = Math.max(0.12, Math.min(0.165, (hand.y - floorY) / (HZ - 0.9)));   // un blocchetto ≈ 14-16 cm
+  const P0 = new T.Vector3(hand.x - HY * u, floorY - 0.9 * u, hand.z - HX * u);   // y (avanti) → x, z (su) → y, x (destra) → z
+  const W = new T.Group(); W.position.copy(P0); W.userData.part = "avatar"; G.add(W);
+  const env = MB.env, mats = {}, mat = c => mats[c] || (mats[c] = new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.75, metalness: 0, envMap: env }));
+  B.forEach(([x0, x1, y0, y1, z0, z1, c]) => { if (z1 - z0 <= 0.01) return; const m = new T.Mesh(new T.BoxGeometry((y1 - y0) * u, (z1 - z0) * u, (x1 - x0) * u), mat(c));
+    m.position.set((y0 + y1) / 2 * u, (z0 + z1) / 2 * u, (x0 + x1) / 2 * u); m.castShadow = true; m.userData.part = "avatar"; W.add(m); });
+  // cuscino (colore cuscinetti) e sedile sotto l'avatar
+  const seat = new T.Mesh(new T.BoxGeometry(2.2 * u, (3.2 - 0.9 - 0.45) * u, 3.6 * u), new T.MeshPhysicalMaterial({ color: 0xf3f4f5, roughness: 0.25, clearcoat: 1, envMap: env }));
+  seat.position.set(oy * u - 0.2 * u, (0.9 + (3.2 - 0.9 - 0.45) / 2) * u, ox * u); seat.castShadow = true; seat.userData.part = "interni"; W.add(seat);
+  const cu = new T.Mesh(new T.BoxGeometry(2.6 * u, 0.45 * u, 3.8 * u), new T.MeshStandardMaterial({ color: cushC, roughness: 0.85, envMap: env }));
+  cu.position.set(oy * u - 0.2 * u, (3.2 - 0.225) * u, ox * u); cu.castShadow = true; cu.userData.part = "cuscini"; W.add(cu);
 }
