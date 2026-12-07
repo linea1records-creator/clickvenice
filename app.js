@@ -2453,7 +2453,7 @@ function initMap(){
       if (mp) return openMyPlace(mp.properties.i); }
     if (addMode === "wzpick"){ addMode = null; $("#modeHint").classList.add("hidden"); if (window._wzPick){ const f = window._wzPick; window._wzPick = null; f(e.lngLat); } return; }
     if (addMode === "picksport"){ addMode = null; $("#modeHint").classList.add("hidden"); SPF.pt = { lat: e.lngLat.lat, lng: e.lngLat.lng }; sportForm(); return; }
-    if (addMode === "pickfrom"){ addMode = null; $("#modeHint").classList.add("hidden"); if (PLAN){ PLAN.from = { name: "Punto sulla mappa", lat: e.lngLat.lat, lng: e.lngLat.lng }; showPlan(); } return; }
+    if (addMode === "pickfrom"){ addMode = null; $("#modeHint").classList.add("hidden"); if (searchTarget === "from"){ qIn.value = ""; endFromSearch(); } if (PLAN){ PLAN.from = { name: "Punto sulla mappa", lat: e.lngLat.lat, lng: e.lngLat.lng }; showPlan(); } return; }
     if (addMode === "zone") return zoneForm(e.lngLat);
     if (addMode === "depth") return depthForm(e.lngLat);
     { const rv = map.getLayer("rive") && map.getLayoutProperty("rive", "visibility") === "visible" && map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["rive"] })[0];
@@ -3644,11 +3644,15 @@ function showRecents(){
   renderResults(rec, "Recenti");
 }
 function renderResults(list, title){
+  if (searchTarget === "from") list = [{ name: "📍 La mia posizione", sub: "Parti da dove sei adesso", me: 1 }, { name: "👆 Scegli sulla mappa", sub: "Tocca il punto di partenza", pickmap: 1 }].concat(list);
   resBox.innerHTML = (title ? `<div class="res info">${title}</div>` : "") + list.map((r, i) =>
     `<div class="res" data-r="${i}"><b>${esc(r.name)}</b><span>${esc(r.sub || "")}</span></div>`).join("");
   resBox.classList.remove("hidden");
   resBox.querySelectorAll("[data-r]").forEach(el => el.onclick = () => {
-    const r = list[+el.dataset.r]; resBox.classList.add("hidden"); qIn.blur(); qIn.value = r.name;
+    const r = list[+el.dataset.r];
+    if (r.me){ qIn.value = ""; endFromSearch(); if (PLAN){ PLAN.from = null; showPlan(); } return; }
+    if (r.pickmap){ resBox.classList.add("hidden"); qIn.blur(); qIn.value = ""; addMode = "pickfrom"; const h = $("#modeHint"); h.textContent = "Tocca la mappa nel punto di partenza"; h.classList.remove("hidden"); return; }
+    resBox.classList.add("hidden"); qIn.blur(); qIn.value = r.name;
     if (r.geo && !r.lat){ toast("Cerco il pontile…"); geocodeVenice(r.geo).then(p => { if (!p) return toast("Non trovo la posizione di questo pontile: prova a cercare la fondamenta."); pickPlace({ ...r, lat: p.lat, lng: p.lng }); }); return; }
     if (r.person){ const f = (FR_LOC || []).find(x => x.nome === r.person); if (f){ r.lat = f.lat; r.lng = f.lng; } pickPlace(r); return; }   // una persona si muove: niente ricerche recenti, posizione aggiornata
     const rec = store.get("ln_recent", []).filter(x => x.name !== r.name); rec.unshift(r); store.set("ln_recent", rec.slice(0, 8));
@@ -5215,7 +5219,7 @@ function pickPlace(r){
   if (searchTarget === "from"){ endFromSearch(); qIn.value = ""; if (!PLAN) return; PLAN.from = p; showPlan(); return; }
   qIn.value = ""; $("#qClear").classList.add("hidden"); openPlan(p);
 }
-function endFromSearch(){ searchTarget = "to"; qIn.placeholder = "Trova"; $("#qClear").classList.toggle("hidden", !qIn.value); }
+function endFromSearch(){ if (addMode === "pickfrom"){ addMode = null; $("#modeHint").classList.add("hidden"); } searchTarget = "to"; qIn.placeholder = "Trova"; $("#qClear").classList.toggle("hidden", !qIn.value); }
 function openPlan(to){
   if (NAV) stopNav();
   ZTL_SCELTA = null; ROUTE_NO_BR = false; ROUTE_OW_ONLY = false; ROUTE_FAST = null;   // la scelta ZTL (e la planata) vale per un percorso alla volta
@@ -5683,15 +5687,10 @@ function closePlan(){
 $("#rbX").onclick = closePlan;
 $("#rbTo").onclick = () => { endFromSearch(); qIn.value = ""; $("#routeBox").classList.add("hidden"); $("#searchBox").classList.remove("hidden"); setTimeout(() => qIn.focus(), 50); };
 $("#rbFrom").onclick = () => {
-  openSheet(`<h3>Da dove parti?</h3>
-    <button class="btn" id="pfMe">📍 La mia posizione</button>
-    <button class="btn ghost" style="margin-top:10px" id="pfSearch">🔍 Cerca un posto</button>
-    <button class="btn ghost" style="margin-top:10px" id="pfMap">👆 Scegli toccando la mappa</button>
-    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`);
-  $("#pfMe").onclick = () => { closeSheet(); if (!PLAN) return; PLAN.from = null; showPlan(); };
-  $("#pfSearch").onclick = () => { closeSheet(); searchTarget = "from"; qIn.placeholder = "Da dove parti?"; qIn.value = "";
-    $("#routeBox").classList.add("hidden"); $("#searchBox").classList.remove("hidden"); $("#qClear").classList.remove("hidden"); setTimeout(() => qIn.focus(), 50); };
-  $("#pfMap").onclick = () => { closeSheet(); addMode = "pickfrom"; const h = $("#modeHint"); h.textContent = "Tocca la mappa nel punto di partenza"; h.classList.remove("hidden"); };
+  searchTarget = "from"; qIn.placeholder = "Da dove parti?"; qIn.value = "";
+  $("#routeBox").classList.add("hidden"); $("#searchBox").classList.remove("hidden"); $("#qClear").classList.remove("hidden");
+  addMode = "pickfrom"; const h = $("#modeHint"); h.textContent = "Scrivi un posto oppure tocca la mappa nel punto di partenza"; h.classList.remove("hidden");
+  renderResults([]); setTimeout(() => qIn.focus(), 50);
 };
 $("#rbSwap").onclick = () => {
   if (!PLAN) return;
@@ -14595,7 +14594,8 @@ const ospLetter = c => c[0];
 function ospCheck(){
   if (!OSP || !map) return;
   const dest = (NAV && NAV.dest) || (PLAN && PLAN.to) || null;
-  const on = (lastPos && ospDist(lastPos.lat, lastPos.lng) <= 5) || (dest && ospDist(dest.lat, dest.lng) <= 60);
+  const c = map.getCenter();
+  const on = (lastPos && ospDist(lastPos.lat, lastPos.lng) <= 5) || (dest && ospDist(dest.lat, dest.lng) <= 60) || (map.getZoom() >= 16.6 && ospDist(c.lat, c.lng) <= 120);
   if (on !== OSP_ON){ OSP_ON = on; ospShow(on); }
 }
 setInterval(() => { try{ ospCheck(); }catch(e){} }, 2000);
@@ -14709,7 +14709,7 @@ function railLayers(){
   map.addLayer({ id: "railTrainW", type: "symbol", source: "railTrain", minzoom: 16.8, filter: ["==", ["get", "k"], "w"], layout: { "text-field": ["get", "w"], "text-font": ["Noto Sans Bold"],
     "text-size": ["interpolate", ["exponential", 2], ["zoom"], 17, 4, 20, 32], "text-rotate": ["get", "rot"], "text-rotation-alignment": "map", "text-pitch-alignment": "map", "text-keep-upright": true, "text-allow-overlap": false, "text-padding": 0 },
     paint: { "text-color": "#fff" } });
-  map.addLayer({ id: "railTrainL", type: "symbol", source: "railTrain", minzoom: 16.5, filter: ["==", ["get", "k"], "t"], layout: { "text-field": ["get", "t"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.4], "text-allow-overlap": false },
+  map.addLayer({ id: "railTrainL", type: "symbol", source: "railTrain", minzoom: 18.6, filter: ["==", ["get", "k"], "t"], layout: { "text-field": ["get", "t"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.4], "text-allow-overlap": false },
     paint: { "text-color": "#111", "text-halo-color": "#ffd200", "text-halo-width": 2.5 } });
   // numeri dei binari: si vedono solo quando c'è posto per tutti senza sovrapporsi (MapLibre nasconde quelli che toccano)
   map.addLayer({ id: "railLbl", type: "symbol", source: "railLbl", minzoom: 16.3, layout: { "text-field": ["get", "r"], "text-font": ["Noto Sans Bold"], "symbol-sort-key": ["get", "k"],
@@ -14804,32 +14804,33 @@ function rsVoice(){
 function rsChime(){
   if (!RS_AC) return 0; const t = RS_AC.currentTime + 0.05;
   [[659, 0], [523, 0.5], [784, 1.0]].forEach(([f, d]) => { const o = RS_AC.createOscillator(), g = RS_AC.createGain(); o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 1.1);
+    g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.144, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 1.1);
     o.connect(g); g.connect(RS_AC.destination); o.start(t + d); o.stop(t + d + 1.2); });
   return 1700;
 }
+let RS_SPK = null;   // treno che si sta annunciando: il banner c'è solo mentre parla
+function rsEnd(){ RS_SPK = null; clearTimeout(rsEnd.t); rsBtn(); }
 function rsSay(e){
   const num = (e.nome.match(/(\d+)\s*$/) || [])[1] || "", cat = RS_CAT[e.cat] || "", dest = rsTitle(String(e.luogo).split(/\s+-\s+/)[0]);
   const txt = `Il treno ${cat} ${num}, per ${dest}, sta per partire dal binario ${e.bin.replace("N", " nord")}.`;
+  RS_SPK = e; rsBtn(); clearTimeout(rsEnd.t); rsEnd.t = setTimeout(rsEnd, 20000);
   const ms = rsChime();
-  setTimeout(() => { try{ if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(txt), v = rsVoice(); u.lang = "it-IT"; if (v) u.voice = v; u.rate = 0.95; u.pitch = 1.05; speechSynthesis.speak(u); }catch(err){} }, ms);
-}
-function rsNextDep(){
-  const now = Date.now(); return Object.values(RAIL_EV).filter(e => e.v === "p" && e.t > now - 30000).sort((a, b) => a.t - b.t)[0] || null;
+  setTimeout(() => { if (RS_SPK !== e) return; try{ if (!window.speechSynthesis) return rsEnd(); const u = new SpeechSynthesisUtterance(txt), v = rsVoice(); u.lang = "it-IT"; if (v) u.voice = v;
+    u.rate = 1.43; u.pitch = 1.05; u.volume = 0.8; u.onend = u.onerror = () => { if (RS_SPK === e) rsEnd(); }; speechSynthesis.speak(u); }catch(err){ rsEnd(); } }, ms);
 }
 function railSound(){
   const z = map.getZoom(), c = map.getCenter(), here = RAIL_ON && z >= 16 && hav(c.lat, c.lng, 45.4420, 12.3188) < 650 && document.visibilityState === "visible";
-  const nx = here ? rsNextDep() : null; rsBtn(here, nx);
-  if (!here || !RS_ON) return;
+  if (!here){ if (RS_SPK){ try{ speechSynthesis.cancel(); }catch(x){} rsEnd(); } return; }
   const now = Date.now(), due = Object.values(RAIL_EV).filter(e => e.v === "p" && e.t - now <= 5 * 60000 && e.t - now > -20000 && !RS_DONE[e.nome + e.t]).sort((a, b) => a.t - b.t)[0];
-  if (due && !(window.speechSynthesis && speechSynthesis.speaking) && now - (railSound.last || 0) > 9000){ RS_DONE[due.nome + due.t] = 1; railSound.last = now; rsUnlock(); rsSay(due); }
+  if (due && !RS_SPK && !(window.speechSynthesis && speechSynthesis.speaking) && now - (railSound.last || 0) > 4000){ RS_DONE[due.nome + due.t] = 1; railSound.last = now; rsUnlock(); rsSay(due); }
 }
-function rsBtn(show, e){
-  let b = $("#rsBtn");
-  if (show && !b){ b = document.createElement("button"); b.id = "rsBtn"; b.onclick = () => { RS_ON = !RS_ON; store.set("ln_railsnd", RS_ON); if (RS_ON) rsUnlock(); else try{ speechSynthesis.cancel(); }catch(x){} rsBtn(true, rsNextDep()); }; document.body.appendChild(b); }
-  if (!b) return; b.classList.toggle("hidden", !show); if (!show) return;
-  const m = e ? Math.max(0, Math.round((e.t - Date.now()) / 60000)) : 0;
-  b.innerHTML = (RS_ON ? "🔊 " : "🔇 ") + (e ? `<b>${esc(e.nome)}</b> ${esc(rsTitle(String(e.luogo).split(/\s+-\s+/)[0]))} · bin. ${esc(e.bin)} · ${m ? "tra " + m + "'" : "in partenza"}` : "Nessuna partenza con binario");
+// banner del treno annunciato: toccandolo si ferma l'annuncio
+function rsBtn(){
+  let b = $("#rsBtn"), e = RS_SPK;
+  if (e && !b){ b = document.createElement("button"); b.id = "rsBtn"; b.onclick = () => { try{ speechSynthesis.cancel(); }catch(x){} rsEnd(); }; document.body.appendChild(b); }
+  if (!b) return; b.classList.toggle("hidden", !e); if (!e) return;
+  const m = Math.max(0, Math.round((e.t - Date.now()) / 60000));
+  b.innerHTML = `🔊 <b>${esc(e.nome)}</b> ${esc(rsTitle(String(e.luogo).split(/\s+-\s+/)[0]))} · bin. ${esc(e.bin)} · ${m ? "tra " + m + "'" : "in partenza"}`;
 }
 setInterval(() => { try{ if (map) railSound(); }catch(e){} }, 1000);
 
