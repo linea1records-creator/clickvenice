@@ -2833,7 +2833,7 @@ function addLayers(){
   map.addLayer({ id: "tripv-boat", type: "line", source: "tripv", filter: ["==", ["get", "k"], "b"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 6 } });
   map.addLayer({ id: "tripv-walk", type: "line", source: "tripv", filter: ["==", ["get", "k"], "w"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111111", "line-width": 6, "line-dasharray": [0.1, 1.8] } });
   map.addLayer({ id: "tripv-stop", type: "circle", source: "tripv", filter: ["==", ["get", "k"], "s"], paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": "#050706", "circle-stroke-width": 3 } });
-  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#d95f26", "line-width": 8 } });
+  map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "c"], "#d95f26"], "line-width": 8 } }); routeSt = "b";
   map.addSource("depths", { type: "geojson", data: empty });
   map.addLayer({ id: "depths", type: "circle", source: "depths", layout: { visibility: "none" }, paint: {
     "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5,
@@ -3966,6 +3966,22 @@ async function loadCanals(){
   return null;
 }
 async function loadWork(){ try{ const r = await fetch("rotte-lavoro.json", { cache: "no-cache" }); return r.ok ? await r.json() : null; }catch(e){ return null; } }
+/* limiti di velocità (km/h) per canale e zona, come le regole di Venezia:
+   rii e canali interni 5 · Canal Grande (anche di Murano) e Canale di Cannaregio 7 · canali esterni di Murano, Burano e Lido 8 ·
+   canali attorno alla città e verso Murano (Fondamente Nove, Sacche, Giudecca, Bacino San Marco…) 11 · laguna aperta 20 (massimo in tutta la laguna).
+   I velox abbassano ancora dove ci sono. */
+const SPD_TOWN = [[45.4195, 45.4560, 12.2950, 12.3780], [45.4440, 45.4680, 12.3360, 12.3700], [45.4780, 45.4940, 12.4050, 12.4280], [45.3900, 45.4290, 12.3500, 12.3950]];   // città e isole, con un margine attorno
+function wayKmh(nm, la, lo, lag){
+  nm = nm || "";
+  const inBox = a => la > a[0] && la < a[1] && lo > a[2] && lo < a[3];
+  const ven = inBox([45.4245, 45.4480, 12.3000, 12.3700]), isola = ZTL_AREAS.slice(1).some(inBox), town = SPD_TOWN.some(inBox);
+  if (/^(rio|riello|ramo|bacino orseolo)\b/i.test(nm)) return 5;
+  if (/^(canal grande|canale di cannaregio)$/i.test(nm)) return 7;
+  if (!nm && !lag && (ven || isola)) return 5;               // rii senza nome in città
+  if (isola) return 8;                                       // canali esterni di Murano, Burano, Lido
+  if (ven || town) return 11;                                // canali attorno alla città e tra le isole vicine
+  return 20;                                                 // laguna aperta
+}
 function loadGraph(){
   if (G.ready) return G.ready;
   try{ buildFondoGrid(); }catch(e){}   // serve anche al calcolo delle rotte: niente scorciatoie sulle secche
@@ -3984,8 +4000,8 @@ function loadGraph(){
         for (let p = 0; p < fl.length; p += 2){ const la = fl[p] / 1e6, lo = fl[p + 1] / 1e6;
           if (la > 45.424 && la < 45.450 && lo > 12.305 && lo < 12.368) city = true;
           if (p) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, la, lo); }
-        const slow = /^(canal grande|canale di cannaregio|bacino orseolo)/i.test(nm), lag = !nm && L >= 400;
-        const f = slow ? 3 : big ? 1 : !nm ? (lag || !city ? 1.5 : 5) : rio ? (city ? 5 : 2.5) : (city ? 4 : 1.2);
+        const lag = !nm && L >= 400, mid = fl.length >> 2 << 1;
+        const f = 30 / wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag);   // costo = tempo: 1 = 30 km/h
         let prev = -1;
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
@@ -4004,7 +4020,7 @@ function loadGraph(){
       wn.forEach(s => { const [a, b] = s.split(",").map(Number); gAdd(45.3 + a / 1e5, 12.2 + b / 1e5); });
       work.edges.split(";").forEach(s => {
         const [a, b, n] = s.split(",").map(Number);
-        gEdge(base + a, base + b, G.la[base + a] > 45.424 && G.la[base + a] < 45.450 && G.lo[base + a] > 12.305 && G.lo[base + a] < 12.368 ? 3.5 : 1.2, -1, 2);   // tragitti abituali: come un canale normale
+        gEdge(base + a, base + b, 30 / wayKmh("", G.la[base + a], G.lo[base + a], true), -1, 2);   // tragitti abituali: col limite della zona
       });
       for (let i = base; i < G.la.length; i++){
         const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 1, -1, 0);
@@ -4028,7 +4044,7 @@ function addTrack(pts){
   let prev = -1;
   pts.forEach((p, j) => {
     const n = gAdd(p[0], p[1]);
-    if (prev >= 0) gEdge(prev, n, p[0] > 45.424 && p[0] < 45.450 && p[1] > 12.305 && p[1] < 12.368 ? 3.5 : 1.2, -1, 2);
+    if (prev >= 0) gEdge(prev, n, 30 / wayKmh("", p[0], p[1], true), -1, 2);
     const nb = gNear(p[0], p[1], j === 0 || j === pts.length - 1 ? 150 : 35, m => m === n || m === prev);
     if (nb) gEdge(n, nb.n, 1, -1, 0);
     prev = n;
@@ -4038,7 +4054,7 @@ function addTrack(pts){
    Sotto i due Ponti della Libertà (ferrovia e strada), dal Canale de le Sacche allo scalo fluviale e al Tronchetto:
    chi arriva dalle Fondamente Nove non deve passare per il Canale di Cannaregio e le Guglie. */
 const PASSAGGI = [
-  { n: "Sotto i Ponti della Libertà", f: 0.9, pts: [[45.447662, 12.317618], [45.446727, 12.31794], [45.446257, 12.317354], [45.445826, 12.316736], [45.445407, 12.316358], [45.445036, 12.316232],
+  { n: "Sotto i Ponti della Libertà", f: 2.6, pts: [[45.447662, 12.317618], [45.446727, 12.31794], [45.446257, 12.317354], [45.445826, 12.316736], [45.445407, 12.316358], [45.445036, 12.316232],
     [45.444811, 12.316407], [45.444537, 12.316586], [45.444391, 12.31672], [45.444241, 12.316725], [45.443616, 12.316045], [45.443193, 12.315537], [45.443176, 12.315313], [45.443152, 12.315007],
     [45.443142, 12.314886], [45.442771, 12.314671], [45.442478, 12.314756], [45.442324, 12.314992], [45.441996, 12.314699], [45.441743, 12.314356], [45.44145, 12.313978], [45.441356, 12.313246], [45.441277, 12.312023]] },
 ];
@@ -4605,8 +4621,8 @@ function drawRoute(){
 }
 let routeSt = "b";
 /* colori dei limiti di velocità: dal bordeaux (piano) al verde (veloce), blu per la planata. Il giallo è solo dei velox */
-const SPD_CL = [{ max: 7.5, c: "#8e1b3a", n: "fino a 6 km/h" }, { max: 11.5, c: "#d32f2f", n: "10 km/h" }, { max: 17, c: "#f4511e", n: "15 km/h" },
-  { max: 24, c: "#fb8c00", n: "20 km/h" }, { max: 31, c: "#2e9d4f", n: "30 km/h" }, { max: 999, c: "#1565c0", n: "planata" }];
+const SPD_CL = [{ max: 5.5, c: "#8e1b3a", n: "5 km/h" }, { max: 7.5, c: "#d32f2f", n: "7 km/h" }, { max: 9, c: "#f4511e", n: "8 km/h" },
+  { max: 12, c: "#fb8c00", n: "11 km/h" }, { max: 21, c: "#2e9d4f", n: "20 km/h" }, { max: 999, c: "#1565c0", n: "planata" }];
 const spdClass = kmh => SPD_CL.find(x => kmh <= x.max) || SPD_CL[SPD_CL.length - 1];
 // velox: giallo più scuro e carico se il limite è più basso
 const vxColor = v => v <= 5 ? "#d4a000" : v <= 7 ? "#ffd400" : v <= 11 ? "#ffe45c" : "#fff2a8";
