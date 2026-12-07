@@ -1650,7 +1650,7 @@
   #tabs svg *{transform-box:fill-box;transform-origin:center}
   #tabs button[data-pm="market"].pop svg{animation:tabRock .8s ease-in-out}
   @keyframes tabRock{0%{transform:rotate(0)}25%{transform:rotate(-5deg)}55%{transform:rotate(3deg)}80%{transform:rotate(-1.5deg)}100%{transform:rotate(0)}}
-  #tabs button[data-pm="shop"].pop svg{animation:tabHop .55s cubic-bezier(.34,1.56,.64,1)}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]).pop svg{animation:tabHop .55s cubic-bezier(.34,1.56,.64,1)}
   @keyframes tabHop{0%{transform:none}40%{transform:translateY(-3px) scale(1.08)}100%{transform:none}}
   #tabs button[data-pm="ship"] svg rect:nth-of-type(2){transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
   #tabs button[data-pm="ship"].on svg rect:nth-of-type(2){transform:rotate(45deg) scale(.88)}
@@ -1887,7 +1887,7 @@
   body.srvDark #tabs button.on,body.srvDark #tabs button.mid span{color:#F4F5F7!important}
   body.srvDark #tabPill{background:rgba(255,255,255,.09)!important}
   body.srvDark #tabs button.mid:not(.on) .logoTab{filter:grayscale(1) invert(1) opacity(.62)!important}
-  body.srvDark #tabs button[data-pm="shop"]:not(.on) svg{filter:grayscale(1) invert(1)!important;opacity:.6!important}
+  body.srvDark #tabs button:is([data-pm="shop"],[data-pm="mybarca"]):not(.on) svg{filter:grayscale(1) invert(1)!important;opacity:.6!important}
   nav#dock,#tabs button,#tabs span{transition:background .35s,color .35s,border-color .35s}
 
   #shipScroll .srvSoon{background:#fff;border-color:#e6e0d6} #shipScroll .srvSoon summary{color:#13294b} #shipScroll .srvOff em{color:#d96b43}
@@ -1921,14 +1921,14 @@
   .bkBrand i:nth-child(1){color:#0b2545} .bkBrand i:nth-child(2){color:#18a0db} .bkBrand i:nth-child(3){color:#2b7bba;font-size:.62em;margin-left:1px}
   .bkSell{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:0;border-radius:16px;background:linear-gradient(135deg,#0b2545,#1d4e89);color:#fff;padding:13px 16px;margin:0 0 10px;box-shadow:0 6px 16px rgba(11,37,69,.22)}
   .bkSell b{font-size:17px;font-weight:800} .bkSell small{font-size:12.5px;color:#bfe3f5;line-height:1.35} .bkSell:active{transform:scale(.98)}
-  #tabs button[data-pm="shop"] svg{width:34px;height:26px;overflow:hidden;stroke:none} #tabs button[data-pm="shop"] svg *{transform-box:view-box}
-  #tabs button[data-pm="shop"]:not(.on) svg{filter:grayscale(1);opacity:.62}
-  #tabs button[data-pm="shop"] .bkBoat{transform-origin:14px 16px}
-  #tabs button[data-pm="shop"].on .bkBoat{animation:bkPitch 1.5s cubic-bezier(.45,0,.55,1) infinite alternate}
-  #tabs button[data-pm="shop"].on .bkWaves{animation:bkWaves 3.2s linear infinite}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]) svg{width:34px;height:26px;overflow:hidden;stroke:none} #tabs button:is([data-pm="shop"],[data-pm="mybarca"]) svg *{transform-box:view-box}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]):not(.on) svg{filter:grayscale(1);opacity:.62}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]) .bkBoat{transform-origin:14px 16px}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]).on .bkBoat{animation:bkPitch 1.5s cubic-bezier(.45,0,.55,1) infinite alternate}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]).on .bkWaves{animation:bkWaves 3.2s linear infinite}
   @keyframes bkPitch{from{transform:rotate(-3.5deg) translateY(-.35px)}to{transform:rotate(2.5deg) translateY(.35px)}}
   @keyframes bkWaves{from{transform:translateX(0)}to{transform:translateX(-22px)}}
-  #tabs button[data-pm="shop"].pop svg{animation:none}
+  #tabs button:is([data-pm="shop"],[data-pm="mybarca"]).pop svg{animation:none}
 
   /* ---------- Food: tasto con il logo delle patatine e colori presi dal logo ---------- */
   #tabs .foodIc{position:relative;display:block;width:26px;height:26px;flex:none}   /* stessa scatola delle altre icone: resta allineato */
@@ -2548,3 +2548,31 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 
 #rsBtn{position:fixed;right:12px;max-width:calc(100vw - 24px);text-align:left;top:calc(120px + var(--safe-t, 0px));z-index:30;border:0;border-radius:99px;padding:7px 12px;background:#111;color:#ffd200;font:inherit;font-weight:800;font-size:13px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 #rsBtn.hidden{display:none}
+
+/* myBarca */
+#v-mybarca{background:radial-gradient(120% 70% at 50% 18%,#1e3a52 0%,#0e1a26 55%,#0b0d10 100%);color:#f4f5f7}
+#mbScroll{padding:14px 16px calc(110px + env(safe-area-inset-bottom));min-height:100%;box-sizing:border-box}
+.mbHead h2{margin:4px 0 0;font-size:28px;font-weight:800;letter-spacing:-.03em;color:#fff} .mbHead h2 span{color:#5bc0eb}
+#mbStage{position:relative;height:min(52vh,420px);margin:4px -16px 0}
+#mbCv{width:100%;height:100%;display:block;touch-action:pan-y}
+#mbWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a9c4d6;font-weight:700}
+#mbWait.hidden{display:none}
+#mbInfo{text-align:center;display:flex;flex-direction:column;gap:2px;align-items:center;margin-top:-6px}
+#mbInfo b{font-size:22px;font-weight:800} #mbInfo span{color:#a9c4d6;font-size:14px} #mbInfo small{color:#7f98a8;font-size:13px}
+#mbInfo .btn{margin-top:12px;width:auto;padding:12px 22px}
+.mbBtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.mbB{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;font:inherit;font-weight:800;font-size:15px}
+.mbB b{font-size:26px} .mbB:active{transform:scale(.97);background:rgba(255,255,255,.12)}
+#mbMine h4{margin:20px 0 8px;color:#a9c4d6;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.mbList{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.mbList button{flex:none;width:120px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#fff;font:inherit;font-size:12.5px}
+.mbList button.on{border-color:#5bc0eb;background:rgba(91,192,235,.15)} .mbList svg{width:100%;height:auto}
+.mbCmp{display:grid;gap:6px 8px;align-items:center;margin-top:12px;font-size:13.5px}
+.mbCh{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px} .mbCh i svg{width:100%;height:auto} .mbCh b{font-size:13px;line-height:1.2} .mbCh small{color:#6b717b;font-size:11px}
+.mbRl{color:#6b717b;font-weight:700;font-size:12.5px} .mbCmp em{font-style:normal;text-align:center;font-weight:700;padding:6px 2px;border-radius:8px;background:#f3f5f7}
+.mbCmp em.best{background:#dcf5e6;color:#0a7a3e}
+/* registrazione sopra il costruttore della barca */
+#regPop.over{z-index:9600;background:rgba(5,7,10,.55);pointer-events:auto}
+.rpBadge{display:flex;flex-direction:column;gap:2px;margin:-2px -4px 10px;padding:10px 12px;border-radius:14px;background:#fff4e5;border:1px solid #ffd08a;color:#7a3f00;text-align:center}
+.rpBadge.hidden{display:none} .rpBadge b{font-size:14px} .rpBadge small{font-size:11.5px;color:#a66a1f}
+.rpHR{display:flex;gap:6px} #rpX.hidden,#rpBack1.hidden,#rpBack.hidden{display:none}

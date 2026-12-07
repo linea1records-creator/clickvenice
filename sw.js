@@ -3,8 +3,8 @@
 // - libreria della mappa e mappa di base (OpenFreeMap): dalla memoria, scaricate una volta sola
 // - dati lenti (canali, ponti, fondali, pontili, bricole, locali, negozi, civici): subito dalla memoria, aggiornati in sottofondo
 // - tutto il resto (tabelloni, marea, voli, posizioni, ordini): sempre dalla rete
-const C = "unclick-v313", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
-const SHELL = ["index.html", "servizi.html", "food.html", "app.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json"];
+const C = "unclick-v314", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
+const SHELL = ["index.html", "servizi.html", "food.html", "barketplace.html", "app.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json"];
 const KEEP = [C, LIB, MAP, DATA];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => !KEEP.includes(x)).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
@@ -26,7 +26,7 @@ self.addEventListener("fetch", e => {
   if (u.origin === location.origin){
     // l'app stessa: dalla memoria (nuova versione = nuovo service worker che riscarica tutto)
     // ogni app ha la sua pagina: clickvenice.com/servizi → servizi.html; tutto il resto → index.html (Naviga)
-    if (req.mode === "navigate") { const pg = (u.pathname.split("/").pop() || "").replace(/\.html$/, ""), file = ["servizi", "food"].includes(pg) ? pg + ".html" : "index.html";
+    if (req.mode === "navigate") { const pg = (u.pathname.split("/").pop() || "").replace(/\.html$/, ""), file = ["servizi", "food", "barketplace"].includes(pg) ? pg + ".html" : "index.html";
       e.respondWith(caches.match(file, { cacheName: C }).then(r => r || fetch(req))); return; }
     const name = u.pathname.split("/").pop();
     if (SHELL.includes(name)) { e.respondWith(caches.open(C).then(c => c.match(name)).then(r => r || fetch(req))); return; }

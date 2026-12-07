@@ -57,7 +57,7 @@
 <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script crossorigin="anonymous" src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if(!window.maplibregl){document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"><\/script>');}</script>
-<link rel="stylesheet" href="app.css?v=5.81">
+<link rel="stylesheet" href="app.css?v=5.82">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -549,6 +549,17 @@
   <section class="view hidden" id="v-food" data-theme="dark">
     <div class="scroll fd5" id="foodScroll"></div>
   </section>
+  <!-- myBARCA: la tua barca in 3D che gira, personalizzala o confronta i modelli -->
+  <section class="view hidden" id="v-mybarca" data-theme="dark">
+    <div class="scroll" id="mbScroll">
+      <div class="mbHead"><h2>my<span>Barca</span></h2></div>
+      <div id="mbStage"><canvas id="mbCv"></canvas><div id="mbWait">Preparo la barca…</div></div>
+      <div id="mbInfo"></div>
+      <div class="mbBtns"><button class="mbB" id="mbEdit"><b>🎨</b><span>Personalizza barca</span></button><button class="mbB" id="mbCmp"><b>⚖️</b><span>Confronta modelli</span></button></div>
+      <div id="mbMine"></div>
+    </div>
+  </section>
+
   <section class="view hidden" id="v-ship" data-theme="dark">
     <div class="scroll lightv sv5" id="shipScroll">
       <div id="shipTypes"></div>
@@ -683,7 +694,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ myClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 5.81</p>
+      <p class="sub">clickVenice · versione 5.82</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -724,8 +735,10 @@
     <div id="tabs" role="tablist" aria-label="Modalità"></div>
     <div id="verMark" class="hidden"></div>
     <div id="regPop" class="hidden"><div class="rpCard">
-      <div class="rpHead"><img class="rpLogo" src="logo-mark.webp" alt=""><button id="rpMode" class="rpSw">Accedi</button></div>
+      <div class="rpBadge hidden" id="rpBadge"><b>Per salvare è necessario creare un account</b><small>Tempo stimato: 20 secondi</small></div>
+      <div class="rpHead"><img class="rpLogo" src="logo-mark.webp" alt=""><span class="rpHR"><button id="rpMode" class="rpSw">Accedi</button><button id="rpX" class="rpSw hidden" aria-label="Chiudi">✕</button></span></div>
       <div id="rpS1">
+        <button class="rpBack hidden" id="rpBack1">‹ Cambia PIN</button>
         <div class="rpT" id="rpT1">Scegli il tuo nome utente</div>
         <div class="cn rpName"><span>@</span><input id="rpName" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20" placeholder="nome utente" enterkeyhint="next"></div>
         <div class="hint" id="rpNameHint"></div>
@@ -759,6 +772,6 @@
 
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
-<script src="app.js?v=5.81"></script>
+<script src="app.js?v=5.82"></script>
 </body>
 </html>

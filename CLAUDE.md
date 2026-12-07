@@ -1,9 +1,10 @@
 
 ## App separate sotto lo stesso dominio
-- clickvenice.com (index.html) = Naviga, l'unica con la mappa, che contiene anche Barketplace e myClick (passaggio fluido tra i tasti); /servizi e /food sono app a sé senza mappa.
-- /barketplace e /myclick sono solo rimandi a ?modo=shop e ?modo=my (anche il service worker li apre con index.html).
+- clickvenice.com (index.html) = Naviga, l'unica con la mappa, che contiene anche myBarca e myClick (passaggio fluido tra i tasti); /servizi, /food e /barketplace sono app a sé senza mappa.
+- Nella barra, fuori da Barketplace, al posto del tasto Barketplace c'è myBarca (la barca 3D dell'utente, three.js da unpkg).
+- /myclick è solo un rimando a ?modo=my (anche il service worker lo apre con index.html).
 - Dalle pagine senza mappa, ciò che serve la mappa torna a Naviga con parametri: ?modo=, ?azione=taxi|vai|amici.
-- servizi.html e food.html (e i rimandi barketplace.html, myclick.html) si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.
+- servizi.html, food.html, barketplace.html (e il rimando myclick.html) si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.
 - Il codice è unico (app.js, app.css); `window.CV_PAGE` dice quale app è; `CV_PAGES` in app.js elenca le sezioni con pagina propria.
 - Nuova pagina: aggiungerla a PAGINE in strumenti/pagine.py, a CV_PAGES in app.js e all'elenco delle pagine in sw.js (SHELL e navigazione).
 

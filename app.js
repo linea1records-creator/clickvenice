@@ -207,17 +207,25 @@ function openApp(){
   enablePush();
 }
 
-/* ---------- registrazione veloce: un riquadro al centro della mappa. Prima il nome utente, poi il PIN di 4 numeri ---------- */
-let rpMode = "reg", rpNameOk = false, rpTimer = null, rpPassMode = false, rpBusy = false;
-function regOpen(mode){
-  rpMode = mode || "reg"; $("#regPop").classList.remove("hidden");
+/* ---------- registrazione veloce: un riquadro al centro. Per registrarsi prima il PIN di 4 numeri, poi il nome utente; per accedere prima il nome, poi il PIN ---------- */
+let rpMode = "reg", rpNameOk = false, rpTimer = null, rpPassMode = false, rpBusy = false, rpPinVal = "", rpOpts = {};
+// opts: { badge: true } mostra "per salvare serve un account"; done: cosa fare appena l'account è pronto (es. salvare la barca)
+function regOpen(mode, opts){
+  rpMode = mode || "reg"; if (opts) rpOpts = opts; const pop = $("#regPop"); pop.classList.remove("hidden");
+  pop.classList.toggle("over", !!rpOpts.over); if (rpOpts.over && pop.parentNode !== document.body) document.body.appendChild(pop);
+  $("#rpBadge").classList.toggle("hidden", !rpOpts.badge);
+  $("#rpX").classList.toggle("hidden", !rpOpts.over);
   $("#rpMode").textContent = rpMode === "reg" ? "Accedi" : "Registrati";
-  $("#rpT1").textContent = rpMode === "reg" ? "Scegli il tuo nome utente" : "Il tuo nome utente";
-  rpStep(1); rpNameCheck();
+  $("#rpT1").textContent = rpMode === "reg" ? "Ora scegli il tuo nome utente" : "Il tuo nome utente";
+  $("#rpNext").textContent = rpMode === "reg" ? "Crea l'account" : "Avanti";
+  rpPinVal = ""; rpNameCheck(); rpStep(rpMode === "reg" ? 2 : 1);
 }
+function regClose(){ const pop = $("#regPop"); pop.classList.add("hidden"); pop.classList.remove("over"); rpOpts = {}; }
 function rpStep(n){
   $("#rpS1").classList.toggle("hidden", n !== 1); $("#rpS2").classList.toggle("hidden", n !== 2);
-  if (n === 2){ rpPassMode = false; $("#rpWho").textContent = "@" + $("#rpName").value.trim();
+  $("#rpBack1").classList.toggle("hidden", !(n === 1 && rpMode === "reg"));
+  if (n === 1) setTimeout(() => $("#rpName").focus(), 60);
+  if (n === 2){ rpPassMode = false; $("#rpWho").textContent = rpMode === "reg" ? "" : "@" + $("#rpName").value.trim(); $("#rpBack").classList.toggle("hidden", rpMode === "reg");
     $("#rpT2").textContent = rpMode === "reg" ? "Scegli un PIN di 4 numeri" : "Il tuo PIN";
     $("#rpPin").autocomplete = rpMode === "reg" ? "new-password" : "current-password"; $("#rpPin").value = "";
     $("#rpPinRow").classList.remove("hidden", "ko"); $("#rpPassBox").classList.add("hidden");
@@ -237,35 +245,40 @@ function rpNameCheck(){
     catch(e){ rpNameOk = true; h.textContent = ""; }
     rpNameReady(); }, 350);
 }
+const rpNameGo = () => { if (!rpNameReady()) return; haptic(); if (rpMode === "reg") rpSubmit(); else rpStep(2); };
 $("#rpName").addEventListener("input", rpNameCheck);
-$("#rpName").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); if (rpNameReady()) rpStep(2); } });
-$("#rpNext").onclick = () => { if (rpNameReady()){ haptic(); rpStep(2); } };
-$("#rpBack").onclick = () => { rpStep(1); setTimeout(() => $("#rpName").focus(), 60); };
+$("#rpName").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); rpNameGo(); } });
+$("#rpNext").onclick = rpNameGo;
+$("#rpBack").onclick = () => { rpStep(1); };
+$("#rpX").onclick = () => { try{ $("#rpPin").blur(); $("#rpName").blur(); }catch(e){} regClose(); };
+$("#rpBack1").onclick = () => { rpPinVal = ""; rpStep(2); };
 $("#rpMode").onclick = () => { haptic(); regOpen(rpMode === "reg" ? "login" : "reg"); };
 $("#rpPin").addEventListener("input", () => { const el = $("#rpPin"); el.value = el.value.replace(/\D/g, "").slice(0, 4); rpPinPaint(); $("#rpPinRow").classList.remove("ko");
-  if (el.value.length === 4) setTimeout(rpSubmit, 120); });   // quarta cifra: si entra da soli
+  if (el.value.length === 4){ if (rpMode === "reg"){ rpPinVal = el.value; setTimeout(() => rpStep(1), 150); } else setTimeout(rpSubmit, 120); } });   // registrazione: dopo il PIN il nome; accesso: quarta cifra e si entra
 ["focus", "blur"].forEach(ev => $("#rpPin").addEventListener(ev, rpPinPaint));
 $("#rpPass").addEventListener("keydown", e => { if (e.key === "Enter") rpSubmit(); });
 $("#rpGo").onclick = () => rpSubmit();
 $("#rpOld").onclick = e => { e.preventDefault(); rpPassMode = !rpPassMode; $("#rpPinRow").classList.toggle("hidden", rpPassMode); $("#rpPassBox").classList.toggle("hidden", !rpPassMode);
   $("#rpT2").textContent = rpPassMode ? "La tua password" : "Il tuo PIN"; $("#rpOld").textContent = rpPassMode ? "Entra con il PIN" : "Usi ancora una password?"; (rpPassMode ? $("#rpPass") : $("#rpPin")).focus(); };
 async function rpSubmit(){
-  const name = $("#rpName").value.trim(), pass = rpPassMode ? $("#rpPass").value : $("#rpPin").value;
+  const name = $("#rpName").value.trim(), pass = rpPassMode ? $("#rpPass").value : rpMode === "reg" ? rpPinVal : $("#rpPin").value;
   if (rpBusy || !NAME_RX.test(name) || (rpPassMode ? pass.length < 6 : !/^\d{4}$/.test(pass))) return;
-  rpBusy = true; $("#rpMsg").className = "hint"; $("#rpMsg").textContent = rpMode === "reg" ? "Creo l'account…" : "Accesso…";
+  rpBusy = true; const msg = rpMode === "reg" ? $("#rpNameHint") : $("#rpMsg"); msg.className = "hint"; msg.textContent = rpMode === "reg" ? "Creo l'account…" : "Accesso…";
   let r;
   try{ r = rpMode === "reg"
       ? await api("rpc/account_register", { method: "POST", ret: true, body: { p_token: TOKEN, p_clickname: name, p_password: pass, p_city: store.get("ln_city", "venezia") } })
       : await api("rpc/account_login", { method: "POST", ret: true, body: { p_clickname: name, p_password: pass } }); }
-  catch(e){ rpBusy = false; $("#rpMsg").textContent = "Serve la connessione internet."; return; }
+  catch(e){ rpBusy = false; msg.textContent = "Serve la connessione internet."; return; }
   rpBusy = false;
-  if (!r || !r.ok){ $("#rpMsg").className = "hint ko"; $("#rpMsg").textContent = AUTH_ERR[r && r.errore] || "Qualcosa è andato storto, riprova.";
-    if (r && r.errore === "preso"){ rpStep(1); rpNameCheck(); return; }
+  if (!r || !r.ok){ msg.className = "hint ko"; msg.textContent = AUTH_ERR[r && r.errore] || "Qualcosa è andato storto, riprova.";
+    if (r && r.errore === "preso"){ rpStep(1); rpNameOk = false; rpNameReady(); return; }
+    if (rpMode === "reg") return;
     if (!rpPassMode){ $("#rpPin").value = ""; rpPinPaint(); const row = $("#rpPinRow"); row.classList.remove("ko"); void row.offsetWidth; row.classList.add("ko"); buzz([60, 40, 60]); }
     return; }
   PROFILE = { clickname: r.clickname, city: store.get("ln_city", "venezia") }; store.set("ln_profile", PROFILE); store.set("ln_agree", Date.now());
+  const done = rpOpts.done; try{ if (done) done(); }catch(e){}
   if (r.token && r.token !== TOKEN){ store.set("ln_token", r.token); store.set("ln_mine", { zones: [], depths: [] }); location.reload(); return; }
-  try{ $("#rpPin").blur(); }catch(e){} $("#regPop").classList.add("hidden"); haptic();
+  try{ $("#rpPin").blur(); $("#rpName").blur(); }catch(e){} regClose(); haptic();
   toast(rpMode === "reg" ? `Benvenuto @${r.clickname}! Il profilo si sistema da myClick ⚙️` : `Bentornato @${r.clickname}!`);
   try{ renderProfile(); enablePush(); scheiLoad(); tesLoad(); }catch(e){} setTimeout(pendTris, 300);
 }
@@ -321,7 +334,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- un solo tasto centrale a scorrimento per cambiare modalità ---------- */
-const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship", "food"];
+const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship", "food", "mybarca"];
 function showView(v){
   VIEWS.forEach(x => $("#v-" + x).classList.toggle("hidden", x !== v));
   if (v === "map" && map) setTimeout(() => map.resize(), 50);
@@ -332,11 +345,13 @@ function showView(v){
   if (v === "profile") renderProfile();
   else { const rp = document.getElementById("regPop"); if (rp && !rp.classList.contains("hidden")) rp.classList.add("hidden"); }   // il pannello di accesso vive solo in myClick
   if (v === "shop") renderShop();
+  if (v === "mybarca") renderMyBarca(); else mbStop();
   if (v === "ship") renderShip();
   if (v === "boat") setTimeout(() => { renderBoat(); paintEngChips(); }, 0);
 }
 const MODES = [
-  { k: "shop", ic: "🛥️", n: "Barketplace", v: "shop" },
+  { k: "shop", ic: "🛥️", n: "Barketplace", v: "shop" },   // pagina a sé: clickvenice.com/barketplace
+  { k: "mybarca", ic: "🛥️", n: "myBarca", v: "mybarca" },
   { k: "market", ic: "🍟", n: "Food", v: "map", am: "market" },
   { k: "nautica", ic: "⚓", n: "Naviga", v: "map", am: "nautica" },
   { k: "ship", ic: "🧰", n: "Servizi", v: "ship" },
@@ -365,14 +380,15 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
 };
 // in Naviga la barra ha solo Barketplace, Naviga e myClick; nelle altre app tutte le voci
 // barra in basso: Barketplace, Naviga, myClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
-function tabModes(){ const home = { servizi: "ship", food: "market" }[window.CV_PAGE || "naviga"];
-  return MODES.filter(x => !x.hidden && !((x.k === "market" || x.k === "ship") && x.k !== home)); }
+// Barketplace ha la sua pagina: lì il tasto è Barketplace, nelle altre app al suo posto c'è myBarca
+function tabModes(){ const home = { servizi: "ship", food: "market", barketplace: "shop" }[window.CV_PAGE || "naviga"];
+  return MODES.filter(x => !x.hidden && !((x.k === "market" || x.k === "ship" || x.k === "shop") && x.k !== home) && !(x.k === "mybarca" && home === "shop")); }
 function buildDial(){
   $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><img class="srvHand" src="srv-hand.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
-    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
+    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${TAB_IC[x.k === "mybarca" ? "shop" : x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
 }
 /* barra in basso: la pillola segue il tasto attivo con una molla, si allunga mentre corre e sparisce su Naviga */
 let tabPillX = null;
@@ -417,7 +433,7 @@ function paintDial(){
    clickvenice.com = Naviga (e per ora Food, Barketplace, myClick); clickvenice.com/servizi = Servizi.
    Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
 if (window.CV_PAGE && window.CV_PAGE !== "naviga") document.documentElement.classList.add("noMap");
-const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food" }, CV_HOME = { servizi: "ship", food: "market" }[CV_PAGE] || null;   // Barketplace e myClick stanno dentro Naviga (passaggio fluido)
+const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food", shop: "barketplace" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop" }[CV_PAGE] || null;   // Barketplace e myClick stanno dentro Naviga (passaggio fluido)
 if (CV_PAGE === "food"){ const fm = MODES.find(x => x.k === "market"); fm.v = "food"; delete fm.am; }   // Food senza mappa: la lista dei locali
 function cvGo(k, q){
   cvGo.done = true;
@@ -2331,7 +2347,9 @@ function bkFiltri(){
   $("#bkFX").onclick = () => { BK.flt = {}; closeSheet(); bkPaint(); };
 }
 // link dal bigliettino QR: #barca=ID apre la scheda
-setTimeout(() => { const m = /barca=(\d+)/.exec(location.hash || ""); if (!m) return; history.replaceState(null, "", location.pathname + location.search);
+setTimeout(() => { const m = /barca=(\d+)/.exec(location.hash || ""); if (!m) return;
+  if (CV_PAGE !== "barketplace"){ location.replace(location.pathname.replace(/[^/]*$/, "") + "barketplace" + location.hash); return; }
+  history.replaceState(null, "", location.pathname + location.search);
   try{ setMode("shop"); }catch(e){} mpSeg("barche"); bkOpen(+m[1]); }, 1600);
 /* ---------- Incontra (solo maggiorenni) ---------- */
 function renderMeet(){
@@ -13423,7 +13441,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 
 /* ---------- avvio delle app separate ---------- */
 (() => {
-  const P = new URLSearchParams(location.search), az = P.get("azione"), vec = { barketplace: "shop", myclick: "my" }[(location.pathname.split("/").pop() || "").replace(/\.html$/, "")];
+  const P = new URLSearchParams(location.search), az = P.get("azione"), vec = { myclick: "my" }[(location.pathname.split("/").pop() || "").replace(/\.html$/, "")];
   const modo = P.get("modo") || vec;   // i vecchi indirizzi /barketplace e /myclick aprono la sezione dentro Naviga
   if (modo || az) try{ history.replaceState(null, "", vec ? location.pathname.replace(/[^/]*$/, "") : location.pathname); }catch(e){}
   const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
@@ -13432,6 +13450,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
   if (az === "amici") pronta(() => { const go = () => { try{ openMeet(P.get("sub") || "map"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "vai" && P.get("lat")) pronta(() => { const go = () => { try{ setMode("nautica"); openPlan({ name: P.get("n") || "Destinazione", lat: +P.get("lat"), lng: +P.get("lng") }); }catch(e){} };
     if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
+  if (modo && CV_PAGES[modo]){ cvGo(modo); return; }   // es. il vecchio ?modo=shop: Barketplace ora ha la sua pagina
   if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => { setMode(modo); if (modo === "my" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){} });
   if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
@@ -13632,7 +13651,7 @@ async function bbOpen(opts){
   let scr = src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
   let el = $("#bb"); if (el) el.remove();
   el = document.createElement("div"); el.id = "bb"; document.body.appendChild(el);
-  const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da myClick › La mia barca."); };
+  const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da myBarca."); };
   const C2 = cat => { const d = BB_DEF_COL[(BB_CATS[cat] || {}).k] || BB_DEF_COL.cofano; if (!src || !BB.colorHull){ BB.colorHull = d[0]; BB.colorStripe = d[1]; BB.colorDeck = d[2]; }
     if (!BB.engType) BB.engType = (BB_CATS[cat] || {}).k === "kayak" ? "Nessuno (remi o vela)" : "Fuoribordo"; };
   const learn = async () => {   // com'è fatta questa barca secondo chi l'ha già costruita
@@ -13780,7 +13799,9 @@ async function bbOpen(opts){
       if (s === "intro") return go("cerca");
       if (s === "colori") return go("motore");
       if (s === "motore") return go("misure");
-      if (s === "misure"){ bbSave(src); return go("fine"); }
+      if (s === "misure"){
+        if (!PROFILE){ regOpen("reg", { badge: true, over: true, done: () => { bbSave(src); go("fine"); } }); return; }   // per salvare serve l'account (20 secondi)
+        bbSave(src); return go("fine"); }
       if (s === "fine"){ haptic(); close(true); try{ if (CV_PAGE === "naviga" && MODES[modeIdx].k !== "nautica") setMode("nautica"); }catch(e){} }
     };
   };
@@ -13819,6 +13840,7 @@ function bbSave(src){
   if (BB._nuova && BB.model) rpc("barca_nuova", { p_categoria: BB.bbCat || "", p_cantiere: BB.bbBrand || "", p_modello: BB.model }).catch(() => {});   // il catalogo cresce
   const P = bbParts(BB); [BB.model, BB.bbBrand].filter(Boolean).forEach(k => rpc("barca_impara", { p_chiave: norm(k), p_parti: P }).catch(() => {}));   // il costruttore impara
   try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} try{ if (!$("#v-boat").classList.contains("hidden")) renderBoat(); }catch(e){}
+  try{ if (!$("#v-mybarca").classList.contains("hidden")) renderMyBarca(); }catch(e){}
 }
 // alla prima apertura (tutti, anche chi usa già l'app): una volta sola, si può saltare
 function bbFirstRun(){
@@ -13827,7 +13849,7 @@ function bbFirstRun(){
     if (document.querySelector("#wz:not(.hidden), #sheet:not(.hidden), #bb")) return; clearInterval(t); setTimeout(() => bbOpen(), 900); }, 700);
   setTimeout(() => clearInterval(t), 120000);
 }
-bbFirstRun();
+// bbFirstRun();   // tolto: la barca si costruisce entrando in myBarca
 
 /* ---------- scegli la barca: toccando la tua barca sulla mappa e la prima volta della giornata ---------- */
 function bbChooser(opts){
@@ -14906,3 +14928,166 @@ function pntDraw(){
   pntDraw.n = F.length;
 }
 setInterval(() => { try{ pntCheck(); }catch(e){ PNT_BUSY = false; } }, 800);
+
+/* =========================================================
+   myBARCA: al centro la tua barca in 3D che gira piano su se stessa (three.js, costruita dalle scelte del costruttore:
+   tipo di scafo, colori, parti, motore), sotto Personalizza barca e Confronta modelli.
+   Chi non ha ancora costruito la barca la costruisce entrando qui; per salvarla serve l'account.
+   ========================================================= */
+let MB = { three: null, r: null, scene: null, cam: null, boat: null, raf: 0, key: "", t0: 0 }, MB_ASKED = false;
+async function mbThree(){
+  if (MB.three) return MB.three;
+  MB.three = await import("https://unpkg.com/three@0.160.0/build/three.module.js");
+  return MB.three;
+}
+function mbBoatNow(){ const L = (BOATS || []).filter(b => b.bb); if (store.get("ln_boat_std", false) || !L.length) return null; return L.find(b => b.id === boatId) || L[0]; }
+const MB_STD = { bbCat: "Cofani", colorHull: "#f4f6f8", colorStripe: "#050706", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", hp: 10, parts: { ws: false, deck: false } };
+function renderMyBarca(){
+  const b = mbBoatNow(), L = (BOATS || []).filter(x => x.bb), shown = b || MB_STD;
+  const sub = x => [x.bbBrand, x.model].filter(Boolean).join(" · ");
+  const specs = x => [x.loa ? String(x.loa).replace(".", ",") + " m" : "", x.beam ? "larga " + String(x.beam).replace(".", ",") + " m" : "", /Nessuno/.test(x.engType || "") ? "a remi" : [x.engBrand, x.hp ? x.hp + " CV" : ""].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  $("#mbInfo").innerHTML = b ? `<b>${esc(b.name || b.model || "La mia barca")}</b><span>${esc(sub(b))}</span><small>${esc(specs(b))}</small>`
+    : `<b>La tua barca</b><span>Non l'hai ancora costruita: ora vedi la barca standard</span><button class="btn" id="mbBuild">🛠 Costruisci la tua barca</button>`;
+  $("#mbEdit").querySelector("span").textContent = b ? "Personalizza barca" : "Costruisci barca";
+  $("#mbMine").innerHTML = L.length > 1 ? `<h4>Le tue barche</h4><div class="mbList">${L.map(x => `<button data-mb="${x.id}" class="${b && b.id === x.id ? "on" : ""}"><span>${bbSvg(x)}</span><b>${esc(x.name || x.model || "Barca")}</b></button>`).join("")}</div>` : "";
+  $("#mbMine").querySelectorAll("[data-mb]").forEach(x => x.onclick = () => { haptic(); store.set("ln_boat_std", false); boatId = x.dataset.mb; saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} renderMyBarca(); });
+  if ($("#mbBuild")) $("#mbBuild").onclick = () => bbOpen({ nuova: true });
+  $("#mbEdit").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; bbOpen({ edit: true }); } else bbOpen({ nuova: true }); };
+  $("#mbCmp").onclick = () => { haptic(); mbCompare(); };
+  mbStart(shown);
+  // utente nuovo: la prima volta che entra in myBarca parte il costruttore
+  if (!L.length && !MB_ASKED && !store.get("ln_bb_seen", 0)){ MB_ASKED = true; setTimeout(() => { if (!$("#v-mybarca").classList.contains("hidden") && !$("#bb")) bbOpen({ nuova: true }); }, 700); }
+}
+function mbStop(){ if (MB.raf){ cancelAnimationFrame(MB.raf); MB.raf = 0; } }
+async function mbStart(b){
+  let T; try{ T = await mbThree(); }catch(e){ $("#mbWait").textContent = "Serve la connessione per vedere la barca in 3D."; return; }
+  if ($("#v-mybarca").classList.contains("hidden")) return;
+  const cv = $("#mbCv"), st = $("#mbStage");
+  if (!MB.r){
+    MB.r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); MB.r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    MB.r.outputColorSpace = T.SRGBColorSpace; MB.r.shadowMap.enabled = true;
+    MB.scene = new T.Scene(); MB.cam = new T.PerspectiveCamera(32, 1, 0.1, 200);
+    MB.scene.add(new T.HemisphereLight(0xdfefff, 0x1b2a35, 1.6));
+    const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 10, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); MB.scene.add(sun);
+    const fill = new T.DirectionalLight(0x9fc8ff, 0.6); fill.position.set(-6, 3, -4); MB.scene.add(fill);
+    const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x2a6f97, transparent: true, opacity: 0.55, roughness: 0.25, metalness: 0.1 }));
+    water.rotation.x = -Math.PI / 2; water.receiveShadow = true; MB.scene.add(water); MB.water = water;
+    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0x5bc0eb, transparent: true, opacity: 0.35 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; MB.scene.add(ring);
+  }
+  const key = JSON.stringify([b.bbCat, b.model, b.bbBrand, b.colorHull, b.colorStripe, b.colorDeck, b.colorCab, b.engType, b.engBrand, b.hp, b.loa, b.beam, b.parts]);
+  if (key !== MB.key){ if (MB.boat){ MB.scene.remove(MB.boat); MB.boat.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+    MB.boat = mbModel(T, b); MB.scene.add(MB.boat); MB.key = key;
+    const box = new T.Box3().setFromObject(MB.boat), sz = box.getSize(new T.Vector3()), R = Math.max(sz.x, sz.z, sz.y * 1.4);
+    MB.cam.position.set(0, R * 0.55, R * 1.55); MB.cam.lookAt(0, sz.y * 0.3, 0); MB.water.scale.setScalar(Math.max(0.6, R / 9)); }
+  $("#mbWait").classList.add("hidden");
+  const size = () => { const w = st.clientWidth, h = st.clientHeight; if (w && (cv.width !== Math.round(w * MB.r.getPixelRatio()) || cv.height !== Math.round(h * MB.r.getPixelRatio()))){ MB.r.setSize(w, h, false); MB.cam.aspect = w / h; MB.cam.updateProjectionMatrix(); } };
+  mbStop(); MB.t0 = performance.now();
+  const loop = t => { MB.raf = requestAnimationFrame(loop); size(); const s = (t - MB.t0) / 1000;
+    MB.boat.rotation.y = s * 0.35; MB.boat.position.y = Math.sin(s * 1.3) * 0.03; MB.boat.rotation.z = Math.sin(s * 1.1) * 0.015; MB.boat.rotation.x = Math.sin(s * 0.9) * 0.012;
+    MB.r.render(MB.scene, MB.cam); };
+  MB.raf = requestAnimationFrame(loop);
+}
+// la barca in 3D: scafo per sezioni (poppa → prua), fascia colorata sotto la falchetta, coperta, parti e motore
+function mbModel(T, b){
+  const k = bbKind(b), P = bbParts(b), d = (BB_CATS[bbCatOf(b)] || {}).d || {};
+  const L = +b.loa || d.loa || 5.5, B = +b.beam || d.beam || 2, col = c => new T.Color(bbHex(c || "#ffffff"));
+  const H = col(b.colorHull || "#ffffff"), S = col(b.colorStripe || "#1d4e89"), D = col(b.colorDeck || "#c89b62"), CB = col(b.colorCab || b.colorDeck || "#eef3f6");
+  const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.45, metalness: 0.05, side: T.DoubleSide }, o || {}));
+  const G = new T.Group(), add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; G.add(m); return m; };
+  // forma: [bordo libero m, rialzo di prua, profondità, larghezza a poppa (0..1), punta anche a poppa]
+  const F = { cofano: [0.55, 0.25, 0.3, 0.86], toppa: [0.45, 0.15, 0.25, 0.9], pilotina: [0.8, 0.35, 0.45, 0.85], motoscafo: [0.6, 0.3, 0.4, 0.8], open: [0.75, 0.35, 0.4, 0.85],
+    lavoro: [0.6, 0.15, 0.45, 0.95], tipica: [0.4, 0.35, 0.2, 0.55, 1], gondola: [0.45, 0.9, 0.2, 0.3, 1], kayak: [0.28, 0.08, 0.12, 0.1, 1], gommone: [0.35, 0.1, 0.25, 0.9], vela: [0.7, 0.25, 0.5, 0.8], jet: [0.6, 0.2, 0.35, 0.85] }[k] || [0.55, 0.25, 0.3, 0.86];
+  const [fb, bowUp, dep, sternW, pointy] = F, N = 28;
+  const halfW = t => { if (pointy){ const u = Math.sin(Math.PI * Math.min(1, Math.max(0, t))); return B / 2 * Math.pow(u, 0.75); }
+    return B / 2 * (t < 0.45 ? sternW + (1 - sternW) * Math.sin(t / 0.45 * Math.PI / 2) : Math.pow(Math.cos((t - 0.45) / 0.55 * Math.PI / 2), 0.7)); };
+  const top = t => fb + bowUp * Math.pow(t, 3) + (pointy ? bowUp * Math.pow(1 - t, 3) * (k === "gondola" ? 0.6 : 1) : 0);
+  const bot = t => -dep * (t > 0.7 && !pointy ? 1 - (t - 0.7) / 0.3 * 0.8 : pointy ? Math.sin(Math.PI * t) * 0.9 + 0.1 : 1) + (pointy ? 0 : t > 0.7 ? (t - 0.7) / 0.3 * fb * 0.6 : 0);
+  const sb = Math.min(0.12, fb * 0.25);   // altezza della fascia colorata
+  const X = t => -L / 2 + L * t;
+  // per ogni sezione 4 punti dal centro alla falchetta: chiglia, spigolo, sotto la fascia, falchetta
+  const sec = t => { const w = halfW(t), zt = top(t), zb = bot(t); return [[0, zb], [w * 0.82, zb + (zt - zb) * 0.22], [w, zt - sb], [w, zt]]; };
+  const mk = (rows, mat) => { const pos = [], idx = []; let n = 0;
+    for (let i = 0; i < N; i++){ const t0 = i / N, t1 = (i + 1) / N, a = sec(t0), c = sec(t1);
+      for (const side of [1, -1]) rows.forEach(r => { const p = [[X(t0), a[r][1], a[r][0] * side], [X(t0), a[r + 1][1], a[r + 1][0] * side], [X(t1), c[r + 1][1], c[r + 1][0] * side], [X(t1), c[r][1], c[r][0] * side]];
+        p.forEach(q => pos.push(...q)); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; }); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return add(g, mat); };
+  if (k !== "gommone"){
+    mk([0, 1], M(H)); mk([2], M(S));
+    // specchio di poppa
+    if (!pointy){ const a = sec(0), sh = new T.Shape(); sh.moveTo(-a[3][0], a[3][1]); [a[2], a[1], a[0]].forEach(p => sh.lineTo(-p[0], p[1])); [a[0], a[1], a[2], a[3]].forEach(p => sh.lineTo(p[0], p[1]));
+      const m = add(new T.ShapeGeometry(sh), M(H)); m.rotation.y = Math.PI / 2; m.position.x = X(0); }
+    // coperta: prua coperta (colore coperta se c'è, sennò scafo), pozzetto più in basso
+    const deck = (t0, t1, y0, mat) => { const sh = new T.Shape(), st = 14, pts = [];
+      for (let i = 0; i <= st; i++){ const t = t0 + (t1 - t0) * i / st; pts.push([X(t), halfW(t) * 0.97]); }
+      sh.moveTo(pts[0][0], -pts[0][1]); pts.forEach(p => sh.lineTo(p[0], -p[1])); pts.slice().reverse().forEach(p => sh.lineTo(p[0], p[1]));
+      const g = new T.ShapeGeometry(sh); g.rotateX(Math.PI / 2); const m = add(g, mat); m.position.y = y0; return m; };
+    if (k === "kayak"){ deck(0, 1, top(0.5) - 0.01, M(H)); const ck = add(new T.CylinderGeometry(0.28, 0.28, 0.04, 24), M(0x111111)); ck.scale.set(1.8, 1, 1); ck.position.set(0, top(0.5) + 0.01, 0); }
+    else {
+      const fore = k === "gondola" || k === "tipica" ? 0.88 : 0.66;
+      deck(fore, 0.995, top(0.8) - 0.02, M(P.deck ? D : H));
+      deck(0.005, fore, Math.max(bot(0.3) + 0.15, fb * 0.35), M(k === "gondola" || k === "tipica" ? D : 0xe6e8ea));
+    }
+  } else {
+    // gommone: tubolari intorno e fondo rigido
+    const pts = []; for (let i = 0; i <= 40; i++){ const t = i / 40, a = t * Math.PI * 2; }
+    const curve = new T.CatmullRomCurve3([[-L / 2, -B / 2 + 0.25], [L * 0.1, -B / 2 + 0.25], [L * 0.38, -B / 2 + 0.4], [L / 2 - 0.15, 0], [L * 0.38, B / 2 - 0.4], [L * 0.1, B / 2 - 0.25], [-L / 2, B / 2 - 0.25]].map(p => new T.Vector3(p[0], 0.35, p[1])));
+    add(new T.TubeGeometry(curve, 80, 0.25, 16, false), M(H, { roughness: 0.7 }));
+    const sh = new T.Shape(); sh.moveTo(-L / 2, -B / 2 + 0.3); sh.lineTo(L * 0.3, -B / 2 + 0.4); sh.lineTo(L / 2 - 0.3, 0); sh.lineTo(L * 0.3, B / 2 - 0.4); sh.lineTo(-L / 2, B / 2 - 0.3);
+    const g = new T.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: false }); g.rotateX(Math.PI / 2); add(g, M(S), 0, 0.2, 0);
+    [-1, 1].forEach(sd => { const st = add(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(-L * 0.3, 0.36, sd * (B / 2 - 0.25)), new T.Vector3(L * 0.25, 0.36, sd * (B / 2 - 0.3))]), 8, 0.03, 6), M(S)); });
+  }
+  const zt = top(0.45), floor = k === "gommone" ? 0.38 : Math.max(bot(0.3) + 0.15, fb * 0.35);
+  // consolle, cabina, parabrezza, tendalino
+  if (P.cab){
+    const cw = B * 0.62, x0 = X(0.38), x1 = X(0.7), ch = k === "pilotina" ? 1.25 : 0.85;
+    const sh = new T.Shape(); sh.moveTo(x0, floor); sh.lineTo(x1, floor); sh.lineTo(x1 - 0.35, floor + ch); sh.lineTo(x0 + 0.05, floor + ch);
+    const g = new T.ExtrudeGeometry(sh, { depth: cw, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }); g.translate(0, 0, -cw / 2); add(g, M(CB));
+    [-1, 1].forEach(sd => { const w = add(new T.BoxGeometry((x1 - x0) * 0.55, ch * 0.35, 0.02), M(0x163a55, { roughness: 0.1, metalness: 0.6 })); w.position.set((x0 + x1) / 2 - 0.08, floor + ch * 0.62, sd * (cw / 2 + 0.05)); });
+    const fw = add(new T.BoxGeometry(0.02, ch * 0.35, cw * 0.8), M(0x163a55, { roughness: 0.1, metalness: 0.6 })); fw.position.set(x1 - 0.2, floor + ch * 0.62, 0); fw.rotation.z = 0.8;
+    if (P.top){ const r = add(new T.BoxGeometry(x1 - x0 + 0.3, 0.05, cw + 0.15), M(0xc0c6cc)); r.position.set((x0 + x1) / 2, floor + ch + 0.08, 0); }
+  } else if (P.cons){
+    const c = add(new T.BoxGeometry(0.55, 0.85, 0.6), M(D)); c.position.set(X(0.45), floor + 0.42, 0);
+    if (P.ws){ const w = add(new T.BoxGeometry(0.02, 0.32, 0.62), M(0x9fd6f2, { transparent: true, opacity: 0.55, roughness: 0.05 })); w.position.set(X(0.45) + 0.3, floor + 0.98, 0); w.rotation.z = 0.55; }
+  } else if (P.ws){
+    const w = add(new T.BoxGeometry(0.02, 0.3, halfW(0.6) * 1.7), M(0x9fd6f2, { transparent: true, opacity: 0.55, roughness: 0.05 })); w.position.set(X(0.6), top(0.6) + 0.14, 0); w.rotation.z = 0.6;
+  }
+  if (P.top && !P.cab){ const x0 = X(0.3), x1 = X(0.55), hh = floor + 1.75;
+    const r = add(new T.BoxGeometry(x1 - x0, 0.04, B * 0.85), M(0x2f3a44, { roughness: 0.9 })); r.position.set((x0 + x1) / 2, hh, 0);
+    [[x0, 1], [x0, -1], [x1, 1], [x1, -1]].forEach(([x, sd]) => { const pl = add(new T.CylinderGeometry(0.02, 0.02, hh - floor, 8), M(0xc0c6cc, { metalness: 0.8, roughness: 0.2 })); pl.position.set(x, (hh + floor) / 2, sd * B * 0.4); }); }
+  if (k === "vela"){ const ms = add(new T.CylinderGeometry(0.04, 0.05, L * 1.25, 10), M(0xb8bec4, { metalness: 0.7, roughness: 0.3 })); ms.position.set(X(0.6), zt + L * 0.62, 0);
+    const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(-L * 0.45, 0); sh.lineTo(0, L * 1.15); const s = add(new T.ShapeGeometry(sh), M(0xfbfbfb, { roughness: 0.9 })); s.position.set(X(0.6) - 0.05, zt + 0.25, 0);
+    const sh2 = new T.Shape(); sh2.moveTo(0, 0); sh2.lineTo(L * 0.38, 0); sh2.lineTo(0, L * 1.05); const j = add(new T.ShapeGeometry(sh2), M(S, { roughness: 0.9 })); j.position.set(X(0.6) + 0.06, zt + 0.15, 0.02); }
+  if (k === "gondola"){ const fe = add(new T.BoxGeometry(0.05, 0.55, 0.22), M(0xd5d9dd, { metalness: 0.8, roughness: 0.25 })); fe.position.set(X(0.985), top(0.985) + 0.2, 0); }
+  // motore fuoribordo dietro lo specchio di poppa
+  const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet";
+  if (hasOb){ const hp = +b.hp || 20, s = Math.min(1.7, 0.7 + hp / 150), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"], x = -L / 2 - 0.18 * s, yt = (k === "gommone" ? 0.6 : top(0)) + 0.1;
+    const cowl = add(new T.BoxGeometry(0.42 * s, 0.5 * s, 0.34 * s), M(new T.Color(cw[0]), { roughness: 0.3, metalness: 0.2 })); cowl.position.set(x, yt + 0.25 * s, 0);
+    const band = add(new T.BoxGeometry(0.43 * s, 0.07 * s, 0.35 * s), M(new T.Color(cw[1]))); band.position.set(x, yt + 0.1 * s, 0);
+    const leg = add(new T.BoxGeometry(0.12, yt + 0.25, 0.1), M(0x2a2a2a)); leg.position.set(x + 0.02, (yt - 0.25) / 2, 0);
+    const fin = add(new T.BoxGeometry(0.3, 0.05, 0.12), M(0x2a2a2a)); fin.position.set(x + 0.05, -0.22, 0); }
+  G.position.y = Math.max(0.05, -bot(0.5) * 0.65);   // galleggia: si vede un po' dell'opera viva
+  return G;
+}
+// confronta modelli: due o tre barche del catalogo (o la tua) fianco a fianco
+function mbCompare(){
+  const mine = mbBoatNow(), opts = BOAT_CAT.map(r => r[0] + " · " + r[1]);
+  const pick = [mine ? "★ La mia barca" : "", "", ""];
+  const row = (x, i) => `<div class="field"><label>${i + 1}ª barca</label><input list="mbCmpL" data-mbc="${i}" value="${esc(x)}" placeholder="Scrivi marca o modello"></div>`;
+  openSheet(`<h3>⚖️ Confronta modelli</h3><p class="muted" style="margin-top:-4px">Scegli due o tre barche: misure, peso e motore massimo dal catalogo (valori indicativi).</p>
+    <datalist id="mbCmpL">${mine ? `<option value="★ La mia barca">` : ""}${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
+    ${pick.map(row).join("")}<div id="mbCmpT"></div><button class="btn ghost" onclick="closeSheet()" style="margin-top:10px">Chiudi</button>`, "light");
+  const boatOf = v => { if (!v) return null; if (/La mia barca/.test(v) && mine) return { n: mine.name || mine.model || "La mia barca", b: mine, loa: mine.loa, beam: mine.beam, w: mine.weight, dr: mine.hullDraft, air: mine.airDraft, hp: mine.hp };
+    const r = BOAT_CAT.find(x => x[0] + " · " + x[1] === v) || BOAT_CAT.find(x => norm(x[0] + " " + x[1]).includes(norm(v))); if (!r) return null;
+    const cat = BB_TYPE2CAT[r[2]] || "Pilotine e Cabinati", dc = BB_DEF_COL[(BB_CATS[cat] || {}).k] || BB_DEF_COL.cofano;
+    return { n: r[1], br: r[0], b: { bbCat: cat, model: r[1], bbBrand: r[0], colorHull: dc[0], colorStripe: dc[1], colorDeck: dc[2], engType: r[8] ? "Fuoribordo" : "Nessuno (remi o vela)", hp: r[8] || "" }, loa: r[3], beam: r[4], w: r[5], dr: r[6], air: r[7], hp: r[8] }; };
+  const paint = () => { const B = [...document.querySelectorAll("[data-mbc]")].map(i => boatOf(i.value.trim())).filter(Boolean);
+    if (B.length < 2){ $("#mbCmpT").innerHTML = `<p class="muted">Scegli almeno due barche.</p>`; return; }
+    const f = v => v ? String(v).replace(".", ",") : "—", best = (key, hi) => { const v = B.map(x => +x[key] || 0).filter(Boolean); return v.length ? (hi ? Math.max(...v) : Math.min(...v)) : null; };
+    const R = [["Lunghezza", "loa", " m", 1], ["Larghezza", "beam", " m", 1], ["Peso", "w", " kg", 0], ["Pescaggio", "dr", " cm", 0], ["Altezza sull'acqua", "air", " cm", 0], ["Motore max", "hp", " CV", 1]];
+    $("#mbCmpT").innerHTML = `<div class="mbCmp" style="grid-template-columns:96px repeat(${B.length},1fr)"><span></span>${B.map(x => `<div class="mbCh"><i>${bbSvg(x.b)}</i><b>${esc(x.n)}</b><small>${esc(x.br || "")}</small></div>`).join("")}
+      ${R.map(([n, k2, u, hi]) => { const bv = best(k2, hi); return `<span class="mbRl">${n}</span>${B.map(x => `<em class="${bv && +x[k2] === bv ? "best" : ""}">${x[k2] ? f(x[k2]) + u : "—"}</em>`).join("")}`; }).join("")}</div>
+      <p class="muted" style="font-size:11.5px">In verde il valore più grande (lunghezza, larghezza, motore) o più piccolo (peso, pescaggio, altezza: passa meglio nei rii).</p>`; };
+  document.querySelectorAll("[data-mbc]").forEach(i => i.addEventListener("change", paint)); document.querySelectorAll("[data-mbc]").forEach(i => i.addEventListener("input", () => { if (BOAT_CAT.some(r => r[0] + " · " + r[1] === i.value)) paint(); }));
+  paint();
+}
