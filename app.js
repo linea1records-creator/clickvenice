@@ -15147,7 +15147,7 @@ function mbLabelTex(T, txt, sub, col){
 }
 // Yamaha F40/F70. Origine = punto di attacco sullo specchio (davanti alla staffa, in alto); il motore va verso -x (poppa)
 function mbYamaha(T, hp){
-  const s = hp >= 60 ? 1 : hp >= 50 ? 0.95 : 0.88, G = new T.Group(), env = MB.env;
+  const s = (hp >= 60 ? 1 : hp >= 50 ? 0.95 : 0.88) * 1.2, G = new T.Group(), env = MB.env;
   const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.35, metalness: 0.15, envMap: env }, o || {}));
   const cowl = M(0x2a2d31, { roughness: 0.25, metalness: 0.35 }), low = M(0x3a3e44, { roughness: 0.4 }), blk = M(0x15171a, { roughness: 0.55 }), alu = M(0xc3c8cd, { roughness: 0.22, metalness: 0.9 }), chrome = M(0xe8ecef, { roughness: 0.08, metalness: 1 });
   const add = (geo, mat, x, y, z, P) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; (P || G).add(m); return m; };
@@ -15227,7 +15227,10 @@ function mbMT(T, b){
     add(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 140, 0.022, 10, false), gel(strC, { roughness: 0.35, clearcoat: 0.4 })); });
   // specchio di poppa (leggermente inclinato) con i due oblò cromati
   const s0 = SC[0], tr = new T.Shape(); const tp = [[0, s0.y0], [s0.xa, s0.ya], [s0.xa + 0.032, s0.ya + 0.002], [s0.hc, s0.yc], [s0.hc + 0.04, s0.yc - 0.006], [s0.w, s0.yS - 0.04], [s0.w - 0.012, s0.yS + 0.012], [s0.w - 0.09, s0.yS + 0.018]];
+  // incavo al centro dello specchio dove sta il motore (pozzetto di poppa)
+  const tTop = s0.yS + 0.018, NW = 0.3, ND = 0.22, yW = tTop - ND;
   tr.moveTo(-tp[tp.length - 1][0], tp[tp.length - 1][1]); tp.slice().reverse().forEach(p => tr.lineTo(-p[0], p[1])); tp.forEach(p => tr.lineTo(p[0], p[1]));
+  tr.lineTo(NW, tTop); tr.lineTo(NW, yW); tr.lineTo(-NW, yW); tr.lineTo(-NW, tTop);
   const trm = add(new T.ShapeGeometry(tr, 8), gel(hullC)); trm.rotation.y = -Math.PI / 2; trm.position.x = X(0) - 0.001;
   [1, -1].forEach(sd => { const r = add(new T.TorusGeometry(0.035, 0.009, 10, 24), chrome, X(0) - 0.01, s0.yc + 0.1, sd * (s0.w - 0.22)); r.rotation.y = Math.PI / 2;
     add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), black, X(0) - 0.006, s0.yc + 0.1, sd * (s0.w - 0.22)); });
@@ -15242,31 +15245,27 @@ function mbMT(T, b){
   // paratia del cofano con il pannello delle casse (come nelle foto) e la timoneria a dritta
   const bh = new T.Shape(); bh.moveTo(-wD, fy); bh.lineTo(wD, fy); bh.lineTo(wD, yD); bh.quadraticCurveTo(0, yD + 0.14, -wD, yD); bh.lineTo(-wD, fy);
   const bhm = add(new T.ShapeGeometry(bh, 12), white); bhm.rotation.y = Math.PI / 2; bhm.position.x = X(tD);
-  const pnl = new T.Mesh(new T.BoxGeometry(0.012, 0.2, 0.62), gel(strC, { roughness: 0.3 })); pnl.position.set(X(tD) - 0.008, yD - 0.13, 0); G.add(pnl);
-  const pin = new T.Mesh(new T.BoxGeometry(0.012, 0.16, 0.56), black); pin.position.set(X(tD) - 0.014, yD - 0.13, 0); G.add(pin);
-  [[0, 0.065], [-0.17, 0.045], [0.17, 0.045]].forEach(([z, r]) => { const sp = add(new T.CylinderGeometry(r, r, 0.01, 28).rotateZ(Math.PI / 2), M(0x0b0c0e, { roughness: 0.8 }), X(tD) - 0.022, yD - 0.13, z);
-    add(new T.TorusGeometry(r, 0.006, 8, 28).rotateY(Math.PI / 2), chrome, X(tD) - 0.026, yD - 0.13, z); add(new T.SphereGeometry(r * 0.28, 12, 8), M(0x2b2e33, { metalness: 0.5, roughness: 0.3 }), X(tD) - 0.026, yD - 0.13, z).scale.set(0.5, 1, 1); });
-  const sw = add(new T.TorusGeometry(0.16, 0.014, 10, 36), black, X(tD) - 0.12, yD - 0.06, -(wD - 0.32)); sw.rotation.y = Math.PI / 2; sw.rotation.x = 0; sw.rotation.z = 0.35;
-  add(new T.CylinderGeometry(0.022, 0.022, 0.12, 12).rotateZ(Math.PI / 2 - 0.35), chrome, X(tD) - 0.06, yD - 0.04, -(wD - 0.32));
-  add(new T.BoxGeometry(0.06, 0.1, 0.07), black, X(tD) - 0.05, yD - 0.02, -(wD - 0.08)); add(new T.CylinderGeometry(0.012, 0.012, 0.14, 10), chrome, X(tD) - 0.08, yD + 0.06, -(wD - 0.08)).rotation.z = 0.5;
-  // panca di poppa e chiusura del gavone del motore
-  const bt0 = 0.04, bt1 = 0.17, bw = Math.min(hb(bt0), hb(bt1)) - 0.16;
-  add(new T.BoxGeometry(X(bt1) - X(bt0), 0.36, bw * 2), white, (X(bt0) + X(bt1)) / 2, fy + 0.18, 0);
-  add(new T.BoxGeometry(X(bt1) - X(bt0) - 0.02, 0.06, bw * 2 - 0.02), M(0xe9eaec, { roughness: 0.7 }), (X(bt0) + X(bt1)) / 2, fy + 0.39, 0);
-  add(new T.BoxGeometry(X(bt0) - X(0) + 0.01, ys(0.02) - fy, (hb(0) - 0.09) * 2), white, (X(0) + X(bt0)) / 2, (ys(0.02) + fy) / 2 + 0.005, 0);
-  // gallocce, tientibene inox a poppa, galloccia e luce di prua, targhetta ovale
+  // sportello delle casse (grande: quasi tutta la paratia) con le tre casse; niente volante (i cofani si guidano a barra)
+  const py = Math.max(fy + 0.24, yD - 0.25);
+  const pnl = new T.Mesh(new T.BoxGeometry(0.012, 0.4, Math.min(1.24, wD * 2 - 0.12)), gel(strC, { roughness: 0.3 })); pnl.position.set(X(tD) - 0.008, py, 0); G.add(pnl);
+  const pin = new T.Mesh(new T.BoxGeometry(0.012, 0.32, Math.min(1.12, wD * 2 - 0.24)), black); pin.position.set(X(tD) - 0.014, py, 0); G.add(pin);
+  [[0, 0.13], [-0.34, 0.09], [0.34, 0.09]].forEach(([z, r]) => { add(new T.CylinderGeometry(r, r, 0.01, 32).rotateZ(Math.PI / 2), M(0x0b0c0e, { roughness: 0.8 }), X(tD) - 0.022, py, z);
+    add(new T.TorusGeometry(r, 0.009, 8, 32).rotateY(Math.PI / 2), chrome, X(tD) - 0.026, py, z); add(new T.SphereGeometry(r * 0.28, 14, 10), M(0x2b2e33, { metalness: 0.5, roughness: 0.3 }), X(tD) - 0.026, py, z).scale.set(0.5, 1, 1); });
+  // pozzetto di poppa: il vano del motore dietro una paratia, con il fondo all'altezza dell'incavo dello specchio
+  const tw = 0.11, iw = (Math.min(hb(0), hb(tw)) - 0.1) * 2;
+  add(new T.BoxGeometry(X(tw) - X(0), 0.03, iw), white, (X(0) + X(tw)) / 2, yW - 0.015, 0);
+  add(new T.BoxGeometry(0.03, ys(tw) - fy - 0.02, iw), white, X(tw), (ys(tw) + fy) / 2 - 0.01, 0);
+  add(new T.BoxGeometry(0.035, 0.035, iw), white, X(tw), ys(tw) - 0.02, 0);
+  // gallocce, galloccia e luce di prua, targhetta ovale
   [1, -1].forEach(sd => {
     [0.07, 0.46].forEach(t => { const cl = add(new T.CapsuleGeometry(0.012, 0.12, 4, 10).rotateZ(Math.PI / 2), chrome, X(t), ys(t) + 0.06, sd * (hb(t) - 0.045));
       add(new T.CylinderGeometry(0.012, 0.016, 0.04, 10), chrome, X(t), ys(t) + 0.035, sd * (hb(t) - 0.045)); });
-    const rp = [0.05, 0.2, 0.34].map(t => new T.Vector3(X(t), ys(t) + 0.12, sd * (hb(t) - 0.05)));
-    add(new T.TubeGeometry(new T.CatmullRomCurve3(rp), 30, 0.012, 8, false), chrome);
-    [0.05, 0.34].forEach(t => add(new T.CylinderGeometry(0.011, 0.011, 0.11, 8), chrome, X(t), ys(t) + 0.07, sd * (hb(t) - 0.05)));
     const bd = add(new T.CylinderGeometry(0.07, 0.07, 0.01, 28).rotateX(Math.PI / 2), chrome, X(0.82), ys(0.82) - 0.13, sd * (hb(0.82) + 0.004)); bd.scale.set(1.7, 0.5, 1);
     bd.lookAt(X(0.82), ys(0.82) - 0.13, sd * 10); bd.scale.set(1.7, 0.5, 1); });
   add(new T.CapsuleGeometry(0.012, 0.1, 4, 10).rotateZ(Math.PI / 2), chrome, X(0.9), ys(0.9) + 0.1, 0);
   add(new T.CylinderGeometry(0.02, 0.025, 0.05, 12), M(0xffffff, { emissive: 0x444444 }), X(0.96), ys(0.96) + 0.1, 0);
   // power lift (jack plate) nero a poppa: piastra forata, guide e cilindro idraulico
-  const hasPL = P.pl !== false, plX = X(0), plY = ys(0) + 0.02;
+  const hasPL = P.pl !== false, plX = X(0), plY = yW + 0.02;
   let mount = new T.Vector3(plX, plY, 0);
   if (hasPL){
     const al = M(0x101113, { roughness: 0.35, metalness: 0.6, side: T.FrontSide });
