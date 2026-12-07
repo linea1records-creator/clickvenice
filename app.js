@@ -3994,7 +3994,7 @@ function loadGraph(){
           prev = n;
         }
       });
-      bridgeCanals();
+      bridgeCanals(); passaggi();
     }
     G.canals = G.la.length;
     // 2) tragitti abituali del lavoro: preferiti rispetto agli altri canali
@@ -4032,6 +4032,19 @@ function addTrack(pts){
     if (nb) gEdge(n, nb.n, 1, -1, 0);
     prev = n;
   });
+}
+/* passaggi indicati da chi va in barca: sempre aperti al calcolo (niente regole ZTL/rii), uniti ai canali vicini.
+   Sotto i due Ponti della Libertà (ferrovia e strada), dal Canale de le Sacche allo scalo fluviale e al Tronchetto:
+   chi arriva dalle Fondamente Nove non deve passare per il Canale di Cannaregio e le Guglie. */
+const PASSAGGI = [
+  { n: "Sotto i Ponti della Libertà", f: 0.9, pts: [[45.447662, 12.317618], [45.446727, 12.31794], [45.446257, 12.317354], [45.445826, 12.316736], [45.445407, 12.316358], [45.445036, 12.316232],
+    [45.444811, 12.316407], [45.444537, 12.316586], [45.444391, 12.31672], [45.444241, 12.316725], [45.443616, 12.316045], [45.443193, 12.315537], [45.443176, 12.315313], [45.443152, 12.315007],
+    [45.443142, 12.314886], [45.442771, 12.314671], [45.442478, 12.314756], [45.442324, 12.314992], [45.441996, 12.314699], [45.441743, 12.314356], [45.44145, 12.313978], [45.441356, 12.313246], [45.441277, 12.312023]] },
+];
+function passaggi(){
+  PASSAGGI.forEach(P => { let prev = -1;
+    P.pts.forEach(([la, lo], j) => { const nb = gNear(la, lo, 6); const n = nb ? nb.n : gAdd(la, lo);
+      G.lag.add(n); if (prev >= 0 && prev !== n) gEdge(prev, n, P.f, -1, 0); prev = n; }); });
 }
 // unisce i pezzi di rete separati (laguna aperta, bacini) con tratti brevi, penalizzati
 function bridgeCanals(){
