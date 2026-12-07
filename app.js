@@ -4361,13 +4361,13 @@ function nearestShoreWater(lat, lng, maxM){
    Sopra si cerca la strada più corta che resta in acqua, a distanza da rive e bricole e fuori dalle secche,
    nel corridoio attorno alla rotta dei canali; poi la si tende come un filo (linee dritte dove si vede).
    ========================================================= */
-const AQ = new Map(), AQ_WAIT = new Map(), AQ_N = 16384 * 512;
+const AQ = new Map(), AQ_WAIT = new Map(), AQ_N = 16384 * 512; let AQ_V = store.get("ln_aqv", 0);   // AQ_V: cambia quando Trops salva modifiche (niente copie vecchie)
 const aqPx = (lat, lng) => { const r = lat * Math.PI / 180; return [(lng + 180) / 360 * AQ_N, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * AQ_N]; };
 const aqLL = (x, y) => { const n = Math.PI - 2 * Math.PI * y / AQ_N; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), x / AQ_N * 360 - 180]; };
 async function aqLoad(tx, ty){
   const k = tx + "/" + ty; if (AQ.has(k)) return; if (AQ_WAIT.has(k)) return AQ_WAIT.get(k);
   const p = (async () => { try{
-    const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty, {}, 30000).then(r => r.json()); if (!j || !j.b) return;
+    const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty + (AQ_V ? "&v=" + AQ_V : ""), {}, 30000).then(r => r.json()); if (!j || !j.b) return;
     const bin = Uint8Array.from(atob(j.b), c => c.charCodeAt(0));
     const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
     if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
@@ -10608,6 +10608,7 @@ async function admEditList(){
   if ($("#admList")) $("#admList").onclick = () => { $("#setPanel").classList.add("hidden"); admEditList(); };
   if ($("#admTes")) $("#admTes").onclick = () => { haptic(); $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); tesAddPick(); };
   if ($("#admBle")) $("#admBle").onclick = () => { haptic(); if (!isTropss()) return; window.open("strumenti-ble.html", "_blank"); };
+  if ($("#admAcqua")) $("#admAcqua").onclick = () => { haptic(); if (!isTropss()) return; $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); aqeOpen(); };
   if ($("#admHid")) $("#admHid").onclick = () => { $("#setPanel").classList.add("hidden"); hiddenSheet(); }; })();
 // tocco in modalità nascondi: cosa c'è sotto il dito?
 let ADM_F = null;
@@ -14372,4 +14373,115 @@ function bzPaint(mode, slot, pid){
       tl.addEventListener("pointerdown", pick); tl.addEventListener("pointermove", e => { if (e.buttons) pick(e); }); show(0); }
   };
   fsSwap(html, wire);
+}
+
+
+/* =========================================================
+   TROPS: EDITOR DELLA MAPPA DELL'ACQUA (quella usata dalle rotte)
+   Celle da ~3,4 m. Togli (rosso) = di lì non si passa, Aggiungi (verde) = acqua che le carte non hanno, Gomma = come le carte.
+   Pennello (trascini) o Lasso (disegni un contorno e si riempie tutto). Le modifiche si salvano sul server, tessera per tessera.
+   ========================================================= */
+const AQE = { on: false, T: new Map(), tool: "k", mode: "pen", r: 3, undo: [], dirty: new Set(), cv: null, g: null, lasso: null, stroke: null, raf: 0 };
+async function aqUnz(b){ if (!b) return new Uint8Array(32768); const u = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const r = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()); return r.length === 32768 ? r : new Uint8Array(32768); }
+async function aqGz(u){ const z = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()); let s = ""; for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode.apply(null, z.subarray(i, i + 8192)); return btoa(s); }
+async function aqeLoad(tx, ty){
+  const k = tx + "/" + ty; if (AQE.T.has(k)) return; AQE.T.set(k, null);
+  try{ const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?edit=1&x=" + tx + "&y=" + ty, { cache: "no-store" }, 30000).then(r => r.json());
+    if (!j || !j.w){ AQE.T.delete(k); return; }
+    const t = { x: tx, y: ty, w: await aqUnz(j.w), k: await aqUnz(j.k), o: await aqUnz(j.o), cv: document.createElement("canvas"), stale: true };
+    t.cv.width = t.cv.height = 512; AQE.T.set(k, t); aqeDraw();
+  }catch(e){ AQE.T.delete(k); }
+}
+function aqeRender(t){
+  const g = t.cv.getContext("2d"), im = g.createImageData(512, 512), D = im.data;
+  for (let n = 0; n < 262144; n++){ const b = n >> 3, m = 1 << (n & 7), o = n * 4;
+    if (t.k[b] & m){ D[o] = 230; D[o + 1] = 30; D[o + 2] = 40; D[o + 3] = 165; }
+    else if (t.o[b] & m){ D[o] = 0; D[o + 1] = 200; D[o + 2] = 90; D[o + 3] = 160; }
+    else if (t.w[b] & m){ D[o] = 0; D[o + 1] = 120; D[o + 2] = 255; D[o + 3] = 70; } }
+  g.putImageData(im, 0, 0); t.stale = false;
+}
+function aqeDraw(){
+  if (!AQE.on || !map) return; cancelAnimationFrame(AQE.raf);
+  AQE.raf = requestAnimationFrame(() => {
+    const cv = AQE.cv, dpr = devicePixelRatio || 1, el = map.getContainer(), W = el.clientWidth, H = el.clientHeight;
+    if (cv.width !== W * dpr || cv.height !== H * dpr){ cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; }
+    const g = AQE.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
+    const z = map.getZoom(); $("#aqeHint").textContent = z < 14 ? "Avvicinati di più per vedere le celle" : "Blu: acqua delle carte · Rosso: tolta · Verde: aggiunta";
+    if (z < 13) return;
+    const b = map.getBounds(), [x0, y0] = aqPx(b.getNorth(), b.getWest()), [x1, y1] = aqPx(b.getSouth(), b.getEast());
+    const tx0 = Math.floor(x0 / 512), tx1 = Math.floor(x1 / 512), ty0 = Math.floor(y0 / 512), ty1 = Math.floor(y1 / 512);
+    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 40) return;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++){
+      const k = tx + "/" + ty; if (!AQE.T.has(k)){ aqeLoad(tx, ty); continue; } const t = AQE.T.get(k); if (!t) continue; if (t.stale) aqeRender(t);
+      const [la0, lo0] = aqLL(tx * 512, ty * 512), [la1, lo1] = aqLL(tx * 512 + 512, ty * 512 + 512), a = map.project([lo0, la0]), c = map.project([lo1, la1]);
+      g.drawImage(t.cv, a.x, a.y, c.x - a.x, c.y - a.y); }
+    if (AQE.lasso && AQE.lasso.length > 1){ g.beginPath(); AQE.lasso.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+      g.fillStyle = AQE.tool === "k" ? "rgba(230,30,40,.25)" : AQE.tool === "o" ? "rgba(0,200,90,.25)" : "rgba(255,255,255,.3)"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#111"; g.stroke(); }
+    $("#aqeSave").textContent = "💾 Salva" + (AQE.dirty.size ? " (" + AQE.dirty.size + ")" : "");
+  });
+}
+// una cella: prima di cambiarla si salva lo stato della tessera per "Annulla"
+function aqeSet(gx, gy){
+  const k = (gx >> 9) + "/" + (gy >> 9), t = AQE.T.get(k); if (!t) return;
+  if (AQE.stroke && !AQE.stroke.has(k)) AQE.stroke.set(k, { k: t.k.slice(), o: t.o.slice() });
+  const n = (gy & 511) * 512 + (gx & 511), b = n >> 3, m = 1 << (n & 7);
+  if (AQE.tool === "k"){ t.k[b] |= m; t.o[b] &= ~m; } else if (AQE.tool === "o"){ t.o[b] |= m; t.k[b] &= ~m; } else { t.k[b] &= ~m; t.o[b] &= ~m; }
+  t.stale = true; AQE.dirty.add(k);
+}
+function aqeDot(gx, gy){ const r = AQE.r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) aqeSet(Math.round(gx) + dx, Math.round(gy) + dy); }
+const aqeGP = e => { const rc = map.getContainer().getBoundingClientRect(), ll = map.unproject([e.clientX - rc.left, e.clientY - rc.top]); return aqPx(ll.lat, ll.lng); };
+function aqeFill(poly){
+  const P = poly.map(p => { const ll = map.unproject(p); return aqPx(ll.lat, ll.lng); });
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; P.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  if ((x1 - x0) * (y1 - y0) > 4e6) return toast("Zona troppo grande: falla in più pezzi");
+  for (let y = Math.floor(y0); y <= y1; y++){ const yy = y + 0.5, xs = [];   // riempimento a righe del contorno
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[j], b = P[i]; if ((a[1] > yy) !== (b[1] > yy)) xs.push(a[0] + (yy - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+    xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k] - 0.5); x <= Math.floor(xs[k + 1] - 0.5); x++) aqeSet(x, y); }
+}
+function aqeOpen(){
+  if (AQE.on) return; AQE.on = true; try{ setFollow(false); setFirstPerson(false); }catch(e){}
+  map.easeTo({ pitch: 0, bearing: 0, zoom: Math.max(map.getZoom(), 16), duration: 500 }); try{ map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); }catch(e){}
+  const cv = document.createElement("canvas"); cv.id = "aqeCv"; map.getContainer().appendChild(cv); AQE.cv = cv; AQE.g = cv.getContext("2d");
+  const bar = document.createElement("div"); bar.id = "aqeBar";
+  bar.innerHTML = `<div class="aqeR"><button data-am="move">✋ Muovi</button><button data-am="pen">🖌 Pennello</button><button data-am="lasso">➰ Lasso</button><button id="aqeX">✕</button></div>
+    <div class="aqeR"><button data-at="k">⛔ Togli</button><button data-at="o">✅ Aggiungi</button><button data-at="e">🧽 Gomma</button></div>
+    <div class="aqeR"><span>Pennello</span><input id="aqeSz" type="range" min="0" max="25" value="${AQE.r}"><b id="aqeSzL"></b><button id="aqeUndo">↶</button><button id="aqeSave">💾 Salva</button></div>
+    <div id="aqeHint"></div>`;
+  document.body.appendChild(bar);
+  const paint = () => { bar.querySelectorAll("[data-am]").forEach(b => b.classList.toggle("on", b.dataset.am === AQE.mode)); bar.querySelectorAll("[data-at]").forEach(b => b.classList.toggle("on", b.dataset.at === AQE.tool));
+    $("#aqeSzL").textContent = Math.round((AQE.r * 2 + 1) * 3.4) + " m"; cv.style.pointerEvents = AQE.mode === "move" ? "none" : "auto";
+    try{ AQE.mode === "move" ? map.dragPan.enable() : map.dragPan.disable(); }catch(e){} };
+  bar.querySelectorAll("[data-am]").forEach(b => b.onclick = () => { AQE.mode = b.dataset.am; paint(); });
+  bar.querySelectorAll("[data-at]").forEach(b => b.onclick = () => { AQE.tool = b.dataset.at; paint(); });
+  $("#aqeSz").oninput = e => { AQE.r = +e.target.value; paint(); };
+  $("#aqeUndo").onclick = () => { const u = AQE.undo.pop(); if (!u) return toast("Niente da annullare"); u.forEach((v, k) => { const t = AQE.T.get(k); if (t){ t.k = v.k; t.o = v.o; t.stale = true; AQE.dirty.add(k); } }); aqeDraw(); };
+  $("#aqeSave").onclick = aqeSave;
+  $("#aqeX").onclick = () => { if (AQE.dirty.size && !AQE.warned){ AQE.warned = true; return toast("Ci sono modifiche non salvate: tocca ✕ di nuovo per uscire senza salvare"); } aqeClose(); };
+  // dita sul disegno: un dito disegna; due dita = muovi/zoom (si passa la mano alla mappa)
+  let pid = null, last = null;
+  cv.addEventListener("pointerdown", e => { if (pid !== null){ AQE.stroke = null; pid = null; AQE.lasso = null; return; } pid = e.pointerId; cv.setPointerCapture(pid);
+    AQE.stroke = new Map(); if (AQE.mode === "lasso"){ const rc = cv.getBoundingClientRect(); AQE.lasso = [[e.clientX - rc.left, e.clientY - rc.top]]; } else { last = aqeGP(e); aqeDot(last[0], last[1]); } aqeDraw(); });
+  cv.addEventListener("pointermove", e => { if (e.pointerId !== pid) return;
+    if (AQE.mode === "lasso"){ const rc = cv.getBoundingClientRect(); AQE.lasso.push([e.clientX - rc.left, e.clientY - rc.top]); }
+    else { const p = aqeGP(e), n = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / Math.max(1, AQE.r))); for (let i = 1; i <= n; i++) aqeDot(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n); last = p; }
+    aqeDraw(); });
+  const up = e => { if (e.pointerId !== pid) return; pid = null;
+    if (AQE.mode === "lasso" && AQE.lasso && AQE.lasso.length > 2) aqeFill(AQE.lasso); AQE.lasso = null;
+    if (AQE.stroke && AQE.stroke.size){ AQE.undo.push(AQE.stroke); if (AQE.undo.length > 30) AQE.undo.shift(); } AQE.stroke = null; AQE.warned = false; aqeDraw(); };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  map.on("move", aqeDraw); paint(); aqeDraw();
+}
+async function aqeSave(){
+  if (!AQE.dirty.size) return toast("Niente da salvare");
+  const ks = [...AQE.dirty]; let ok = 0; $("#aqeSave").textContent = "Salvo…";
+  for (const k of ks){ const t = AQE.T.get(k); if (!t) continue;
+    try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ x: t.x, y: t.y, token: TOKEN, k: t.k.some(v => v) ? await aqGz(t.k) : "", o: t.o.some(v => v) ? await aqGz(t.o) : "" }) }, 30000);
+      if (r.ok){ ok++; AQE.dirty.delete(k); AQ.delete(k); } else { const j = await r.json().catch(() => ({})); toast("Non salvato: " + (j.errore || r.status)); break; } }catch(e){ toast("Non salvato: manca la connessione"); break; } }
+  if (ok){ AQ_V = Date.now(); store.set("ln_aqv", AQ_V); } aqeDraw(); if (ok) toast("Salvato ✓ " + ok + (ok === 1 ? " zona" : " zone") + " · le rotte usano già le modifiche");
+}
+function aqeClose(){
+  AQE.on = false; map.off("move", aqeDraw); try{ map.dragPan.enable(); map.dragRotate.enable(); map.touchZoomRotate.enableRotation(); }catch(e){}
+  if (AQE.cv) AQE.cv.remove(); const b = $("#aqeBar"); if (b) b.remove(); AQE.cv = null; AQE.dirty.clear(); AQE.T.clear(); AQE.undo = [];
 }

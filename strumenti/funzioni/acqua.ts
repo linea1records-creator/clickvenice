@@ -1,11 +1,13 @@
 // acqua: dov'è l'acqua, tessera per tessera (z14, come la mappa), per il calcolo delle rotte.
-// GET ?x=8754&y=5850  →  { x, y, s: 512, b: base64(gzip(bit 1 = acqua, righe dall'alto)) }
-// GET ?info=1          →  dati di prova su una tessera
+// GET ?x=8754&y=5850  →  { x, y, s: 512, b: base64(gzip(bit 1 = acqua, righe dall'alto)) }  (acqua delle carte, con le modifiche a mano)
+// GET ?x=..&y=..&ascii=1 → vista di prova 64x64
+// GET ?x=..&y=..&edit=1  → { w: acqua delle carte, k: celle tolte a mano, o: celle aggiunte a mano } (base64 gzip)
+// POST { x, y, token, k, o } → salva le modifiche a mano (solo Trops). Alle rotte va (acqua | aggiunte) e non tolte.
 // Le tessere vengono dalla mappa OpenFreeMap (layer "water" di OpenMapTiles, dati OpenStreetMap): si disegnano una volta e si tengono in data_cache.
 import { VectorTile } from "npm:@mapbox/vector-tile@2.0.3";
 import Pbf from "npm:pbf@4.0.1";
 
-const H = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" };
+const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Content-Type": "application/json", "Cache-Control": "public, max-age=300" };
 const S = 512, Z = 14;
 const URL0 = Deno.env.get("SUPABASE_URL")!, KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const DB = { apikey: KEY, Authorization: "Bearer " + KEY };
@@ -19,6 +21,13 @@ async function tileUrl(){
 const b64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 async function gzip(u: Uint8Array){ const cs = new Blob([u]).stream().pipeThrough(new CompressionStream("gzip")); return new Uint8Array(await new Response(cs).arrayBuffer()); }
 
+async function gunzip(b: string){ const u = Uint8Array.from(atob(b), c => c.charCodeAt(0)); return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()); }
+async function getPack(key: string){ const c = await (await fetch(`${URL0}/rest/v1/data_cache?key=eq.${key}&select=pack`, { headers: DB })).json(); return c && c[0] ? c[0].pack : null; }
+async function putPack(key: string, pack: unknown){ await fetch(`${URL0}/rest/v1/data_cache`, { method: "POST", headers: { ...DB, "content-type": "application/json", Prefer: "resolution=merge-duplicates" },
+  body: JSON.stringify({ key, pack, updated_at: new Date().toISOString() }) }); }
+// acqua delle carte (dalla cache o costruita)
+async function base(x: number, y: number){ const key = `acqua14_${x}_${y}`; const p = await getPack(key); if (p && p.b) return p.b;
+  const t = await build(x, y); await putPack(key, { b: t.b, v: 1 }); return t.b; }
 async function build(x: number, y: number){
   const url = (await tileUrl()).replace("{z}", String(Z)).replace("{x}", String(x)).replace("{y}", String(y));
   const r = await fetch(url); if (!r.ok) throw new Error("tessera " + r.status);
@@ -45,21 +54,28 @@ async function build(x: number, y: number){
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: { ...H, "Access-Control-Allow-Headers": "*" } });
-  const q = new URL(req.url).searchParams, x = +(q.get("x") || 0), y = +(q.get("y") || 0);
-  if (!(x > 8700 && x < 8800 && y > 5800 && y < 5900)) return new Response(JSON.stringify({ errore: "fuori zona" }), { status: 400, headers: H });   // solo la laguna di Venezia
-  const key = `acqua14_${x}_${y}`;
+  if (req.method === "OPTIONS") return new Response("ok", { headers: H });
+  const json = (o: unknown, st = 200) => new Response(JSON.stringify(o), { status: st, headers: H });
+  const inZone = (x: number, y: number) => x > 8700 && x < 8800 && y > 5800 && y < 5900;
   try{
-    if (q.get("ascii")){ const t = await build(x, y), st = S / 64; let out = "";   // vista di prova: 64x64, # = acqua
+    if (req.method === "POST"){
+      const b = await req.json(), x = +b.x, y = +b.y;
+      if (!inZone(x, y) || typeof b.token !== "string") return json({ errore: "dati" }, 400);
+      const pr = await (await fetch(`${URL0}/rest/v1/profiles?owner_token=eq.${encodeURIComponent(b.token)}&select=clickname`, { headers: DB })).json();
+      if (!pr || !pr[0] || String(pr[0].clickname || "").toLowerCase() !== "tropss") return json({ errore: "solo Trops" }, 403);
+      await putPack(`acquaedit14_${x}_${y}`, { k: String(b.k || ""), o: String(b.o || ""), t: Date.now() });
+      return json({ ok: true });
+    }
+    const q = new URL(req.url).searchParams, x = +(q.get("x") || 0), y = +(q.get("y") || 0);
+    if (!inZone(x, y)) return json({ errore: "fuori zona" }, 400);
+    if (q.get("ascii")){ const t = await build(x, y), st = S / 64; let out = "";
       for (let r = 0; r < 64; r++){ for (let c = 0; c < 64; c++){ const n = (r * st + st / 2) * S + c * st + st / 2; out += t.bits[n >> 3] >> (n & 7) & 1 ? "~" : "#"; } out += "\n"; }
       return new Response(out, { headers: { ...H, "Content-Type": "text/plain" } }); }
-    if (!q.get("nuovo")){
-      const c = await (await fetch(`${URL0}/rest/v1/data_cache?key=eq.${key}&select=pack`, { headers: DB })).json();
-      if (c && c[0] && c[0].pack && c[0].pack.b) return new Response(JSON.stringify({ x, y, s: S, b: c[0].pack.b }), { headers: H });
-    }
-    const t = await build(x, y);
-    await fetch(`${URL0}/rest/v1/data_cache`, { method: "POST", headers: { ...DB, "content-type": "application/json", Prefer: "resolution=merge-duplicates" },
-      body: JSON.stringify({ key, pack: { b: t.b, v: 1 }, updated_at: new Date().toISOString() }) });
-    return new Response(JSON.stringify({ x, y, s: S, b: t.b, feats: t.feats }), { headers: H });
-  }catch(e){ return new Response(JSON.stringify({ errore: String(e) }), { status: 502, headers: H }); }
+    const w = await base(x, y), ed = await getPack(`acquaedit14_${x}_${y}`);
+    if (q.get("edit")) return new Response(JSON.stringify({ x, y, s: S, w, k: ed ? ed.k : "", o: ed ? ed.o : "" }), { headers: { ...H, "Cache-Control": "no-store" } });
+    if (!ed || (!ed.k && !ed.o)) return json({ x, y, s: S, b: w });
+    const W = await gunzip(w), K = ed.k ? await gunzip(ed.k) : null, O = ed.o ? await gunzip(ed.o) : null;
+    for (let i = 0; i < W.length; i++) W[i] = (W[i] | (O ? O[i] : 0)) & ~(K ? K[i] : 0);
+    return json({ x, y, s: S, b: b64(await gzip(W)), m: 1 });
+  }catch(e){ return json({ errore: String(e) }, 502); }
 });
