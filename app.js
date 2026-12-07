@@ -14655,3 +14655,127 @@ function ospSearch(q){
   Object.entries(OSP.codici).forEach(([c, v]) => v.r.forEach(r => { if (norm(r).includes(n)) out.push({ name: r, sub: "Ospedale Ss. Giovanni e Paolo · " + c, lat: v.p[0], lng: v.p[1] }); }));
   return out.slice(0, 8);
 }
+
+/* =========================================================
+   STAZIONE SANTA LUCIA IN 3D: binari veri (OpenStreetMap, con il numero di ogni binario) e treni simulati dal tabellone.
+   - binari, rotaie e marciapiedi compaiono solo da vicino; i numeri solo quando c'è posto (non si sovrappongono)
+   - partenza con binario sul tabellone: il treno è fermo al binario; all'ora di partenza (+ ritardo) parte e va verso il Ponte della Libertà
+   - arrivo con binario: il treno arriva dal ponte e si ferma al binario all'ora di arrivo (+ ritardo annunciato), poi resta qualche minuto
+   ========================================================= */
+let RAIL = null, RAIL_LOADING = false, RAIL_EV = {}, RAIL_T = 0, RAIL_ON = false;
+const RAIL_C = { lat: 45.4422, lng: 12.3185 };
+const RAIL_KX = 111320 * Math.cos(45.4422 * Math.PI / 180), RAIL_KY = 111320;
+const rxy = p => [(p[1] - RAIL_C.lng) * RAIL_KX, (p[0] - RAIL_C.lat) * RAIL_KY];
+const rll = (x, y) => [RAIL_C.lng + x / RAIL_KX, RAIL_C.lat + y / RAIL_KY];   // [lng, lat]
+// rettangoli lungo una linea (in metri), spostati di "off" a lato, larghi "w"
+function railStrip(pts, w, off){
+  const F = [];
+  for (let i = 1; i < pts.length; i++){
+    const [ax, ay] = rxy(pts[i - 1]), [bx, by] = rxy(pts[i]), dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.05) continue;
+    const nx = -dy / L, ny = dx / L, ex = dx / L * 0.15, ey = dy / L * 0.15, o1 = off - w / 2, o2 = off + w / 2;
+    F.push([rll(ax - ex + nx * o1, ay - ey + ny * o1), rll(bx + ex + nx * o1, by + ey + ny * o1), rll(bx + ex + nx * o2, by + ey + ny * o2), rll(ax - ex + nx * o2, ay - ey + ny * o2), rll(ax - ex + nx * o1, ay - ey + ny * o1)]);
+  }
+  return F;
+}
+function railPrep(){
+  Object.values(RAIL.binari).forEach(b => { b.xy = b.p.map(rxy); b.s = [0]; for (let i = 1; i < b.xy.length; i++) b.s.push(b.s[i - 1] + Math.hypot(b.xy[i][0] - b.xy[i - 1][0], b.xy[i][1] - b.xy[i - 1][1])); b.L = b.s[b.s.length - 1]; });
+}
+// punto e direzione a distanza s lungo il percorso del binario (s = 0 al fermo in stazione, cresce verso il ponte)
+function railAt(b, s){
+  s = Math.max(0, Math.min(b.L, s)); let i = 1; while (i < b.s.length - 1 && b.s[i] < s) i++;
+  const t = (s - b.s[i - 1]) / Math.max(0.001, b.s[i] - b.s[i - 1]), a = b.xy[i - 1], c = b.xy[i];
+  return [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
+}
+function railStatic(){
+  const bed = [], steel = [], plat = [], lbl = [];
+  RAIL.rotaie.forEach(l => { railStrip(l, 3.0, 0).forEach(c => bed.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [c] } }));
+    [-0.72, 0.72].forEach(o => railStrip(l, 0.22, o).forEach(c => steel.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [c] } }))); });
+  RAIL.marciapiedi.forEach(m => railStrip(m.p, 4.6, 0).forEach(c => plat.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [c] } })));
+  Object.entries(RAIL.binari).forEach(([r, b]) => [22, b.lun * 0.45, b.lun * 0.85].forEach((s, k) => { const [x, y] = railAt(b, s);
+    lbl.push({ type: "Feature", properties: { r, k }, geometry: { type: "Point", coordinates: rll(x, y) } }); }));
+  return { bed, steel, plat, lbl };
+}
+function railLayers(){
+  if (map.getSource("railBed")) return;
+  const S = railStatic(), fc = f => ({ type: "FeatureCollection", features: f });
+  map.addSource("railBed", { type: "geojson", data: fc(S.bed) }); map.addSource("railSteel", { type: "geojson", data: fc(S.steel) });
+  map.addSource("railPlat", { type: "geojson", data: fc(S.plat) }); map.addSource("railLbl", { type: "geojson", data: fc(S.lbl) });
+  map.addSource("railTrain", { type: "geojson", data: fc([]) });
+  map.addLayer({ id: "railBed", type: "fill-extrusion", source: "railBed", minzoom: 15.3, paint: { "fill-extrusion-color": "#8d8274", "fill-extrusion-height": 0.3, "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 15.3, 0, 16, 0.95] } });
+  map.addLayer({ id: "railPlat", type: "fill-extrusion", source: "railPlat", minzoom: 15.3, paint: { "fill-extrusion-color": "#d8d4cc", "fill-extrusion-height": 0.9, "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 15.3, 0, 16, 0.95] } });
+  map.addLayer({ id: "railSteel", type: "fill-extrusion", source: "railSteel", minzoom: 16.5, paint: { "fill-extrusion-color": "#4b5563", "fill-extrusion-base": 0.3, "fill-extrusion-height": 0.5 } });
+  [["railTrainA", 0.5, 2.2, "a"], ["railTrainB", 2.2, 3.9, "b"], ["railTrainR", 3.9, 4.3, "r"]].forEach(([id, lo, hi, k]) =>
+    map.addLayer({ id, type: "fill-extrusion", source: "railTrain", minzoom: 14.5, filter: ["==", ["get", "k"], k], paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": lo, "fill-extrusion-height": hi } }));
+  map.addLayer({ id: "railTrainL", type: "symbol", source: "railTrain", minzoom: 16.5, filter: ["==", ["get", "k"], "t"], layout: { "text-field": ["get", "t"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.4], "text-allow-overlap": false },
+    paint: { "text-color": "#111", "text-halo-color": "#ffd200", "text-halo-width": 2.5 } });
+  // numeri dei binari: si vedono solo quando c'è posto per tutti senza sovrapporsi (MapLibre nasconde quelli che toccano)
+  map.addLayer({ id: "railLbl", type: "symbol", source: "railLbl", minzoom: 16.3, layout: { "text-field": ["get", "r"], "text-font": ["Noto Sans Bold"], "symbol-sort-key": ["get", "k"],
+    "text-size": ["interpolate", ["linear"], ["zoom"], 16.3, 11, 18, 15, 20, 22], "text-allow-overlap": false, "text-padding": 3, "text-pitch-alignment": "viewport" },
+    paint: { "text-color": "#fff", "text-halo-color": "#0b3d91", "text-halo-width": 3.2 } });
+  map.on("click", "railTrainB", () => { const st = STZ.find(s => s.k === "treni"); if (st) openStation(st, "partenze"); });
+}
+// treni dal tabellone (arrivi e partenze), aggiornati ogni minuto mentre guardi la stazione
+async function railFetch(){
+  const now = Date.now(); if (now - RAIL_T < 60000) return; RAIL_T = now;
+  const one = async verso => { try{ const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=treni&verso=" + verso, {}, 25000).then(r => r.json()); return (j && j.corse) || []; }catch(e){ return null; } };
+  const [arr, par] = await Promise.all([one("arrivi"), one("partenze")]);
+  const toMs = ora => { const m = String(ora || "").match(/(\d{1,2}):(\d\d)/); if (!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime();
+    if (t - now > 12 * 3600e3) t -= 864e5; if (now - t > 12 * 3600e3) t += 864e5; return t; };
+  [[arr, "a"], [par, "p"]].forEach(([L, v]) => { if (!L) return; L.forEach(c => {
+    const bin = (String(c.binario || "").toUpperCase().match(/^\s*(\d{1,2}N?)/) || [])[1], t0 = toMs(c.ora), id = v + (c.treno || "") + c.ora;
+    if (c.soppresso || !bin || !RAIL.binari[bin] || t0 == null){ delete RAIL_EV[id]; return; }
+    RAIL_EV[id] = { v, bin, t: t0 + Math.max(0, +c.ritardo || 0) * 60000, cat: String(c.treno || "").split(" ")[0].toUpperCase(), nome: String(c.treno || ""), luogo: c.luogo || "", seen: now };
+  }); });
+  Object.keys(RAIL_EV).forEach(k => { const e = RAIL_EV[k]; if (now - e.t > 30 * 60000 || now - e.seen > 20 * 60000) delete RAIL_EV[k]; });
+}
+// forma dei treni: quante carrozze, quanto lunghe, colori (sotto, sopra, tetto)
+function railKind(cat){
+  if (cat === "FR" || cat === "FA") return { n: 8, l: 25, c: ["#c8102e", "#e3e6e9", "#9aa3ab"] };
+  if (cat === "ITA") return { n: 8, l: 25, c: ["#8b1b2b", "#8b1b2b", "#6b7280"] };
+  if (cat === "FB") return { n: 8, l: 26, c: ["#c8102e", "#f2f2f2", "#9aa3ab"] };
+  if (cat === "IC" || cat === "ICN") return { n: 9, l: 26, c: ["#1f4e9c", "#eceff1", "#9aa3ab"] };
+  if (cat === "EC" || cat === "EN" || cat === "NJ") return { n: 9, l: 26, c: ["#1a2a4a", "#e5e7eb", "#6b7280"] };
+  if (cat === "RV") return { n: 5, l: 27, c: ["#1b8a3a", "#f1f3f4", "#9aa3ab"] };
+  return { n: 4, l: 26, c: ["#1b8a3a", "#f1f3f4", "#9aa3ab"] };
+}
+const RAIL_STOP = 8, RAIL_V = 22, RAIL_A = 0.3;   // fermo a 8 m dal respingente; 80 km/h sul ponte; frenata/accelerazione dolce
+const railDist = tau => { const t0 = RAIL_V / RAIL_A, d0 = 0.5 * RAIL_A * t0 * t0; return tau <= 0 ? 0 : tau <= t0 ? 0.5 * RAIL_A * tau * tau : d0 + RAIL_V * (tau - t0); };
+function railFrame(){
+  const now = Date.now(), F = [], byBin = {};
+  Object.values(RAIL_EV).forEach(e => (byBin[e.bin] = byBin[e.bin] || []).push(e));
+  Object.entries(byBin).forEach(([bin, L]) => {
+    const b = RAIL.binari[bin]; L.sort((x, y) => x.t - y.t);
+    const deps = L.filter(e => e.v === "p");
+    L.forEach(e => {
+      let head;   // distanza dal fermo della prima carrozza verso la stazione
+      if (e.v === "a"){
+        const tau = (e.t - now) / 1000;
+        if (tau > 0) head = RAIL_STOP + railDist(tau);
+        else { const nd = deps.find(d => d.t > e.t); if (now - e.t > 10 * 60000 || (nd && now > nd.t - 20 * 60000)) return; head = RAIL_STOP; }
+      } else {
+        const tau = (now - e.t) / 1000, prev = L.filter(x => x.v === "a" && x.t < e.t).pop();
+        if (tau < 0){ if (-tau > 20 * 60 || (prev && now < prev.t && e.t - prev.t < 20 * 60000)) return; head = RAIL_STOP; }
+        else head = RAIL_STOP + railDist(tau);
+      }
+      const K = railKind(e.cat), len = K.n * (K.l + 0.8);
+      if (head + len > b.L) return;   // ancora (o già) oltre il ponte
+      for (let i = 0; i < K.n; i++){
+        const s1 = head + i * (K.l + 0.8), s2 = s1 + K.l, A = railAt(b, s1), B = railAt(b, s2), dx = B[0] - A[0], dy = B[1] - A[1], Ln = Math.hypot(dx, dy) || 1, nx = -dy / Ln * 1.45, ny = dx / Ln * 1.45;
+        const ring = [rll(A[0] + nx, A[1] + ny), rll(B[0] + nx, B[1] + ny), rll(B[0] - nx, B[1] - ny), rll(A[0] - nx, A[1] - ny), rll(A[0] + nx, A[1] + ny)];
+        ["a", "b", "r"].forEach((k, j) => F.push({ type: "Feature", properties: { k, c: K.c[j] }, geometry: { type: "Polygon", coordinates: [ring] } }));
+      }
+      const mid = railAt(b, head + len / 2), late = Math.round((e.t - now) / 60000);
+      F.push({ type: "Feature", properties: { k: "t", t: e.nome + (e.v === "a" ? " da " : " per ") + String(e.luogo).split(/\s+-\s+/)[0] + (e.v === "a" && head > RAIL_STOP + 1 ? " · arriva tra " + Math.max(1, late) + "'" : e.v === "p" && now < e.t ? " · parte tra " + Math.max(1, late) + "'" : "") }, geometry: { type: "Point", coordinates: rll(mid[0], mid[1]) } });
+    });
+  });
+  const src = map.getSource("railTrain"); if (src) src.setData({ type: "FeatureCollection", features: F });
+}
+async function railCheck(){
+  if (!map || !map.isStyleLoaded || !map.isStyleLoaded()) return;
+  const z = map.getZoom(), c = map.getCenter(), near = z >= 14.5 && hav(c.lat, c.lng, 45.4445, 12.3130) < 4500;
+  if (!near){ if (RAIL_ON){ RAIL_ON = false; const s = map.getSource("railTrain"); if (s) s.setData({ type: "FeatureCollection", features: [] }); } return; }
+  if (!RAIL){ if (RAIL_LOADING) return; RAIL_LOADING = true; try{ RAIL = await fetch("dati/binari.json").then(r => r.json()); railPrep(); }catch(e){ RAIL_LOADING = false; return; } }
+  try{ railLayers(); }catch(e){ console.warn("rail", e); return; }
+  RAIL_ON = true; railFetch(); railFrame();
+}
+setInterval(() => { try{ railCheck(); }catch(e){} }, 400);
