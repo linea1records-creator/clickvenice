@@ -3315,7 +3315,11 @@ function drawMan(force){
   manPend = { P: { lat: P.lat, lng: P.lng }, h: heading, t: Date.now() };
   if (map.getSource("medot")) map.getSource("medot").setData({ type: "Point", coordinates: [P.lng, P.lat] });
   manWat = onWater(P.lat, P.lng);
-  manTiltLast = planeTilt(); map.getSource("meman").setData(manFeatures(P.lat, P.lng, heading, myAvatar(), null, manTiltLast));
+  manTiltLast = planeTilt();
+  const fc = manFeatures(P.lat, P.lng, heading, myAvatar(), null, manTiltLast);
+  try{ MT3D.pos = { lat: P.lat, lng: P.lng }; MT3D.h = heading; MT3D.tilt = manTiltLast; mt3dSync(); }catch(e){}
+  if (window.MT3D && MT3D.on && manWat) fc.features = [];   // in acqua col Cofano MT: al posto dei blocchetti c'è il modello 3D vero
+  map.getSource("meman").setData(fc);
 }
 // quando la mappa ha finito di caricare ricontrollo se sei sull'acqua (la barchetta compare o sparisce)
 let manWat = null, manWatHook = false, manTiltLast = 0;
@@ -15132,12 +15136,12 @@ function mbCompare(){
 const mbIsMT = b => /cantiere mt|mardegan/i.test((b && b.bbBrand) || "") && /cofano mt|^mt\b/i.test((b && b.model) || "") || /cofano mt/i.test((b && b.model) || "");
 const mbIsYam = b => /yamaha/i.test((b && b.engBrand) || "") && (/F\s?(40|50|60|70)\b/i.test((b && b.engModel) || "") || (+b.hp >= 30 && +b.hp <= 90));
 function mbEnv(T, r){
-  if (MB.env) return MB.env;
+  if (r.__env) return (r === MB.r ? MB.env = r.__env : r.__env);   // una per ogni disegnatore (myBarca e mappa hanno contesti diversi)
   const sc = new T.Scene(), g = new T.SphereGeometry(50, 32, 16), c = [], p = g.attributes.position;
   for (let i = 0; i < p.count; i++){ const y = p.getY(i) / 50, col = new T.Color().lerpColors(new T.Color(0x23313d), new T.Color(0xdfefff), Math.max(0, Math.min(1, (y + 0.25) / 1.1))); c.push(col.r, col.g, col.b); }
   g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); sc.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
   [[20, 25, 10, 14], [-25, 18, -10, 8], [0, 30, -25, 10]].forEach(([x, y, z, s]) => { const m = new T.Mesh(new T.PlaneGeometry(s, s), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m); });
-  const pm = new T.PMREMGenerator(r); MB.env = pm.fromScene(sc, 0.03).texture; pm.dispose(); return MB.env;
+  const pm = new T.PMREMGenerator(r); r.__env = pm.fromScene(sc, 0.03).texture; pm.dispose(); if (r === MB.r) MB.env = r.__env; return r.__env;
 }
 // striscia: stazioni (x) × profili [z, y] → superficie liscia dentro, spigolo vivo ai bordi; specchiata sull'altro lato
 function mbLoft(T, xs, profs, mirror){
@@ -15461,4 +15465,40 @@ function mbSeatedMan(T, G, hand, floorY, cushC, addFn){
   seat.position.set(oy * u - 0.2 * u, (0.9 + (3.2 - 0.9 - 0.45) / 2) * u, ox * u); seat.castShadow = true; seat.userData.part = "interni"; W.add(seat);
   const cu = new T.Mesh(new T.BoxGeometry(2.6 * u, 0.45 * u, 3.8 * u), new T.MeshStandardMaterial({ color: cushC, roughness: 0.85, envMap: env }));
   cu.position.set(oy * u - 0.2 * u, (3.2 - 0.225) * u, ox * u); cu.castShadow = true; cu.userData.part = "cuscini"; W.add(cu);
+}
+
+/* ---------- il Cofano MT 3D vero anche sulla mappa (Naviga): in acqua, al posto della barchetta a blocchetti,
+   la barca di myBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
+var MT3D = { on: false, T: null, loading: false, key: "", model: null, pos: null, h: 0, tilt: 0 };
+function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; if (store.get("ln_boat_std", false)) return null; const b = activeBoat(); return b && b.bb && mbIsMT(b) ? b : null; }catch(e){ return null; } }
+function mt3dSync(){
+  const b = mt3dBoat(), want = !!b && manWat && map && map.getZoom() >= MAN_MINZ - 0.3;
+  if (!want){ if (MT3D.on){ MT3D.on = false; map.triggerRepaint(); } return; }
+  if (!MT3D.T){ if (!MT3D.loading){ MT3D.loading = true; mbThree().then(T => { MT3D.T = T; manKey = ""; drawMan(true); }).catch(() => { MT3D.loading = false; }); } return; }
+  if (!map.getLayer("mt3d")){ try{ map.addLayer(mt3dLayer()); }catch(e){ return; } }
+  if (!MT3D.r) return;   // il livello si sta preparando
+  const key = JSON.stringify(b) + JSON.stringify(avGet());
+  if (key !== MT3D.key){ const T = MT3D.T, keep = MB.env; MB.env = mbEnv(T, MT3D.r);
+    try{ if (MT3D.model){ MT3D.scene.remove(MT3D.model); MT3D.model.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+      MT3D.model = mbModel(T, b); MT3D.scene.add(MT3D.model); MT3D.key = key; }finally{ MB.env = keep; } }
+  MT3D.on = true; map.triggerRepaint();
+}
+function mt3dLayer(){
+  const T = MT3D.T;
+  return { id: "mt3d", type: "custom", renderingMode: "3d",
+    onAdd(m, gl){ MT3D.cam = new T.Camera(); MT3D.scene = new T.Scene();
+      MT3D.scene.add(new T.HemisphereLight(0xdfefff, 0x334455, 1.5)); const sun = new T.DirectionalLight(0xffffff, 2); sun.position.set(30, 80, 40); MT3D.scene.add(sun);
+      MT3D.r = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); MT3D.r.autoClear = false; MT3D.r.outputColorSpace = T.SRGBColorSpace;
+      MT3D.r.toneMapping = T.ACESFilmicToneMapping; MT3D.r.toneMappingExposure = 0.95;
+      setTimeout(() => { manKey = ""; drawMan(true); }, 0); },
+    render(gl, matrix){
+      if (!MT3D.on || !MT3D.model || !MT3D.pos || map.getZoom() < MAN_MINZ - 0.3) return;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([MT3D.pos.lng, MT3D.pos.lat], 0), k = mc.meterInMercatorCoordinateUnits() * 1.5 * Math.max(0.6, avSizes().boat / 0.4);   // un po' più grande del vero, come gli altri avatar
+      const l = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(k, -k, k))
+        .multiply(new T.Matrix4().makeRotationX(Math.PI / 2))
+        .multiply(new T.Matrix4().makeRotationY((90 - (MT3D.h || 0)) * Math.PI / 180))   // la prua (+x) verso la direzione di marcia
+        .multiply(new T.Matrix4().makeRotationZ(Math.atan(MT3D.tilt || 0)));             // planata: la prua si alza
+      MT3D.cam.projectionMatrix = new T.Matrix4().fromArray(matrix).multiply(l);
+      MT3D.r.resetState(); MT3D.r.render(MT3D.scene, MT3D.cam);
+    } };
 }
