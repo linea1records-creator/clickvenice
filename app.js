@@ -3237,6 +3237,9 @@ function seatedMan(poly, C, girl, sm, sb, av){
 const WATER_AT = new Map();
 function inRing(x, y, R){ let a = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++){ const [xi, yi] = R[i], [xj, yj] = R[j];
   if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) a = !a; } return a; }
+// vero se la mappa non ha ancora caricato i poligoni dell'acqua (allora si usa la maschera)
+function WATER_POLY_NONE(){ const t = Date.now(); if (WATER_POLY_NONE.t && t - WATER_POLY_NONE.t < 3000) return WATER_POLY_NONE.v; WATER_POLY_NONE.t = t;
+  try{ WATER_POLY_NONE.v = !map || !map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).length; }catch(e){ WATER_POLY_NONE.v = true; } return WATER_POLY_NONE.v; }
 function onWater(lat, lng){
   if (!map) return false;
   const k = lat.toFixed(4) + "," + lng.toFixed(4); if (WATER_AT.has(k)) return WATER_AT.get(k);
@@ -4404,7 +4407,8 @@ function computeRoute(from, to){
   const tp0 = toW ? null : waterSnap(to.lat, to.lng, 800, motorOk);
   let riva = toW ? null : nearestRiva(to, 350);
   if (riva && tp0 && hav(riva.lat, riva.lng, to.lat, to.lng) > tp0.d + 60) riva = null;
-  const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : ((riva && waterSnap(riva.lat, riva.lng, 80, motorOk)) || tp0);
+  const tpR = riva && waterSnap(riva.lat, riva.lng, 250, motorOk);   // la riva può essere lontana dalla linea centrale di un canale largo
+  const sp = fromW ? null : waterSnap(from.lat, from.lng, 500), tp = toW ? null : (tpR || tp0);
   const start = sp ? { lat: sp.lat, lng: sp.lng } : from, end = tp ? { lat: tp.lat, lng: tp.lng } : to;
   let pts = [[start.lat, start.lng]], names = [""], kinds = [1], spd = [null], vxf = [0];   // spd: velocità consentita sul tratto che arriva al punto (m/s); vxf: tratto con velox
   let src = "linea";
@@ -4447,6 +4451,7 @@ function computeRoute(from, to){
     }
   }
   pts.push([end.lat, end.lng]); names.push(""); kinds.push(1); spd.push(null); vxf.push(0);
+  if (tpR && tp === tpR && hav(end.lat, end.lng, riva.lat, riva.lng) > 15){ pts.push([riva.lat, riva.lng]); names.push(""); kinds.push(1); spd.push(null); vxf.push(0); }   // fino alla riva vera
   if (src !== "linea"){                       // la rotta deve restare sull'acqua: ripara i tratti che taglierebbero la terra
     const fixed = repairWater(pts);
     if (fixed.length >= pts.length){
@@ -4463,9 +4468,9 @@ function computeRoute(from, to){
     const wide = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]); if (d < 25) return false;
       const n = Math.ceil(d / 6), kx = 111320 * Math.cos(a[0] * Math.PI / 180), ux = (b[1] - a[1]) * kx / d, uy = (b[0] - a[0]) * 111320 / d;
       for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
-        for (const o of [0, 12, -12]){ const pla = la + ux * o / 111320, plo = lo - uy * o / kx;
+        for (const o of [0, 8, -8]){ const pla = la + ux * o / 111320, plo = lo - uy * o / kx;
           if (o && (t === 0 || t === n)) continue;   // agli estremi (sul canale) basta il centro
-          const w = wmAt(pla, plo); if (w === false || (w === null && !onWater(pla, plo))) return false; }
+          if (!(onWater(pla, plo) === true || (WATER_POLY_NONE() && wmAt(pla, plo) === true))) return false; }
         if (FG.ready && t % 3 === 0){ const z = fondoAt(la, lo); if (z !== null && z < 1.2 && !inTown(la, lo)) return false; } }
       return true; };
     const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
@@ -4479,7 +4484,7 @@ function computeRoute(from, to){
   }
   // niente "V" alla partenza e all'arrivo: se sei già in acqua si va dritti verso il punto della rotta che fa risparmiare di più
   if (src !== "linea" && pts.length > 2){
-    const wOk = (la, lo) => { const w = wmAt(la, lo); return w !== null ? w : onWater(la, lo); };
+    const wOk = (la, lo) => onWater(la, lo) === true || (WATER_POLY_NONE() && wmAt(la, lo) === true);
     const line = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 5)), kx = 111320 * Math.cos(a[0] * Math.PI / 180);
       const ux = d ? (b[1] - a[1]) * kx / d : 0, uy = d ? (b[0] - a[0]) * 111320 / d : 0;
       for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
