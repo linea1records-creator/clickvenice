@@ -57,7 +57,7 @@
 <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script crossorigin="anonymous" src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if(!window.maplibregl){document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"><\/script>');}</script>
-<link rel="stylesheet" href="app.css?v=5.90">
+<link rel="stylesheet" href="app.css?v=5.91">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -228,7 +228,7 @@
 
     <!-- incontra -->
     <div id="meetTop">
-      <button id="meetBack">‹ myClick</button>
+      <button id="meetBack">‹ meClick</button>
       <div id="meetModes"><button data-mm="map" class="on">🗺️ Stati</button><button data-mm="match">🔥 Click Match</button><button data-mm="video">🎥 Videochat</button></div>
       <button id="meetBanner"><span id="mbIcon">✨</span><span id="mbText"><b>Aggiorna il tuo stato</b><small>Fatti trovare da chi è in giro a Venezia</small></span><span>›</span></button>
       <button id="evBanner"><span class="evi">🎉</span><span class="evt"><b>Feste ed eventi della settimana</b><small id="evSub">Cosa succede a Venezia nei prossimi giorni</small></span><span>›</span></button>
@@ -462,7 +462,7 @@
   <!-- LA MIA BARCA -->
   <section class="view hidden" id="v-boat">
     <div class="scroll">
-      <div class="backbar" data-back="1">‹ myClick</div>
+      <div class="backbar" data-back="1">‹ meClick</div>
       <h2>La mia barca</h2>
       <p class="sub">Più dati inserisci, più l'ecoscandaglio e i percorsi sono precisi.</p>
       <div class="card">
@@ -552,7 +552,7 @@
   <!-- myBARCA: la tua barca in 3D che gira, personalizzala o confronta i modelli -->
   <section class="view hidden" id="v-mybarca" data-theme="dark">
     <div class="scroll" id="mbScroll">
-      <div class="mbHead"><h2><i>my</i>BARCA</h2><span class="mbStripes"><b></b><b></b><b></b></span></div>
+      <div class="mbHead"><h2><i>me</i>BARCA</h2><span class="mbStripes"><b></b><b></b><b></b></span></div>
       <div id="mbStage"><canvas id="mbCv"></canvas><div id="mbWait">Preparo la barca…</div>
         <div id="mbEdBar"><button id="mbEdX">✓ Fine</button><span id="mbEdHint">Tocca la barca o il motore</span><button id="mbEdBoat">Barca</button><button id="mbEdEng">Motore</button></div>
         <div id="mbPanel" class="hidden"></div></div>
@@ -580,7 +580,7 @@
   <!-- PROFILO -->
   <section class="view hidden" id="v-profile" data-theme="dark">
     <div class="scroll lightv" id="pfScroll">
-      <div class="mchead igh"><h2>my<span>Click</span></h2>
+      <div class="mchead igh"><h2>me<span>Click</span></h2>
         <button id="pfBagBtn" class="mcic" style="display:none" title="Zaino" aria-label="Zaino"><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 0 1 10 0v12H7z"/><path d="M9.5 8V6.5a2.5 2.5 0 0 1 5 0V8M9 13h6"/></svg></button>
         <button id="pfShopBtn" class="mcic" style="display:none" title="Negozio" aria-label="Negozio"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></button>
         <button id="pfGameBtn" class="mcic" style="display:none" title="Gioca" aria-label="Gioca"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.3" cy="8.3" r="1.1" class="f"/><circle cx="15.7" cy="15.7" r="1.1" class="f"/><circle cx="12" cy="12" r="1.1" class="f"/></svg></button>
@@ -637,7 +637,7 @@
       </div>
 
       <div id="pt-me" class="hidden">
-        <div class="backbar" id="pfMeBack" style="cursor:pointer">‹ myClick</div>
+        <div class="backbar" id="pfMeBack" style="cursor:pointer">‹ meClick</div>
         <h3 style="margin:0 0 10px">Impostazioni del profilo</h3>
         <div class="card" style="text-align:center;padding:22px">
           <div class="avatar" id="pfAvatar" data-noico>?</div>
@@ -670,7 +670,7 @@
   <!-- RIDER -->
   <section class="view hidden" id="v-rider">
     <div class="scroll">
-      <div class="backbar" data-back="1">‹ myClick</div>
+      <div class="backbar" data-back="1">‹ meClick</div>
       <h2>Rider</h2>
       <p class="sub">Le tue consegne a piedi e il totale dell'anno.</p>
       <div class="card">
@@ -695,9 +695,9 @@
   <!-- INFO -->
   <section class="view hidden" id="v-info">
     <div class="scroll">
-      <div class="backbar" data-back="1">‹ myClick</div>
+      <div class="backbar" data-back="1">‹ meClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 5.90</p>
+      <p class="sub">clickVenice · versione 5.91</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -775,6 +775,6 @@
 
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
-<script src="app.js?v=5.90"></script>
+<script src="app.js?v=5.91"></script>
 </body>
 </html>

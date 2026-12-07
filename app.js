@@ -169,7 +169,7 @@ enter.onclick = async () => {
   if (!r || !r.ok){ $("#regMsg").textContent = AUTH_ERR[r && r.errore] || "Qualcosa è andato storto, riprova."; regCheck(); return; }
   if (authMode === "reg" && regKind === "azienda"){
     try{ const c = await api("rpc/company_save", { method: "POST", ret: true, body: { p_token: r.token || TOKEN, p_data: REGCO } });
-      if (c && c.errore) toast("Account creato. Completa i dati dell'azienda in myClick → Lavoro."); }catch(e){}
+      if (c && c.errore) toast("Account creato. Completa i dati dell'azienda in meClick → Lavoro."); }catch(e){}
   }
   PROFILE = { clickname: r.clickname, city: store.get("ln_city", "venezia") }; store.set("ln_profile", PROFILE); store.set("ln_agree", Date.now()); setTimeout(() => { try{ scheiLoad(); tesLoad(); }catch(e){} }, 500);
   // l'account ha la sua chiave: se è diversa da quella del telefono, si riparte con quella (così vedi e gestisci le tue cose da qualsiasi telefono)
@@ -279,7 +279,7 @@ async function rpSubmit(){
   const done = rpOpts.done; try{ if (done) done(); }catch(e){}
   if (r.token && r.token !== TOKEN){ store.set("ln_token", r.token); store.set("ln_mine", { zones: [], depths: [] }); location.reload(); return; }
   try{ $("#rpPin").blur(); $("#rpName").blur(); }catch(e){} regClose(); haptic();
-  toast(rpMode === "reg" ? `Benvenuto @${r.clickname}! Il profilo si sistema da myClick ⚙️` : `Bentornato @${r.clickname}!`);
+  toast(rpMode === "reg" ? `Benvenuto @${r.clickname}! Il profilo si sistema da meClick ⚙️` : `Bentornato @${r.clickname}!`);
   try{ renderProfile(); enablePush(); scheiLoad(); tesLoad(); }catch(e){} setTimeout(pendTris, 300);
 }
 
@@ -343,7 +343,7 @@ function showView(v){
   if (v === "info") renderInfo();
   if (v === "meet") renderMeet();
   if (v === "profile") renderProfile();
-  else { const rp = document.getElementById("regPop"); if (rp && !rp.classList.contains("hidden")) rp.classList.add("hidden"); }   // il pannello di accesso vive solo in myClick
+  else { const rp = document.getElementById("regPop"); if (rp && !rp.classList.contains("hidden")) rp.classList.add("hidden"); }   // il pannello di accesso vive solo in meClick
   if (v === "shop") renderShop();
   if (v === "mybarca") renderMyBarca(); else mbStop();
   if (v === "ship") renderShip();
@@ -351,12 +351,12 @@ function showView(v){
 }
 const MODES = [
   { k: "shop", ic: "🛥️", n: "Barketplace", v: "shop" },   // pagina a sé: clickvenice.com/barketplace
-  { k: "mybarca", ic: "🛥️", n: "myBarca", v: "mybarca" },
+  { k: "mybarca", ic: "🛥️", n: "meBarca", v: "mybarca" },
   { k: "market", ic: "🍟", n: "Food", v: "map", am: "market" },
   { k: "nautica", ic: "⚓", n: "Naviga", v: "map", am: "nautica" },
   { k: "ship", ic: "🧰", n: "Servizi", v: "ship" },
-  { k: "sport", ic: "🎲", n: "Gioca", v: "map", am: "sport", hidden: true },   // Gioca ora si apre da myClick
-  { k: "my", ic: "👤", n: "myClick", v: "profile" }
+  { k: "sport", ic: "🎲", n: "Gioca", v: "map", am: "sport", hidden: true },   // Gioca ora si apre da meClick
+  { k: "my", ic: "👤", n: "meClick", v: "profile" }
 ];
 let modeIdx = MODES.findIndex(x => x.k === "nautica");
 const DW = 170, DSTEP = 56;   // larghezza di una modalità nel tasto · quanti pixel di dito per passare alla successiva
@@ -378,9 +378,9 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
   sport: '<rect class="s" x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle class="c" cx="8.3" cy="8.3" r="1.2"/><circle class="c" cx="15.7" cy="15.7" r="1.2"/><circle class="c" cx="12" cy="12" r="1.2"/>',
   my: '<path class="s" d="M9.5 8.5l10 4.3-4.4 1.3-1.3 4.4z"/><path d="M6 4l1 2.1M3.3 7.6l2.2.8M10 3l-.2 2.3M4.3 12l1.9-1.1"/>'   // un clic
 };
-// in Naviga la barra ha solo Barketplace, Naviga e myClick; nelle altre app tutte le voci
-// barra in basso: Barketplace, Naviga, myClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
-// Barketplace ha la sua pagina: lì il tasto è Barketplace, nelle altre app al suo posto c'è myBarca
+// in Naviga la barra ha solo Barketplace, Naviga e meClick; nelle altre app tutte le voci
+// barra in basso: Barketplace, Naviga, meClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
+// Barketplace ha la sua pagina: lì il tasto è Barketplace, nelle altre app al suo posto c'è meBarca
 function tabModes(){ const home = { servizi: "ship", food: "market", barketplace: "shop" }[window.CV_PAGE || "naviga"];
   return MODES.filter(x => !x.hidden && !((x.k === "market" || x.k === "ship" || x.k === "shop") && x.k !== home) && !(x.k === "mybarca" && home === "shop")); }
 function buildDial(){
@@ -424,16 +424,16 @@ addEventListener("resize", () => { tabPillX = null; tabFx(); });
 const APP_VER = ([...document.querySelectorAll(".sub")].map(e => e.textContent).join(" ").match(/versione (\d+(?:\.\d+)+)/) || [])[1] || "";
 function paintDial(){
   const vm = $("#verMark"); if (vm){ const me = PROFILE && /^tropss$/i.test(PROFILE.clickname || ""); vm.classList.toggle("hidden", !me); vm.textContent = "v" + APP_VER; }
-  const tabK = MODES[modeIdx].hidden ? "my" : MODES[modeIdx].k;   // in Gioca resta acceso myClick
+  const tabK = MODES[modeIdx].hidden ? "my" : MODES[modeIdx].k;   // in Gioca resta acceso meClick
   document.querySelectorAll("#tabs [data-pm]").forEach(b => { const on = b.dataset.pm === tabK; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   requestAnimationFrame(tabFx);
   MODES.forEach((x, i) => document.body.classList.toggle("m-" + x.k, i === modeIdx));
 }
 /* ---------- app separate sotto clickvenice.com: ogni sezione con una pagina sua si apre lì (più leggera, senza mappa) ----------
-   clickvenice.com = Naviga (e per ora Food, Barketplace, myClick); clickvenice.com/servizi = Servizi.
+   clickvenice.com = Naviga (e per ora Food, Barketplace, meClick); clickvenice.com/servizi = Servizi.
    Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
 if (window.CV_PAGE && window.CV_PAGE !== "naviga") document.documentElement.classList.add("noMap");
-const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food", shop: "barketplace" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop" }[CV_PAGE] || null;   // Barketplace e myClick stanno dentro Naviga (passaggio fluido)
+const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { ship: "servizi", market: "food", shop: "barketplace" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop" }[CV_PAGE] || null;   // Barketplace e meClick stanno dentro Naviga (passaggio fluido)
 if (CV_PAGE === "food"){ const fm = MODES.find(x => x.k === "market"); fm.v = "food"; delete fm.am; }   // Food senza mappa: la lista dei locali
 function cvGo(k, q){
   cvGo.done = true;
@@ -454,7 +454,7 @@ function setMode(k){
 }
 function stepMode(d){ haptic(); const V = tabModes(); let c = V.findIndex(x => x.k === MODES[modeIdx].k); if (c < 0) c = V.findIndex(x => x.k === "my");
   setMode(V[(c + d + V.length) % V.length].k); }
-// myClick: un tocco apre la home, tenendo premuto 2 secondi si apre il tuo profilo
+// meClick: un tocco apre la home, tenendo premuto 2 secondi si apre il tuo profilo
 let myHold = null, myHeld = false;
 $("#tabs").addEventListener("pointerdown", e => { const b = e.target.closest('[data-pm="my"]'); if (!b) return; myHeld = false; clearTimeout(myHold);
   myHold = setTimeout(() => { myHeld = true; haptic(); if (cvAway("my")) return cvGo("my", "pf=me"); setMode("my"); setPfTab("me"); }, 2000); });
@@ -470,7 +470,7 @@ document.addEventListener("click", e => {
   const bk = e.target.closest("[data-back]"); if (bk){ if (bk.dataset.back === "market"){ setMode("market"); return; } showView("profile"); }
 });
 /* =========================================================
-   SERVIZI · catalogo (barra in basso e myClick) + prenotazione rapida: prezzo del professionista + costo del servizio (commissione, in anticipo).
+   SERVIZI · catalogo (barra in basso e meClick) + prenotazione rapida: prezzo del professionista + costo del servizio (commissione, in anticipo).
    Un servizio compare solo se c'è almeno un professionista approvato in "Lavora con noi" (Lavoro → Lavora con noi).
    Una domanda alla volta (wizard) → riepilogo con prezzo → codice prenotazione → WhatsApp
    ========================================================= */
@@ -648,7 +648,7 @@ function sxSuMisura(){
 let SV5T = store.get("ln_srv_theme", "dark");
 function sv5Theme(){ const k = MODES[modeIdx] && MODES[modeIdx].k; ["#v-ship", "#v-profile", "#v-food"].forEach(id => { const v = $(id); if (v) v.dataset.theme = SV5T; });
   document.body.classList.toggle("srvDark", SV5T === "dark" && (k === "ship" || k === "my" || (k === "market" && CV_PAGE === "food"))); document.body.classList.toggle("mcOn", k === "my"); document.body.classList.toggle("pgNew", CV_PAGE !== "naviga" || k === "my" || k === "ship"); }
-// myClick: card del profilo con i numeri veri (amici, lettere da leggere, eventi in arrivo, schei)
+// meClick: card del profilo con i numeri veri (amici, lettere da leggere, eventi in arrivo, schei)
 function mcHero(){
   const h = $("#mcHero"); if (!h) return;
   if (typeof PROFILE === "undefined" || !PROFILE){ h.style.display = "none"; return; } h.style.display = "";
@@ -748,7 +748,7 @@ async function sxConv(){
     document.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => { const p = PARTNERS.find(z => z.id === +b.dataset.cv); if (p) openPartner(p); });
     if ($("#vcAttiva")) $("#vcAttiva").onclick = async () => { const b = $("#vcAttiva"); b.disabled = true; b.textContent = "Attivo la carta…";
       let j = null; try{ j = await rpc("vc_attiva", {}); }catch(e){}
-      if (!j || j.errore){ b.disabled = false; b.textContent = "Attiva carta"; return toast(j && j.errore === "non_autorizzato" ? "Per la VeniceCard serve l'account: crealo da myClick." : "Non attivata: controlla la connessione."); }
+      if (!j || j.errore){ b.disabled = false; b.textContent = "Attiva carta"; return toast(j && j.errore === "non_autorizzato" ? "Per la VeniceCard serve l'account: crealo da meClick." : "Non attivata: controlla la connessione."); }
       VCARD = j; store.set("ln_vc", j); haptic(); paint(true); toast("VeniceCard attiva ✓"); };
   };
   VCARD = VCARD || store.get("ln_vc", null); paint(false);
@@ -1442,10 +1442,10 @@ function proInvita(){
   const cat = SRV[q] ? q : null; let n = 0;
   const t = setInterval(() => { n++; if (n > 300) return clearInterval(t); if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.clickname && !document.querySelector("#wz:not(.hidden)")){ clearInterval(t); try{ goLavora(cat); }catch(e){} } }, 1000); })();
 
-// Gioca ora si apre da myClick
+// Gioca ora si apre da meClick
 $("#pfGameBtn").onclick = () => { haptic(); setMode("sport"); };
 
-/* ---------- myClick: profilo personalizzato e amici ---------- */
+/* ---------- meClick: profilo personalizzato e amici ---------- */
 let MY = store.get("ln_my", null);
 const MY_COLORS = ["#050706", "#c8102e", "#0a8f4e", "#d6336c", "#6d28d9", "#f59e0b", "#0891b2", "#334155"];
 function avatarHtml(p, big){ const c = (p && p.colore) || "#050706", t = (p && p.emoji) || ((p && p.nome) || "?")[0].toUpperCase();
@@ -1472,7 +1472,7 @@ function paintFriends(){
   $("#frReq").innerHTML = rq.length ? `<div class="frh">Richieste ricevute</div>` + rq.map(p => `<div class="fr"><span data-prof="${esc(p.nome)}">${avatarHtml(p)}</span><b data-prof="${esc(p.nome)}">@${esc(p.nome)}</b>
     <button class="btn small" data-fok="${esc(p.nome)}">Accetta</button><button class="btn small ghost" data-fno="${esc(p.nome)}">✕</button></div>`).join("") : "";
   $("#frList").innerHTML = am.length ? am.map(p => `<div class="fr" data-fv="${esc(p.nome)}">${avatarHtml(p)}<span class="frt"><b>@${esc(p.nome)}</b><small>${esc(p.bio || "")}</small></span><span class="muted">›</span></div>`).join("")
-    : `<p class="muted" style="margin:6px 0">Non hai ancora amici su myClick. Scrivi il clickname di un amico e tocca Aggiungi.</p>`;
+    : `<p class="muted" style="margin:6px 0">Non hai ancora amici su meClick. Scrivi il clickname di un amico e tocca Aggiungi.</p>`;
   $("#frSent").innerHTML = se.length ? `<div class="frh">In attesa di risposta</div>` + se.map(p => `<div class="fr small">⏳ @${esc(p.nome)}<button class="btn small ghost" data-fdel="${esc(p.nome)}">Annulla</button></div>`).join("") : "";
 }
 async function friendDo(fn, args, okMsg){
@@ -1512,7 +1512,7 @@ $("#pfCustom").onclick = () => {
 let pfTab = "home";
 function setPfTab(t){ pfTab = t; try{ mcHero(); const H = $("#mcHero"); if (H) H.classList.toggle("hidden", t === "me" || t === "friends"); }catch(e){} document.querySelectorAll("#pfSeg [data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === t));
   ["home", "friends", "work", "cal", "me"].forEach(x => $("#pt-" + x).classList.toggle("hidden", x !== t)); $("#pfScroll").scrollTop = 0;
-  $("#pfSeg").classList.toggle("hidden", t === "me" || t === "friends");   // il profilo si apre tenendo premuto myClick in basso
+  $("#pfSeg").classList.toggle("hidden", t === "me" || t === "friends");   // il profilo si apre tenendo premuto meClick in basso
   if (t === "home"){ loadFeed(); loadPfStati(); } if (t === "work") loadJobs(); if (t === "cal"){ calPaint(); calLoad(); } }
 document.querySelectorAll("#pfSeg [data-pt]").forEach(b => b.onclick = () => setPfTab(b.dataset.pt));
 $('#pfSeg [data-pt="serv"]').onclick = () => { haptic(); setMode("ship"); };   // stesso catalogo della barra in basso
@@ -1530,7 +1530,7 @@ $("#pfMeBack").onclick = () => setPfTab("home");
 $("#pfAmBtn").onclick = () => setPfTab("friends");
 $("#pfCmBtn").onclick = () => openMeet("match");
 $("#pfMatches").onclick = () => openMeet("chat");
-/* gli strumenti degli amici ora stanno in myClick: stati sulla mappa, Click Match, roulette video, lettere, eventi */
+/* gli strumenti degli amici ora stanno in meClick: stati sulla mappa, Click Match, roulette video, lettere, eventi */
 let MEET_NEXT = null;
 function openMeet(sub){
   if (!store.get("ln_adult", false)){ MEET_NEXT = sub; adultGate(); return; }
@@ -1550,7 +1550,7 @@ async function loadPfStati(){
   box.querySelectorAll("[data-st]").forEach(b => b.onclick = () => openStato(L[+b.dataset.st]));
 }
 
-/* ---------- myClick: la home con gli aggiornamenti degli amici ---------- */
+/* ---------- meClick: la home con gli aggiornamenti degli amici ---------- */
 let FEED = [], feedEnd = false, cmPhoto = null;
 const agoLong = t => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); if (m < 1) return "adesso"; if (m < 60) return m + " min";
   const hh = Math.round(m / 60); if (hh < 24) return hh + " h"; const d = Math.round(hh / 24); if (d < 7) return d + (d === 1 ? " giorno" : " giorni");
@@ -1579,7 +1579,7 @@ async function loadFeed(more){
   catch(e){ if (!FEED.length){ FEED = store.get("ln_feed", []); if (FEED.length) paintFeed(); else $("#feed").innerHTML = `<p class="muted">Aggiornamenti non disponibili: controlla la connessione.</p>`; } }
 }
 $("#feedMore").onclick = () => loadFeed(true);
-// myClick: tocchi sulla card del profilo e sul tasto del tema
+// meClick: tocchi sulla card del profilo e sul tasto del tema
 $("#mcHero").addEventListener("click", e => { haptic(); const d = e.target.closest("[data-mh]");
   if (!d) return setPfTab("me");
   if (d.dataset.mh === "friends") setPfTab("friends"); else if (d.dataset.mh === "let") $("#pfLetBtn").click(); else if (d.dataset.mh === "cal") setPfTab("cal"); else if (d.dataset.mh === "schei"){ try{ scheiSheet(); }catch(_){ setPfTab("me"); } } });
@@ -1648,7 +1648,7 @@ async function openProfile(nome){
   if ($("#pvDel")) $("#pvDel").onclick = async () => { await friendDo("friend_remove", { p_nome: nome }, ""); after(); };
 }
 
-/* ---------- myClick · Lavoro: bacheca con curriculum e offerte ---------- */
+/* ---------- meClick · Lavoro: bacheca con curriculum e offerte ---------- */
 let WK = null, wkTab = "jobs", wkTimer = null;
 const DISP = ["", "Tempo pieno", "Part-time", "Stagionale", "Weekend", "Sere", "Occasionale", "Subito"];
 function cvHtml(c){
@@ -1806,12 +1806,12 @@ function cvForm(){
         haptic(); toast("Curriculum salvato ✓"); loadJobs(); }catch(e){ toast("Non salvato: controlla la connessione."); }
     } });
 }
-// myClick senza account: una scheda per accedere o registrarsi (facoltativo, il resto dell'app si usa lo stesso)
+// meClick senza account: una scheda per accedere o registrarsi (facoltativo, il resto dell'app si usa lo stesso)
 function pfGuest(){
   const sc = $("#pfScroll"); if (!sc) return; let g = $("#pfGuest");
   if (!g){ g = document.createElement("div"); g.id = "pfGuest"; sc.insertBefore(g, sc.children[1] || null); }
   const old = store.get("ln_old_name", "");
-  g.innerHTML = `<div class="pfgIc">👤</div><h3>Entra in myClick</h3><p>L'app si usa anche senza account. Con un account salvi le tue richieste, la VeniceCard, gli amici e il tuo omino.</p>
+  g.innerHTML = `<div class="pfgIc">👤</div><h3>Entra in meClick</h3><p>L'app si usa anche senza account. Con un account salvi le tue richieste, la VeniceCard, gli amici e il tuo omino.</p>
     <button class="btn" id="pfgReg">${old ? "Scegli il PIN per @" + esc(old) : "Crea un account"}</button><button class="btn ghost" id="pfgLog" style="margin-top:8px">Ho già un account · Accedi</button>`;
   $("#pfgReg").onclick = () => { haptic(); regOpen("reg"); if (old){ $("#rpName").value = old; rpNameOk = true; rpStep(2); $("#rpMsg").textContent = "Scegli un PIN per proteggere @" + old; } };
   $("#pfgLog").onclick = () => { haptic(); regOpen("login"); };
@@ -1875,7 +1875,7 @@ async function syncAvatar(){
 }
 $("#pfShare").onclick = () => {
   const sh = store.get("ln_share", false);
-  openSheet(`<h3>📍 Posizione agli amici</h3><p class="muted" style="line-height:1.45">Se la condividi, i tuoi amici di myClick vedono il tuo omino sulla mappa Nautica, con il tuo clickname, mentre usi l'app. Solo gli amici che hai accettato. Puoi spegnerla quando vuoi.</p>
+  openSheet(`<h3>📍 Posizione agli amici</h3><p class="muted" style="line-height:1.45">Se la condividi, i tuoi amici di meClick vedono il tuo omino sulla mappa Nautica, con il tuo clickname, mentre usi l'app. Solo gli amici che hai accettato. Puoi spegnerla quando vuoi.</p>
     <button class="btn" id="shOn">${sh ? "✓ " : ""}Condividi con gli amici</button><button class="btn ghost" id="shOff" style="margin-top:10px">${!sh ? "✓ " : ""}Non condividere</button>`);
   const set = async on => { closeSheet(); try{ const r = await rpc("loc_share", { p_on: on }); if (r && r.errore){ toast("Serve l'account: esci e rientra."); return; } }catch(e){ toast("Non riesco a salvare: controlla la connessione."); return; }
     store.set("ln_share", on); paintAvRow(); try{ frPush = 0; if (on && lastPos) pushMyLoc(lastPos); }catch(e){} toast(on ? "Ora i tuoi amici ti vedono sulla mappa" : "Posizione non più condivisa"); };
@@ -2723,7 +2723,7 @@ function openLetters(tab){
   if (LT.tab === "scrivi"){
     const fr = letterFriends();
     body = `<span class="ltLbl">Cosa mandi</span><div class="ltKinds"><button class="on">💌 Lettera</button></div>
-      <span class="ltLbl">A chi</span>${fr.length ? `<select class="ltSel" id="ltTo"><option value="">Scegli un amico…</option>${fr.map(n => `<option ${n === LT.to ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : `<p class="muted">Aggiungi prima qualche amico da myClick.</p>`}
+      <span class="ltLbl">A chi</span>${fr.length ? `<select class="ltSel" id="ltTo"><option value="">Scegli un amico…</option>${fr.map(n => `<option ${n === LT.to ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : `<p class="muted">Aggiungi prima qualche amico da meClick.</p>`}
       <span class="ltLbl">Colore della lettera</span><div class="ltCols" id="ltPap">${LT_PAPER.map(c => `<button data-c="${c}" style="background:${c}" class="${c === LT.paper ? "on" : ""}"></button>`).join("")}<input type="color" id="ltPapC" value="${LT.paper}"></div>
       <span class="ltLbl">Colore del testo</span><div class="ltCols" id="ltInk">${LT_INK.map(c => `<button data-c="${c}" style="background:${c}" class="${c === LT.ink ? "on" : ""}"></button>`).join("")}<input type="color" id="ltInkC" value="${LT.ink}"></div>
       <textarea class="ltPaper" id="ltBody" maxlength="1500" placeholder="Scrivi qui la tua lettera…" style="background:${LT.paper};color:${LT.ink}">${esc(LT.body)}</textarea>
@@ -7893,7 +7893,7 @@ function openStrikes(){
 }
 $("#strikeBar").onclick = () => { if (VXBAN) return; if (calBanner()){ haptic(); setMode("my"); setPfTab("cal"); return; } openStrikes(); };
 setTimeout(loadStrikes, 4000); setInterval(() => { if (!document.hidden) loadStrikes(); }, 30 * 60000);
-/* ---------- myClick · Calendario: eventi personali; dal momento del promemoria fino all'inizio compaiono nel banner di Naviga ---------- */
+/* ---------- meClick · Calendario: eventi personali; dal momento del promemoria fino all'inizio compaiono nel banner di Naviga ---------- */
 let CAL = store.get("ln_cal", []), calAt = 0;
 const calT = e => Date.parse(e.inizio);
 const calHM = t => new Date(t).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
@@ -7916,7 +7916,7 @@ async function calLoad(force){
 }
 function calPaint(){
   const box = $("#calList"); if (!box) return;
-  if (!PROFILE){ box.innerHTML = `<div class="card soonbox"><div class="big">📅</div><h3>Il tuo calendario</h3><p class="muted" style="line-height:1.45">Per salvare i tuoi eventi serve l'account di myClick: così li ritrovi su ogni telefono.</p></div>`; return; }
+  if (!PROFILE){ box.innerHTML = `<div class="card soonbox"><div class="big">📅</div><h3>Il tuo calendario</h3><p class="muted" style="line-height:1.45">Per salvare i tuoi eventi serve l'account di meClick: così li ritrovi su ogni telefono.</p></div>`; return; }
   const n = Date.now(), L = (CAL || []).filter(e => calT(e) > n - 864e5).sort((a, b) => calT(a) - calT(b));
   if (!L.length){ box.innerHTML = `<div class="card soonbox"><div class="big">📅</div><h3>Nessun evento</h3><p class="muted" style="line-height:1.45">Aggiungi appuntamenti e scadenze: te li ricordo nel banner di Naviga.</p></div>`; return; }
   const now = new Set(calNow().map(e => e.id)); let mese = "", h = "";
@@ -7942,7 +7942,7 @@ function calOpen(id){
 }
 // nuovo evento o modifica: una domanda alla volta, toccando la risposta si passa alla successiva
 function calForm(old){
-  if (!PROFILE) return toast("Per il calendario serve l'account di myClick.");
+  if (!PROFILE) return toast("Per il calendario serve l'account di meClick.");
   const ymdT = t => romeYmd(new Date(t));
   const F = old ? { id: old.id, titolo: old.titolo, giorno: ymdT(calT(old)), ora: calHM(calT(old)), luogo: old.luogo, avviso: old.avviso }
                 : { titolo: "", giorno: "", ora: "", luogo: "", avviso: 1440 };
@@ -8992,7 +8992,7 @@ function adultGate(){
     await syncAdult();
     store.set("ln_adult", true); closeSheet(); const nx = MEET_NEXT; MEET_NEXT = null; if (nx) openMeet(nx);
   };
-  $("#agNo").onclick = () => { closeSheet(); MEET_NEXT = null; toast("Questa parte di myClick è riservata ai maggiorenni. Il resto di clickVenice puoi usarlo."); };
+  $("#agNo").onclick = () => { closeSheet(); MEET_NEXT = null; toast("Questa parte di meClick è riservata ai maggiorenni. Il resto di clickVenice puoi usarlo."); };
 }
 // la conferma dei 18 anni deve arrivare anche al server (prima restava solo sul telefono)
 async function syncAdult(){
@@ -9063,7 +9063,7 @@ $("#meetBanner").onclick = () => {
           body: JSON.stringify({ token: TOKEN, tipo: v.tipo, testo: v.testo || "", luogo: v.luogo || "", zona: v.zona, foto: v.foto || null }) }, 30000)).json();
         let r = await send();
         if (r.errore === "non_autorizzato" && await syncAdult()) r = await send();
-        if (!r.ok) return toast(r.errore === "non_autorizzato" ? "Esci dall'account e rientra (myClick → Esci)." : r.errore === "foto" ? "Foto non valida, provane un'altra." : "Non riuscito, riprova.");
+        if (!r.ok) return toast(r.errore === "non_autorizzato" ? "Esci dall'account e rientra (meClick → Esci)." : r.errore === "foto" ? "Foto non valida, provane un'altra." : "Non riuscito, riprova.");
         toast("Stato pubblicato ✓"); loadStati();
       }catch(e){ toast("Serve la connessione internet."); }
     } });
@@ -9868,7 +9868,7 @@ function tttPaint(light){
 function tttInvite(){
   const T = TTT; if (!T || T.mode !== "host") return;
   if (!PROFILE || !PROFILE.clickname) return toast("Per invitare serve l'account.");
-  const A = (MY && MY.amici) || []; if (!A.length) return toast("Non hai ancora amici su myClick: usa «Invia link».");
+  const A = (MY && MY.amici) || []; if (!A.length) return toast("Non hai ancora amici su meClick: usa «Invia link».");
   const box = $("#tttRoom"); if (!box) return;
   box.insertAdjacentHTML("beforeend", `<div id="tttFr" style="margin-top:8px;text-align:left">${A.map(a => `<button class="card rowbtn" data-ti="${esc(a.nome)}" style="width:100%">@${esc(a.nome)} <span>Invita</span></button>`).join("")}</div>`);
   $("#tttInv").classList.add("hidden");
@@ -10105,7 +10105,7 @@ function hudPaint(){
   const h = $("#hud"); if (!h) return;
   const on = !!(PROFILE && PROFILE.clickname); h.classList.toggle("hidden", !on);
   $("#hudCoin").innerHTML = SCHEO_SVG + `<b>${SCHEI.saldo == null ? "–" : SCHEI.saldo}</b>`;
-  const adm = false;   // Valida e Nascondi ora stanno in myClick e sulle schede dei luoghi
+  const adm = false;   // Valida e Nascondi ora stanno in meClick e sulle schede dei luoghi
   try{ $("#pfValida").classList.toggle("hidden", !isTropss()); $("#pfValida i").textContent = SCHEI.pending || ""; $("#pfValida i").classList.toggle("hidden", !SCHEI.pending); }catch(e){}
   $("#hudAdm i").textContent = SCHEI.pending || ""; $("#hudAdm i").classList.toggle("hidden", !SCHEI.pending);
   requestAnimationFrame(() => document.documentElement.style.setProperty("--hudw", (on ? h.offsetWidth + 18 : 10) + "px"));
@@ -10345,7 +10345,7 @@ function betPaint(){
   else box.innerHTML = `<div class="betrow">Conto gli schei…</div>`;
   if ($("#betStart")) $("#betStart").onclick = async () => {
     const j = await rpc("sfida_max", { p_amico: T.otherName }).catch(() => null);
-    if (!j || j.errore) return toast(j && j.errore === "non_amici" ? "Le sfide a schei sono solo tra amici di myClick." : "Non riesco, riprova.");
+    if (!j || j.errore) return toast(j && j.errore === "non_amici" ? "Le sfide a schei sono solo tra amici di meClick." : "Non riesco, riprova.");
     if (j.max < 1) return toast(j.io < 1 ? "Non hai schei: cammina, segnala o trova un tesoro!" : `@${T.otherName} non ha schei da puntare.`);
     T.bet = { stato: "pick", max: j.max }; betPaint(); };
   if ($("#betR")) $("#betR").oninput = e => { $("#betV").textContent = e.target.value; };
@@ -10389,7 +10389,7 @@ function betLeave(){
   else if (B.stato === "offer_out" || B.stato === "offer_in"){ rpc("sfida_annulla", { p_id: B.id }).catch(() => {}); try{ tttSend({ bet: "no", id: B.id }); }catch(e){} }
 }
 
-/* ---------- Negozio di myClick: vestiti per l'omino e mascotte 3D, si pagano in schei ---------- */
+/* ---------- Negozio di meClick: vestiti per l'omino e mascotte 3D, si pagano in schei ---------- */
 // ogni blocchetto: [x0, x1, y0, y1, base, cima, colore] · x = destra, y = avanti, z = su (stesse misure dell'omino)
 // acconciature del barbiere (misure da in piedi; da seduto la testa è 0,6 più in basso)
 function hairBoxes(av, girl){
@@ -10573,7 +10573,7 @@ async function shopGift(id){
   if (!MY || !Array.isArray(MY.amici)) try{ await loadFriends(); }catch(e){}
   const A = (MY && MY.amici) || [];
   openSheet(`<h3>🎁 Regala ${esc(i.tipo === "mascotte" && mine && mine.nome ? mine.nome : i.nome)}</h3><p class="trnote" style="margin-top:0">Passa al tuo amico: a te non resta più.</p>
-    <div id="shGiftL">${A.length ? A.map(a => `<button class="card rowbtn" data-gto="${esc(a.nome)}" style="width:100%">${esc(a.emoji || "👤")} @${esc(a.nome)} <span>›</span></button>`).join("") : `<p class="muted">Non hai ancora amici su myClick.</p>`}</div>
+    <div id="shGiftL">${A.length ? A.map(a => `<button class="card rowbtn" data-gto="${esc(a.nome)}" style="width:100%">${esc(a.emoji || "👤")} @${esc(a.nome)} <span>›</span></button>`).join("") : `<p class="muted">Non hai ancora amici su meClick.</p>`}</div>
     <button class="btn ghost" id="shGiftX" style="margin-top:8px">Indietro</button>`);
   $("#shGiftX").onclick = () => shopOpen(i.tipo);
   document.querySelectorAll("[data-gto]").forEach(b => b.onclick = async () => { const to = b.dataset.gto;
@@ -10626,7 +10626,7 @@ async function hideAsk(layer, val, label){
   if (!confirm(`Eliminare «${label}» dalla mappa per tutti?`)) return;
   const j = await rpc("map_hide", { p_layer: layer, p_val: val, p_label: String(label).slice(0, 80), p_hide: true }).catch(() => null);
   if (!j || !j.ok) return toast("Non nascosto, riprova.");
-  if (!HIDDEN.has(layer)) HIDDEN.set(layer, new Set()); HIDDEN.get(layer).add(val); hideApply(); haptic(); toast("Eliminato dalla mappa: lo ritrovi in myClick ⚙️ → Cose eliminate");
+  if (!HIDDEN.has(layer)) HIDDEN.set(layer, new Set()); HIDDEN.get(layer).add(val); hideApply(); haptic(); toast("Eliminato dalla mappa: lo ritrovi in meClick ⚙️ → Cose eliminate");
 }
 /* ---------- modifiche di tropss ai luoghi della mappa: sposta, rinomina, colore dei velox, elimina ---------- */
 let EDITMODE = false, MOVE_F = null, EDITS = new Map();   // chiave "layer|prop=val" → { lat, lng, n, c }
@@ -11190,7 +11190,7 @@ async function zainoOpen(){
       const right = wearable ? `<a href="#" data-znw="${i.id}">${worn ? (i.tipo === "barca" || i.tipo === "motore" ? "in uso ✓" : "togli") : "usa"}</a>` : i.tipo === "consumo" ? `× ${m.qty}` : "✓";
       return `<div class="card rowbtn" style="width:100%">${ZAINO_E[i.id] || SHOP_EMO[i.slot] || ""} ${lab} <span>${right}</span></div>`; }).join("");
   });
-  if (!L.length) h += `<p class="muted">Lo zaino è vuoto. Compra nel negozio di myClick, oppure vai di persona da un barbiere, in un cantiere o in tabaccheria.</p>`;
+  if (!L.length) h += `<p class="muted">Lo zaino è vuoto. Compra nel negozio di meClick, oppure vai di persona da un barbiere, in un cantiere o in tabaccheria.</p>`;
   box.innerHTML = h;
   box.querySelectorAll("[data-znw]").forEach(a => a.onclick = e => { e.preventDefault(); const i = SHOP.items.find(x => x.id === a.dataset.znw); if (!i) return; const on = avGet()[i.slot] === i.id;
     if (on && (i.tipo === "barca" || i.tipo === "motore")) return;   // la barca e il motore si cambiano scegliendone un altro
@@ -11209,7 +11209,7 @@ async function smoke(items, kind){
 /* ---------- Modalità videogioco: tieni premuto 5 s il tasto della telecamera ----------
    L'omino si guida con due levette (avanti/indietro e gira), la telecamera gli sta incollata alle spalle.
    A piedi: solo calli, campi, fondamenta e ponti (niente acqua, niente case). In barca: solo canali e laguna.
-   Barche: la tua (parcheggiata da myClick) e quelle ormeggiate nelle rive per i diportisti, che si possono rubare. */
+   Barche: la tua (parcheggiata da meClick) e quelle ormeggiate nelle rive per i diportisti, che si possono rubare. */
 let GM = null;
 document.body.appendChild($("#gmUi"));   // fuori dalla barra in basso, che nel gioco sparisce
 document.body.appendChild($("#hud")); document.body.appendChild($("#tesBtn"));   // schei e tesori si vedono nel videogioco
@@ -11520,7 +11520,7 @@ async function friendGift(nome){
   if (!j || !Array.isArray(j.items)){ box.innerHTML = `<p class="muted">Non riesco a caricare i tuoi oggetti.</p>`; return; }
   SHOP.items = j.items; SHOP.miei = j.miei || [];
   const L = SHOP.miei.map(m => ({ m, i: SHOP.items.find(x => x.id === m.id) })).filter(x => x.i);
-  if (!L.length){ box.innerHTML = `<p class="muted">Non hai ancora oggetti da regalare. Comprali nel negozio di myClick.</p><button class="btn small" id="fgShop">🛍️ Apri il negozio</button>`; $("#fgShop").onclick = () => shopOpen(); return; }
+  if (!L.length){ box.innerHTML = `<p class="muted">Non hai ancora oggetti da regalare. Comprali nel negozio di meClick.</p><button class="btn small" id="fgShop">🛍️ Apri il negozio</button>`; $("#fgShop").onclick = () => shopOpen(); return; }
   box.innerHTML = L.map(({ m, i }) => `<button class="card rowbtn" data-fg="${i.id}" style="width:100%">${SHOP_EMO[i.slot] || "🎁"} ${esc(i.tipo === "mascotte" && m.nome ? m.nome + " (" + i.nome + ")" : i.nome)} <span>›</span></button>`).join("");
   box.querySelectorAll("[data-fg]").forEach(b => b.onclick = async () => { const i = SHOP.items.find(x => x.id === b.dataset.fg);
     if (!confirm(`Regalare ${i.nome} a @${nome}?`)) return; b.disabled = true;
@@ -11632,7 +11632,7 @@ function gmPaintUi(){ if (!GM) return; $("#gmMode").textContent = GM.mode === "b
   addEventListener("keyup", e => { if (!GM) return; K[e.key.toLowerCase()] = 0; kk(); });
   function kk(){ if (!GM) return; GM.f = (K.arrowup || K.w ? 1 : 0) - (K.arrowdown || K.s ? 1 : 0); GM.tr = (K.arrowright || K.d ? 1 : 0) - (K.arrowleft || K.a ? 1 : 0); }
 })();
-// myClick: dove parcheggi la tua barca nel gioco
+// meClick: dove parcheggi la tua barca nel gioco
 addEventListener("pagehide", () => { try{ gmSave(); }catch(e){} });
 (function gmResume(n){ if (!store.get("ln_gm_on", false)) return; if (map && map.isStyleLoaded && map.isStyleLoaded() && map.getSource("openmaptiles") && PROFILE){ setTimeout(gmStart, 600); return; }
   if (n < 60) setTimeout(() => gmResume(n + 1), 500); })(0);
@@ -12380,8 +12380,8 @@ new MutationObserver(ms => ms.forEach(m => { if (m.type === "characterData") deE
 if (PROFILE && PROFILE.age !== undefined){
   // profilo della prima versione (con l'età, senza password): si sceglie la password tenendo lo stesso clickname
   const old = PROFILE.clickname; PROFILE = null; try{ localStorage.removeItem("ln_profile"); localStorage.removeItem("ln_schei"); }catch(e){} try{ SCHEI.saldo = null; hudPaint(); }catch(e){}
-  openApp(); store.set("ln_old_name", old);   // il PIN si sceglie da myClick, quando lo apre
-} else openApp();   // accesso facoltativo: niente pannello sulla mappa, si entra da myClick
+  openApp(); store.set("ln_old_name", old);   // il PIN si sceglie da meClick, quando lo apre
+} else openApp();   // accesso facoltativo: niente pannello sulla mappa, si entra da meClick
 
 
 /* ---------- mappa e dati salvati sul telefono: l'app parte subito e funziona anche col segnale debole in laguna ---------- */
@@ -13656,7 +13656,7 @@ async function bbOpen(opts){
   let scr = opts.modello ? "cerca" : src && bbCatOf(BB) ? "colori" : "intro", hist = [], phase = null, q = "", colTab = "colorHull";
   let el = $("#bb"); if (el) el.remove();
   el = document.createElement("div"); el.id = "bb"; el.className = "racing"; document.body.appendChild(el);
-  const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da myBarca."); };
+  const close = done => { el.classList.add("out"); setTimeout(() => el.remove(), 280); store.set("ln_bb_seen", Date.now()); if (!done && !opts.edit && !opts.nuova) toast("Va bene: tieni la barca standard. La costruisci quando vuoi da meBarca."); };
   const C2 = cat => { const d = BB_DEF_COL[(BB_CATS[cat] || {}).k] || BB_DEF_COL.cofano; if (!src || !BB.colorHull){ BB.colorHull = d[0]; BB.colorStripe = d[1]; BB.colorDeck = d[2]; }
     if (!BB.engType) BB.engType = (BB_CATS[cat] || {}).k === "kayak" ? "Nessuno (remi o vela)" : "Fuoribordo"; };
   const learn = async () => {   // com'è fatta questa barca secondo chi l'ha già costruita
@@ -13854,7 +13854,7 @@ function bbFirstRun(){
     if (document.querySelector("#wz:not(.hidden), #sheet:not(.hidden), #bb")) return; clearInterval(t); setTimeout(() => bbOpen(), 900); }, 700);
   setTimeout(() => clearInterval(t), 120000);
 }
-// bbFirstRun();   // tolto: la barca si costruisce entrando in myBarca
+// bbFirstRun();   // tolto: la barca si costruisce entrando in meBarca
 
 /* ---------- scegli la barca: toccando la tua barca sulla mappa e la prima volta della giornata ---------- */
 function bbChooser(opts){
@@ -14963,7 +14963,7 @@ function renderMyBarca(){
   $("#mbModel").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; bbOpen({ edit: true, modello: true }); } else bbOpen({ nuova: true }); };
   $("#mbNew").onclick = () => { haptic(); bbOpen({ nuova: true }); };
   mbStart(shown);
-  // utente nuovo: la prima volta che entra in myBarca parte il costruttore
+  // utente nuovo: la prima volta che entra in meBarca parte il costruttore
   if (!L.length && !MB_ASKED && !store.get("ln_bb_seen", 0)){ MB_ASKED = true; setTimeout(() => { if (!$("#v-mybarca").classList.contains("hidden") && !$("#bb")) bbOpen({ nuova: true }); }, 700); }
 }
 function mbStop(){ if (MB.raf){ cancelAnimationFrame(MB.raf); MB.raf = 0; } }
@@ -15126,7 +15126,7 @@ function mbCompare(){
 }
 
 /* =========================================================
-   MODELLI 3D DETTAGLIATI per myBarca
+   MODELLI 3D DETTAGLIATI per meBarca
    - Cofano MT (Mardegan / Cantiere MT): carena a V con pattino di sollevamento e spigolo, falchetta arrotondata con bottazzo,
      cofano di prua bombato, paratia con il pannello delle casse, pozzetto con fondo antiscivolo, panca di poppa, gallocce,
      tientibene inox, oblò di scarico, targhetta ovale, e il power lift (jack plate) a poppa
@@ -15136,7 +15136,7 @@ function mbCompare(){
 const mbIsMT = b => /cantiere mt|mardegan/i.test((b && b.bbBrand) || "") && /cofano mt|^mt\b/i.test((b && b.model) || "") || /cofano mt/i.test((b && b.model) || "");
 const mbIsYam = b => /yamaha/i.test((b && b.engBrand) || "") && (/F\s?(40|50|60|70)\b/i.test((b && b.engModel) || "") || (+b.hp >= 30 && +b.hp <= 90));
 function mbEnv(T, r){
-  if (r.__env) return (r === MB.r ? MB.env = r.__env : r.__env);   // una per ogni disegnatore (myBarca e mappa hanno contesti diversi)
+  if (r.__env) return (r === MB.r ? MB.env = r.__env : r.__env);   // una per ogni disegnatore (meBarca e mappa hanno contesti diversi)
   const sc = new T.Scene(), g = new T.SphereGeometry(50, 32, 16), c = [], p = g.attributes.position;
   for (let i = 0; i < p.count; i++){ const y = p.getY(i) / 50, col = new T.Color().lerpColors(new T.Color(0x23313d), new T.Color(0xdfefff), Math.max(0, Math.min(1, (y + 0.25) / 1.1))); c.push(col.r, col.g, col.b); }
   g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); sc.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
@@ -15370,7 +15370,7 @@ function mbGenericOb(T, b, o){
   return E;
 }
 
-/* ---------- myBarca › Personalizza: la barca a schermo intero, tocchi una parte e si apre il suo pannello ---------- */
+/* ---------- meBarca › Personalizza: la barca a schermo intero, tocchi una parte e si apre il suo pannello ---------- */
 const MB_PARTS = [
   ["carena", "Colore carena", "colorHull"], ["coperta", "Colore coperta", "colorCop"], ["bottazzo", "Bottazzo", "colorRub"], ["bitte", "Colore bitte", "colorBitte", { steel: 1 }],
   ["interni", "Colore interni", "colorInt"], ["sportello", "Sportello delle casse", "colorSport"], ["casse", "Colore casse", "colorCasse"],
@@ -15468,7 +15468,7 @@ function mbSeatedMan(T, G, hand, floorY, cushC, addFn){
 }
 
 /* ---------- il Cofano MT 3D vero anche sulla mappa (Naviga): in acqua, al posto della barchetta a blocchetti,
-   la barca di myBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
+   la barca di meBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
 var MT3D = { on: false, T: null, loading: false, key: "", model: null, pos: null, h: 0, tilt: 0 };
 function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; if (store.get("ln_boat_std", false)) return null; const b = activeBoat(); return b && b.bb && mbIsMT(b) ? b : null; }catch(e){ return null; } }
 function mt3dSync(){

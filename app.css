@@ -837,7 +837,7 @@
   .mcic .av{width:34px;height:34px;font-size:15px}
   .mcic i{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:#d32f2f;color:#fff;font-size:11px;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
   .mcseg{margin-bottom:12px}
-  /* myClick e Marketplace chiari, stile Instagram: bianco, verde dell'acqua e marrone della terra */
+  /* meClick e Marketplace chiari, stile Instagram: bianco, verde dell'acqua e marrone della terra */
   .lightv{background:#fff;color:#111;--panel:#fff;--panel2:#f4f6f5;--line:#e6e9e7;--text:#111;--muted:#6f7a74;--accent:#3dc991}
   .lightv .card{background:#fff;border:1px solid #e6e9e7;box-shadow:none;color:#111}
   .lightv .btn{background:#3dc991;color:#fff;border:0} .lightv .btn.ghost{background:#f4f6f5;color:#111;border:1px solid #e6e9e7}
@@ -936,7 +936,7 @@
   .igtabs button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .igtabs button .av{width:24px;height:24px;font-size:11px}
   .igtabs button.on{color:#111;border-bottom-color:#3dc991}
-  /* myClick · Calendario */
+  /* meClick · Calendario */
   .calHd{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px} .calHd h3{margin:0}
   .calM{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6f7a74;margin:14px 2px 6px}
   .calE{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 12px;margin-bottom:8px;cursor:pointer;font:inherit}
@@ -1826,7 +1826,7 @@
   #v-ship .sv5 .band .row{display:flex;gap:6px;flex-wrap:wrap} #v-ship .sv5 .band .row>*{flex:0 0 auto!important}
   #v-ship .sv5 .section-h h3{font-size:17px}
 
-  /* ---------- myClick (nuovo): stesso stile di Servizi, colore blu Facebook, tema scuro/chiaro condiviso ---------- */
+  /* ---------- meClick (nuovo): stesso stile di Servizi, colore blu Facebook, tema scuro/chiaro condiviso ---------- */
   #v-profile,#v-profile #pfScroll.lightv{--brand:#1877F2;--brand-soft:rgba(24,119,242,.15);--font:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--ease:cubic-bezier(.2,.8,.2,1)}
   #v-profile[data-theme="dark"],#v-profile[data-theme="dark"] #pfScroll.lightv{--bg:#0B0C0E;--surface:#15171B;--surface-2:#1C1F24;--surface-3:#24282E;--line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.12);--text:#F4F5F7;--text-2:#A3A9B3;--text-3:#6E747E;--panel:#15171B;--panel2:#1C1F24;--muted:#A3A9B3}
   #v-profile[data-theme="light"],#v-profile[data-theme="light"] #pfScroll.lightv{--bg:#F4F4F2;--surface:#FFFFFF;--surface-2:#F1F1EE;--surface-3:#E6E6E2;--line:rgba(16,18,22,.07);--line-2:rgba(16,18,22,.12);--text:#121418;--text-2:#5A606B;--text-3:#8D929B;--panel:#FFFFFF;--panel2:#F1F1EE;--muted:#5A606B}
@@ -2549,7 +2549,7 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 #rsBtn{position:fixed;right:12px;max-width:calc(100vw - 24px);text-align:left;top:calc(120px + var(--safe-t, 0px));z-index:30;border:0;border-radius:99px;padding:7px 12px;background:#111;color:#ffd200;font:inherit;font-weight:800;font-size:13px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 #rsBtn.hidden{display:none}
 
-/* myBarca: nero, stile corsa */
+/* meBarca: nero, stile corsa */
 #v-mybarca{background:#000;color:#f4f5f7}
 #mbScroll{padding:14px 16px calc(110px + env(safe-area-inset-bottom));min-height:100%;box-sizing:border-box;background:
   radial-gradient(90% 45% at 50% 34%,rgba(255,40,0,.13),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000}
@@ -2610,7 +2610,7 @@ body.mbEditing #dock{visibility:hidden}
 .rpHR{display:flex;gap:6px} #rpX.hidden,#rpBack1.hidden,#rpBack.hidden{display:none}
 
 .mbB.mbB2{padding:11px 8px;font-size:12.5px;background:#0e0e10!important;border:1px solid #2a2b2f!important;box-shadow:none!important}
-/* costruttore della barca in stile racing (come myBarca) */
+/* costruttore della barca in stile racing (come meBarca) */
 #bb.racing{background:radial-gradient(90% 45% at 50% 20%,rgba(255,40,0,.14),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000;font-family:inherit}
 #bb.racing .bbTop{position:relative} #bb.racing .bbTop::after{content:"";position:absolute;left:16px;right:16px;bottom:-2px;height:4px;background:linear-gradient(90deg,#ff2a00 0 40%,transparent 40% 42%,#fff 42% 70%,transparent 70% 72%,#ff2a00 72%);transform:skewX(-25deg);opacity:.9}
 #bb.racing h2{font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}

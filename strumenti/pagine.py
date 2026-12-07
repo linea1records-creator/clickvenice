@@ -5,7 +5,7 @@ Ogni pagina è index.html senza la libreria della mappa e con window.CV_PAGE imp
 import re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGINE = {"servizi": "Servizi", "food": "Food", "barketplace": "Barketplace"}
-# myClick (e myBarca) sono dentro Naviga: la vecchia pagina /myclick rimanda lì
+# meClick (e meBarca) sono dentro Naviga: la vecchia pagina /myclick rimanda lì
 VECCHIE = {"myclick": "my"}
 src = (ROOT / "index.html").read_text()
 for slug, nome in PAGINE.items():

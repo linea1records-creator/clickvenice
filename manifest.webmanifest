@@ -1,7 +1,7 @@
 {
  "name": "clickVenice",
  "short_name": "clickVenice",
- "description": "clickVenice: navigatore per la laguna, Ordina, Socializza, Gioca e myClick.",
+ "description": "clickVenice: navigatore per la laguna, Ordina, Socializza, Gioca e meClick.",
  "id": "./",
  "start_url": "./index.html",
  "scope": "./",
