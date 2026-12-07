@@ -4001,6 +4001,11 @@ function loadGraph(){
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
       G.names = pack.n.slice(); const idx = new Map();
+      // un canale con un nome ha un limite solo, lungo tutto il canale: quello della zona dove passa per più metri
+      const acc = new Map();
+      pack.w.forEach(w => { const nm = pack.n[w[0]] || "", fl = w[2]; if (!nm) return; let L = 0; for (let p = 2; p < fl.length; p += 2) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, fl[p] / 1e6, fl[p + 1] / 1e6);
+        const mid = fl.length >> 2 << 1, k = wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, false), m = acc.get(nm) || new Map(); m.set(k, (m.get(k) || 0) + L + 1); acc.set(nm, m); });
+      const NAME_K = new Map(); acc.forEach((m, nm) => { let bk = 11, bl = -1; m.forEach((l, k) => { if (l > bl){ bl = l; bk = k; } }); NAME_K.set(nm, bk); });
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
         const big = w[1] || /^(canal|canale|bacino|bocca)\b/i.test(nm), rio = /^(rio|riello|ramo)\b/i.test(nm);
@@ -4013,7 +4018,7 @@ function loadGraph(){
           if (la > 45.424 && la < 45.450 && lo > 12.305 && lo < 12.368) city = true;
           if (p) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, la, lo); }
         const lag = !nm && L >= 400, mid = fl.length >> 2 << 1;
-        const f = 30 / wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag);   // costo = tempo: 1 = 30 km/h
+        const f = 30 / (nm ? NAME_K.get(nm) : wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag));   // costo = tempo: 1 = 30 km/h
         let prev = -1;
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
@@ -5369,14 +5374,6 @@ function paintTravel(fit){
       if (!R.walkEnd && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25 && !R._wq){ R._wq = 1;   // tratto a piedi dalla barca: calli e ponti
         walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
       if (!activeBoat()){ more.innerHTML = `<p class="trnote" style="margin-top:0">Imposta la tua barca (cruscotto → La mia barca) per avere fondali e acqua sotto il piede.</p>`; more.classList.remove("hidden"); }
-      // Trops: planata, a mano dopo la ricerca. I tratti con i velox restano al loro limite
-      if (isTropss() && !R.nessuno && R.spd){
-        if (more.classList.contains("hidden")){ more.innerHTML = ""; more.classList.remove("hidden"); }
-        more.insertAdjacentHTML("beforeend", `<div class="fastRow"><span>⚡ Vado veloce</span>${[0, 35, 45, 55, 65].map(v => `<button data-fast="${v}" class="${(R.fast || 0) === v ? "on" : ""}">${v ? v + " km/h" : "No"}</button>`).join("")}
-          <small>Solo dove non ci sono velox e il canale è libero: i tratti coi velox restano al loro limite.</small></div>`);
-        more.querySelectorAll("[data-fast]").forEach(b => b.onclick = () => { ROUTE_FAST = +b.dataset.fast || null; routeFastApply(R, ROUTE_FAST);
-          $("#tmBarca").textContent = fmtMin(boatMin(R)); paintTravel(false); });
-      }
     } else {
       const t = PLAN.tx; info.textContent = `${t.lo}–${t.hi} € · circa ${t.min} min`; go.textContent = "🚕 Chiama un taxi acqueo";
       more.innerHTML = `<p class="trnote" style="margin-top:0">Prezzo indicativo per 2 persone. La richiesta arriva a tutti i tassisti convenzionati: il primo che accetta prende la corsa.</p>`; more.classList.remove("hidden");
@@ -5414,7 +5411,7 @@ function paintTravel(fit){
     }
   }
   drawRoute();
-  if (fit && PLAN.R) fitPlan(PLAN.R);
+  if (fit && PLAN.R){ const R0 = PLAN.R; requestAnimationFrame(() => { if (PLAN && PLAN.R === R0) try{ fitPlan(R0); }catch(e){} }); }   // dopo che la scheda ha preso la sua altezza
 }
 document.querySelectorAll("#rbModes [data-tm]").forEach(b => b.onclick = () => {
   if (!PLAN) return;

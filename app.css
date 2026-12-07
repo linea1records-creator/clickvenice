@@ -2512,3 +2512,13 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 /* legenda dei limiti di velocità del tragitto */
 .spdLeg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 8px;font-size:12px;font-weight:700;color:#333}
 .spdLeg .lgI{display:inline-flex;align-items:center;gap:5px} .spdLeg i{display:inline-block;width:20px;height:7px;border-radius:4px}
+
+/* scheda del percorso più compatta: si vede più mappa */
+#routeBox{padding:8px 10px;border-radius:14px}
+#routeBox .rb-row{margin:2px 0;gap:6px} #routeBox .rb-f{padding:7px 10px;font-size:14px;border-radius:9px} #routeBox .rb-sw{width:34px;height:34px}
+#routeBox .rb-modes{margin:5px 0 1px;gap:5px} #routeBox .rb-modes button{gap:0;padding:4px 2px}
+#routeBox .rb-modes svg{width:18px;height:18px;flex:none} #routeBox .rb-modes b{font-size:11.5px} #routeBox .rb-modes small{font-size:10.5px}
+#routeBox .rb-subs > div{margin:4px 0 2px;gap:5px} #routeBox .rb-subs button{padding:4px 3px;font-size:11.5px}
+#routeBox .rb-info{font-size:13px;margin:5px 2px} #routeBox .trnote{font-size:11.5px;margin:4px 0 0} #routeBox .spdLeg{margin:0 0 4px;font-size:11px}
+#routeBox #rbMore{max-height:22vh;margin:0 0 6px}
+#routeBox .rb-btns .btn{padding-top:10px;padding-bottom:10px}
