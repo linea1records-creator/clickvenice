@@ -4676,6 +4676,16 @@ function computeRoute(from, to){
         [pts, names, kinds, spd, vxf].forEach(A => A.splice(k, 1)); k--; }
     }
   }
+  // i limiti dei rii (5 km/h) valgono solo dove l'acqua è stretta: se un tratto "da rio" è in acqua aperta (nessuna riva entro ~20 m)
+  // prende il limite del canale più veloce lì vicino (le linee dei rii nelle carte arrivano fino al centro del canale grande)
+  if (AQ.size && pts.length > 2){
+    const open = (la, lo) => { const [x, y] = aqPx(la, lo); for (let dy = -6; dy <= 6; dy += 2) for (let dx = -6; dx <= 6; dx += 2){ if (dx * dx + dy * dy > 40) continue; if (aqAt(Math.round(x) + dx, Math.round(y) + dy) !== 1) return false; } return true; };
+    const fast = spd.slice();
+    for (let i = 1; i < pts.length; i++){ if (!(spd[i] && spd[i] <= 5.6 / 3.6) || vxf[i]) continue;
+      const m = [(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2]; if (!open(m[0], m[1]) || !open(pts[i][0], pts[i][1])) continue;
+      let v = 0; for (let k = Math.max(1, i - 8); k <= Math.min(pts.length - 1, i + 8); k++) if (fast[k] && fast[k] > 5.6 / 3.6 && !vxf[k]) v = Math.max(v, fast[k]);
+      if (v) spd[i] = v; }
+  }
   // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
   for (let i = 0; i < pts.length - 2; i++){
     let cut = -1, run = 0;
