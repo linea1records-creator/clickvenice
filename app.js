@@ -3089,7 +3089,10 @@ function popupFor(f, ll){
   if (f.layer.id === "velox"){
     const v = VELOX.byId[f.properties.id]; if (!v) return;
     const tr = VELOX.tratte.filter(t => t.A.includes(v.id) || t.B.includes(v.id));
+    const lim = vxKmh(v);
     html = `<b>📷 Velox · ${esc(v.name)}</b><br><span style="color:${VX_COL[v.col] || "#aaa"};font-weight:700">● ${esc(VX_NOMI[v.col] || "")}</span>`
+      + `<br><span class="vxLim">Limite <b>${lim ? lim + " km/h" : "—"}</b>${v.kmh ? "" : lim ? " <small>(del canale)</small>" : ""}</span>`
+      + (isTropss() ? `<div class="vxAdm vxK">${[5, 7, 8, 11, 14, 20].map(k => `<button data-vxk="${k}" data-vxid="${esc(v.id)}" class="${v.kmh === k ? "on" : ""}">${k}</button>`).join("")}<button data-vxk="0" data-vxid="${esc(v.id)}" class="${!v.kmh ? "on" : ""}">auto</button></div>` : "")
       + (v.live && v.base !== "r" ? `<br><small style="color:#888">Spia rossa segnalata alle ${new Date(v.live).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</small>` : "")
       + (v.col !== "r" ? `<br><button class="vxLiveB" data-vxlive="${esc(v.id)}">🔴 Spia rossa accesa</button>` : "")
       + (isTropss() ? `<div class="vxAdm">${[["g", "Rotto"], ["o", "Funziona"], ["r", "Attivo"]].map(([k, n]) => `<button data-vxc="${k}" data-vxid="${esc(v.id)}" style="--c:${VX_COL[k]}" class="${v.base === k ? "on" : ""}"><i></i>${n}</button>`).join("")}</div>` : "");
@@ -4059,7 +4062,7 @@ function loadGraph(){
     }
     // 3) tragitti imparati da chi usa l'app
     (tracks || []).forEach(t => addTrack(t.pts));
-    G.done = true; RULES = null; setTimeout(drawOneWay, 50); setTimeout(() => { try{ chiusiBuild(); }catch(e){} }, 60);
+    G.done = true; RULES = null; setTimeout(() => { try{ vxLimiti(); }catch(e){} }, 30); setTimeout(drawOneWay, 50); setTimeout(() => { try{ chiusiBuild(); }catch(e){} }, 60);
     return G.la.length > 0;
   });
   return G.ready;
@@ -4209,6 +4212,7 @@ function anyWaterEdge(u, e){ return e[3] !== 2 && bridgeOK(u, e); }
 let VXF = null, VXF_K = "";
 function edgeCost(u, e){ if (!VXF || e[4] === undefined) return e[1]; const f = VXF.get(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0])); return f ? Math.max(e[1], e[4] * f) : e[1]; }
 function veloxEdges(){
+  try{ vxLimiti(); }catch(e){}
   if (!G.done || !VELOX.tratte || !VELOX.tratte.length) return;
   const k = G.la.length + ":" + VELOX.tratte.length; if (VXF_K === k) return; VXF_K = k;
   const M = new Map(), keep = VXF; VXF = null;
@@ -6159,12 +6163,31 @@ async function loadVelox(){
     // i velox (posizione, nome, colore) vengono dal database di clickVenice, che li decide; San Marco Boat li legge da qui
     const r = await fetch("velox.json", { cache: "no-cache" }); const j = await r.json();
     let L = null; try{ L = await rpc("velox_list", {}); }catch(e){}
-    VELOX.list = Array.isArray(L) && L.length ? L.map(a => ({ id: a.id, name: a.nome, lat: a.lat, lng: a.lng, col: a.colore, base: a.base, live: a.live, state: a.stato }))
+    VELOX.list = Array.isArray(L) && L.length ? L.map(a => ({ id: a.id, name: a.nome, lat: a.lat, lng: a.lng, col: a.colore, base: a.base, live: a.live, state: a.stato, kmh: a.kmh || null }))
       : j.velox.map(a => ({ id: a[0], name: a[1], lat: a[2], lng: a[3], state: a[4], col: a[4] === "ok" ? "o" : "g", base: a[4] === "ok" ? "o" : "g" }));
     VELOX.byId = {}; VELOX.list.forEach(v => VELOX.byId[v.id] = v); try{ veloxSeg(); }catch(e){}
-    VELOX.tratte = j.tratte.map(t => ({ A: t[0], B: t[1], v: t[2], note: t[3] || "", code: t[4] || "" }));   // usate solo per il limite, non si disegnano più
+    VELOX.tratteAll = j.tratte.map(t => ({ A: t[0], B: t[1], v: t[2], note: t[3] || "", code: t[4] || "" }));   // usate solo per il limite, non si disegnano più
+    vxLimiti();
     drawVelox();
   }catch(e){}
+}
+/* limite di ogni velox: quello scelto da Trops, altrimenti quello del canale dove sta.
+   Una tratta conta solo se i velox ai due capi hanno lo stesso limite (Fondamente Nove non si collega a un rio) e vale quel limite. */
+let VX_LIM_K = "";
+function vxAuto(v){
+  if (!G.done) return null; let best = null;
+  nodesAround(v.lat, v.lng, 80).forEach(u => G.adj[u].forEach(e => { if (e[2] < 0 || !(e[1] > 0) || !(e[4] > 0)) return; const w = e[0];
+    const kx = 111320 * Math.cos(v.lat * Math.PI / 180), ax = (G.lo[u] - v.lng) * kx, ay = (G.la[u] - v.lat) * 111320, bx = (G.lo[w] - v.lng) * kx, by = (G.la[w] - v.lat) * 111320, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy); if (!best || d < best.d) best = { d, k: Math.round(30 * e[4] / e[1]) }; }));
+  return best ? best.k : null;
+}
+function vxKmh(v){ if (!v) return null; if (v.kmh) return v.kmh; if (v.auto == null && G.done) v.auto = vxAuto(v); return v.auto || null; }
+function vxLimiti(){
+  if (!VELOX.tratteAll) return; const k = (G.done ? "g" : "-") + ":" + VELOX.list.map(v => v.kmh || "").join(","); if (k === VX_LIM_K) return; VX_LIM_K = k;
+  VELOX.tratte = VELOX.tratteAll.map(t => { const L = [...new Set(t.A.concat(t.B).map(i => vxKmh(VELOX.byId[i])).filter(x => x))];
+      if (!G.done) return t;                       // prima che la rete sia pronta si usano i limiti del file
+      return L.length === 1 ? Object.assign({}, t, { v: L[0] }) : null; }).filter(Boolean);
+  VXF_K = "";                                      // ricalcola i tratti lenti delle rotte
 }
 const ctr = ids => { const p = ids.map(i => VELOX.byId[i]).filter(Boolean); return p.length ? { lat: p.reduce((s, x) => s + x.lat, 0) / p.length, lng: p.reduce((s, x) => s + x.lng, 0) / p.length } : null; };
 // icona del fotovelox: fondo nero, macchina fotografica bianca, bordo del colore del limite (rosso 7 km/h, arancione 11 km/h, grigio se spento)
@@ -6172,6 +6195,10 @@ const VX_COL = { r: "#e53935", o: "#fb8c00", g: "#8e8e93" };   // rosso, arancio
 const VX_NOMI = { r: "Rosso · funziona e la spia è accesa", o: "Arancione · funziona", g: "Grigio · rotto" };
 // tocchi sul popup del velox: segnalazione della spia (tutti) e stato (tropss)
 document.addEventListener("click", async e => {
+  const kb = e.target.closest && e.target.closest("[data-vxk]");
+  if (kb){ e.preventDefault(); if (!isTropss()) return; const v = VELOX.byId[kb.dataset.vxid]; if (!v) return; const k = +kb.dataset.vxk || null;
+    const j = await rpc("velox_kmh_set", { p_id: String(v.id), p_kmh: k }).catch(() => null); if (!j || !j.ok) return toast("Non salvato, riprova.");
+    v.kmh = k; v.auto = null; vxLimiti(); closePopups(); haptic(); toast(k ? "Velox a " + k + " km/h ✓" : "Velox col limite del canale ✓"); return; }
   const lv = e.target.closest && e.target.closest("[data-vxlive]"), st = e.target.closest && e.target.closest("[data-vxc]"); if (!lv && !st) return;
   e.preventDefault(); e.stopPropagation(); haptic();
   if (lv){ const id = lv.dataset.vxlive; lv.disabled = true; const j = await rpc("velox_live", { p_id: id }).catch(() => null);
