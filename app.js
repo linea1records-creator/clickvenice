@@ -4451,19 +4451,24 @@ function computeRoute(from, to){
       pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
   }
-  // a zig-zag nei bacini aperti (tragitti GPS): se la linea dritta resta in acqua profonda, nello stesso limite e senza velox, si va dritti
-  if (src !== "linea" && FG.ready){
-    // solo fuori dai centri abitati, e ogni punto della linea dev'essere sicuramente acqua (se la mappa dell'acqua non c'è, niente scorciatoie)
-    const deep = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 8));
+  // canali larghi e bacini: niente zig-zag, si punta dritti dove si deve andare.
+  // La linea dritta vale solo se è tutta acqua con almeno 12 m d'acqua ai due lati (mappa dell'acqua a ~2 m), non passa su secche,
+  // resta nello stesso limite di velocità e fuori dai velox. Nei rii stretti la prova fallisce e la rotta segue il canale.
+  if (src !== "linea"){
+    const wide = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]); if (d < 25) return false;
+      const n = Math.ceil(d / 6), kx = 111320 * Math.cos(a[0] * Math.PI / 180), ux = (b[1] - a[1]) * kx / d, uy = (b[0] - a[0]) * 111320 / d;
       for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
-        if (ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3])) return false;
-        if (wmAt(la, lo) !== true) return false;
-        if (t % 2 === 0){ const z = fondoAt(la, lo); if (z === null || z < 1.5) return false; } } return true; };
+        for (const o of [0, 12, -12]){ const pla = la + ux * o / 111320, plo = lo - uy * o / kx;
+          if (o && (t === 0 || t === n)) continue;   // agli estremi (sul canale) basta il centro
+          if (wmAt(pla, plo) !== true) return false; }
+        if (FG.ready && t % 3 === 0){ const z = fondoAt(la, lo); if (z !== null && z < 1.2 && !inTown(la, lo)) return false; } }
+      return true; };
+    const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
     for (let i = 0; i < pts.length - 2; i++){
       let best = -1;
-      for (let j = i + 2; j < Math.min(pts.length, i + 30); j++){
-        if (vxf[j] || Math.abs((spd[j] || 0) - (spd[i + 1] || 0)) > 0.3 || kinds[j] === 0) break;   // solo tratti non-canale con lo stesso limite
-        if (deep(pts[i], pts[j])) best = j; }
+      for (let j = i + 2; j < Math.min(pts.length, i + 40); j++){
+        if (vxf[j] || Math.abs((spd[j] || 0) - (spd[i + 1] || 0)) > 0.3) break;   // stesso limite, niente velox
+        if (wide(pts[i], pts[j])) best = j; }
       if (best > 0){ const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
     }
   }
