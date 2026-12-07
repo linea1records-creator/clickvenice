@@ -3968,6 +3968,7 @@ async function loadCanals(){
 async function loadWork(){ try{ const r = await fetch("rotte-lavoro.json", { cache: "no-cache" }); return r.ok ? await r.json() : null; }catch(e){ return null; } }
 function loadGraph(){
   if (G.ready) return G.ready;
+  try{ buildFondoGrid(); }catch(e){}   // serve anche al calcolo delle rotte: niente scorciatoie sulle secche
   G.ready = Promise.all([loadCanals(), loadWork(), loadTracks()]).then(([pack, work, tracks]) => {
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
@@ -4204,7 +4205,7 @@ function dijkstra(src, dst, bl, noRules){
     if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
   while (h.length){
     const [fu, u] = pop(); const du = d[u]; if (fu - hh(u) > du + 1e-6) continue; if (u === dst) break;
-    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (CHIUSI_E && CHIUSI_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0]))) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + edgeCost(u, e); if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
+    for (const e of G.adj[u]){ if (bl && bl[e[0]] && e[0] !== dst) continue; if (CHIUSI_E && CHIUSI_E.has(Math.min(u, e[0]) * 4194304 + Math.max(u, e[0]))) continue; if (e[3] !== 0 && noRules !== "tutto" && edgeSecca(u, e)) continue; if (DIJ_EDGE_OK && !DIJ_EDGE_OK(u, e)) continue; if (cx && edgeBanned(u, e, cx, ends)) continue; const nd = du + edgeCost(u, e); if (nd < d[e[0]]){ d[e[0]] = nd; prev[e[0]] = u; pe[e[0]] = e; push([nd + hh(e[0]), e[0]]); } }
   }
   if (d[dst] === Infinity) return null;
   const path = [], segs = []; let v = dst;
@@ -4302,6 +4303,17 @@ function edgeLand(u, e){
   return land;
 }
 function edgeLandUV(u, v){ return edgeLand(u, [v]); }
+/* secca: i tratti che non sono canali veri (raccordi, tragitti imparati col GPS, tragitti abituali) non possono passare
+   dove il fondale è a meno di 80 cm sotto lo zero (mappa dei fondali a celle di 75 m). I canali di OpenStreetMap restano validi. */
+const SECCA_Z = 0.8, EDGE_SECCA = new Map();
+function edgeSecca(u, e){
+  if (!FG.ready){ if (!FG.busy) try{ buildFondoGrid(); }catch(er){} return false; }
+  const v = e[0], k = Math.min(u, v) * 4194304 + Math.max(u, v); if (EDGE_SECCA.has(k)) return EDGE_SECCA.get(k);
+  if (PASS_E.has(k)){ EDGE_SECCA.set(k, false); return false; }
+  const d = e[4] || hav(G.la[u], G.lo[u], G.la[v], G.lo[v]), n = Math.max(1, Math.ceil(d / 20)); let sec = false;
+  for (let i = 0; i <= n && !sec; i++){ const t = i / n, z = fondoAt(G.la[u] + (G.la[v] - G.la[u]) * t, G.lo[u] + (G.lo[v] - G.lo[u]) * t); if (z !== null && z < SECCA_Z) sec = true; }
+  EDGE_SECCA.set(k, sec); return sec;
+}
 /* rive pubbliche per la sosta a tempo del diporto (ordinanza 375/2014): non si vedono sulla mappa,
    ma se una è vicina alla destinazione la rotta in barca o in taxi finisce lì */
 let RIVE = [];
