@@ -3988,7 +3988,8 @@ function wayKmh(nm, la, lo, lag){
 // tragitti GPS e raccordi: il limite del canale vero più vicino (in città quasi sempre 5 km/h), altrimenti quello della zona
 function nearKmh(la, lo){
   const nb = G.canals ? gNear(la, lo, 40, n => n >= G.canals) : null;
-  if (nb && G.adj[nb.n].length){ let v = 99; G.adj[nb.n].forEach(e => { if (e[1] > 0 && e[4] > 0) v = Math.min(v, 30 * e[4] / e[1]); }); if (v < 99) return Math.max(5, v); }
+  // il più veloce dei canali che si incontrano lì: allo sbocco di un rio in un bacino vale il bacino, dentro il rio vale il rio
+  if (nb && G.adj[nb.n].length){ let v = 0; G.adj[nb.n].forEach(e => { if (e[1] > 0 && e[4] > 0) v = Math.max(v, 30 * e[4] / e[1]); }); if (v > 0) return Math.max(5, Math.min(20, v)); }
   return wayKmh("", la, lo, true);
 }
 function loadGraph(){
@@ -4448,6 +4449,18 @@ function computeRoute(from, to){
       pts = fixed; names = nn; kinds = kk; spd = ss; vxf = vv;
     }
   }
+  // a zig-zag nei bacini aperti (tragitti GPS): se la linea dritta resta in acqua profonda, nello stesso limite e senza velox, si va dritti
+  if (src !== "linea" && FG.ready){
+    const deep = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 20));
+      for (let t = 0; t <= n; t++){ const z = fondoAt(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n); if (z === null || z < 1.5) return false; } return true; };
+    for (let i = 0; i < pts.length - 2; i++){
+      let best = -1;
+      for (let j = i + 2; j < Math.min(pts.length, i + 30); j++){
+        if (vxf[j] || Math.abs((spd[j] || 0) - (spd[i + 1] || 0)) > 0.3 || kinds[j] === 0) break;   // solo tratti non-canale con lo stesso limite
+        if (segWater(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) && deep(pts[i], pts[j])) best = j; }
+      if (best > 0){ const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
+    }
+  }
   // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
   for (let i = 0; i < pts.length - 2; i++){
     let cut = -1, run = 0;
@@ -4602,7 +4615,8 @@ function drawRoute(){
   let feats = [];
   if (coords.length > 1){
     if (R && R.spd && !R.walk && !R.car){
-      const colAt = j => { const i = Math.min(R.pts.length - 1, Math.max(1, k0 + Math.max(0, j - pre))); return spdClass(routeSpd(R, i) * 3.6).c; };
+      // tratti col velox: tutti gialli (tonalità del limite), il resto coi colori dei limiti
+      const colAt = j => { const i = Math.min(R.pts.length - 1, Math.max(1, k0 + Math.max(0, j - pre))), v = routeSpd(R, i) * 3.6; return R.vxf && R.vxf[i] ? vxColor(Math.round(v)) : spdClass(v).c; };
       let cur = [coords[0]], c = colAt(1);
       for (let j = 1; j < coords.length; j++){ const cj = colAt(j); cur.push(coords[j]);
         if (j < coords.length - 1 && colAt(j + 1) !== cj){ feats.push({ type: "Feature", properties: { c: cj }, geometry: { type: "LineString", coordinates: cur } }); cur = [coords[j]]; } c = cj; }
