@@ -4135,6 +4135,7 @@ const METAL_OK = /^(Canal Grande|Canale di Cannaregio|Rio del Ponte Longo|Rio di
 const ZTL_AREAS = [[45.4245, 45.4480, 12.3000, 12.3700], [45.4480, 45.4620, 12.3420, 12.3640], [45.4820, 45.4900, 12.4100, 12.4230], [45.3950, 45.4230, 12.3550, 12.3900]];   // centro storico + Giudecca, Murano, Burano, Lido
 const CG_TIMED = [[45.4398, 12.3232, 240], [45.4376, 12.3362, 120]];   // Canal Grande: Rio Novo – Rio Marin · Fondaco dei Tedeschi – San Salvador
 const inZtl = n => ZTL_AREAS.some(a => G.la[n] > a[0] && G.la[n] < a[1] && G.lo[n] > a[2] && G.lo[n] < a[3]);
+let ROUTE_REMI_OK = false;   // solo per il confronto: la strada che passerebbe nei rii delle barche a remi
 let RULES = null, ZTL_SCELTA = null, CHIUSI_E = null, ROUTE_NO_BR = false, ROUTE_OW_ONLY = false;   // gli ultimi due: "passa lo stesso" scelto dall'utente
 function buildRules(){
   if (!G.names.length) return null;
@@ -4176,7 +4177,7 @@ function edgeBanned(u, e, cx, ends){
   const ow = R.owByName.get(nm);
   if (ow && ruleActive(ow.r)){ const du = ow.dT.get(u), dv = ow.dT.get(v); if (du !== undefined && dv !== undefined && du <= ow.lim && dv > du + 0.5) return "senso"; }
   if (cx.onlyOW || nearEnd) return false;
-  if (R.noMotor.has(nm)) return "vietato";
+  if (R.noMotor.has(nm) && !ROUTE_REMI_OK) return "vietato";
   if (cx.cgBan && R.cg.has(nm) && CG_TIMED.some(c => hav(G.la[v], G.lo[v], c[0], c[1]) < c[2])) return "cg";
   if (cx.metal && !R.metalOk.has(nm) && inZtl(v)) return "metallo";
   if (cx.wide && R.rio.has(nm) && !R.wideOk.has(nm)) return "largo";
@@ -4872,6 +4873,10 @@ function drawRoute(){
         const pts = [[pp[0], pp[1]]]; for (let i = 0; i < R.pts.length; i++) if (R.cum[i] > dNow && R.cum[i] < v.d1) pts.push(R.pts[i]);
         pts.push(v.pts[v.pts.length - 1]); return { ...v, pts }; }); }
     map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v.v, c: vxColor(v.v) }, geometry: { type: "LineString", coordinates: v.pts.map(p => [p[1], p[0]]) } })) });
+    if (!map.getSource("routeRemi")){ map.addSource("routeRemi", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "routeRemi", type: "line", source: "routeRemi", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3aa0ff", "line-width": 7, "line-opacity": 0.45, "line-dasharray": [1.2, 1] } }); }
+    const RM = !NAV && PLAN && PLAN.remi && PLAN.R === PLAN.Rb ? PLAN.remi.segs : [];   // rio solo a remi: il pezzo che la strada più corta userebbe
+    map.getSource("routeRemi").setData({ type: "FeatureCollection", features: RM.map(sg => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: sg.map(p => [p[1], p[0]]) } })) });
     const W = R && !R.walk && !R.car && R.walkEnd;
     map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
   const st = R && R.car ? "c" : R && R.walk ? (mapMode === "sat" ? "ws" : "w") : "b";
@@ -5317,7 +5322,20 @@ async function planBoat(seq){
     if (O.length > 1){ const c = await chooseRoute(O); if (!PLAN || seq !== planSeq) return; if (c) R = c.R; }
   }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
   if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
-  PLAN.Rb = R;
+  PLAN.Rb = R; PLAN.remi = null;
+  // la strada più corta passerebbe in un rio riservato ai remi? la mostro in azzurro (solo quel pezzo) e dico perché non la consiglio
+  try{ if (R && !R.nessuno){ ROUTE_REMI_OK = true; let Rm = null; try{ Rm = computeRoute(from, PLAN.to); } finally { ROUTE_REMI_OK = false; }
+    if (Rm && boatMin(Rm) <= boatMin(R) - 1){
+      const nmAt = (la, lo) => { let best = null; nodesAround(la, lo, 40).forEach(u => G.adj[u].forEach(e => { if (e[2] < 0) return; const w = e[0], kx = 111320 * Math.cos(la * Math.PI / 180);
+          const ax = (G.lo[u] - lo) * kx, ay = (G.la[u] - la) * 111320, bx = (G.lo[w] - lo) * kx, by = (G.la[w] - la) * 111320, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+          const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy); if (!best || d < best.d) best = { d, n: G.names[e[2]] || "" }; }));
+        return best && best.d < 25 ? best.n : ""; };
+      const segs = [], nomi = new Set(); let cur = null;
+      const P = []; for (let i = 0; i < Rm.pts.length; i++){ if (i){ const a = Rm.pts[i - 1], b = Rm.pts[i], n = Math.max(1, Math.ceil(hav(a[0], a[1], b[0], b[1]) / 8)); for (let t = 1; t < n; t++) P.push([a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n]); } P.push(Rm.pts[i]); }
+      P.forEach(p => { const nm = nmAt(p[0], p[1]); if (NO_MOTOR.test(nm)){ nomi.add(nm); if (!cur){ cur = []; segs.push(cur); } cur.push(p); } else if (cur){ cur.push(p); cur = null; } });
+      if (segs.length) PLAN.remi = { segs: segs.filter(x => x.length > 1), nomi: [...nomi], min: boatMin(R) - boatMin(Rm) };
+    } } }catch(e){ ROUTE_REMI_OK = false; }
+  try{ drawRoute(); }catch(e){}
   $("#tmBarca").textContent = fmtMin(boatMin(R));
   PLAN.tx = taxiEstimate(from, PLAN.to, 2, R);
   $("#tmTaxi").textContent = PLAN.kw && PLAN.kw.terra ? "non arriva" : PLAN.tx.lo + "–" + PLAN.tx.hi + " €";
@@ -5586,7 +5604,8 @@ function paintTravel(fit){
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
       const vxM = (R.vx || []).reduce((s2, v) => s2 + v.len, 0), vxV = (R.vx || []).length ? Math.min(...R.vx.map(v => v.v)) : 0;
-      const vxTxt = spdLegend(R) + (vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "");
+      const remiTxt = PLAN.remi && PLAN.remi.segs.length ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#3aa0ff;opacity:.6;vertical-align:middle;margin-right:6px"></span><b>🚣 Solo remi:</b> passando per ${esc(PLAN.remi.nomi.join(", "))} faresti ${PLAN.remi.min} min prima, ma è un rio riservato alle barche a remi.</p>` : "";
+      const vxTxt = remiTxt + spdLegend(R) + (vxM > 30 ? `<p class="trnote" style="margin:0 0 6px"><span style="display:inline-block;width:22px;height:8px;border-radius:4px;background:#ffd400;border:2px solid #050706;vertical-align:middle;margin-right:6px"></span><b>Tratti gialli: velox, vai piano</b> · ${fmtDist(vxM)}, limite fino a ${vxV} km/h</p>` : "");
       if (R.riva){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivo alla riva per la sosta del diporto: <b>${esc(R.riva.n)}</b> (${esc(R.riva.rio)}).${piedi}</p>`; more.classList.remove("hidden"); }
       else if (piedi){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
       else if (vxTxt){ more.innerHTML = vxTxt; more.classList.remove("hidden"); }
