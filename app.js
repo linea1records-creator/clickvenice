@@ -4429,7 +4429,10 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
   const S0 = free(G0[0][0], G0[0][1]), T0 = free(G0[G0.length - 1][0], G0[G0.length - 1][1]); if (S0 < 0 || T0 < 0){ gridRoute.why = "partenza o arrivo fuori dall'acqua"; return null; }
   // velocità per cella: quella del tratto di rotta più vicino (m/s); i velox restano
   // il limite di un rio vale dentro il rio: in acqua aperta (a più di ~20 m dalle rive) vale il canale più veloce lì vicino
-  const vOf = c => { const i = near[c]; let v = SP[i] || 11 / 3.6;
+  // limite della cella: quello del canale delle carte più vicino a lei (non della rotta, che può passare altrove); a blocchi di 4×4 pixel
+  const BK = new Map(), cellV = c => { const cx = c % W, cy = (c / W) | 0, k = (cy >> 2) * 65536 + (cx >> 2); if (BK.has(k)) return BK.get(k);
+    const [la, lo] = aqLL(X0 + (cx & ~3) + 2, Y0 + (cy & ~3) + 2); const v = vxAuto({ lat: la, lng: lo }); const r = v ? v / 3.6 : 0; BK.set(k, r); return r; };
+  const vOf = c => { const i = near[c]; let v = cellV(c) || SP[i] || 11 / 3.6;
     if (dL[c] >= 6) for (let k = Math.max(1, i - 4); k <= Math.min(SP.length - 1, i + 4); k++) if (SP[k] && !VX[k]) v = Math.max(v, SP[k]);
     return Math.max(1, v); };
   const pen = c => dL[c] <= mg ? 3 : 1;   // rasente la riva: solo se non c'è altro
