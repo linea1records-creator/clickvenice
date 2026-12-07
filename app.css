@@ -2545,3 +2545,6 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 .ospR{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:#f5f6f8;border-radius:10px;padding:7px 9px;margin:3px 0;font:inherit;font-size:13.5px;color:#111}
 .ospR i{font-style:normal;flex:none;min-width:30px;text-align:center;color:#fff;font-weight:800;font-size:11.5px;border-radius:7px;padding:3px 4px}
 .ospI{display:flex;flex-direction:column;gap:2px;margin:10px 0;font-size:13px} .ospI b{font-size:14px} .ospI span{color:#444}
+
+#rsBtn{position:fixed;right:12px;top:calc(120px + var(--safe-t, 0px));z-index:30;border:0;border-radius:99px;padding:7px 12px;background:#111;color:#ffd200;font:inherit;font-weight:800;font-size:13px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#rsBtn.hidden{display:none}

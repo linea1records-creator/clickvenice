@@ -14662,7 +14662,7 @@ function ospSearch(q){
    - partenza con binario sul tabellone: il treno è fermo al binario; all'ora di partenza (+ ritardo) parte e va verso il Ponte della Libertà
    - arrivo con binario: il treno arriva dal ponte e si ferma al binario all'ora di arrivo (+ ritardo annunciato), poi resta qualche minuto
    ========================================================= */
-let RAIL = null, RAIL_LOADING = false, RAIL_EV = {}, RAIL_T = 0, RAIL_ON = false;
+let RAIL_SND = [], RAIL = null, RAIL_LOADING = false, RAIL_EV = {}, RAIL_T = 0, RAIL_ON = false;
 const RAIL_C = { lat: 45.4422, lng: 12.3185 };
 const RAIL_KX = 111320 * Math.cos(45.4422 * Math.PI / 180), RAIL_KY = 111320;
 const rxy = p => [(p[1] - RAIL_C.lng) * RAIL_KX, (p[0] - RAIL_C.lat) * RAIL_KY];
@@ -14706,6 +14706,9 @@ function railLayers(){
   map.addLayer({ id: "railSteel", type: "fill-extrusion", source: "railSteel", minzoom: 16.5, paint: { "fill-extrusion-color": "#4b5563", "fill-extrusion-base": 0.3, "fill-extrusion-height": 0.5 } });
   [["railTrainA", 0.5, 2.2, "a"], ["railTrainB", 2.2, 3.9, "b"], ["railTrainR", 3.9, 4.3, "r"]].forEach(([id, lo, hi, k]) =>
     map.addLayer({ id, type: "fill-extrusion", source: "railTrain", minzoom: 14.5, filter: ["==", ["get", "k"], k], paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": lo, "fill-extrusion-height": hi } }));
+  map.addLayer({ id: "railTrainW", type: "symbol", source: "railTrain", minzoom: 16.8, filter: ["==", ["get", "k"], "w"], layout: { "text-field": ["get", "w"], "text-font": ["Noto Sans Bold"],
+    "text-size": ["interpolate", ["exponential", 2], ["zoom"], 17, 5, 20, 40], "text-rotate": ["get", "rot"], "text-rotation-alignment": "map", "text-pitch-alignment": "map", "text-keep-upright": true, "text-allow-overlap": false, "text-padding": 0 },
+    paint: { "text-color": "#fff" } });
   map.addLayer({ id: "railTrainL", type: "symbol", source: "railTrain", minzoom: 16.5, filter: ["==", ["get", "k"], "t"], layout: { "text-field": ["get", "t"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.4], "text-allow-overlap": false },
     paint: { "text-color": "#111", "text-halo-color": "#ffd200", "text-halo-width": 2.5 } });
   // numeri dei binari: si vedono solo quando c'è posto per tutti senza sovrapporsi (MapLibre nasconde quelli che toccano)
@@ -14724,24 +14727,25 @@ async function railFetch(){
   [[arr, "a"], [par, "p"]].forEach(([L, v]) => { if (!L) return; L.forEach(c => {
     const bin = (String(c.binario || "").toUpperCase().match(/^\s*(\d{1,2}N?)/) || [])[1], t0 = toMs(c.ora), id = v + (c.treno || "") + c.ora;
     if (c.soppresso || !bin || !RAIL.binari[bin] || t0 == null){ delete RAIL_EV[id]; return; }
-    RAIL_EV[id] = { v, bin, t: t0 + Math.max(0, +c.ritardo || 0) * 60000, cat: String(c.treno || "").split(" ")[0].toUpperCase(), nome: String(c.treno || ""), luogo: c.luogo || "", seen: now };
+    RAIL_EV[id] = { v, bin, t: t0 + Math.max(0, +c.ritardo || 0) * 60000, cat: String(c.treno || "").split(" ")[0].toUpperCase(), italo: !!c.italo, nome: String(c.treno || ""), luogo: c.luogo || "", seen: now };
   }); });
   Object.keys(RAIL_EV).forEach(k => { const e = RAIL_EV[k]; if (now - e.t > 30 * 60000 || now - e.seen > 20 * 60000) delete RAIL_EV[k]; });
 }
 // forma dei treni: quante carrozze, quanto lunghe, colori (sotto, sopra, tetto)
-function railKind(cat){
-  if (cat === "FR" || cat === "FA") return { n: 8, l: 25, c: ["#c8102e", "#e3e6e9", "#9aa3ab"] };
-  if (cat === "ITA") return { n: 8, l: 25, c: ["#8b1b2b", "#8b1b2b", "#6b7280"] };
-  if (cat === "FB") return { n: 8, l: 26, c: ["#c8102e", "#f2f2f2", "#9aa3ab"] };
-  if (cat === "IC" || cat === "ICN") return { n: 9, l: 26, c: ["#1f4e9c", "#eceff1", "#9aa3ab"] };
-  if (cat === "EC" || cat === "EN" || cat === "NJ") return { n: 9, l: 26, c: ["#1a2a4a", "#e5e7eb", "#6b7280"] };
-  if (cat === "RV") return { n: 5, l: 27, c: ["#1b8a3a", "#f1f3f4", "#9aa3ab"] };
-  return { n: 4, l: 26, c: ["#1b8a3a", "#f1f3f4", "#9aa3ab"] };
+function railKind(cat, italo){
+  // Trenitalia rosso acceso con la scritta bianca "Trenitalia"; Italo nel suo rosso bordeaux con la scritta "italo"
+  const TI = ["#e3000f", "#e3000f", "#c4000d"], IT = ["#a3192f", "#a3192f", "#86142a"];
+  if (italo || cat === "ITA") return { n: 8, l: 25, c: IT, w: "italo" };
+  if (cat === "NJ") return { n: 9, l: 26, c: ["#1a2a4a", "#1a2a4a", "#141f38"], w: "ÖBB nightjet" };
+  if (cat === "FR" || cat === "FA" || cat === "FB") return { n: 8, l: 25, c: TI, w: "Trenitalia" };
+  if (cat === "IC" || cat === "ICN" || cat === "EC" || cat === "EN") return { n: 9, l: 26, c: TI, w: "Trenitalia" };
+  if (cat === "RV") return { n: 5, l: 27, c: TI, w: "Trenitalia" };
+  return { n: 4, l: 26, c: TI, w: "Trenitalia" };
 }
 const RAIL_STOP = 8, RAIL_V = 22, RAIL_A = 0.3;   // fermo a 8 m dal respingente; 80 km/h sul ponte; frenata/accelerazione dolce
 const railDist = tau => { const t0 = RAIL_V / RAIL_A, d0 = 0.5 * RAIL_A * t0 * t0; return tau <= 0 ? 0 : tau <= t0 ? 0.5 * RAIL_A * tau * tau : d0 + RAIL_V * (tau - t0); };
 function railFrame(){
-  const now = Date.now(), F = [], byBin = {};
+  const now = Date.now(), F = [], byBin = {}; RAIL_SND = [];
   Object.values(RAIL_EV).forEach(e => (byBin[e.bin] = byBin[e.bin] || []).push(e));
   Object.entries(byBin).forEach(([bin, L]) => {
     const b = RAIL.binari[bin]; L.sort((x, y) => x.t - y.t);
@@ -14757,13 +14761,15 @@ function railFrame(){
         if (tau < 0){ if (-tau > 20 * 60 || (prev && now < prev.t && e.t - prev.t < 20 * 60000)) return; head = RAIL_STOP; }
         else head = RAIL_STOP + railDist(tau);
       }
-      const K = railKind(e.cat), len = K.n * (K.l + 0.8);
+      const K = railKind(e.cat, e.italo), len = K.n * (K.l + 0.8);
       if (head + len > b.L) return;   // ancora (o già) oltre il ponte
       for (let i = 0; i < K.n; i++){
         const s1 = head + i * (K.l + 0.8), s2 = s1 + K.l, A = railAt(b, s1), B = railAt(b, s2), dx = B[0] - A[0], dy = B[1] - A[1], Ln = Math.hypot(dx, dy) || 1, nx = -dy / Ln * 1.45, ny = dx / Ln * 1.45;
         const ring = [rll(A[0] + nx, A[1] + ny), rll(B[0] + nx, B[1] + ny), rll(B[0] - nx, B[1] - ny), rll(A[0] - nx, A[1] - ny), rll(A[0] + nx, A[1] + ny)];
         ["a", "b", "r"].forEach((k, j) => F.push({ type: "Feature", properties: { k, c: K.c[j] }, geometry: { type: "Polygon", coordinates: [ring] } }));
+        F.push({ type: "Feature", properties: { k: "w", w: K.w, rot: -Math.atan2(dy, dx) * 180 / Math.PI }, geometry: { type: "Point", coordinates: rll((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) } });
       }
+      RAIL_SND.push({ id: e.v + e.nome + e.t, v: e.v, tau: e.v === "a" ? (e.t - now) / 1000 : (now - e.t) / 1000, head, mov: head > RAIL_STOP + 0.5 });
       const mid = railAt(b, head + len / 2), late = Math.round((e.t - now) / 60000);
       F.push({ type: "Feature", properties: { k: "t", t: e.nome + (e.v === "a" ? " da " : " per ") + String(e.luogo).split(/\s+-\s+/)[0] + (e.v === "a" && head > RAIL_STOP + 1 ? " · arriva tra " + Math.max(1, late) + "'" : e.v === "p" && now < e.t ? " · parte tra " + Math.max(1, late) + "'" : "") }, geometry: { type: "Point", coordinates: rll(mid[0], mid[1]) } });
     });
@@ -14773,9 +14779,138 @@ function railFrame(){
 async function railCheck(){
   if (!map || !map.isStyleLoaded || !map.isStyleLoaded()) return;
   const z = map.getZoom(), c = map.getCenter(), near = z >= 14.5 && hav(c.lat, c.lng, 45.4445, 12.3130) < 4500;
-  if (!near){ if (RAIL_ON){ RAIL_ON = false; const s = map.getSource("railTrain"); if (s) s.setData({ type: "FeatureCollection", features: [] }); } return; }
+  if (!near){ if (RAIL_ON){ RAIL_ON = false; RAIL_SND = []; const s = map.getSource("railTrain"); if (s) s.setData({ type: "FeatureCollection", features: [] }); } return; }
   if (!RAIL){ if (RAIL_LOADING) return; RAIL_LOADING = true; try{ RAIL = await fetch("dati/binari.json").then(r => r.json()); railPrep(); }catch(e){ RAIL_LOADING = false; return; } }
   try{ railLayers(); }catch(e){ console.warn("rail", e); return; }
   RAIL_ON = true; railFetch(); railFrame();
 }
+
 setInterval(() => { try{ railCheck(); }catch(e){} }, 400);
+
+/* suoni della stazione: quando inquadri Santa Lucia da vicino senti il sottofondo dei binari
+   (brusio, rotaie che battono al passaggio dei treni simulati, freni, fischio del capotreno, avviso di stazione) */
+let RS = null, RS_ON = store.get("ln_railsnd", true);
+function rsCtx(){
+  if (RS) return RS;
+  try{ const ac = new (window.AudioContext || window.webkitAudioContext)(), out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+    const len = ac.sampleRate * 4, nb = ac.createBuffer(1, len, ac.sampleRate), d = nb.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }   // rumore marrone (brusio)
+    const wn = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), wd = wn.getChannelData(0); for (let i = 0; i < wd.length; i++) wd[i] = Math.random() * 2 - 1;
+    const amb = ac.createBufferSource(); amb.buffer = nb; amb.loop = true; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500; const ag = ac.createGain(); ag.gain.value = 0.35;
+    amb.connect(lp); lp.connect(ag); ag.connect(out); amb.start();
+    RS = { ac, out, wn, clk: {}, sq: {}, dep: {}, next: 0 };
+  }catch(e){ RS = null; }
+  return RS;
+}
+["pointerdown", "touchstart", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (RS && RS.ac.state === "suspended" && RS_ON) RS.ac.resume(); }, { passive: true }));
+function rsNoise(t, dur, f, g){ const s = RS.ac.createBufferSource(); s.buffer = RS.wn; const bp = RS.ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = 1.2;
+  const e = RS.ac.createGain(); e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g, t + 0.004); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(bp); bp.connect(e); e.connect(RS.out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); }
+function rsTone(t, f, dur, g, type){ const o = RS.ac.createOscillator(), e = RS.ac.createGain(); o.type = type || "sine"; o.frequency.value = f;
+  e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g, t + 0.02); e.gain.setValueAtTime(g, t + dur * 0.7); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(e); e.connect(RS.out); o.start(t); o.stop(t + dur + 0.05); }
+function railSound(){
+  const z = map.getZoom(), c = map.getCenter(), dst = hav(c.lat, c.lng, 45.4420, 12.3188);
+  const want = RS_ON && RAIL_ON && z >= 16 && dst < 650 && document.visibilityState === "visible";
+  rsBtn(RAIL_ON && z >= 16 && dst < 650);
+  if (!want){ if (RS) RS.out.gain.setTargetAtTime(0, RS.ac.currentTime, 0.3); return; }
+  const R = rsCtx(); if (!R) return; if (R.ac.state === "suspended") R.ac.resume().catch(() => {});
+  const vol = Math.min(1, (z - 16) / 1.5) * Math.max(0, 1 - dst / 650) * 0.9; R.out.gain.setTargetAtTime(vol, R.ac.currentTime, 0.4);
+  const t = R.ac.currentTime, seen = {};
+  RAIL_SND.forEach(x => { seen[x.id] = 1; const near = Math.max(0, 1 - x.head / 1200);
+    // velocità dalla legge di moto usata per il disegno
+    const tt = Math.abs(x.tau), t0 = RAIL_V / RAIL_A, v = x.mov ? (tt < t0 ? RAIL_A * tt : RAIL_V) : 0;
+    if (v > 0.5 && near > 0){ const k = R.clk[x.id] || (R.clk[x.id] = { n: t }); if (k.n < t + 0.4){ const gap = Math.min(2.5, Math.max(0.09, 25 / v));
+      const at = Math.max(k.n, t + 0.02); rsNoise(at, 0.06, 1600, 0.5 * near); rsNoise(at + Math.min(0.25, 2.6 / v), 0.06, 1400, 0.45 * near); k.n = at + gap; } }
+    // freni: l'ultimo tratto prima di fermarsi
+    if (x.v === "a" && x.tau > 1 && x.tau < 16 && !R.sq[x.id]){ R.sq[x.id] = 1; const o = R.ac.createOscillator(), o2 = R.ac.createOscillator(), e = R.ac.createGain(); o.frequency.value = 3150; o2.frequency.value = 3340;
+      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(0.03, t + 2); e.gain.setValueAtTime(0.03, t + x.tau - 1.5); e.gain.exponentialRampToValueAtTime(0.0001, t + x.tau + 0.3);
+      o.connect(e); o2.connect(e); e.connect(R.out); o.start(t); o2.start(t); o.stop(t + x.tau + 0.5); o2.stop(t + x.tau + 0.5); }
+    // partenza: fischio del capotreno, poi la tromba del treno
+    if (x.v === "p" && x.tau > -6 && x.tau < 0 && !R.dep[x.id]){ R.dep[x.id] = 1; const a = t + Math.max(0, -x.tau - 4);
+      [0, 0.22].forEach(d => rsTone(a + d, 2900, 0.18, 0.12)); rsTone(a + 2.2, 370, 0.9, 0.09, "sawtooth"); rsTone(a + 2.2, 466, 0.9, 0.07, "sawtooth"); }
+  });
+  Object.keys(R.clk).forEach(k => { if (!seen[k]) delete R.clk[k]; });
+  // avviso di stazione ogni tanto (tre note), come prima degli annunci
+  if (!R.next) R.next = t + 8 + Math.random() * 20;
+  if (t > R.next){ [523, 659, 784].forEach((f, i) => rsTone(t + i * 0.42, f, 0.9, 0.07)); R.next = t + 50 + Math.random() * 60; }
+}
+function rsBtn(show){
+  let b = $("#rsBtn");
+  if (show && !b){ b = document.createElement("button"); b.id = "rsBtn"; b.onclick = () => { RS_ON = !RS_ON; store.set("ln_railsnd", RS_ON); if (RS_ON){ const R = rsCtx(); if (R) R.ac.resume(); } rsBtn(true); }; document.body.appendChild(b); }
+  if (b){ b.classList.toggle("hidden", !show); b.textContent = RS_ON ? "🔊 Suoni stazione" : "🔇 Suoni stazione"; }
+}
+setInterval(() => { try{ if (map) railSound(); }catch(e){} }, 300);
+
+/* =========================================================
+   IMBARCADERI 3D: alle fermate dei vaporetti un pontile come quelli gialli ACTV
+   (scafo galleggiante, cabina gialla con le aperture verso l'acqua e verso la riva, tetto, bricole)
+   e la passerella con i corrimano fino alla fondamenta. La riva si trova sulla mappa dell'acqua (griglia "acqua").
+   ========================================================= */
+const PNT = {}; let PNT_BUSY = false;
+function pntBuild(f){
+  const [gx0, gy0] = aqPx(f.lat, f.lng), gx = Math.round(gx0), gy = Math.round(gy0), px = 40075016.7 * Math.cos(f.lat * Math.PI / 180) / AQ_N, R = 16;
+  if (aqAt(gx, gy) < 0) return undefined;
+  const near = (want) => { let best = null; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++){ const v = aqAt(gx + dx, gy + dy); if (v < 0) return undefined;
+    if (v === want){ const d = dx * dx + dy * dy; if (!best || d < best.d) best = { dx, dy, d }; } } return best; };
+  let wp = { dx: 0, dy: 0 };
+  if (aqAt(gx, gy) !== 1){ wp = near(1); if (wp === undefined) return undefined; if (!wp) return null; }
+  // direzione verso l'acqua: lontano dalla terra vicina (pesata con la distanza)
+  let nx = 0, ny = 0, lmin = Infinity;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++){ const v = aqAt(gx + wp.dx + dx, gy + wp.dy + dy); if (v < 0) return undefined; if (v !== 0) continue;
+    const d2 = dx * dx + dy * dy; if (!d2) continue; nx -= dx / d2 / Math.sqrt(d2); ny -= dy / d2 / Math.sqrt(d2); lmin = Math.min(lmin, Math.sqrt(d2)); }
+  const nl = Math.hypot(nx, ny); if (!nl || lmin === Infinity) return null;
+  const N = [nx / nl, -ny / nl], T = [-N[1], N[0]];            // metri: x est, y nord
+  const kx = 111320 * Math.cos(f.lat * Math.PI / 180), o = [wp.dx * px, -wp.dy * px];
+  const dL = Math.max(0, lmin * px - px / 2), E = [o[0] - N[0] * dL, o[1] - N[1] * dL];   // bordo della fondamenta
+  const dmin = FERMATE.reduce((m, g) => g === f ? m : Math.min(m, hav(f.lat, f.lng, g.lat, g.lng)), Infinity);   // due pontili vicini (A e B): più corti, non si toccano
+  const W = 6.5, Lp = Math.max(11, Math.min(20, dmin - 3)), gap = Math.max(3, Math.min(10, dL - W / 2)), C = [E[0] + N[0] * (gap + W / 2), E[1] + N[1] * (gap + W / 2)];
+  const ll = p => [f.lng + p[0] / kx, f.lat + p[1] / 111320];
+  const P = (c, a, b) => [c[0] + T[0] * a + N[0] * b, c[1] + T[1] * a + N[1] * b];
+  const rect = (c, a0, a1, b0, b1) => [P(c, a0, b0), P(c, a1, b0), P(c, a1, b1), P(c, a0, b1), P(c, a0, b0)].map(ll);
+  const F = [], add = (ring, b, h, c) => F.push({ type: "Feature", properties: { b, h, c }, geometry: { type: "Polygon", coordinates: [ring] } });
+  const Y = "#f6c300", YD = "#d9a600";
+  add(rect(C, -Lp / 2, Lp / 2, -W / 2, W / 2), 0, 0.6, "#2f3237");              // scafo
+  add(rect(C, -Lp / 2, Lp / 2, -W / 2, W / 2), 0.6, 0.75, "#aeb3b8");          // coperta
+  const cw = Lp - 5, cd = 4.8, cc = P(C, 0, 0.3), t = 0.25;
+  [[-cw / 2, -2], [2, cw / 2]].forEach(([a, b]) => add(rect(cc, a, b, cd / 2 - t, cd / 2), 0.75, 2.8, Y));        // lato acqua con il cancello
+  [[-cw / 2, -1.5], [1.5, cw / 2]].forEach(([a, b]) => add(rect(cc, a, b, -cd / 2, -cd / 2 + t), 0.75, 2.8, Y));  // lato riva con l'apertura per la passerella
+  [-cw / 2, cw / 2 - t].forEach(a => add(rect(cc, a, a + t, -cd / 2, cd / 2), 0.75, 2.8, Y));                       // fianchi
+  add(rect(cc, -cw / 2 - 0.6, cw / 2 + 0.6, -cd / 2 - 0.6, cd / 2 + 0.6), 2.8, 3.15, Y);                           // tetto
+  add(rect(cc, -cw / 2 - 0.3, cw / 2 + 0.3, -cd / 2 - 0.3, cd / 2 + 0.3), 3.15, 3.3, YD);
+  // passerella dalla fondamenta al pontile, con corrimano gialli
+  const S = [E[0] - N[0] * 1.2, E[1] - N[1] * 1.2], Lg = gap + 1.2;
+  add(rect(S, -1.1, 1.1, 0, Lg + 0.3), 0.55, 0.75, "#9ca3af");
+  [-1.05, 1.05].forEach(a => { add(rect(S, a - 0.05, a + 0.05, 0, Lg), 1.65, 1.75, Y);
+    for (let b = 0.2; b <= Lg; b += 1.8) add(rect(S, a - 0.06, a + 0.06, b, b + 0.12), 0.75, 1.75, Y); });
+  // bricole davanti al pontile
+  [-Lp / 2 + 1, Lp / 2 - 1].forEach(a => add(rect(C, a - 0.22, a + 0.22, W / 2 + 0.5, W / 2 + 0.94), 0, 3.4, "#6b4a2b"));
+  return { F, lbl: { type: "Feature", properties: { n: f.n.replace(/\s*"([A-Z])"\s*$/, " $1").toUpperCase() }, geometry: { type: "Point", coordinates: ll(P(cc, 0, 0)) } } };
+}
+async function pntCheck(){
+  if (PNT_BUSY || !map || !map.isStyleLoaded()) return;
+  if (map.getZoom() < 16.3) return;
+  if (!FERMATE.length){ loadFermate(); return; }
+  const B = map.getBounds(), inV = FERMATE.filter(f => f.lat > B.getSouth() - 0.001 && f.lat < B.getNorth() + 0.001 && f.lng > B.getWest() - 0.0015 && f.lng < B.getEast() + 0.0015);
+  const todo = inV.filter(f => PNT[f.id] === undefined); if (!todo.length) return pntDraw();
+  PNT_BUSY = true;
+  try{
+    const T = new Set(); todo.forEach(f => { const [x, y] = aqPx(f.lat, f.lng); for (const dx of [-20, 20]) for (const dy of [-20, 20]) T.add(((x + dx) >> 9) + "/" + ((y + dy) >> 9)); });
+    if (T.size <= 16) await Promise.all([...T].map(k => aqLoad(+k.split("/")[0], +k.split("/")[1])));
+    todo.forEach(f => { const r = pntBuild(f); PNT[f.id] = r === undefined ? (PNT[f.id + "_n"] = (PNT[f.id + "_n"] || 0) + 1) > 3 ? null : undefined : r; });
+  }finally{ PNT_BUSY = false; }
+  pntDraw();
+}
+function pntDraw(){
+  const F = [], L = []; FERMATE.forEach(f => { const r = PNT[f.id]; if (r){ F.push(...r.F); L.push(r.lbl); } });
+  const fc = x => ({ type: "FeatureCollection", features: x });
+  if (!map.getSource("pnt3d")){
+    map.addSource("pnt3d", { type: "geojson", data: fc(F) }); map.addSource("pntLbl", { type: "geojson", data: fc(L) });
+    map.addLayer({ id: "pnt3d", type: "fill-extrusion", source: "pnt3d", minzoom: 16.3, paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"],
+      "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 16.3, 0, 16.8, 1] } });
+    map.addLayer({ id: "pntLbl", type: "symbol", source: "pntLbl", minzoom: 17.2, layout: { "text-field": ["get", "n"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, -2.2], "text-allow-overlap": false },
+      paint: { "text-color": "#111", "text-halo-color": "#ffd200", "text-halo-width": 3 } });
+  } else if (pntDraw.n !== F.length){ map.getSource("pnt3d").setData(fc(F)); map.getSource("pntLbl").setData(fc(L)); }
+  pntDraw.n = F.length;
+}
+setInterval(() => { try{ pntCheck(); }catch(e){ PNT_BUSY = false; } }, 800);
