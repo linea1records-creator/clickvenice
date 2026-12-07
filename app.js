@@ -4465,7 +4465,7 @@ function computeRoute(from, to){
       for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
         for (const o of [0, 12, -12]){ const pla = la + ux * o / 111320, plo = lo - uy * o / kx;
           if (o && (t === 0 || t === n)) continue;   // agli estremi (sul canale) basta il centro
-          if (wmAt(pla, plo) !== true) return false; }
+          const w = wmAt(pla, plo); if (w === false || (w === null && !onWater(pla, plo))) return false; }
         if (FG.ready && t % 3 === 0){ const z = fondoAt(la, lo); if (z !== null && z < 1.2 && !inTown(la, lo)) return false; } }
       return true; };
     const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
@@ -4476,6 +4476,21 @@ function computeRoute(from, to){
         if (wide(pts[i], pts[j])) best = j; }
       if (best > 0){ const k = best - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
     }
+  }
+  // niente "V" alla partenza e all'arrivo: se sei già in acqua si va dritti verso il punto della rotta che fa risparmiare di più
+  if (src !== "linea" && pts.length > 2){
+    const wOk = (la, lo) => { const w = wmAt(la, lo); return w !== null ? w : onWater(la, lo); };
+    const line = (a, b) => { const d = hav(a[0], a[1], b[0], b[1]), n = Math.max(1, Math.ceil(d / 5)), kx = 111320 * Math.cos(a[0] * Math.PI / 180);
+      const ux = d ? (b[1] - a[1]) * kx / d : 0, uy = d ? (b[0] - a[0]) * 111320 / d : 0;
+      for (let t = 0; t <= n; t++){ const la = a[0] + (b[0] - a[0]) * t / n, lo = a[1] + (b[1] - a[1]) * t / n;
+        for (const o of t === 0 || t === n ? [0] : [0, 6, -6]) if (!wOk(la + ux * o / 111320, lo - uy * o / kx)) return false; }
+      return true; };
+    const trim = (P, A) => { let best = 0, save = 15, run = 0;
+      for (let j = 1; j < Math.min(P.length - 1, 60) && run < 600; j++){ run += hav(P[j - 1][0], P[j - 1][1], P[j][0], P[j][1]);
+        const sv = run - hav(P[0][0], P[0][1], P[j][0], P[j][1]); if (sv > save && line(P[0], P[j])){ save = sv; best = j; } }
+      if (best > 1) A.forEach(X => X.splice(1, best - 1)); };
+    trim(pts, [pts, names, kinds, spd, vxf]);
+    [pts, names, kinds, spd, vxf].forEach(X => X.reverse()); trim(pts, [pts, names, kinds, spd, vxf]); [pts, names, kinds, spd, vxf].forEach(X => X.reverse());
   }
   // niente "vai avanti e torna indietro": se la rotta ripassa (entro 15 m) da un punto già fatto, il giro in mezzo si taglia
   for (let i = 0; i < pts.length - 2; i++){
