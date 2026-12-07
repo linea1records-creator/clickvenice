@@ -14707,7 +14707,7 @@ function railLayers(){
   [["railTrainA", 0.5, 2.2, "a"], ["railTrainB", 2.2, 3.9, "b"], ["railTrainR", 3.9, 4.3, "r"]].forEach(([id, lo, hi, k]) =>
     map.addLayer({ id, type: "fill-extrusion", source: "railTrain", minzoom: 14.5, filter: ["==", ["get", "k"], k], paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": lo, "fill-extrusion-height": hi } }));
   map.addLayer({ id: "railTrainW", type: "symbol", source: "railTrain", minzoom: 16.8, filter: ["==", ["get", "k"], "w"], layout: { "text-field": ["get", "w"], "text-font": ["Noto Sans Bold"],
-    "text-size": ["interpolate", ["exponential", 2], ["zoom"], 17, 5, 20, 40], "text-rotate": ["get", "rot"], "text-rotation-alignment": "map", "text-pitch-alignment": "map", "text-keep-upright": true, "text-allow-overlap": false, "text-padding": 0 },
+    "text-size": ["interpolate", ["exponential", 2], ["zoom"], 17, 4, 20, 32], "text-rotate": ["get", "rot"], "text-rotation-alignment": "map", "text-pitch-alignment": "map", "text-keep-upright": true, "text-allow-overlap": false, "text-padding": 0 },
     paint: { "text-color": "#fff" } });
   map.addLayer({ id: "railTrainL", type: "symbol", source: "railTrain", minzoom: 16.5, filter: ["==", ["get", "k"], "t"], layout: { "text-field": ["get", "t"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.4], "text-allow-overlap": false },
     paint: { "text-color": "#111", "text-halo-color": "#ffd200", "text-halo-width": 2.5 } });
@@ -14767,7 +14767,7 @@ function railFrame(){
         const s1 = head + i * (K.l + 0.8), s2 = s1 + K.l, A = railAt(b, s1), B = railAt(b, s2), dx = B[0] - A[0], dy = B[1] - A[1], Ln = Math.hypot(dx, dy) || 1, nx = -dy / Ln * 1.45, ny = dx / Ln * 1.45;
         const ring = [rll(A[0] + nx, A[1] + ny), rll(B[0] + nx, B[1] + ny), rll(B[0] - nx, B[1] - ny), rll(A[0] - nx, A[1] - ny), rll(A[0] + nx, A[1] + ny)];
         ["a", "b", "r"].forEach((k, j) => F.push({ type: "Feature", properties: { k, c: K.c[j] }, geometry: { type: "Polygon", coordinates: [ring] } }));
-        F.push({ type: "Feature", properties: { k: "w", w: K.w, rot: -Math.atan2(dy, dx) * 180 / Math.PI }, geometry: { type: "Point", coordinates: rll((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) } });
+        F.push({ type: "Feature", properties: { k: "w", w: e.v === "p" ? rsTitle(String(e.luogo).split(/\s+-\s+/)[0]) : "Venezia S. Lucia", rot: -Math.atan2(dy, dx) * 180 / Math.PI }, geometry: { type: "Point", coordinates: rll((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) } });
       }
       RAIL_SND.push({ id: e.v + e.nome + e.t, v: e.v, tau: e.v === "a" ? (e.t - now) / 1000 : (now - e.t) / 1000, head, mov: head > RAIL_STOP + 0.5 });
       const mid = railAt(b, head + len / 2), late = Math.round((e.t - now) / 60000);
@@ -14787,60 +14787,51 @@ async function railCheck(){
 
 setInterval(() => { try{ railCheck(); }catch(e){} }, 400);
 
-/* suoni della stazione: quando inquadri Santa Lucia da vicino senti il sottofondo dei binari
-   (brusio, rotaie che battono al passaggio dei treni simulati, freni, fischio del capotreno, avviso di stazione) */
-let RS = null, RS_ON = store.get("ln_railsnd", true);
-function rsCtx(){
-  if (RS) return RS;
-  try{ const ac = new (window.AudioContext || window.webkitAudioContext)(), out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
-    const len = ac.sampleRate * 4, nb = ac.createBuffer(1, len, ac.sampleRate), d = nb.getChannelData(0); let last = 0;
-    for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }   // rumore marrone (brusio)
-    const wn = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), wd = wn.getChannelData(0); for (let i = 0; i < wd.length; i++) wd[i] = Math.random() * 2 - 1;
-    const amb = ac.createBufferSource(); amb.buffer = nb; amb.loop = true; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500; const ag = ac.createGain(); ag.gain.value = 0.35;
-    amb.connect(lp); lp.connect(ag); ag.connect(out); amb.start();
-    RS = { ac, out, wn, clk: {}, sq: {}, dep: {}, next: 0 };
-  }catch(e){ RS = null; }
-  return RS;
+/* annunci della stazione: quando inquadri Santa Lucia da vicino, per ogni treno in partenza entro 5 minuti
+   suona il segnale dell'annuncio e una voce femminile dice treno, numero, destinazione e binario (solo partenze, niente arrivi) */
+let RS_AC = null, RS_ON = store.get("ln_railsnd", true), RS_DONE = {};
+const RS_CAT = { FR: "Frecciarossa", FA: "Frecciargento", FB: "Frecciabianca", ITA: "Italo", REG: "regionale", RV: "regionale veloce", IC: "Intercity", ICN: "Intercity notte", EC: "Eurocity", EN: "Euronight", NJ: "Nightjet" };
+const rsTitle = t => String(t || "").toLowerCase().replace(/(^|[\s'.-])(\p{L})/gu, (m, a, c) => a + c.toUpperCase());
+function rsUnlock(){
+  try{ RS_AC = RS_AC || new (window.AudioContext || window.webkitAudioContext)(); if (RS_AC.state === "suspended") RS_AC.resume(); }catch(e){}
+  try{ if (!rsUnlock.done && window.speechSynthesis){ const u = new SpeechSynthesisUtterance(""); u.volume = 0; speechSynthesis.speak(u); rsUnlock.done = 1; } }catch(e){}
 }
-["pointerdown", "touchstart", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (RS && RS.ac.state === "suspended" && RS_ON) RS.ac.resume(); }, { passive: true }));
-function rsNoise(t, dur, f, g){ const s = RS.ac.createBufferSource(); s.buffer = RS.wn; const bp = RS.ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = 1.2;
-  const e = RS.ac.createGain(); e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g, t + 0.004); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(bp); bp.connect(e); e.connect(RS.out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); }
-function rsTone(t, f, dur, g, type){ const o = RS.ac.createOscillator(), e = RS.ac.createGain(); o.type = type || "sine"; o.frequency.value = f;
-  e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g, t + 0.02); e.gain.setValueAtTime(g, t + dur * 0.7); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(e); e.connect(RS.out); o.start(t); o.stop(t + dur + 0.05); }
+["pointerdown", "touchstart", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (RS_ON) rsUnlock(); }, { passive: true }));
+function rsVoice(){
+  const V = (window.speechSynthesis && speechSynthesis.getVoices()) || [], it = V.filter(v => /^it/i.test(v.lang));
+  return it.find(v => /alice|federica|elsa|paola|emma|isabella|bianca|carla|silvia|female|donna/i.test(v.name)) || it.find(v => !/luca|cosimo|diego|giorgio|male/i.test(v.name)) || it[0] || null;
+}
+function rsChime(){
+  if (!RS_AC) return 0; const t = RS_AC.currentTime + 0.05;
+  [[659, 0], [523, 0.5], [784, 1.0]].forEach(([f, d]) => { const o = RS_AC.createOscillator(), g = RS_AC.createGain(); o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 1.1);
+    o.connect(g); g.connect(RS_AC.destination); o.start(t + d); o.stop(t + d + 1.2); });
+  return 1700;
+}
+function rsSay(e){
+  const num = (e.nome.match(/(\d+)\s*$/) || [])[1] || "", cat = RS_CAT[e.cat] || "", dest = rsTitle(String(e.luogo).split(/\s+-\s+/)[0]);
+  const txt = `Il treno ${cat} ${num}, per ${dest}, sta per partire dal binario ${e.bin.replace("N", " nord")}.`;
+  const ms = rsChime();
+  setTimeout(() => { try{ if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(txt), v = rsVoice(); u.lang = "it-IT"; if (v) u.voice = v; u.rate = 0.95; u.pitch = 1.05; speechSynthesis.speak(u); }catch(err){} }, ms);
+}
+function rsNextDep(){
+  const now = Date.now(); return Object.values(RAIL_EV).filter(e => e.v === "p" && e.t > now - 30000).sort((a, b) => a.t - b.t)[0] || null;
+}
 function railSound(){
-  const z = map.getZoom(), c = map.getCenter(), dst = hav(c.lat, c.lng, 45.4420, 12.3188);
-  const want = RS_ON && RAIL_ON && z >= 16 && dst < 650 && document.visibilityState === "visible";
-  rsBtn(RAIL_ON && z >= 16 && dst < 650);
-  if (!want){ if (RS) RS.out.gain.setTargetAtTime(0, RS.ac.currentTime, 0.3); return; }
-  const R = rsCtx(); if (!R) return; if (R.ac.state === "suspended") R.ac.resume().catch(() => {});
-  const vol = Math.min(1, (z - 16) / 1.5) * Math.max(0, 1 - dst / 650) * 0.9; R.out.gain.setTargetAtTime(vol, R.ac.currentTime, 0.4);
-  const t = R.ac.currentTime, seen = {};
-  RAIL_SND.forEach(x => { seen[x.id] = 1; const near = Math.max(0, 1 - x.head / 1200);
-    // velocità dalla legge di moto usata per il disegno
-    const tt = Math.abs(x.tau), t0 = RAIL_V / RAIL_A, v = x.mov ? (tt < t0 ? RAIL_A * tt : RAIL_V) : 0;
-    if (v > 0.5 && near > 0){ const k = R.clk[x.id] || (R.clk[x.id] = { n: t }); if (k.n < t + 0.4){ const gap = Math.min(2.5, Math.max(0.09, 25 / v));
-      const at = Math.max(k.n, t + 0.02); rsNoise(at, 0.06, 1600, 0.5 * near); rsNoise(at + Math.min(0.25, 2.6 / v), 0.06, 1400, 0.45 * near); k.n = at + gap; } }
-    // freni: l'ultimo tratto prima di fermarsi
-    if (x.v === "a" && x.tau > 1 && x.tau < 16 && !R.sq[x.id]){ R.sq[x.id] = 1; const o = R.ac.createOscillator(), o2 = R.ac.createOscillator(), e = R.ac.createGain(); o.frequency.value = 3150; o2.frequency.value = 3340;
-      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(0.03, t + 2); e.gain.setValueAtTime(0.03, t + x.tau - 1.5); e.gain.exponentialRampToValueAtTime(0.0001, t + x.tau + 0.3);
-      o.connect(e); o2.connect(e); e.connect(R.out); o.start(t); o2.start(t); o.stop(t + x.tau + 0.5); o2.stop(t + x.tau + 0.5); }
-    // partenza: fischio del capotreno, poi la tromba del treno
-    if (x.v === "p" && x.tau > -6 && x.tau < 0 && !R.dep[x.id]){ R.dep[x.id] = 1; const a = t + Math.max(0, -x.tau - 4);
-      [0, 0.22].forEach(d => rsTone(a + d, 2900, 0.18, 0.12)); rsTone(a + 2.2, 370, 0.9, 0.09, "sawtooth"); rsTone(a + 2.2, 466, 0.9, 0.07, "sawtooth"); }
-  });
-  Object.keys(R.clk).forEach(k => { if (!seen[k]) delete R.clk[k]; });
-  // avviso di stazione ogni tanto (tre note), come prima degli annunci
-  if (!R.next) R.next = t + 8 + Math.random() * 20;
-  if (t > R.next){ [523, 659, 784].forEach((f, i) => rsTone(t + i * 0.42, f, 0.9, 0.07)); R.next = t + 50 + Math.random() * 60; }
+  const z = map.getZoom(), c = map.getCenter(), here = RAIL_ON && z >= 16 && hav(c.lat, c.lng, 45.4420, 12.3188) < 650 && document.visibilityState === "visible";
+  const nx = here ? rsNextDep() : null; rsBtn(here, nx);
+  if (!here || !RS_ON) return;
+  const now = Date.now(), due = Object.values(RAIL_EV).filter(e => e.v === "p" && e.t - now <= 5 * 60000 && e.t - now > -20000 && !RS_DONE[e.nome + e.t]).sort((a, b) => a.t - b.t)[0];
+  if (due && !(window.speechSynthesis && speechSynthesis.speaking) && now - (railSound.last || 0) > 9000){ RS_DONE[due.nome + due.t] = 1; railSound.last = now; rsUnlock(); rsSay(due); }
 }
-function rsBtn(show){
+function rsBtn(show, e){
   let b = $("#rsBtn");
-  if (show && !b){ b = document.createElement("button"); b.id = "rsBtn"; b.onclick = () => { RS_ON = !RS_ON; store.set("ln_railsnd", RS_ON); if (RS_ON){ const R = rsCtx(); if (R) R.ac.resume(); } rsBtn(true); }; document.body.appendChild(b); }
-  if (b){ b.classList.toggle("hidden", !show); b.textContent = RS_ON ? "🔊 Suoni stazione" : "🔇 Suoni stazione"; }
+  if (show && !b){ b = document.createElement("button"); b.id = "rsBtn"; b.onclick = () => { RS_ON = !RS_ON; store.set("ln_railsnd", RS_ON); if (RS_ON) rsUnlock(); else try{ speechSynthesis.cancel(); }catch(x){} rsBtn(true, rsNextDep()); }; document.body.appendChild(b); }
+  if (!b) return; b.classList.toggle("hidden", !show); if (!show) return;
+  const m = e ? Math.max(0, Math.round((e.t - Date.now()) / 60000)) : 0;
+  b.innerHTML = (RS_ON ? "🔊 " : "🔇 ") + (e ? `<b>${esc(e.nome)}</b> ${esc(rsTitle(String(e.luogo).split(/\s+-\s+/)[0]))} · bin. ${esc(e.bin)} · ${m ? "tra " + m + "'" : "in partenza"}` : "Nessuna partenza con binario");
 }
-setInterval(() => { try{ if (map) railSound(); }catch(e){} }, 300);
+setInterval(() => { try{ if (map) railSound(); }catch(e){} }, 1000);
 
 /* =========================================================
    IMBARCADERI 3D: alle fermate dei vaporetti un pontile come quelli gialli ACTV
