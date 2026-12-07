@@ -3995,7 +3995,9 @@ function nearKmh(la, lo){
 function loadGraph(){
   if (G.ready) return G.ready;
   try{ buildFondoGrid(); }catch(e){}   // serve anche al calcolo delle rotte: niente scorciatoie sulle secche
-  G.ready = Promise.all([loadCanals(), loadWork(), loadTracks()]).then(([pack, work, tracks]) => {
+  // il navigatore è per tutti: solo i canali veri (OpenStreetMap) e i passaggi verificati.
+  // I tragitti GPS del lavoro e quelli registrati servono solo all'app San Marco Boat, qui non entrano nel calcolo.
+  G.ready = Promise.all([loadCanals()]).then(([pack]) => { const work = null, tracks = null;
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
       G.names = pack.n.slice(); const idx = new Map();
@@ -4082,7 +4084,7 @@ function bridgeCanals(){
   for (let i = 0; i < G.la.length && added < 4000; i++){
     if (G.adj[i].length > 1) continue;
     const ri = f(i), nb = gNear(G.la[i], G.lo[i], 350, n => f(n) === ri);
-    if (nb){ gEdge(i, nb.n, 4, -1, 1); par[f(i)] = f(nb.n); added++; }
+    if (nb){ gEdge(i, nb.n, 30 / (ZTL_AREAS.some(q => G.la[i] > q[0] && G.la[i] < q[1] && G.lo[i] > q[2] && G.lo[i] < q[3]) ? 5 : 8), -1, 1); par[f(i)] = f(nb.n); added++; }   // raccordo: in città 5 km/h, fuori 8
   }
 }
 /* =========================================================
@@ -4433,7 +4435,7 @@ function computeRoute(from, to){
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
         if (e && j > 0){ const c = edgeCost(res.path[j - 1], e); sec += c / (30 / 3.6);
-          const vz = e[2] >= 0 ? 99 : nearKmh(G.la[n], G.lo[n]) / 3.6;   // i canali veri hanno già il loro limite   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
+          const vz = e[2] >= 0 || PASS_E.has(Math.min(res.path[j - 1], n) * 4194304 + Math.max(res.path[j - 1], n)) ? 99 : 5 / 3.6;   // canali veri e passaggi: il loro limite; raccordi: 5 km/h   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
           spd.push(c > 0 && e[4] > 0 ? Math.min(vz, e[4] / (c / (30 / 3.6))) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
         } else { spd.push(null); vxf.push(0); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
@@ -4545,7 +4547,6 @@ async function stopRec(){
   pts = simplify(pts, 5).slice(0, 1500);
   try{
     await api("tracks", { method: "POST", body: { pts, length_m: Math.round(len), owner_token: TOKEN } });
-    if (G.done) addTrack(pts);
     toast("Tragitto imparato ✓ (" + fmtDist(len) + ")");
   }catch(e){ toast("Tragitto non salvato: manca la connessione."); }
 }
