@@ -2427,7 +2427,8 @@ function initMap(){
   map.on("style.load", () => { styled = true; clearTimeout(fallback); addLayers(); });
   map.on("dragstart", e => { if (e.originalEvent && !view3d) setFollow(false); if (e.originalEvent && TRK){ TRK.touched = true; if (TRK.follow){ TRK.follow = false; paintTrkBtn(); } } });
   map.on("pitch", rotMe); map.on("zoom", rotMe);
-  map.on("zoomend", e => { if (view3d && e.originalEvent && map.getZoom() < 14.5) setFirstPerson(false); });
+  map.on("zoomend", e => { if (!view3d || !e.originalEvent) return; const z = map.getZoom();
+    if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); } });   // la distanza scelta col pizzico resta
   map.on("click", e => {
     if (typeof DRAW !== "undefined" && DRAW) return;   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
@@ -3313,7 +3314,7 @@ function rotMe(){ if (!meMarker || !map || !lastPos) return;
 // headingSrc: "phone" = la mappa gira dove punta il telefono (bussola); "course" = direzione di marcia del GPS
 let headingSrc = store.get("ln_hsrc", "phone"), courseHeading = null, compassAt = 0, userBusy = false, camC = null;
 // tasto posizione: un tocco centra, il secondo entra in prima persona, in prima persona un tocco esce.
-// Tenendolo premuto 2 secondi e trascinando su o giù si allontana o si avvicina la visuale (resta incollata all'avatar)
+// In prima persona lo zoom si fa con due dita (pizzico): la visuale resta incollata alle spalle dell'avatar
 let fpZoom = store.get("ln_fpzoom", 19.4), gpsHold = null;
 /* telecamera: prima persona (omino) → Venezia dall'alto (mappa) → libera (due dita) → di nuovo prima persona */
 let CAM = "alto";
@@ -3341,16 +3342,11 @@ function modeFlash(t){ let el = $("#modeFlash"); if (!el){ el = document.createE
   el.textContent = t; el.classList.add("on"); clearTimeout(modeFlash.t); modeFlash.t = setTimeout(() => el.classList.remove("on"), 500); }
 (() => { const b = $("#fabGps");
   b.addEventListener("pointerdown", e => { e.preventDefault(); try{ b.setPointerCapture(e.pointerId); }catch(er){}
-    gpsHold = { y: e.clientY, adj: false, t: setTimeout(() => { gpsHold.adj = true; gpsHold.y0 = gpsHold.yNow || gpsHold.y; gpsHold.z0 = fpZoom; buzz(40);
-      if (!view3d){ askCompass(); if (watchId === null) startGps(); setFirstPerson(true); }
-      modeFlash("Trascina su o giù: distanza · tienilo ancora per giocare"); }, 2000),
+    gpsHold = { y: e.clientY, adj: false, t: 0,
       tg: setTimeout(() => { if (gpsHold && Math.abs((gpsHold.yNow || gpsHold.y) - gpsHold.y) < 14){ gpsHold.game = true; gmStart(); } }, 5000) }; });
-  b.addEventListener("pointermove", e => { if (!gpsHold) return; gpsHold.yNow = e.clientY; if (!gpsHold.adj) return;
-    fpZoom = Math.max(16.5, Math.min(21, gpsHold.z0 + (e.clientY - gpsHold.y0) / 70));   // su = più lontano, giù = più vicino
-    if (map && view3d && !(map.isEasing && map.isEasing())) map.jumpTo({ zoom: fpZoom }); });
-  const end = e => { if (!gpsHold) return; clearTimeout(gpsHold.t); clearTimeout(gpsHold.tg); const adj = gpsHold.adj, game = gpsHold.game; gpsHold = null;
+  b.addEventListener("pointermove", e => { if (gpsHold) gpsHold.yNow = e.clientY; });
+  const end = e => { if (!gpsHold) return; clearTimeout(gpsHold.t); clearTimeout(gpsHold.tg); const game = gpsHold.game; gpsHold = null;
     if (game) return;
-    if (adj){ store.set("ln_fpzoom", fpZoom); if (map && view3d) map.easeTo({ zoom: fpZoom, duration: 200 }); return; }
     if (e.type === "pointerup") gpsTap(); };
   b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
   b.addEventListener("contextmenu", e => e.preventDefault()); })();
@@ -3373,7 +3369,9 @@ function say(t){ return;   // voce delle indicazioni tolta
 // prima persona: la visuale resta incollata all'avatar (niente trascinamento né rotazione col dito, solo lo zoom)
 function fpLock(on){ if (!map) return;
   ["dragPan", "dragRotate", "touchPitch", "keyboard", "doubleClickZoom"].forEach(k => { try{ if (map[k]) on ? map[k].disable() : map[k].enable(); }catch(e){} });
-  try{ on ? map.touchZoomRotate.disableRotation() : map.touchZoomRotate.enableRotation(); }catch(e){} }
+  // pizzico e rotellina zoomano attorno all'avatar (il centro della visuale), non attorno alle dita: l'avatar non si sposta
+  try{ map.touchZoomRotate.enable(on ? { around: "center" } : undefined); on ? map.touchZoomRotate.disableRotation() : map.touchZoomRotate.enableRotation(); }catch(e){}
+  try{ map.scrollZoom.enable(on ? { around: "center" } : undefined); }catch(e){} }
 function setFollow(v){ if (v) droneStop(); if (!v && view3d) setFirstPerson(false); follow = v; $("#fabGps").classList.toggle("follow", v && watchId !== null); if (!v) camC = null; }
 function screenAngle(){ try{ return (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0); }catch(e){ return 0; } }
 let sensAt = 0;   // ultima lettura del sensore di orientamento di Android (piu' affidabile dell'evento)
@@ -4320,7 +4318,7 @@ function vxSegments(R){
   iv.sort((x, y) => x[0] - y[0]); const M = [];
   iv.forEach(x => { const l = M[M.length - 1]; if (l && x[0] <= l[1] + 25){ l[1] = Math.max(l[1], x[1]); l[2] = Math.min(l[2], x[2]); } else M.push(x.slice()); });
   const at = d => { let i = 0; while (i < C.length - 2 && C[i + 1] < d) i++; const s = C[i + 1] - C[i] || 1, u = Math.max(0, Math.min(1, (d - C[i]) / s)); return [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][1] + (P[i + 1][1] - P[i][1]) * u]; };
-  return M.map(([d0, d1, v]) => { const pts = [at(d0)]; for (let i = 0; i < P.length; i++) if (C[i] > d0 && C[i] < d1) pts.push(P[i]); pts.push(at(d1)); return { pts, v, len: d1 - d0 }; });
+  return M.map(([d0, d1, v]) => { const pts = [at(d0)]; for (let i = 0; i < P.length; i++) if (C[i] > d0 && C[i] < d1) pts.push(P[i]); pts.push(at(d1)); return { pts, v, len: d1 - d0, d0, d1 }; });
 }
 function computeRoute(from, to){
   // partenza e arrivo sulla terra: la rotta parte e finisce nel punto d'acqua più vicino, mai sopra le case
@@ -4527,7 +4525,14 @@ function drawRoute(){
     if (!map.getSource("routevx")){ map.addSource("routevx", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "routevx-case", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#050706", "line-width": 13 } }, map.getLayer("route") ? "route" : undefined);
       map.addLayer({ id: "routevx", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffd400", "line-width": 8 } }); }
-    const VX = R && !R.walk && !R.car && R.src !== "aria" && R.vx ? R.vx : [];
+    let VX = R && !R.walk && !R.car && R.src !== "aria" && R.vx ? R.vx : [];
+    // in navigazione il giallo dei velox si accorcia come la linea del tragitto: quello già superato sparisce
+    if (VX.length && NAV && !NAV.pending && R.cum && typeof VX[0].d0 === "number"){
+      const i0 = Math.max(0, NAV.idx || 0), pp = NAV.proj || R.pts[i0];
+      const dNow = (R.cum[i0] || 0) + (NAV.proj ? hav(R.pts[i0][0], R.pts[i0][1], pp[0], pp[1]) : 0);
+      VX = VX.filter(v => v.d1 > dNow + 3).map(v => { if (v.d0 >= dNow) return v;
+        const pts = [[pp[0], pp[1]]]; for (let i = 0; i < R.pts.length; i++) if (R.cum[i] > dNow && R.cum[i] < v.d1) pts.push(R.pts[i]);
+        pts.push(v.pts[v.pts.length - 1]); return { ...v, pts }; }); }
     map.getSource("routevx").setData({ type: "FeatureCollection", features: VX.map(v => ({ type: "Feature", properties: { v: v.v }, geometry: { type: "LineString", coordinates: v.pts.map(p => [p[1], p[0]]) } })) });
     const W = R && !R.walk && !R.car && R.walkEnd;
     map.getSource("routewalk").setData({ type: "FeatureCollection", features: W && W.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: W.map(p => [p[1], p[0]]) } }] : [] }); }catch(e){}
@@ -4733,7 +4738,7 @@ function navReroute(p, dest){
       const b0 = bearing(p.lat, p.lng, R.pts[j][0], R.pts[j][1]), diff = Math.abs(((b0 - courseHeading) % 360 + 540) % 360 - 180);
       if (diff > 110){   // ti farebbe girare: riparti da un punto d'acqua 80 m avanti nella tua direzione
         const r = courseHeading * Math.PI / 180, ah = { lat: p.lat + Math.cos(r) * 80 / 111320, lng: p.lng + Math.sin(r) * 80 / (111320 * Math.cos(p.lat * Math.PI / 180)) };
-        if (!wmLand(ah.lat, ah.lng) && navWaterLine(p, [ah.lat, ah.lng])){ const R2 = computeRoute(ah, dest); if (R2 && R2.len < R.len + 400){ R2.pts.unshift([p.lat, p.lng]); R2.cum = R2.cum.map(c => c + 80); R2.cum.unshift(0); R2.len += 80; R2.steps.forEach(st => st.at += 80); R = R2; } }
+        if (!wmLand(ah.lat, ah.lng) && navWaterLine(p, [ah.lat, ah.lng])){ const R2 = computeRoute(ah, dest); if (R2 && R2.len < R.len + 400){ R2.pts.unshift([p.lat, p.lng]); R2.cum = R2.cum.map(c => c + 80); R2.cum.unshift(0); R2.len += 80; R2.steps.forEach(st => st.at += 80); (R2.vx || []).forEach(v => { if (typeof v.d0 === "number"){ v.d0 += 80; v.d1 += 80; } }); R = R2; } }
       }
     }
   }catch(e){}
