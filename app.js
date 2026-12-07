@@ -3980,9 +3980,16 @@ function wayKmh(nm, la, lo, lag){
   if (/^(rio|riello|ramo|bacino orseolo)\b/i.test(nm)) return 5;
   if (/^(canal grande|canale di cannaregio)$/i.test(nm)) return 7;
   if (!nm && !lag && (ven || isola)) return 5;               // rii senza nome in città
+  if (ven && nm && !/^(canale|canal|bacino)\b/i.test(nm)) return 5;   // in città tutto ciò che non è un canale grande (sacche, darsene, rielli…) va a 5
   if (isola) return 8;                                       // canali esterni di Murano, Burano, Lido
   if (ven || town) return 11;                                // canali attorno alla città e tra le isole vicine
   return 20;                                                 // laguna aperta
+}
+// tragitti GPS e raccordi: il limite del canale vero più vicino (in città quasi sempre 5 km/h), altrimenti quello della zona
+function nearKmh(la, lo){
+  const nb = G.canals ? gNear(la, lo, 40, n => n >= G.canals) : null;
+  if (nb && G.adj[nb.n].length){ let v = 99; G.adj[nb.n].forEach(e => { if (e[1] > 0 && e[4] > 0) v = Math.min(v, 30 * e[4] / e[1]); }); if (v < 99) return Math.max(5, v); }
+  return wayKmh("", la, lo, true);
 }
 function loadGraph(){
   if (G.ready) return G.ready;
@@ -4022,15 +4029,15 @@ function loadGraph(){
       wn.forEach(s => { const [a, b] = s.split(",").map(Number); gAdd(45.3 + a / 1e5, 12.2 + b / 1e5); });
       work.edges.split(";").forEach(s => {
         const [a, b, n] = s.split(",").map(Number);
-        gEdge(base + a, base + b, 30 / wayKmh("", G.la[base + a], G.lo[base + a], true), -1, 2);   // tragitti abituali: col limite della zona
+        gEdge(base + a, base + b, 30 / nearKmh((G.la[base + a] + G.la[base + b]) / 2, (G.lo[base + a] + G.lo[base + b]) / 2), -1, 2);   // tragitti abituali: col limite della zona
       });
       for (let i = base; i < G.la.length; i++){
-        const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 30 / wayKmh("", G.la[i], G.lo[i], true), -1, 0);
+        const nb = gNear(G.la[i], G.lo[i], 45, n => n >= G.canals); if (nb) gEdge(i, nb.n, 30 / nearKmh(G.la[i], G.lo[i]), -1, 0);
       }
       // unisce i pezzi dei tragitti vicini tra loro
       for (let i = base; i < G.la.length; i++){
         if (G.adj[i].length > 1) continue;
-        const nb = gNear(G.la[i], G.lo[i], 120, n => n === i || G.adj[i].some(e => e[0] === n)); if (nb) gEdge(i, nb.n, 30 / wayKmh("", G.la[i], G.lo[i], true) * 1.2, -1, 1);
+        const nb = gNear(G.la[i], G.lo[i], 120, n => n === i || G.adj[i].some(e => e[0] === n)); if (nb) gEdge(i, nb.n, 30 / nearKmh(G.la[i], G.lo[i]) * 1.2, -1, 1);
       }
     }
     // 3) tragitti imparati da chi usa l'app
@@ -4046,9 +4053,9 @@ function addTrack(pts){
   let prev = -1;
   pts.forEach((p, j) => {
     const n = gAdd(p[0], p[1]);
-    if (prev >= 0) gEdge(prev, n, 30 / wayKmh("", p[0], p[1], true), -1, 2);
+    if (prev >= 0) gEdge(prev, n, 30 / nearKmh(p[0], p[1]), -1, 2);
     const nb = gNear(p[0], p[1], j === 0 || j === pts.length - 1 ? 150 : 35, m => m === n || m === prev);
-    if (nb) gEdge(n, nb.n, 30 / wayKmh("", p[0], p[1], true), -1, 0);
+    if (nb) gEdge(n, nb.n, 30 / nearKmh(p[0], p[1]), -1, 0);
     prev = n;
   });
 }
@@ -4425,7 +4432,7 @@ function computeRoute(from, to){
       src = "rete";
       res.path.forEach((n, j) => { pts.push([G.la[n], G.lo[n]]); const e = res.segs[j]; names.push(e && e[2] >= 0 ? (G.names[e[2]] || "") : ""); kinds.push(e ? e[3] : 1);
         if (e && j > 0){ const c = edgeCost(res.path[j - 1], e); sec += c / (30 / 3.6);
-          const vz = wayKmh("", G.la[n], G.lo[n], true) / 3.6;   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
+          const vz = e[2] >= 0 ? 99 : nearKmh(G.la[n], G.lo[n]) / 3.6;   // i canali veri hanno già il loro limite   // mai oltre il limite della zona (raccordi e tragitti GPS compresi)
           spd.push(c > 0 && e[4] > 0 ? Math.min(vz, e[4] / (c / (30 / 3.6))) : null); vxf.push(c > e[1] + 0.01 ? 1 : 0);
         } else { spd.push(null); vxf.push(0); } });
       if (res.segs.some(e => e && e[3] === 2)) src = "lavoro";
