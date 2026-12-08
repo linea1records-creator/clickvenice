@@ -382,7 +382,7 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
 // barra in basso: Barketplace, Naviga, meClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
 // Barketplace ha la sua pagina: lì il tasto è Barketplace, nelle altre app al suo posto c'è meBarca
 function tabModes(){ const home = { servizi: "ship", food: "market", barketplace: "shop" }[window.CV_PAGE || "naviga"];
-  return MODES.filter(x => !x.hidden && !((x.k === "market" || x.k === "ship" || x.k === "shop") && x.k !== home) && !(x.k === "mybarca" && home === "shop")); }
+  return MODES.filter(x => !x.hidden && x.k !== "my" && !((x.k === "market" || x.k === "shop") && x.k !== home) && !(x.k === "mybarca" && home === "shop")); }   // meClick ora è il tasto tondo in alto a destra
 function buildDial(){
   $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
@@ -666,49 +666,54 @@ function paintSrv(){
   const MERCI = ["barca", "facchino", "fattorino"], A = srvAtt(), nPro = Object.keys(SRV).filter(k => !MERCI.includes(k) && A[k]).length;
   const GO = {
     taxi: () => taxiStart(),
-    delivery: () => setMode("market"),
-    merci: () => sxScegli("Trasporto merci e traslochi", MERCI),
-    barche: () => setMode("shop"),
+    mezzi: () => { if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=trasporti"); setMode("nautica"); setAppMode("trasporti"); },
     auto: carRent,
+    merci: () => sxScegli("Trasporto merci e traslochi", MERCI),
+    delivery: () => toast("Delivery Express arriva presto"),
     card: sxConv,
-    pro: () => sxScegli("Professionisti a Venezia", Object.keys(SRV).filter(k => !MERCI.includes(k))) };
-  const go = `<span class="go">${sv5("arrow")}</span>`;
+    feste: () => openDiscos(),
+    pesca: () => fsOpen(),
+    pro: () => sxScegli("Professionisti a Venezia", Object.keys(SRV).filter(k => !MERCI.includes(k))),
+    restauri: () => toast("L'assistente restauri arriva presto"),
+    aziende: aziendeOpen };
+  const go = `<span class="go">${sv5("arrow")}</span>`, soon = `<span class="tag soon">COMING SOON</span>`;
+  const tall = (cat, k, ic, t, d, extra) => `<button class="card tall rise" data-cat="${cat}" data-s="${k}"><div class="ico">${sv5(ic)}</div>${go}<div><div class="c-t">${t}</div><div class="c-d">${d}</div></div>${extra || ""}</button>`;
+  const band = (cat, k, ic, t, d, tags, cls) => `<button class="card band span2 rise${cls ? " " + cls : ""}" data-cat="${cat}" data-s="${k}"><div class="ico${cls === "brandc" ? " brand" : ""}">${sv5(ic)}</div>
+      <div class="body">${tags ? `<div class="row">${tags}</div>` : ""}<div class="c-t">${t}</div><div class="c-d">${d}</div></div><span class="arrow-pill">${sv5("right")}</span></button>`;
+  const sec = (cat, t) => `<h3 class="svSec span2" data-cat="${cat}">${t}</h3>`;
   $("#shipTypes").innerHTML = `
     <header class="top rise"><div class="brand">click<span>Venice</span></div>
       <div class="top-r"><button class="icon-btn" id="sv5Bell" aria-label="Le tue richieste">${sv5("bell")}</button>
-        <button class="icon-btn theme" id="sv5Theme" aria-label="${SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}">${sv5("moon").replace('class="ic"', 'class="ic moon"')}${sv5("sun").replace('class="ic"', 'class="ic sun"')}</button></div></header>
+        <button class="icon-btn theme" id="sv5Theme" aria-label="${SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}">${sv5("moon").replace('class="ic"', 'class="ic moon"')}${sv5("sun").replace('class="ic"', 'class="ic sun"')}</button>
+        <button class="mcRoundS" id="sv5Me" aria-label="meClick"><small>me</small>Click</button></div></header>
     <div class="title-row rise" style="animation-delay:.04s"><div><h1>Servizi</h1><p class="sub">Venezia, laguna e terraferma</p></div></div>
     <nav class="chips rise" style="animation-delay:.08s" aria-label="Filtra i servizi" id="sv5Chips">
-      ${[["all", "Tutti", 7], ["mob", "Mobilità", 3], ["log", "Logistica", 2], ["rete", "Vantaggi &amp; Rete", 2]].map(([k, t, n]) => `<button class="chip" data-f="${k}" aria-pressed="${SV5_F === k}">${t}<em>${n}</em></button>`).join("")}</nav>
+      ${[["all", "Tutti", 10], ["mob", "Mobilità &amp; Logistica", 4], ["citta", "Vivi la Città", 3], ["casa", "Casa &amp; Esperti", 2], ["biz", "Business", 1]].map(([k, t, n]) => `<button class="chip" data-f="${k}" aria-pressed="${SV5_F === k}">${t}<em>${n}</em></button>`).join("")}</nav>
     <section class="bento" id="sv5Bento" aria-label="Servizi disponibili">
-      <article class="card hero span2 rise" style="animation-delay:.12s" data-cat="mob" data-s="taxi" tabindex="0" role="button" aria-label="Chiama un taxi">
-        <div class="hero-top"><div class="ico">${sv5("boat")}</div><span class="eta">${sv5("clock")}Acqua e terra</span></div>
-        <h2>Chiama un taxi</h2><p>Taxi acqueo e in terraferma, scegli il percorso e vedi le offerte</p>
-        <div class="seg"><button class="primary" data-taxi="acqua">${sv5("boat")}<span>Acqua<small>Motoscafo</small></span></button>
-          <button data-taxi="terra">${sv5("car")}<span>Terra<small>Auto</small></span></button></div></article>
-      <button class="card tall rise" style="animation-delay:.16s" data-cat="log" data-s="delivery"><div class="ico brand">${sv5("bolt")}</div>${go}
-        <div><div class="c-t">Delivery express</div><div class="c-d">Cibo e spesa, dritti a destinazione</div></div><span class="mini-meta">${sv5("pin")}Locali di Venezia</span></button>
-      <button class="card tall rise" style="animation-delay:.19s" data-cat="log" data-s="merci"><div class="ico">${sv5("box")}</div>${go}
-        <div><div class="c-t">Trasporto merci e traslochi</div><div class="c-d">In barca o a piedi, dove serve</div></div><span class="mini-meta">${sv5("clock")}${esc(sxDa(MERCI, "Su preventivo"))}</span></button>
-      <button class="card band span2 rise" style="animation-delay:.22s" data-cat="mob" data-s="barche"><div class="ico brand">${sv5("sail")}</div>
-        <div class="body"><div class="row"><span class="tag brand">Barketplace</span></div><div class="c-t">Compravendita barche</div><div class="c-d">Il marketplace nautico pensato per la laguna</div></div>
-        <span class="arrow-pill">${sv5("right")}</span></button>
-      <button class="card tall rise" style="animation-delay:.25s" data-cat="mob" data-s="auto"><div class="ico">${sv5("key")}</div>${go}
-        <div><div class="c-t">Noleggio auto</div><div class="c-d">Partenze da Venezia e Mestre</div></div><span class="mini-meta">${sv5("pin")}P.le Roma · Mestre</span></button>
-      <button class="card tall vc rise" style="animation-delay:.28s" data-cat="rete" data-s="card">${go}<div class="vc-card" aria-hidden="true"></div>
-        <div><div class="c-t">VeniceCard</div><div class="c-d">Vantaggi e sconti per residenti e membri</div></div></button>
-      <button class="card band span2 rise" style="animation-delay:.31s" data-cat="rete" data-s="pro"><div class="ico">${sv5("tools")}</div>
-        <div class="body"><div class="row"><span class="tag">${sv5("shield", "width:13px;height:13px")}Verificati</span>${nPro ? `<span class="tag">${nPro} ${nPro === 1 ? "servizio attivo" : "servizi attivi"}</span>` : ""}</div>
-          <div class="c-t">Professionisti a Venezia</div><div class="c-d">Artigiani e servizi verificati in laguna</div></div><span class="arrow-pill">${sv5("right")}</span></button>
+      ${sec("mob", "Mobilità &amp; Logistica")}
+      ${tall("mob", "mezzi", "bus", "Mezzi pubblici", "Orari live &amp; fermate", `<span class="mini-meta">${sv5("clock")}ACTV · Alilaguna</span>`)}
+      ${tall("mob", "auto", "key", "Noleggio auto", "P.le Roma &amp; Aeroporto", `<span class="mini-meta">${sv5("pin")}P.le Roma · Aeroporto</span>`)}
+      ${band("mob", "merci", "box", "Trasporto merci / Traslochi", "Logistica in laguna", `<span class="tag">${sv5("clock", "width:13px;height:13px")}${esc(sxDa(MERCI, "Su preventivo"))}</span>`)}
+      ${band("mob", "delivery", "bolt", "Delivery Express", "Consegne rapide in laguna", soon, "isSoon")}
+      ${sec("citta", "Vivi la Città")}
+      <button class="card tall vc rise" data-cat="citta" data-s="card">${go}<div class="vc-card" aria-hidden="true"></div><div><div class="c-t">Venice Card</div><div class="c-d">Sconti &amp; vantaggi</div></div></button>
+      ${tall("citta", "feste", "party", "Feste e discoteche", "Nightlife &amp; eventi", `<span class="mini-meta">${sv5("pin")}Serate della settimana</span>`)}
+      ${band("citta", "pesca", "fish", "Assistente pesca", "Maree &amp; regolamenti", `<span class="tag">Laguna di Venezia</span>`)}
+      ${sec("casa", "Casa &amp; Esperti")}
+      ${band("casa", "pro", "tools", "Professionisti a Venezia", "Artigiani &amp; tecnici", `<span class="tag">${sv5("shield", "width:13px;height:13px")}Verificati</span>${nPro ? `<span class="tag">${nPro} ${nPro === 1 ? "servizio attivo" : "servizi attivi"}</span>` : ""}`)}
+      ${band("casa", "restauri", "brush", "Assistente restauri", "Supporto lavori e pratiche", soon, "isSoon")}
+      ${sec("biz", "Business")}
+      ${band("biz", "aziende", "brief", "ClickVenice per aziende", "Soluzioni B2B &amp; flotte", `<span class="tag brand">B2B</span>`, "brandc")}
     </section>
     <div class="section-h rise" style="animation-delay:.34s"><h3>Le tue richieste</h3></div>`;
+  $("#sv5Me").onclick = () => { haptic(); setMode("my"); };
+  B_delay();
   const B = $("#sv5Bento");
-  const filt = () => B.querySelectorAll(".card").forEach(k => k.classList.toggle("off", SV5_F !== "all" && k.dataset.cat !== SV5_F)); filt();
+  const filt = () => B.querySelectorAll(".card, .svSec").forEach(k => k.classList.toggle("off", SV5_F !== "all" && k.dataset.cat !== SV5_F)); filt();
   $("#sv5Chips").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; haptic(); SV5_F = c.dataset.f;
     $("#sv5Chips").querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === c)); filt(); c.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); };
-  B.onclick = e => { const t = e.target.closest("[data-taxi]"); if (t){ e.stopPropagation(); haptic(); return GO.taxi(); }
+  B.onclick = e => {
     const c = e.target.closest(".card"); if (c && GO[c.dataset.s]){ haptic(); GO[c.dataset.s](); } };
-  B.onkeydown = e => { if (e.target.classList.contains("hero") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); GO.taxi(); } };
   $("#sv5Theme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); $("#sv5Theme").setAttribute("aria-label", SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"); };
   $("#sv5Bell").onclick = () => { const r = $("#shipAdmin .req") || $("#shipMine"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); const q = $("#shipAdmin .req"); if (q && q.dataset.open !== "true") $("#sv5ReqBtn").click(); };
   sv5Theme();
@@ -13613,6 +13618,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
     if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (modo && CV_PAGES[modo]){ cvGo(modo); return; }   // es. il vecchio ?modo=shop: Barketplace ora ha la sua pagina
   if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => { setMode(modo); if (modo === "my" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){} });
+  if (az === "trasporti") pronta(() => { const go = () => { try{ setMode("nautica"); setAppMode("trasporti"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
 
@@ -16510,3 +16516,26 @@ async function limCutsClear(base){
   LIMCUTS = LIMCUTS.filter(c => c[0] !== base); store.set("ln_limcuts", LIMCUTS); store.set("ln_limovr", LIMOVR);
   toast("Tagli tolti ✓ · ricarico la mappa"); setTimeout(() => location.reload(), 900);
 }
+
+
+/* ---------- pagina Servizi: ritardo delle animazioni a cascata, e ClickVenice per aziende ---------- */
+function B_delay(){ document.querySelectorAll("#sv5Bento .rise").forEach((el, i) => el.style.animationDelay = (0.1 + i * 0.03).toFixed(2) + "s"); }
+function aziendeOpen(){
+  openSheet(`<h3>ClickVenice per aziende</h3><p class="muted" style="margin-top:-4px;line-height:1.45">Soluzioni per aziende e flotte in laguna: navigatore e velox per le barche di lavoro, giri di consegna, presenze e inventario del personale, visibilità sulla mappa.</p>
+    <div class="field"><input id="azNome" maxlength="80" placeholder="Nome dell'azienda"></div>
+    <div class="field"><input id="azCont" maxlength="120" placeholder="Telefono o email per ricontattarti"></div>
+    <div class="field"><textarea id="azMsg" maxlength="800" rows="4" placeholder="Di cosa avete bisogno? (barche, persone, zone…)"></textarea></div>
+    <button class="btn" id="azGo">Chiedi informazioni</button>
+    ${isTropss() ? `<button class="btn ghost" id="azList" style="margin-top:8px">Richieste ricevute (solo tropss)</button>` : ""}
+    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`, "light");
+  $("#azGo").onclick = async () => { const n = $("#azNome").value.trim(), c = $("#azCont").value.trim(), m = $("#azMsg").value.trim();
+    if (!n || !c) return toast("Scrivi il nome dell'azienda e come ricontattarti");
+    const b = $("#azGo"); b.disabled = true; let j = null; try{ j = await rpc("azienda_contatto", { p_azienda: n, p_contatto: c, p_msg: m }); }catch(e){}
+    if (!j || !j.ok){ b.disabled = false; return toast(j && j.errore === "troppi" ? "Hai già mandato diverse richieste oggi." : "Non inviata, riprova."); }
+    haptic(); closeSheet(); toast("Richiesta inviata ✓ · ti ricontattiamo"); };
+  if ($("#azList")) $("#azList").onclick = async () => { let L = null; try{ L = await rpc("aziende_contatti", {}); }catch(e){}
+    $("#sheetIn").innerHTML = `<h3>Richieste aziende</h3>` + (Array.isArray(L) && L.length ? L.map(x => `<div class="card" style="margin:8px 0;padding:12px"><b>${esc(x.azienda)}</b><br><small>${esc(x.contatto)} · ${new Date(x.at).toLocaleDateString("it-IT")}</small>${x.msg ? `<p style="margin:6px 0 0;line-height:1.4">${esc(x.msg)}</p>` : ""}</div>`).join("") : `<p class="muted">Nessuna richiesta per ora.</p>`)
+      + `<button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`; };
+}
+// tasto tondo meClick accanto alla barra di ricerca (al posto del tasto nella barra in basso)
+if ($("#mcRound")) $("#mcRound").onclick = () => { haptic(); setMode("my"); };

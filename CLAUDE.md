@@ -1,6 +1,8 @@
 
 ## App separate sotto lo stesso dominio
 - clickvenice.com (index.html) = Naviga, l'unica con la mappa, che contiene anche meBarca e meClick (passaggio fluido tra i tasti); /servizi, /food e /barketplace sono app a sé senza mappa.
+- Barra in basso: meBarca (o Barketplace sulla sua pagina), Naviga, Servizi (+ Food sulla sua pagina). meClick non è più nella barra: è il tasto tondo `#mcRound` in alto a destra accanto alla ricerca (e `#sv5Me` nell'intestazione di Servizi).
+- Servizi (`paintSrv`): Mobilità & Logistica, Vivi la Città, Casa & Esperti, Business; le richieste di ClickVenice per aziende vanno in `aziende_contatti` (RPC `azienda_contatto`, lista per tropss `aziende_contatti`).
 - Nella barra, fuori da Barketplace, al posto del tasto Barketplace c'è meBarca (la barca 3D dell'utente, three.js in vendor/; modelli dettagliati: Cofano MT con power lift, Tullio Abbate Ritmo Mare, Patana Studioplast, taxi Cantiere Vizianello (mbVizianello, catalogo: Taxi veneziano → Cantiere Vizianello), Yamaha F40/F70, Mercury 2 tempi).
 - Barche di partenza (chi non ha costruito la sua): Cofano MT 530 (Yamaha 40/70, predefinita) o Patana Studioplast; `STARTERS`/`starterBoat()` in app.js, personalizzazioni in ln_starter. Valori 0-100 (stabilità, velocità, consumo, guapparia) nella tabella `barche_valori`, li cambia tropss con l'RPC `barche_valori_set`; nel gioco la velocità della barca di partenza è in km/h.
 - /myclick è solo un rimando a ?modo=my (anche il service worker lo apre con index.html).

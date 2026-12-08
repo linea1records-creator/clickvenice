@@ -2671,3 +2671,20 @@ body:not(.gm):not(.tesedit) .tesMk{display:none!important}
 .limK{display:grid;grid-template-columns:repeat(4,1fr);gap:6px} .limK button{border:1px solid #ccd;border-radius:10px;padding:10px 0;font:inherit;font-weight:800;background:#fff}
 .limK button.on{background:#111;color:#fff;border-color:#111}
 #limBar.cut{background:#b3261e}
+
+/* meClick: tasto tondo in alto a destra, accanto alla ricerca */
+#mcRound{position:absolute;z-index:21;right:10px;top:calc(10px + var(--safe-t));width:50px;height:50px;border-radius:50%;border:0;background:#111;color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 11.5px/1 system-ui,sans-serif;letter-spacing:-.01em;padding:0}
+#mcRound small{font-size:10px;font-weight:600;opacity:.75;margin-bottom:1px}
+#mcRound:active{transform:scale(.93)}
+#mcRound i{position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#e53935;border:2px solid #fff}
+#searchBox{right:calc(var(--hudw,10px) + 58px)}
+body.gm #mcRound, body.nav #mcRound, body.picking #mcRound{display:none}
+body.gm #searchBox, body.nav #searchBox{right:var(--hudw,10px)}
+#v-ship .sv5 .mcRoundS{width:40px;height:40px;border-radius:50%;border:0;background:var(--text,#111);color:var(--bg,#fff);display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 10px/1 system-ui,sans-serif;padding:0}
+#v-ship .sv5 .mcRoundS small{font-size:8.5px;font-weight:600;opacity:.75}
+#v-ship .sv5 .svSec{grid-column:1/-1;margin:14px 2px 0;font-size:15px;font-weight:800;letter-spacing:-.01em;color:var(--text)}
+#v-ship .sv5 .svSec:first-child{margin-top:0}
+#v-ship .sv5 .svSec.off{display:none}
+#v-ship .sv5 .tag.soon{background:#111;color:#fff;letter-spacing:.06em;font-size:10.5px}
+#v-ship .sv5 .card.isSoon{opacity:.78}
