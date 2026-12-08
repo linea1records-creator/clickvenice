@@ -462,7 +462,7 @@ $("#tabs").addEventListener("pointerdown", e => { const b = e.target.closest('[d
 $("#tabs").addEventListener("contextmenu", e => { if (e.target.closest('[data-pm="my"]')) e.preventDefault(); });
 $("#tabs").addEventListener("click", e => { const b0 = e.target.closest("[data-pm]"); if (b0 && b0.dataset.pm === "my"){ if (myHeld){ myHeld = false; e.stopImmediatePropagation(); return; } if (typeof setPfTab === "function" && pfTab === "me") setPfTab("home"); } }, true);
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("[data-pm]"); if (b){ if (b.dataset.pm !== MODES[modeIdx].k) haptic(); setMode(b.dataset.pm);
-  if (b.dataset.pm === "nautica"){ try{ askCompass(); setCam("persona"); }catch(er){} } } });   // Naviga: si entra in prima persona, pronti a navigare
+  if (b.dataset.pm === "nautica"){ try{ askCompass(); }catch(er){} } } });   // Naviga: si resta nella visuale scelta (si parte da Venezia dall'alto)
 buildDial(); paintDial();
 // dal profilo si entra in Barca, Rider e Info; "‹ Profilo" torna indietro
 document.addEventListener("click", e => {
@@ -2436,7 +2436,7 @@ function initMap(){
   }
   if (!window.maplibregl){ mapError("Controlla la connessione internet e ricarica la pagina."); return; }
   const LP0 = store.get("ln_lastpos", null);   // ultima posizione nota: la mappa nasce già lì
-  map = new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: LP0 ? [LP0.lng, LP0.lat] : [12.3326, 45.4371], zoom: LP0 ? 16.6 : 14,
+  map = new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: [12.3326, 45.4371], zoom: 13.3,   // si parte da Venezia dall'alto
     maxBounds: [[11.95, 45.12], [12.80, 45.68]], // solo Venezia e la sua laguna
     pitch: 0, maxPitch: 80, attributionControl: { compact: true }, dragRotate: true, touchPitch: true });
   let styled = false;
@@ -3348,7 +3348,8 @@ let headingSrc = store.get("ln_hsrc", "phone"), courseHeading = null, compassAt 
 // tasto posizione: un tocco centra, il secondo entra in prima persona, in prima persona un tocco esce.
 // In prima persona lo zoom si fa con due dita (pizzico): la visuale resta incollata alle spalle dell'avatar
 let fpZoom = store.get("ln_fpzoom", 19.4), gpsHold = null;
-/* telecamera: prima persona (omino) → Venezia dall'alto (mappa) → libera (due dita) → di nuovo prima persona */
+/* telecamera: si parte da Venezia dall'alto (mappa) → prima persona (omino) → libera (due dita) → di nuovo dall'alto.
+   Il tasto mostra la visuale in cui sei adesso */
 let CAM = "alto";
 const CAM_IC = {
   persona: '<circle cx="12" cy="5.3" r="2.6"/><path d="M12 8.4v6.4M7.8 11.2l4.2-1.6 4.2 1.6M9.3 21l2.7-6.2 2.7 6.2"/>',
@@ -3356,9 +3357,8 @@ const CAM_IC = {
   alto: '<path d="M3.5 6.6l5.5-2.4 6 2.4 5.5-2.4v13.4l-5.5 2.4-6-2.4-5.5 2.4z"/><path d="M9 4.2v13.4M15 6.6V20"/>'
 };
 const CAM_N = { persona: "Prima persona", libera: "Visuale libera", alto: "Venezia dall'alto" };
-// il tasto mostra la visuale in cui entri toccandolo (non quella in cui sei)
-const CAM_NEXT = { persona: "alto", alto: "libera", libera: "persona" };   // è un navigatore: si parte in prima persona
-function paintCam(){ const b = $("#fabGps"); if (!b) return; const nx = CAM_NEXT[CAM] || "persona"; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CAM_IC[nx]}</svg>`; b.title = "Tocca per: " + CAM_N[nx]; b.dataset.cam = CAM; }
+const CAM_NEXT = { alto: "persona", persona: "libera", libera: "alto" };
+function paintCam(){ const b = $("#fabGps"); if (!b) return; const nx = CAM_NEXT[CAM] || "persona"; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CAM_IC[CAM] || CAM_IC.alto}</svg>`; b.title = CAM_N[CAM] + " · tocca per: " + CAM_N[nx]; b.dataset.cam = CAM; }
 function setCam(m){
   if (m === "persona"){ if (TRK && TRK.follow){ TRK.follow = false; paintTrkBtn(); } if (watchId === null) startGps(); setFirstPerson(true); setFollow(true); CAM = "persona"; if (lastPos) camera(true); }
   else if (m === "libera"){ setFirstPerson(false); setFollow(false); CAM = "libera"; }   // la mappa resta dov'è: la muovi tu con le dita
@@ -3504,8 +3504,8 @@ function onPos(pos){
   if (!prevFix || dist(prevFix, p) > 4) prevFix = p;
   const primo = !lastPos; lastPos = p;
   if (primo){ gpsSonar(false); if (map && !GM && !PLAN && !view3d){
-      if (CV_PAGE === "naviga" && !onPos.cam0 && MODES[modeIdx].k === "nautica" && CAM !== "libera"){ onPos.cam0 = 1; try{ setCam("persona"); }catch(e){} }   // all'apertura: prima persona
-      else try{ map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 16.6), duration: 600 }); }catch(e){} } }
+      // all'apertura si resta su Venezia dall'alto (la prima persona si sceglie col tasto); in visuale libera si va dove sei
+      if (CAM === "libera") try{ map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 16.6), duration: 600 }); }catch(e){} } }
   if (Date.now() - (onPos.ls || 0) > 30000){ onPos.ls = Date.now(); store.set("ln_lastpos", { lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) }); }   // all'apertura la mappa parte già da qui
   const kmh = speedMs * 3.6;
   $("#spd").textContent = kmh < 0.5 ? "0" : kmh.toFixed(kmh < 10 ? 1 : 0);
@@ -15810,3 +15810,26 @@ function mbPatana(T, b){
   G.position.y = 0.15;
   return G;
 }
+
+/* ---------- Ponte della Libertà sempre visibile (a ogni zoom): la strada (da OpenStreetMap) con accanto la ferrovia ---------- */
+const PONTE_LIB = {
+  strada: [[12.318535, 45.43848], [12.316979, 45.439473], [12.315996, 45.44044], [12.3155, 45.441081], [12.315276, 45.441497], [12.315236, 45.441787], [12.315171, 45.442734], [12.315134, 45.443152],
+    [12.314988, 45.443782], [12.314545, 45.44447], [12.313949, 45.444924], [12.311045, 45.446552], [12.30966, 45.447529], [12.306181, 45.449497], [12.30346, 45.45102], [12.297382, 45.454434], [12.280203, 45.464107]],
+  treno: [[12.315219, 45.444686], [12.314383, 45.445267], [12.31076, 45.44731], [12.307306, 45.449066], [12.301248, 45.452474], [12.287343, 45.460304], [12.280368, 45.464227]] };
+function ponteLib(){
+  if (!map || !map.isStyleLoaded || !map.isStyleLoaded() || map.getSource("ponteLib")) return;
+  const fc = { type: "FeatureCollection", features: [
+    { type: "Feature", properties: { k: "s", n: "Ponte della Libertà" }, geometry: { type: "LineString", coordinates: PONTE_LIB.strada } },
+    { type: "Feature", properties: { k: "t" }, geometry: { type: "LineString", coordinates: PONTE_LIB.treno } }] };
+  const before = (map.getStyle().layers.find(l => l.type === "symbol") || {}).id;
+  try{
+    map.addSource("ponteLib", { type: "geojson", data: fc });
+    const w = (a, b, c, d) => ["interpolate", ["exponential", 2], ["zoom"], 9, a, 13, b, 16, c, 19, d];
+    map.addLayer({ id: "ponteLibT", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "t"], layout: { "line-cap": "round" }, paint: { "line-color": "#6b6f75", "line-width": w(1, 3, 10, 40) } }, before);
+    map.addLayer({ id: "ponteLibTr", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "t"], paint: { "line-color": "#f1f1f1", "line-width": w(0.3, 0.8, 2, 6), "line-dasharray": [3, 3] } }, before);
+    map.addLayer({ id: "ponteLibC", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "s"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#7d8389", "line-width": w(2, 5, 16, 64) } }, before);
+    map.addLayer({ id: "ponteLibS", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "s"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#d9dcdf", "line-width": w(1.2, 3.6, 13, 56) } }, before);
+    map.addLayer({ id: "ponteLibL", type: "symbol", source: "ponteLib", filter: ["==", ["get", "k"], "s"], minzoom: 11, layout: { "symbol-placement": "line", "text-field": ["get", "n"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": "#3b3f44", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
+  }catch(e){}
+}
+setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
