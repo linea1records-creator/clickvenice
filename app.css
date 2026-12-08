@@ -2806,3 +2806,35 @@ body:not(.srvDark) #tabs button.on span{color:#111!important}
 #v-ship .sv5 .svLeg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:-2px 2px 7px;font-size:10.5px;color:var(--text-2)}
 #v-ship .sv5 .svLeg span{display:inline-flex;align-items:center;gap:4px} #v-ship .sv5 .svLeg i{width:8px;height:8px;border-radius:50%;background:var(--cc)}
 #v-ship .sv5 .svNone{font-size:12.5px;color:var(--text-2);margin:0 2px}
+
+/* Pesca: più giovane e colorata */
+#fish{background:linear-gradient(180deg,#062a3a 0%,#0a3d4f 35%,#0b1f2e 100%)}
+#fish .fsTop{background:transparent;border-bottom:0}
+#fish .fsTop b{font-size:21px;background:linear-gradient(90deg,#7af7ff,#b8ff7a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fsHero{position:relative;overflow:hidden;border-radius:24px;height:150px;margin-bottom:12px;background:linear-gradient(180deg,#36d1dc 0%,#1a8fb0 55%,#0d5a7a 100%);box-shadow:0 10px 30px rgba(0,180,220,.25);cursor:pointer}
+.fsWave{position:absolute;left:-50%;width:200%;height:60px;border-radius:45%;opacity:.35;animation:fsWv 7s linear infinite}
+.fsWave.w1{top:-34px;background:#e8fbff} .fsWave.w2{top:-40px;background:#bff3ff;opacity:.25;animation-duration:11s;animation-direction:reverse}
+@keyframes fsWv{to{transform:translateX(25%) rotate(360deg)}}
+.fsSwim{position:absolute;font-size:30px;animation:fsSw 9s linear infinite;filter:drop-shadow(0 3px 4px rgba(0,0,0,.25))}
+.fsSwim.a{top:52px;animation-duration:9s} .fsSwim.b{top:92px;animation-duration:13s;animation-delay:-5s;font-size:24px} .fsSwim.c{bottom:4px;font-size:22px;animation:fsCrab 6s ease-in-out infinite alternate}
+@keyframes fsSw{from{left:-50px;transform:scaleX(-1)}to{left:110%;transform:scaleX(-1) translateY(-8px)}}
+@keyframes fsCrab{from{left:8%}to{left:80%}}
+.fsHeroT{position:absolute;left:14px;right:14px;bottom:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none}
+.fsHeroT b{display:block;font-size:22px;font-weight:900;letter-spacing:-.01em} .fsHeroT span{display:block;font-size:13px;font-weight:600;opacity:.95}
+.fsProg{height:7px;border-radius:9px;background:rgba(255,255,255,.3);margin:7px 0 3px;overflow:hidden} .fsProg i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#b8ff7a,#ffe066)}
+.fsHeroT small{font-size:11.5px;font-weight:700;opacity:.95}
+.fsBub{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(255,255,255,.18);pointer-events:none;animation:fsBub 1.4s ease-out forwards}
+@keyframes fsBub{from{transform:translateY(0) scale(.6);opacity:1}to{transform:translateY(-110px) scale(1.2);opacity:0}}
+#fish .fsTile{border-radius:22px;box-shadow:none;transition:transform .15s}
+#fish .fsTile.bz{background:linear-gradient(135deg,#ff8a3d,#ff4f81);color:#fff} #fish .fsTile.bz small{color:#fff3ea}
+#fish .fsBig .fsTile[data-fsgo="scan"]{background:linear-gradient(150deg,#13c2b0,#0f7f9e);color:#fff}
+#fish .fsBig .fsTile[data-fsgo="cons"]{background:linear-gradient(150deg,#8b5cf6,#5b3bd6);color:#fff}
+#fish .fsBig .fsTile small{color:#eafcff}
+#fish .fsSmall .fsTile[data-fsgo="clock"]{background:linear-gradient(135deg,#1f3a5f,#2b5f8f)}
+#fish .fsSmall .fsTile[data-fsgo="alb"]{background:linear-gradient(135deg,#2c5a2e,#3f8f45)}
+#fish .fsSmall .fsTile[data-fsgo="cook"]{background:linear-gradient(135deg,#7a3a12,#c0612a)}
+#fish .fsSmall .fsTile small{color:#e6eef5}
+#fish .fsTi{font-size:34px;animation:fsBob 3s ease-in-out infinite} #fish .fsTile:nth-child(2n) .fsTi{animation-delay:-1.2s}
+@keyframes fsBob{50%{transform:translateY(-4px) rotate(-6deg)}}
+#fish .fsRulBtn{background:linear-gradient(90deg,#ffe066,#ffb020);color:#1b1300;border-radius:18px}
+#fish .fsTile:active{transform:scale(.95) rotate(-1deg)}

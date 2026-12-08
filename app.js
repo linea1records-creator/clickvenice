@@ -700,6 +700,7 @@ function paintSrv(){
   B_delay();
   const B = $("#sv5Bento");
   B.onclick = e => {
+    const pm = e.target.closest("[data-pmac]"); if (pm){ haptic(); return proMacro(pm.dataset.pmac); }
     const pr = e.target.closest("[data-pro]"); if (pr){ haptic(); return srvPros(pr.dataset.pro); }   // professionisti della categoria, con i loro profili e i lavori
     const c = e.target.closest("[data-s]"); if (c && GO[c.dataset.s]){ haptic(); GO[c.dataset.s](); } };
   $("#sv5Theme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); $("#sv5Theme").setAttribute("aria-label", SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"); };
@@ -735,7 +736,7 @@ async function sxConv(){
       ${on ? `<p class="muted" style="line-height:1.4;margin:10px 0 4px">Mostra la carta alla cassa: il negozio inquadra il QR e ti applica lo sconto.</p>`
         : `<button class="btn vcGo" id="vcAttiva">Attiva carta</button><p class="muted" style="line-height:1.4;margin:8px 0 4px;text-align:center">Gratis per membri e residenti · sconti nelle attività convenzionate</p>`}
       <h4 style="margin:14px 0 4px">Attività convenzionate</h4>
-      ${L.length ? L.map(p => `<button class="sxRow" data-cv="${p.id}" style="border-radius:0"><i class="ic">${sxSvg(p.category === "food" ? "food" : "conv")}</i><span><b>${esc(p.name)}</b><small>${esc(p.address || "Venezia")}</small></span>${+p.sconto_pct ? `<em class="sxAct" style="background:#b8913b;color:#fff;border-radius:99px;padding:3px 9px;font-style:normal;font-weight:800">-${+p.sconto_pct}%</em>` : ""}</button>`).join("")
+      ${L.length ? L.map(p => `<button class="sxRow" data-cv="${p.id}" style="border-radius:0"><i class="ic">${sxSvg(p.category === "food" ? "food" : "conv")}</i><span><b>${esc(p.name)}</b><small>${esc(p.address || "Venezia")}</small></span>${+p.sconto_pct ? `<em class="sxAct" style="background:linear-gradient(120deg,#f08a24,#2e9e4f);color:#fff;border-radius:99px;padding:3px 9px;font-style:normal;font-weight:800">-${+p.sconto_pct}%</em>` : ""}</button>`).join("")
         : `<p style="line-height:1.45">Le prime attività convenzionate arrivano a breve.</p>`}
       <button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Chiudi</button>`, "light");
     document.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => { const p = PARTNERS.find(z => z.id === +b.dataset.cv); if (p) openPartner(p); });
@@ -14230,7 +14231,12 @@ function fsHub(){
   const alb = FS_ALB(), n = FS.st.filter(s => alb[s.id]).length, m = fsMonth(), td = fsTide();
   const attivi = FS.st.filter(s => (s.best || []).includes(m) && s.leg.c !== "rosso").length;
   $(".fsTop b").innerHTML = "🎣 Pesca in laguna"; FS.stack = []; FS.wire = fsHubWire;
+  const perc = FS.st.length ? Math.round(n / FS.st.length * 100) : 0;
   $("#fsBody").innerHTML = `<div id="fsHubG">
+    <div class="fsHero" id="fsHero"><div class="fsWave w1"></div><div class="fsWave w2"></div>
+      <span class="fsSwim a">🐟</span><span class="fsSwim b">🐠</span><span class="fsSwim c">🦀</span>
+      <div class="fsHeroT"><b>Buona pesca! 🎣</b><span>${FS_MESI[m - 1]} · ${attivi} specie attive${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</span>
+        <div class="fsProg"><i style="width:${perc}%"></i></div><small>Album della laguna: ${n} di ${FS.st.length} (${perc}%)</small></div></div>
     <button class="fsTile bz" data-fsgo="bz"><span class="fsTi">🐟</span><b>Branzin: il momento perfetto</b><small>Marea, ora e meteo giusti · dove andare adesso o quando andare in un posto</small></button>
     <div class="fsBig">
       <button class="fsTile hot" data-fsgo="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
@@ -14245,7 +14251,11 @@ function fsHub(){
     <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015) · licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
   fsHubWire();
 }
-function fsHubWire(){ document.querySelectorAll("#fsHubG [data-fsgo]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.fsgo](); }); }
+function fsHubWire(){
+  const H = $("#fsHero"); if (H) H.onclick = e => { haptic(); const r = H.getBoundingClientRect();   // tocchi l'acqua: escono le bollicine
+    for (let i = 0; i < 7; i++){ const b = document.createElement("i"); b.className = "fsBub"; b.style.left = (e.clientX - r.left + (Math.random() - .5) * 40) + "px"; b.style.top = (e.clientY - r.top) + "px";
+      b.style.animationDelay = (i * 0.06) + "s"; b.style.width = b.style.height = (6 + Math.random() * 10) + "px"; H.appendChild(b); setTimeout(() => b.remove(), 1600); } };
+  document.querySelectorAll("#fsHubG [data-fsgo]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.fsgo](); }); }
 
 /* ---------- 1. Cosa ho preso? ---------- */
 function fsScan(){
@@ -16557,9 +16567,17 @@ function trSel(kind){
   if (kind === "taxi") return trPick("taxi", "taxi");
   openSheet(`<button class="trBack" id="trBack">‹ Mezzi pubblici</button><h3 style="color:${T.c}">${T.n}</h3>
     <p class="muted" style="margin-top:-4px">${kind === "battelli" ? "Scegli la fermata: vedi le prossime partenze" : kind === "aerei" ? "Tabellone dei voli" : "Scegli la stazione: vedi orari e partenze"}</p>
-    <div class="trSel">${T.st.map(([n, id], i) => `<button data-trst="${i}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("")}</div>
+    ${kind === "battelli" ? `<div class="field" style="margin:0 0 10px"><input id="trQ" type="search" placeholder="🔍 Cerca tra tutte le fermate (es. Giudecca, Sant'Elena…)" autocomplete="off"></div><div class="trSel" id="trQL"></div>` : ""}
+    <div class="trSel" id="trMain">${T.st.map(([n, id], i) => `<button data-trst="${i}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("")}</div>
     <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
   $("#trBack").onclick = () => trSel();
+  if (kind === "battelli"){ (async () => { try{ if (!FERMATE.length) await loadFermate(); }catch(e){} })();
+    $("#trQ").oninput = () => { const q = norm($("#trQ").value.trim()), out = $("#trQL"); $("#trMain").style.display = q ? "none" : "";
+      if (!q){ out.innerHTML = ""; return; }
+      const seen = new Set(), L = (FERMATE || []).map(f => f.n.replace(/\s*"[A-Z]"\s*$/, "")).filter(n => { const k = norm(n); if (seen.has(k) || !k.includes(q)) return false; seen.add(k); return true; })
+        .sort((a, b) => norm(a).indexOf(q) - norm(b).indexOf(q) || a.localeCompare(b)).slice(0, 30);
+      out.innerHTML = L.length ? L.map(n => `<button data-trf="${esc(n)}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("") : `<p class="muted">${FERMATE.length ? "Nessuna fermata con questo nome" : "Carico le fermate…"}</p>`;
+      out.querySelectorAll("[data-trf]").forEach(b => b.onclick = () => trPick("battelli", b.dataset.trf + "|" + b.dataset.trf)); }; }
   document.querySelectorAll("[data-trst]").forEach(b => b.onclick = () => { const st = T.st[+b.dataset.trst]; trPick(kind, kind === "battelli" ? st[0] + "|" + (st[1] || st[0]) : st[1]); });
 }
 function trPick(kind, id){ closeSheet(); if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=tr&t=" + kind + "&s=" + encodeURIComponent(id)); trGo(kind, id); }
@@ -16604,11 +16622,20 @@ setInterval(() => { try{ mcRoundPaint(); }catch(e){} }, 1500); setTimeout(() => 
 const PRO_MCOL = { media: "#8e3fd6", trasporti: "#9a6a3f", casa: "#d9a21b", nautica: "#2b7bba", benessere: "#e0559a", famiglia: "#2e9e4f", eventi: "#e8892b" };
 function proSecHtml(MERCI){
   const A = srvAtt(), on = Object.keys(SRV).filter(k => !(MERCI || []).includes(k) && A[k]);
-  const ord = SRV_MACRO.map(m => m.k); on.sort((a, b) => ord.indexOf(SRV[a].m) - ord.indexOf(SRV[b].m));
-  const tile = k => { const S = SRV[k], T = (typeof SRV_TXT !== "undefined" && SRV_TXT[k]) || [S.s, S.d.replace(/ · (guarda|ascolta) .*$/, "")], M = SRV_MACRO.find(m => m.k === S.m);
-    return `<button class="svT svPro" data-pro="${k}" style="--cc:${PRO_MCOL[S.m] || "#555"}"><i class="svI">${(SRV_IC[S.ic] ? `<svg viewBox="0 0 24 24" class="ic">${SRV_IC[S.ic]}</svg>` : sv5("tools"))}</i><b>${esc(T[0])}</b><small>${esc(M ? M.n : "")}</small></button>`; };
-  const leg = [...new Set(on.map(k => SRV[k].m))].map(m => { const M = SRV_MACRO.find(x => x.k === m); return M ? `<span style="--cc:${PRO_MCOL[m] || "#555"}"><i></i>${M.n}</span>` : ""; }).join("");
-  return `<h3 class="svSec">Professionisti di Venezia</h3>` + (on.length
-    ? `<div class="svLeg">${leg}</div><div class="svGrid">${on.map(tile).join("")}</div>`
+  const macros = SRV_MACRO.filter(M => on.some(k => SRV[k].m === M.k));
+  const MIC = { media: "party", trasporti: "box", casa: "tools", nautica: "boat", benessere: "user", famiglia: "users", eventi: "flag" };
+  return `<h3 class="svSec">Professionisti di Venezia</h3>` + (macros.length
+    ? `<div class="svGrid">${macros.map(M => { const n = on.filter(k => SRV[k].m === M.k).length;
+        return `<button class="svT svPro isSoon" data-pmac="${M.k}" style="--cc:${PRO_MCOL[M.k] || "#555"}"><i class="svI">${sv5(MIC[M.k] || "tools")}</i><b>${esc(M.n)}</b><small>${n} ${n === 1 ? "servizio" : "servizi"}</small><em class="svSoon">COMING SOON</em></button>`; }).join("")}</div>`
     : `<p class="svNone">I professionisti arrivano a breve: fai un lavoro a Venezia? Candidati da MyClick → Lavoro.</p>`);
+}
+// tocco su una categoria di professionisti: scegli il servizio, poi i profili
+function proMacro(mk){
+  const A = srvAtt(), M = SRV_MACRO.find(x => x.k === mk), col = PRO_MCOL[mk] || "#555";
+  const L = Object.keys(SRV).filter(k => SRV[k].m === mk && A[k]);
+  openSheet(`<h3 style="color:${col}">${esc(M ? M.n : "Professionisti")}</h3><p class="muted" style="margin-top:-4px">Coming soon · intanto puoi già vedere i profili e i lavori dei professionisti</p>
+    <div class="trSel">${L.map(k => { const S = SRV[k], T = (typeof SRV_TXT !== "undefined" && SRV_TXT[k]) || [S.s, S.d.replace(/ · (guarda|ascolta) .*$/, "")];
+      return `<button data-prok="${k}" style="--tc:${col}"><i>${SRV_IC[S.ic] ? `<svg viewBox="0 0 24 24" class="ic">${SRV_IC[S.ic]}</svg>` : sv5("tools")}</i><span><b>${esc(T[0])}</b><small>${esc(T[1])}</small></span><em>›</em></button>`; }).join("")}</div>
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
+  document.querySelectorAll("[data-prok]").forEach(b => b.onclick = () => srvPros(b.dataset.prok));
 }
