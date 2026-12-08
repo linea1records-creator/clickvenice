@@ -15725,7 +15725,7 @@ function mbPatana(T, b){
   const fts = ts.filter(t => t >= tF), aft = ts.filter(t => t <= tA);
   add(mbLoft(T, fts.map(X), fts.map(t => [[Math.max(0, hb(t) - gw + 0.001), ys(tF) + 0.09], [0, ys(tF) + 0.11]]), true), gel(deckC));
   add(mbLoft(T, fts.map(X), fts.map(t => [[Math.max(0, hb(t) - 0.02), ys(t) + 0.025], [Math.max(0, hb(t) - gw), ys(tF) + 0.09]]), true), gel(deckC));
-  add(new T.BoxGeometry(0.03, ys(tF) + 0.1 - 0.1, (hb(tF) - gw) * 2), gel(deckC), X(tF), (ys(tF) + 0.1 + 0.1) / 2, 0);
+  add(new T.BoxGeometry(0.03, 0.3, (hb(tF) - gw) * 2), gel(deckC), X(tF), ys(tF) - 0.05, 0);
   add(mbLoft(T, aft.map(X), aft.map(t => [[Math.max(0, hb(t) - gw + 0.001), ys(t) + 0.02], [0, ys(t) + 0.02]]), true), gel(deckC));
   // pozzetto: fianchi interni, ordinate scure e pagliolato
   tag = "interni";
@@ -15733,6 +15733,7 @@ function mbPatana(T, b){
   add(mbLoft(T, cx, cts.map(t => [[hb(t) - gw, ys(t) + 0.025], [hb(t) - gw - 0.02, fy]]), true), gel(intC));
   add(new T.BoxGeometry(0.03, ys(tA) + 0.02 - fy, (hb(tA) - gw) * 2), gel(intC), X(tA), (ys(tA) + fy) / 2, 0);
   for (let t = tA + 0.06; t < tF - 0.02; t += 0.055) [1, -1].forEach(sd => add(new T.BoxGeometry(0.05, ys(t) - fy - 0.02, 0.06), M(0x5d636a), X(t), (ys(t) + fy) / 2, sd * (hb(t) - gw - 0.05)));
+  add(mbLoft(T, cx, cts.map(t => { const y = Math.max(fy, ky(t) + 0.06), s = SC[ts.indexOf(t)], w = Math.min(hb(t) - gw - 0.02, Math.max(0.02, s.hc * Math.min(1, (y - s.y0) / Math.max(0.01, s.yc - s.y0)))); return [[w, y], [0, y]]; }), true), gel(intC));   // fondo interno
   const tS = 0.62, wS = hb(tS) - gw - 0.08;   // pagliolato in legno (fino a dove lo scafo comincia a stringersi)
   for (let z = -1; z <= 1.001; z += 0.2) add(new T.BoxGeometry(X(tS) - X(tA) - 0.1, 0.025, 0.14), M(0x8a7f72, { roughness: 0.85 }), (X(tA) + X(tS)) / 2, fy + 0.012, z * wS * 0.92);
   // maniglie/gallocce a "D" sulla falchetta, faro e luci di via a prua
