@@ -2871,3 +2871,21 @@ body:not(.srvDark) #tabs button.on span{color:#111!important}
 .mpMis{width:100%;border:2px dashed #c7cdd6;border-radius:18px;background:transparent;padding:13px;font-size:14.5px;color:#374151}
 .mpMis b{color:#7c4dff}
 body.dark .mpMis,html.dark .mpMis{color:#e5e7eb;border-color:#444}
+
+/* clickplace compatto */
+.lcard.pcMini{position:relative;padding-top:2px}
+.pcMini .pcX{position:absolute;right:0;top:0;width:32px;height:32px;border:0;border-radius:50%;background:#eef0f3;color:#333;font-size:14px;font-weight:800}
+.pcMini .pcK{margin:0 0 1px;font-size:11px}
+.pcMini h3{font-size:19px;margin:0 38px 2px 0;line-height:1.2}
+.pcMini .pcS{font-size:13px;margin:1px 0}
+.lcard.pcMini .pcB{gap:6px;margin-top:10px}
+.lcard.pcMini .pcB .btn{padding:9px 6px;min-height:0;font-size:13.5px;border-radius:12px;white-space:nowrap}
+.lcard.pcMini .pcPin{background:linear-gradient(90deg,#f08a24 0 34%,#111 34% 66%,#2e9e4f 66%)!important;color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.lcard.pcMini .pcSeg2{margin:0;width:auto;flex:0 0 auto!important;background:#fff3d6!important;color:#7a4d00!important}
+.pcDep{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:14px;background:#e9f7fb}
+.pcDepI{font-size:22px} .pcDepB{flex:1;min-width:0} .pcDepB b{font-size:15px;color:#0b5d78}
+.pcDepBar{height:6px;border-radius:6px;background:rgba(11,93,120,.15);margin:4px 0 2px;overflow:hidden} .pcDepBar i{display:block;height:100%;width:0;border-radius:6px;background:#17b6b0;transition:width .5s}
+.pcDepB small{font-size:11.5px;color:#4b6b78}
+.pcDep.mid{background:#fff6e0} .pcDep.mid b{color:#8a5a00} .pcDep.mid .pcDepBar i{background:#f0a020}
+.pcDep.bad{background:#fde8e8} .pcDep.bad b{color:#a11} .pcDep.bad .pcDepBar i{background:#e04040}
+.pcDep.na{background:#f1f3f5} .pcDep.na b{color:#555}

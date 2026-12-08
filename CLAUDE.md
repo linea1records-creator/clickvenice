@@ -31,3 +31,6 @@
 - La colonna `img` (e `created_by`) va concessa in lettura ad anon: la tabella events ha permessi per colonna, senza grant la lettura delle serate fallisce tutta.
 - Ogni serata ha un banner (`evBanner`): foto della locandina in `events.img` (percorso in eventi/ o jpeg data-URL dal telefono), altrimenti colori generati dal titolo.
 - tropss aggiunge le serate dai post Instagram (screenshot + link) con "📸 Aggiungi serata da Instagram" (`evIgForm`): RPC `event_add` + `event_extra_set` (foto e link; solo tropss o chi l'ha creata). 📷/🗑 sul banner per cambiare foto o eliminare.
+
+## Clickplace (scheda del punto premuto a lungo)
+- `placeCard()`: scheda compatta (✕ in alto, tre tasti piccoli in riga: Indicazioni, Segnaposto con i colori arancio-nero-verde del Venezia, Segnala). Se il punto è in acqua `pcDepth()` mostra la profondità: fondale (`fondaleAt`) + marea (`tideNow`) e quanto resta sotto la barca attiva.

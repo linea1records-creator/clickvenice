@@ -3004,12 +3004,12 @@ async function placeCard(ll, hubForzato){
   haptic(); pcFlagSet(ll);
   const lat = ll.lat, lng = ll.lng, acqua = !hubForzato && isWaterPt(lat, lng);
   const hub = hubForzato || PC_HUBS().find(s => hav(s.lat, s.lng, lat, lng) < 350);
-  openSheet(`<div class="lcard"><p class="pcK">${hub ? (hub.k === "marghera" ? "Porto" : "Stazione") : acqua ? "In acqua" : "Indirizzo"}</p><h3 id="pcT">${hub ? esc(hub.full) : "…"}</h3><p class="pcS" id="pcS">Cerco l'indirizzo…</p>
+  openSheet(`<div class="lcard pcMini"><button class="pcX" onclick="closeSheet()" aria-label="Chiudi">✕</button><p class="pcK">${hub ? (hub.k === "marghera" ? "Porto" : "Stazione") : acqua ? "In acqua" : "Indirizzo"}</p><h3 id="pcT">${hub ? esc(hub.full) : "…"}</h3><p class="pcS" id="pcS">Cerco l'indirizzo…</p>
     <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? "Calcolo il tempo a piedi…" : "Attiva il GPS per il tempo a piedi"}</span></p>
     ${hub && hub.k !== "marghera" ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
-    <div class="pcB"><button class="btn pcGo" id="pcGo">Indicazioni</button><button class="btn pcPin" id="pcPin">Aggiungi segnaposto</button></div>
-    ${acqua || CV_PAGE === "naviga" ? `<button class="btn ghost pcSeg2" id="pcSegn">⚠️ Segnala qui: canale chiuso, bricola, rete, benzinaio, velox</button>` : ""}
-    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button></div>`, "light");
+    ${acqua ? `<div class="pcDep" id="pcDep"><span class="pcDepI">🌊</span><div class="pcDepB"><b id="pcDepV">Profondità…</b><div class="pcDepBar"><i id="pcDepF"></i></div><small id="pcDepS">Calcolo con la marea di adesso</small></div></div>` : ""}
+    <div class="pcB"><button class="btn pcGo" id="pcGo">➤ Indicazioni</button><button class="btn pcPin" id="pcPin">📍 Segnaposto</button>${acqua || CV_PAGE === "naviga" ? `<button class="btn pcSeg2" id="pcSegn" title="Segnala qui: canale chiuso, bricola, rete, benzinaio, velox">⚠️ Segnala</button>` : ""}</div></div>`, "light");
+  if (acqua) pcDepth(lat, lng);
   let titolo = hub ? hub.full : acqua ? "Canale" : "Questo punto";
   $("#pcGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: titolo, lat, lng }); };
   $("#pcPin").onclick = () => { closeSheet(); addMyPlace(ll, titolo); };
@@ -16711,4 +16711,21 @@ function merciPick(){
   document.querySelectorAll("[data-mp]").forEach(b => b.onclick = () => { haptic(); b.classList.add("go"); const S = SRV[b.dataset.mp];
     setTimeout(() => { closeSheet(); setTimeout(() => S.ship ? shipStart(S.ship) : srvStart(b.dataset.mp), 120); }, 260); });
   $("#mpMis").onclick = () => sxSuMisura();
+}
+
+// profondità dell'acqua nel punto premuto: fondale (misure o carta) + marea di adesso, e quanto resta sotto la tua barca
+async function pcDepth(lat, lng){
+  try{ if (typeof CHART !== "undefined" && !CHART.length && typeof loadChart === "function") await loadChart(); }catch(e){}
+  const V = $("#pcDepV"); if (!V) return;
+  const f = fondaleAt(lat, lng), tide = tideNow();
+  if (!f){ V.textContent = "Profondità non nota qui"; $("#pcDepS").textContent = "Nessuna misura vicina: puoi segnalarla dal cruscotto"; $("#pcDep").classList.add("na"); return; }
+  const w = f.z * 100 + (tide === null ? 30 : tide), draft = boatDraftCm(activeBoat());
+  const m = Math.max(0, w) / 100;
+  V.textContent = w <= 0 ? "Asciutto adesso" : (m < 1 ? Math.round(w) + " cm" : m.toFixed(2).replace(".", ",") + " m") + " d'acqua";
+  $("#pcDepF").style.width = Math.max(4, Math.min(100, w / 4)) + "%";
+  const under = draft === null ? null : w - draft;
+  $("#pcDep").classList.add(w <= 0 || (under !== null && under < 20) ? "bad" : (under !== null && under < 50) || w < 80 ? "mid" : "ok");
+  $("#pcDepS").textContent = [tide === null ? "" : "marea " + (tide > 0 ? "+" : "") + tide + " cm",
+    under === null ? "" : under < 0 ? "la tua barca tocca" : Math.round(under) + " cm sotto la tua barca",
+    f.src === "carta" ? "stima dalla carta" : f.n + (f.n === 1 ? " misura" : " misure") + " vicine"].filter(Boolean).join(" · ");
 }
