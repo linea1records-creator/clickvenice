@@ -4816,7 +4816,8 @@ function computeRoute(from, to){
   }
   const R = { pts, names, kinds, src, to, end, riva: riva && tpR && tp === tpR ? riva : null, grid: gridOk, gridWhy: gridOk ? "" : GRID_WHY };
   // nessun percorso nella rete: mai una linea dritta sopra le case
-  if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)) R.nessuno = true;
+  if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)){ R.nessuno = true;
+    R.diag = (a ? "A" + a.n : "A-") + " " + (b ? "B" + b.n : "B-") + " " + (G.done ? "G" + G.la.length : "G-") + " to " + to.lat.toFixed(5) + "," + to.lng.toFixed(5); }
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
   R.cum = cum; R.len = cum[cum.length - 1];
   // velocità per tratto: i buchi (partenza, arrivo, raccordi) prendono quella del tratto vicino
@@ -5416,11 +5417,13 @@ async function planBoat(seq){
   aqEnsure(from, PLAN.to).catch(() => {});   // la mappa dell'acqua si scarica intanto (e resta sul telefono): serve solo per rifinire
   ROUTE_QUICK = true;   // tutte le prove e i confronti con la sola rete dei canali: veloci
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
-  if (!PLAN || seq !== planSeq) return;
+  if (!PLAN || seq !== planSeq){ ROUTE_QUICK = false; return; }
   // strade alternative (ZTL, ponti bassi, divieti): si chiede solo se sono davvero diverse e fanno risparmiare almeno 2 minuti
   try{ const bb = activeBoat() || {}, O = [];
     if (R && !ZTL_SCELTA && !/^Sì/.test(bb.ztl || "")){
-      ZTL_SCELTA = "ztl"; const Rz = computeRoute(from, PLAN.to); ZTL_SCELTA = "legale"; const Rl = computeRoute(from, PLAN.to); ZTL_SCELTA = null;
+      const okR = r => r && !r.nessuno ? r : null;   // una prova che non trova la strada non deve prendere il posto di una che la trova
+      ZTL_SCELTA = "ztl"; const Rz = okR(computeRoute(from, PLAN.to)); ZTL_SCELTA = "legale"; const Rl = okR(computeRoute(from, PLAN.to)); ZTL_SCELTA = null;
+      if (R.nessuno && (Rl || Rz)){ R = Rl || Rz; if (!Rl) ZTL_SCELTA = "ztl"; }
       if (Rl){ R = Rl; O.push({ R: Rl, tit: "Rispetta le regole", sub: "Fuori dai rii della ZTL", apply: () => { ZTL_SCELTA = "legale"; } }); }
       if (Rz && Rl && boatMin(Rz) < boatMin(Rl) && !routeSimile(Rz, Rl))
         O.push({ R: Rz, tit: "Più veloce, dalla ZTL", sub: "Dentro i rii della zona a traffico limitato", warn: ["⚠︎ Solo residenti o con posto barca del Comune"], apply: () => { ZTL_SCELTA = "ztl"; } });
@@ -5428,11 +5431,11 @@ async function planBoat(seq){
     }
     if (!O.length && R) O.push({ R, tit: "Rispetta le regole", sub: "Niente ponti bassi né divieti" });
     const W = R && routeWhy(from, PLAN.to, R);
-    if (W && boatMin(W.F) <= boatMin(R) - 2 && !O.some(o => routeSimile(o.R, W.F)))
+    if (W && W.F && !W.F.nessuno && boatMin(W.F) <= boatMin(R) - 2 && !O.some(o => routeSimile(o.R, W.F)))
       O.push({ R: W.F, tit: "Più corta", sub: W.ponti.length && W.regole.size ? "Ma passa sotto ponti bassi e in canali vietati" : W.ponti.length ? "Ma passa sotto ponti bassi" : "Ma passa in canali vietati",
         warn: W.ponti.slice(0, 3).map(p => `🌉 ${p.n}: ${p.libero} cm liberi, la barca è alta ${W.air} cm`).concat([...W.regole].map(r => "⛔ " + r)),
         apply: () => { ROUTE_NO_BR = W.ponti.length > 0; ROUTE_OW_ONLY = W.regole.size > 0 || !W.ponti.length; } });
-    if (O.length > 1){ const c = await chooseRoute(O); if (!PLAN || seq !== planSeq) return; if (c) R = c.R; }
+    if (O.length > 1){ ROUTE_QUICK = false; const c = await chooseRoute(O); ROUTE_QUICK = true; if (!PLAN || seq !== planSeq){ ROUTE_QUICK = false; return; } if (c) R = c.R; }
   }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
   if (!R){ ROUTE_QUICK = false; PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R; PLAN.remi = null;
@@ -5722,7 +5725,7 @@ function paintTravel(fit){
     else if (m === "barca"){
       const vMed = R.sec > 60 ? Math.round(R.len / (R.sec - 60) * 3.6) : 0;
       if (isTropss()) setTimeout(() => { const el = $("#rbInfo"); if (el && PLAN && PLAN.R === R) el.insertAdjacentHTML("beforeend", `<small style="display:block;font-weight:600;color:${R.grid ? "#2e9d4f" : "#c62828"}">${R.grid ? "✓ rotta sulla mappa dell'acqua" : "✗ rotta sui canali (" + esc(R.gridWhy || "griglia non usata") + ")"}</small>`); }, 0);
-      info.textContent = R.nessuno ? "Non trovo una strada in acqua fino a qui: la rete dei canali non arriva in questo punto. Puoi segnalarlo tenendo premuto sulla mappa." : `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (vMed ? (R.fast ? `⚡ planata ${R.fast} km/h, media ${vMed} km/h` : `media ${vMed} km/h ai limiti dei canali`) : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
+      info.textContent = R.nessuno ? "Non trovo una strada in acqua fino a qui: la rete dei canali non arriva in questo punto. Puoi segnalarlo tenendo premuto sulla mappa." + (isTropss() && R.diag ? " [" + R.diag + "]" : "") : `${boatMin(R)} min · ${fmtDist(R.len)} · ` + (vMed ? (R.fast ? `⚡ planata ${R.fast} km/h, media ${vMed} km/h` : `media ${vMed} km/h ai limiti dei canali`) : R.src === "lavoro" ? "tragitti abituali" : R.src === "rete" ? "rete dei canali" : "linea d'aria");
       if (R.nessuno) go.disabled = true;
       go.textContent = "▶ Avvia in barca";
       const piedi = R.walkMin ? ` Poi <b>${fmtMin(R.walkMin)} a piedi</b> fino a ${esc(PLAN.to.name || "destinazione")}.` : "";
