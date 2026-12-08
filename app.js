@@ -3005,7 +3005,7 @@ async function placeCard(ll, hubForzato){
   const lat = ll.lat, lng = ll.lng, acqua = !hubForzato && isWaterPt(lat, lng);
   const hub = hubForzato || PC_HUBS().find(s => hav(s.lat, s.lng, lat, lng) < 350);
   openSheet(`<div class="lcard pcMini"><button class="pcX" onclick="closeSheet()" aria-label="Chiudi">✕</button><p class="pcK">${hub ? (hub.k === "marghera" ? "Porto" : "Stazione") : acqua ? "In acqua" : "Indirizzo"}</p><h3 id="pcT">${hub ? esc(hub.full) : "…"}</h3><p class="pcS" id="pcS">Cerco l'indirizzo…</p>
-    <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? "Calcolo il tempo a piedi…" : "Attiva il GPS per il tempo a piedi"}</span></p>
+    <p class="pcS" id="pcW"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M9.5 21l2.2-6.5L14.5 17v4M8.5 12.5l1.6-4.6 3.6.4 2.3 3.4h2.5M11.7 14.5l-1.1-4.2"/></svg><span>${lastPos ? (acqua ? "Calcolo il tempo in barca…" : "Calcolo il tempo a piedi…") : acqua ? "Attiva il GPS per il tempo in barca" : "Attiva il GPS per il tempo a piedi"}</span></p>
     ${hub && hub.k !== "marghera" ? `<div class="pcOr"><div class="pcSeg"><button class="on" data-pcv="partenze">Partenze</button><button data-pcv="arrivi">Arrivi</button></div><div id="pcRows"><p class="muted">Carico gli orari…</p></div><button class="pcFull" id="pcFull">Tabellone completo</button></div>` : ""}
     ${acqua ? `<div class="pcDep" id="pcDep"><span class="pcDepI">🌊</span><div class="pcDepB"><b id="pcDepV">Profondità…</b><div class="pcDepBar"><i id="pcDepF"></i></div><small id="pcDepS">Calcolo con la marea di adesso</small></div></div>` : ""}
     <div class="pcB"><button class="btn pcGo" id="pcGo">➤ Indicazioni</button><button class="btn pcPin" id="pcPin"><span class="pcFlI">${FLAG_SVG}</span>Segnaposto</button>${acqua || CV_PAGE === "naviga" ? `<button class="btn pcSeg2" id="pcSegn" title="Segnala qui: canale chiuso, bricola, rete, benzinaio, velox">⚠️ Segnala</button>` : ""}</div></div>`, "light");
@@ -3018,7 +3018,12 @@ async function placeCard(ll, hubForzato){
     document.querySelectorAll("[data-pcv]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-pcv]").forEach(x => x.classList.toggle("on", x === b)); pcOrari(st, b.dataset.pcv); });
     pcOrari(st, "partenze"); }
   // tempo a piedi dalla tua posizione
-  if (lastPos){ const me = { lat: lastPos.lat, lng: lastPos.lng };
+  if (acqua && $("#pcW")) $("#pcW svg").outerHTML = `<svg viewBox="0 0 24 24"><path d="M3 15.5h18l-2.5 4h-13z"/><path d="M6 15.5V11h8l3 4.5M9 11V8h3"/></svg>`;
+  if (lastPos && acqua){ const me = { lat: lastPos.lat, lng: lastPos.lng };   // in acqua: tempo in barca con la rotta vera
+    (async () => { let Rb = null; try{ if (!G.done) await loadGraph(); try{ await aqEnsure(me, { lat, lng }); }catch(e){} Rb = computeRoute(me, { lat, lng }); }catch(e){}
+      const w = $("#pcW span"); if (!w) return; const d = Rb ? Rb.len : hav(me.lat, me.lng, lat, lng) * 1.4;
+      w.textContent = `${Rb ? "" : "circa "}${fmtMin(Rb ? boatMin(Rb) : Math.max(1, Math.round(d / (12 / 3.6) / 60)))} in barca · ${fmtDist(d)}`; })(); }
+  else if (lastPos){ const me = { lat: lastPos.lat, lng: lastPos.lng };
     walkRoute(me, { lat, lng }).then(R => { const w = $("#pcW span"); if (!w) return; const m = R ? walkMin(R) : Math.round(hav(me.lat, me.lng, lat, lng) * 1.35 / 80);
       w.textContent = `${fmtMin(m)} a piedi · ${fmtDist(R ? R.len : hav(me.lat, me.lng, lat, lng) * 1.35)}`; }).catch(() => {}); }
   // indirizzo o canale
@@ -3027,10 +3032,10 @@ async function placeCard(ll, hubForzato){
   const cv = acqua ? null : civicoNear(lat, lng), canale = acqua ? canalNear(lat, lng) : "";
   const setT = (t, s) => { if (!$("#pcT")) return; if (!hub){ $("#pcT").textContent = t; titolo = t; } $("#pcS").textContent = s; };
   const sest = cv && cv.d < 80 ? cv.k.replace(/\b\w/g, l => l.toUpperCase()) + " " + cv.h : "";
-  if (acqua) setT(canale || "Canale", canale ? "Sei sull'acqua" : "Cerco il nome del canale…");
+  if (acqua){ $("#pcS").style.display = "none"; setT(canale || "Canale", ""); }
   else if (sest) setT(sest, "Cerco il nome della calle…");
   const r = await revAddr(lat, lng); if (!$("#pcT")) return;
-  if (acqua){ const n = canale || (r && (r.acqua || r.nome)) || ""; setT(n || "Canale senza nome", n ? "In acqua · canale più vicino" : "In acqua"); return; }
+  if (acqua){ const n = canale || (r && (r.acqua || r.nome)) || ""; setT(n || "Canale senza nome", ""); return; }
   const via = r && r.via;
   if (sest) setT(via || sest, via ? `${sest} · civico più vicino` : "Civico più vicino");
   else if (r) setT(via ? via + (r.num ? " " + r.num : "") : (r.nome || "Questo punto"), r.citta || "");

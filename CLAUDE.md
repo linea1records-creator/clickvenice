@@ -33,4 +33,4 @@
 - tropss aggiunge le serate dai post Instagram (screenshot + link) con "📸 Aggiungi serata da Instagram" (`evIgForm`): RPC `event_add` + `event_extra_set` (foto e link; solo tropss o chi l'ha creata). 📷/🗑 sul banner per cambiare foto o eliminare.
 
 ## Clickplace (scheda del punto premuto a lungo)
-- `placeCard()`: scheda compatta (✕ in alto, tre tasti piccoli in riga: Indicazioni, Segnaposto bordeaux e oro con la bandiera di San Marco, Segnala). Se il punto è in acqua `pcDepth()` mostra la profondità: fondale (`fondaleAt`) + marea (`tideNow`) e quanto resta sotto la barca attiva.
+- `placeCard()`: scheda compatta (✕ in alto, tre tasti piccoli in riga: Indicazioni, Segnaposto nero con la bandierina di San Marco, Segnala). Se il punto è in acqua `pcDepth()` mostra la profondità: fondale (`fondaleAt`) + marea (`tideNow`) e quanto resta sotto la barca attiva. In acqua niente sottotitolo e tempo in barca (`computeRoute` + `boatMin`) invece che a piedi.
