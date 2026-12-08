@@ -2753,3 +2753,50 @@ body:not(.srvDark) #tabs button.on span{color:#111!important}
 #v-ship .sv5 .svT.isSoon{opacity:1} #v-ship .sv5 .svT.isSoon b, #v-ship .sv5 .svT.isSoon .svI{opacity:.55}
 #v-ship .sv5 .svSoon{top:auto;bottom:6px;right:auto;left:7px;position:static;margin-top:auto;font-size:7px}
 #v-ship .sv5 .svT b{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
+
+/* tasti principali della barra sempre a colori */
+#tabs button:not(.on) img, #tabs button:not(.on) svg, #tabs button:not(.on) .srvIc, #tabs button:not(.on) .foodIc{filter:none}
+#tabs button.mid:not(.on) .ring{filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+#tabs .srvIc img{filter:none!important}
+#tabs .srvIc .srvHand{position:absolute;left:8px;top:8px;width:22px;height:22px;pointer-events:none}
+#tabs button[data-pm="ship"] .srvHand{animation:srvTap 3.6s cubic-bezier(.45,0,.55,1) infinite}
+/* MyClick con l'iniziale */
+#mcRound.ini .mcIni, .mcRoundS.ini .mcIni{font-size:21px;font-weight:900;line-height:1}
+#v-ship .sv5 .mcRoundS.ini .mcIni{font-size:17px}
+/* Servizi in modalità notte: riquadri neri e scritte bianche */
+#v-ship[data-theme="dark"] .sv5 .svT{background:#141518;border-color:#26282d}
+#v-ship[data-theme="dark"] .sv5 .svT b{color:#f4f5f7}
+#v-ship[data-theme="dark"] .sv5 .svT small{color:#9aa0a8}
+#v-ship[data-theme="dark"] .sv5 .svT .svI{background:color-mix(in srgb,var(--cc) 24%,#141518)}
+#v-ship[data-theme="dark"] .sv5 .svSoon{background:#fff;color:#111}
+#v-ship[data-theme="dark"] .sv5 .mcRoundS{background:#111;color:#fff;border-color:#333}
+/* Venice Card arancio-verde (anche aperta) */
+.vcCard{color:#fff;background:repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(125deg,#f08a24 0%,#f6a83a 28%,#9ccb4f 62%,#2e9e4f 100%)!important;box-shadow:0 14px 30px rgba(30,90,40,.32),inset 0 1px 0 rgba(255,255,255,.45)!important}
+.vcCard b,.vcCard small,.vcCard span{text-shadow:0 1px 2px rgba(0,0,0,.25)!important}
+.vcLogo{filter:brightness(0) invert(1)!important;opacity:.95!important}
+.vcLock{border-color:rgba(255,255,255,.7)!important}
+.vcQr{mix-blend-mode:normal!important;background:#fff;padding:3px}
+.btn.vcGo{background:linear-gradient(125deg,#f08a24,#2e9e4f)!important;color:#fff!important}
+/* Feste e discoteche: tema giovane e divertente */
+#sheet #sheetIn.party{background:radial-gradient(120% 60% at 10% 0%,#ff2fb3 0%,transparent 55%),radial-gradient(120% 70% at 100% 20%,#6b2cff 0%,transparent 60%),linear-gradient(180deg,#1a0633,#0b0218);color:#fff}
+#sheet #sheetIn.party h3{color:#fff}
+#sheet #sheetIn.party .muted{color:#e7d6ff!important}
+#sheet #sheetIn.party .ptHead{text-align:center;padding:6px 0 10px}
+#sheet #sheetIn.party .ptBall{display:inline-block;font-size:44px;animation:ptSpin 3s linear infinite;filter:drop-shadow(0 0 14px #ff6be0)}
+@keyframes ptSpin{to{transform:rotate(360deg)}}
+#sheet #sheetIn.party .ptHead h3{margin:4px 0 2px;font-size:28px;font-weight:900;font-style:italic;letter-spacing:-.02em;background:linear-gradient(90deg,#ff7ad9,#ffe066,#7af7ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#sheet #sheetIn.party .ptHead p{margin:0;color:#f3e6ff;font-weight:600}
+#sheet #sheetIn.party .ptEq{display:flex;justify-content:center;gap:4px;height:20px;align-items:flex-end;margin-top:8px}
+#sheet #sheetIn.party .ptEq i{width:5px;border-radius:3px;background:linear-gradient(#ffe066,#ff2fb3);animation:ptEq .9s ease-in-out infinite alternate}
+#sheet #sheetIn.party .ptEq i:nth-child(2n){animation-delay:.2s} #sheet #sheetIn.party .ptEq i:nth-child(3n){animation-delay:.45s} #sheet #sheetIn.party .ptEq i:nth-child(5n){animation-delay:.65s}
+@keyframes ptEq{from{height:4px}to{height:20px}}
+#sheet #sheetIn.party .dcard{background:rgba(255,255,255,.08);border:1px solid rgba(255,122,217,.45);border-radius:18px;padding:12px 14px;margin:10px 0;box-shadow:0 0 18px rgba(255,47,179,.18);color:#fff}
+#sheet #sheetIn.party .dcard h4{margin:0 0 2px;font-size:17px;color:#ffe066}
+#sheet #sheetIn.party .dad{color:#d9c8f5;font-size:12.5px}
+#sheet #sheetIn.party .dev{background:rgba(122,247,255,.1);border-left:3px solid #7af7ff;border-radius:10px;padding:7px 9px;margin-top:7px}
+#sheet #sheetIn.party .dev b{color:#fff} #sheet #sheetIn.party .dev small{color:#bfefff}
+#sheet #sheetIn.party .dnone{color:#d9c8f5;font-style:italic;margin-top:6px}
+#sheet #sheetIn.party .btn{background:linear-gradient(90deg,#ff2fb3,#6b2cff)!important;color:#fff!important;border:0!important}
+#sheet #sheetIn.party .btn.ghost{background:rgba(255,255,255,.12)!important}
+#sheet #sheetIn.party a{color:#7af7ff}
+#tabs .srvRip{left:16.5px;top:15.7px}

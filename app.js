@@ -386,7 +386,7 @@ function tabModes(){ const home = { servizi: "ship", food: "market", barketplace
 function buildDial(){
   $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
-    : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><img class="srvHand" src="srv-hand.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
+    : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><svg class="srvHand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 8.5l10 4.3-4.4 1.3-1.3 4.4z" fill="#ff6a00" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4l1 2.1M3.3 7.6l2.2.8M10 3l-.2 2.3M4.3 12l1.9-1.1" stroke="#ff6a00" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${x.k === "mybarca" ? TAB_IC.shop : TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
 }
@@ -9104,10 +9104,10 @@ function discoCard(d){
     `<div class="evb">${g ? `<button class="btn ghost" data-dgo="${d.k}"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button>` : ""}<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none">Programma ↗</a></div></div>`;
 }
 async function openDiscos(focus){
-  openSheet(`<h3>🪩 Discoteche</h3><p class="muted">Carico le serate…</p>`);
+  openSheet(`<h3>🪩 Discoteche</h3><p class="muted">Carico le serate…</p>`, "party");
   await loadEvents();
   const list = focus ? DISCO.filter(d => d.k === focus).concat(DISCO.filter(d => d.k !== focus)) : DISCO;
-  $("#sheetIn").innerHTML = `<h3>🪩 Discoteche</h3><p class="muted" style="margin:-4px 0 4px">Le serate dei prossimi 7 giorni nei locali principali di Venezia.</p>` + list.map(discoCard).join("") +
+  $("#sheetIn").innerHTML = `<div class="ptHead"><span class="ptBall">🪩</span><h3>Feste &amp; discoteche</h3><p>Dove si balla questa settimana a Venezia 🔥</p><div class="ptEq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>` + list.map(discoCard).join("") +
     `<p class="muted" style="font-size:12px;line-height:1.4;margin-top:10px">Le serate vengono dalle pagine dei locali e dai siti di eventi. Controlla sempre orari e ingresso sul programma del locale.</p>
     <button class="btn ghost" style="margin-top:6px" onclick="closeSheet()">Chiudi</button>`;
   document.querySelectorAll("[data-dgo]").forEach(b => b.onclick = () => { const d = DISCO.find(x => x.k === b.dataset.dgo), g = DISCO_GEO[d.k]; if (!g) return;
@@ -16585,3 +16585,13 @@ function shipPins(A, B){
       map.fitBounds(new maplibregl.LngLatBounds([A.lng, A.lat], [A.lng, A.lat]).extend([B.lng, B.lat]), { padding: { top: 90, bottom: Math.round(innerHeight * 0.55), left: 50, right: 50 }, maxZoom: 17, duration: 500 }); }catch(e){} }
 }
 function shipPinsOff(){ if (SHIP_PINS){ SHIP_PINS.forEach(m => m.remove()); SHIP_PINS = null; try{ map.getSource("pk2l").setData({ type: "FeatureCollection", features: [] }); }catch(e){} } }
+
+
+/* ---------- MyClick: dopo il login, l'iniziale del nome utente al posto della scritta ---------- */
+function mcRoundPaint(){
+  const nm = typeof PROFILE !== "undefined" && PROFILE && PROFILE.clickname ? String(PROFILE.clickname).trim() : "";
+  const html = nm ? `<b class="mcIni">${esc(nm[0].toUpperCase())}</b>` : `<small>My</small>Click`;
+  ["#mcRound", "#sv5Me"].forEach(id => { const b = $(id); if (!b) return; const k = nm ? "u:" + nm : "-"; if (b.dataset.k === k) return; b.dataset.k = k;
+    const badge = b.querySelector("i"); b.innerHTML = html; if (badge) b.appendChild(badge); b.classList.toggle("ini", !!nm); b.setAttribute("aria-label", nm ? "MyClick · " + nm : "MyClick"); });
+}
+setInterval(() => { try{ mcRoundPaint(); }catch(e){} }, 1500); setTimeout(() => { try{ mcRoundPaint(); }catch(e){} }, 300);
