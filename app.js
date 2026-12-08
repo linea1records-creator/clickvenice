@@ -3020,7 +3020,7 @@ async function placeCard(ll, hubForzato){
   // tempo a piedi dalla tua posizione
   if (acqua && $("#pcW")) $("#pcW svg").outerHTML = `<svg viewBox="0 0 24 24"><path d="M3 15.5h18l-2.5 4h-13z"/><path d="M6 15.5V11h8l3 4.5M9 11V8h3"/></svg>`;
   if (lastPos && acqua){ const me = { lat: lastPos.lat, lng: lastPos.lng };   // in acqua: tempo in barca con la rotta vera
-    (async () => { let Rb = null; try{ if (!G.done) await loadGraph(); try{ await aqEnsure(me, { lat, lng }); }catch(e){} Rb = computeRoute(me, { lat, lng }); }catch(e){}
+    (async () => { let Rb = null; try{ if (!G.done) await loadGraph(); ROUTE_QUICK = true; try{ Rb = computeRoute(me, { lat, lng }); } finally { ROUTE_QUICK = false; } }catch(e){}
       const w = $("#pcW span"); if (!w) return; const d = Rb ? Rb.len : hav(me.lat, me.lng, lat, lng) * 1.4;
       w.textContent = `${Rb ? "" : "circa "}${fmtMin(Rb ? boatMin(Rb) : Math.max(1, Math.round(d / (12 / 3.6) / 60)))} in barca · ${fmtDist(d)}`; })(); }
   else if (lastPos){ const me = { lat: lastPos.lat, lng: lastPos.lng };
@@ -4299,7 +4299,7 @@ function veloxEdges(){
 }
 /* tempo del percorso tratto per tratto, ai limiti di velocità dei canali.
    Planata (solo Trops, scelta a mano dopo la ricerca): dove non ci sono velox e il canale è veloce (almeno 15 km/h) si va alla velocità scelta */
-let ROUTE_FAST = null;
+let ROUTE_FAST = null, ROUTE_QUICK = false;   // ROUTE_QUICK: solo rete dei canali, senza la griglia dell'acqua (per mostrare subito tempo e linea)
 function routeSpd(R, i){ const v = Math.min(R.spd[i] || 11 / 3.6, 20 / 3.6); return R.fast && !R.vxf[i] && v >= 15 / 3.6 ? Math.max(v, R.fast / 3.6) : v; }
 function routeFastApply(R, kmh){
   if (!R || !R.spd || !R.cum) return; R.fast = kmh || null;
@@ -4451,13 +4451,21 @@ function nearestShoreWater(lat, lng, maxM){
 const AQ = new Map(), AQ_WAIT = new Map(), AQ_N = 16384 * 512; let AQ_V = store.get("ln_aqv", 0);   // AQ_V: cambia quando Trops salva modifiche (niente copie vecchie)
 const aqPx = (lat, lng) => { const r = lat * Math.PI / 180; return [(lng + 180) / 360 * AQ_N, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * AQ_N]; };
 const aqLL = (x, y) => { const n = Math.PI - 2 * Math.PI * y / AQ_N; return [180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), x / AQ_N * 360 - 180]; };
+// le tessere restano sul telefono (IndexedDB): dalla seconda volta niente attesa. La chiave porta la versione AQ_V (modifiche di Trops)
+let AQDB = null;
+function aqDb(){ if (AQDB) return AQDB; AQDB = new Promise(ok => { try{ const r = indexedDB.open("cv-acqua", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }catch(e){ ok(null); } }); return AQDB; }
+async function aqDbGet(k){ const db = await aqDb(); if (!db) return null; return new Promise(ok => { try{ const q = db.transaction("t").objectStore("t").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }catch(e){ ok(null); } }); }
+async function aqDbPut(k, v){ const db = await aqDb(); if (!db) return; try{ db.transaction("t", "readwrite").objectStore("t").put(v, k); }catch(e){} }
 async function aqLoad(tx, ty){
   const k = tx + "/" + ty; if (AQ.has(k)) return; if (AQ_WAIT.has(k)) return AQ_WAIT.get(k);
   const p = (async () => { try{
+    const dk = k + "@" + AQ_V, saved = await aqDbGet(dk);   // valida 3 giorni: le correzioni di Trops arrivano a tutti
+    if (saved && saved.r && saved.r.length === 512 * 512 / 8 && Date.now() - saved.t < 3 * 864e5){ AQ.set(k, saved.r); return; }
     const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty + (AQ_V ? "&v=" + AQ_V : ""), {}, 30000).then(r => r.json()); if (!j || !j.b) return;
     const bin = Uint8Array.from(atob(j.b), c => c.charCodeAt(0));
     const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-    if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
+    if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); aqDbPut(k + "@" + AQ_V, { t: Date.now(), r: raw }); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
   }catch(e){} finally { AQ_WAIT.delete(k); } })();
   AQ_WAIT.set(k, p); return p;
 }
@@ -4717,7 +4725,7 @@ function computeRoute(from, to){
   }
   // prima scelta: la rotta più corta sulla mappa dell'acqua (griglia da ~3,4 m preparata dal server), stando lontani da rive, bricole e secche
   let gridOk = false;
-  if (src !== "linea" && pts.length > 1){ try{ const g = gridRoute(pts, names, kinds, spd, vxf); if (g){ pts = g.pts; names = g.names; kinds = g.kinds; spd = g.spd; vxf = g.vxf; gridOk = true; } else GRID_WHY = gridRoute.why || "?"; }catch(e){ GRID_WHY = "errore: " + e.message; console.warn("gridRoute", e); } }
+  if (src !== "linea" && pts.length > 1 && !ROUTE_QUICK){ try{ const g = gridRoute(pts, names, kinds, spd, vxf); if (g){ pts = g.pts; names = g.names; kinds = g.kinds; spd = g.spd; vxf = g.vxf; gridOk = true; } else GRID_WHY = gridRoute.why || "?"; }catch(e){ GRID_WHY = "errore: " + e.message; console.warn("gridRoute", e); } }
   // traiettoria corta, "da Formula 1": da ogni punto si punta il più lontano possibile in linea dritta,
   // così nei canali larghi non si va al centro e in curva si sta all'interno. La linea dritta vale solo se:
   // è tutta acqua (con un margine dalla riva), non attraversa le file di bricole né le sfiora, e fuori dai centri non passa sulle secche.
@@ -5385,8 +5393,8 @@ async function planBoat(seq){
   if (!G.done) await loadGraph();
   await new Promise(r => setTimeout(r, 40));                     // lascia disegnare il pannello prima del calcolo
   if (!PLAN || seq !== planSeq) return;
-  try{ await aqEnsure(from, PLAN.to); }catch(e){}   // mappa dell'acqua della zona, prima di calcolare
-  if (!PLAN || seq !== planSeq) return;
+  aqEnsure(from, PLAN.to).catch(() => {});   // la mappa dell'acqua si scarica intanto (e resta sul telefono): serve solo per rifinire
+  ROUTE_QUICK = true;   // tutte le prove e i confronti con la sola rete dei canali: veloci
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
   if (!PLAN || seq !== planSeq) return;
   // strade alternative (ZTL, ponti bassi, divieti): si chiede solo se sono davvero diverse e fanno risparmiare almeno 2 minuti
@@ -5406,7 +5414,7 @@ async function planBoat(seq){
         apply: () => { ROUTE_NO_BR = W.ponti.length > 0; ROUTE_OW_ONLY = W.regole.size > 0 || !W.ponti.length; } });
     if (O.length > 1){ const c = await chooseRoute(O); if (!PLAN || seq !== planSeq) return; if (c) R = c.R; }
   }catch(e){ ROUTE_NO_BR = ROUTE_OW_ONLY = false; }
-  if (!R){ PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
+  if (!R){ ROUTE_QUICK = false; PLAN._rbGo = false; $("#tmBarca").textContent = "—"; return; }
   PLAN.Rb = R; PLAN.remi = null;
   // la strada più corta passerebbe in un rio riservato ai remi? la mostro in azzurro (solo quel pezzo) e dico perché non la consiglio
   try{ if (R && !R.nessuno){ ROUTE_REMI_OK = true; let Rm = null; try{ Rm = computeRoute(from, PLAN.to); } finally { ROUTE_REMI_OK = false; }
@@ -5420,11 +5428,21 @@ async function planBoat(seq){
       P.forEach(p => { const nm = nmAt(p[0], p[1]); if (NO_MOTOR.test(nm)){ nomi.add(nm); if (!cur){ cur = []; segs.push(cur); } cur.push(p); } else if (cur){ cur.push(p); cur = null; } });
       if (segs.length) PLAN.remi = { segs: segs.filter(x => x.length > 1), nomi: [...nomi], min: boatMin(R) - boatMin(Rm) };
     } } }catch(e){ ROUTE_REMI_OK = false; }
-  try{ drawRoute(); }catch(e){}
-  $("#tmBarca").textContent = fmtMin(boatMin(R));
-  PLAN.tx = taxiEstimate(from, PLAN.to, 2, R);
-  $("#tmTaxi").textContent = PLAN.kw && PLAN.kw.terra ? "non arriva" : PLAN.tx.lo + "–" + PLAN.tx.hi + " €";
-  { const em = effMode(); if (em === "barca" || em === "taxi" || PLAN.taxiOnly) paintTravel(em === "barca" || em === "taxi"); }
+  ROUTE_QUICK = false;
+  const show = R => { PLAN.Rb = R; try{ drawRoute(); }catch(e){}
+    $("#tmBarca").textContent = fmtMin(boatMin(R));
+    PLAN.tx = taxiEstimate(from, PLAN.to, 2, R);
+    $("#tmTaxi").textContent = PLAN.kw && PLAN.kw.terra ? "non arriva" : PLAN.tx.lo + "–" + PLAN.tx.hi + " €";
+    { const em = effMode(); if (em === "barca" || em === "taxi" || PLAN.taxiOnly) paintTravel(em === "barca" || em === "taxi"); } };
+  show(R);
+  // poi, con calma, la rotta precisa sulla mappa dell'acqua (lontana da rive, bricole e secche) solo per la strada scelta
+  const P0 = PLAN, quick = R;
+  (async () => { try{ await aqEnsure(from, P0.to); }catch(e){}
+    await new Promise(r => setTimeout(r, 30));
+    if (PLAN !== P0 || seq !== planSeq || PLAN.Rb !== quick || document.body.classList.contains("nav")) return;
+    let F = null; try{ F = computeRoute(from, P0.to); }catch(e){}
+    if (!F || F.nessuno || PLAN !== P0 || seq !== planSeq || PLAN.Rb !== quick || document.body.classList.contains("nav")) return;
+    show(F); })();
 }
 // anteprima col drone: sopra la partenza, guardando verso l'arrivo, con tutto il tragitto per lungo nello schermo.
 // Più è lungo il tragitto, più il drone sale; sulla mappa restano solo il percorso, i velox e te.
