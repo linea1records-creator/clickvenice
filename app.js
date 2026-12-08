@@ -9202,7 +9202,7 @@ function addStations(){
   if (STZ_MK.length || !map) return;
   STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz stz-" + st.k;
     el.innerHTML = `<i><svg viewBox="0 0 24 24">${st.ic}</svg></i><span>${st.n}</span>`;
-    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && st.luogo === "proma") openProma(st); else if (st.k === "treni" || st.k === "bus") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
+    el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && (st.luogo === "proma" || st.luogo === "mestre")) openProma(st); else if (st.k === "treni" || st.k === "bus") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
 // tabellone come quello vero della stazione: fondo nero, scritte giallo ambra, colonne fisse
@@ -9289,7 +9289,7 @@ setInterval(() => { const c = $("#bdClock"); if (c && !$("#board").classList.con
 const PR_COL = ["#e4002b", "#ff7a00", "#f5b800", "#00a650", "#00a3e0", "#2f5bea", "#8e44ad", "#e83e8c", "#00b3a4", "#7cb800"];
 const prCol = l => { if (/^PM/i.test(l)) return "#111"; if (/^T\d/i.test(l)) return "#e4002b"; if (/^N/i.test(l)) return "#1b2a6b"; if (/^5$/.test(l)) return "#2f5bea";
   let h = 0; for (const c of String(l)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PR_COL[h % PR_COL.length]; };
-const prCat = c => /^PM/i.test(c.linea) ? "pm" : /^T\d/i.test(c.linea) ? "tram" : /^N/i.test(c.linea) ? "notte" : /aeroporto|marco polo/i.test(c.luogo) ? "aereo" : "bus";
+const prCat = c => /^PM/i.test(c.linea) ? "pm" : c.tram || /^T\d/i.test(c.linea) ? "tram" : /^N/i.test(c.linea) ? "notte" : /aeroporto|marco polo/i.test(c.luogo) ? "aereo" : "bus";
 const PR_IC = {
   bus: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v2.5M17 18v2.5M8 6.5h8"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/></svg>',
   tram: '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="3"/><path d="M8 3h8M12 3v3M5 12h14M8 18l-2 3M16 18l2 3"/><circle cx="9" cy="15" r=".9"/><circle cx="15" cy="15" r=".9"/></svg>',
@@ -9297,15 +9297,17 @@ const PR_IC = {
   aereo: '<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.4.7 1.4 1.5v5.6l7.6 4.6v2l-7.6-2.3v4.7l2.2 1.6v1.5L12 20.8l-3.6.9v-1.5l2.2-1.6v-4.7L3 16.2v-2l7.6-4.6V4c0-.8.6-1.5 1.4-1.5z"/></svg>',
   notte: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>' };
 const PR = { verso: "partenze", f: "tutti", timer: null, j: null };
+// la stessa pagina vivace vale per Piazzale Roma e per Mestre Centro · Cialdini (bus e tram)
 function openProma(st){
+  const me = st.luogo === "mestre"; if ((PR.luogo || "proma") !== (st.luogo || "proma")){ PR.j = null; PR.f = "tutti"; } PR.luogo = st.luogo || "proma";
   let P = $("#prPg"); if (!P){ P = document.createElement("div"); P.id = "prPg"; document.body.appendChild(P); }
   P.innerHTML = `<div class="prHero"><div class="prSky"><i></i><i></i><i></i></div><div class="prRoad"><span class="prBus">${PR_BUS}</span><span class="prBus b2">${PR_BUS}</span></div>
-      <button class="prX" id="prX" aria-label="Chiudi">✕</button><div class="prTit"><small>Autostazione · ACTV</small><b>Piazzale Roma</b><span id="prClk">--:--</span></div></div>
+      <button class="prX" id="prX" aria-label="Chiudi">✕</button><div class="prTit"><small>${me ? "Fermata bus e tram · ACTV" : "Autostazione · ACTV"}</small><b>${me ? "Mestre Centro" : "Piazzale Roma"}</b>${me ? `<em class="prSub">Cialdini</em>` : ""}<span id="prClk">--:--</span></div></div>
     <div class="prTabs"><button data-pv="partenze">Partenze</button><button data-pv="arrivi">Arrivi</button></div>
-    <div class="prChips" id="prChips">${[["tutti", "Tutti"], ["bus", "Bus"], ["tram", "Tram"], ["aereo", "Aeroporto"], ["pm", "People Mover"], ["notte", "Notturni"]].map(([k, n]) => `<button data-pf="${k}">${k !== "tutti" ? PR_IC[k] : ""}${n}</button>`).join("")}</div>
+    <div class="prChips" id="prChips">${[["tutti", "Tutti"], ["bus", "Bus"], ["tram", "Tram"], ["aereo", "Aeroporto"], ["pm", "People Mover"], ["notte", "Notturni"]].filter(([k]) => !(me && k === "pm")).map(([k, n]) => `<button data-pf="${k}">${k !== "tutti" ? PR_IC[k] : ""}${n}</button>`).join("")}</div>
     <div class="prList" id="prList"><div class="prMsg"><span class="prSpin">${PR_IC.bus}</span>Carico gli orari…</div></div>
     <div class="prFoot"><a class="prBuy" href="https://actv.avmspa.it/" target="_blank" rel="noopener">🎟️ Biglietti ACTV</a><a class="prBuy alt" href="https://www.atvo.it/" target="_blank" rel="noopener">🛫 ATVO aeroporto</a><button class="prNav" id="prGo">Naviga</button>
-      <p>Orari programmati ACTV (bus, tram e People Mover) · si aggiorna ogni 30 secondi</p></div>`;
+      <p>${me ? "Orari programmati ACTV (bus e tram) alle fermate Mestre Centro A e B, in via e piazzale Cialdini" : "Orari programmati ACTV (bus, tram e People Mover)"} · si aggiorna ogni 30 secondi</p></div>`;
   P.classList.remove("hidden"); document.body.classList.add("prOpen");
   $("#prX").onclick = closeProma;
   $("#prGo").onclick = () => { closeProma(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
@@ -9320,8 +9322,9 @@ async function prLoad(){
   P.querySelectorAll("[data-pv]").forEach(b => b.classList.toggle("on", b.dataset.pv === PR.verso));
   $("#prClk").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
   const v = PR.verso; let j;
-  try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=bus&luogo=proma&verso=" + v, {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
-  if (PR.verso !== v || !$("#prList")) return;
+  const lu = PR.luogo || "proma";
+  try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=bus&luogo=" + lu + "&verso=" + v, {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
+  if (PR.verso !== v || (PR.luogo || "proma") !== lu || !$("#prList")) return;
   PR.j = j; prPaint();
 }
 function prPaint(){
@@ -9331,13 +9334,16 @@ function prPaint(){
   if (!j){ return; }
   if (j.errore || !Array.isArray(j.corse)){ box.innerHTML = `<div class="prMsg">Orari non disponibili adesso: controlla la connessione.</div>`; return; }
   const arr = PR.verso === "arrivi";
-  const L = j.corse.map(c => ({ ...c, cat: prCat(c), dove: arr ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "") }))
+  const me = PR.luogo === "mestre", here = me ? /mestre\s*centro|cialdini/i : /venezia|roma/i;
+  const L = j.corse.filter(c => !(me && !arr && /^mestre\s*centro/i.test(c.luogo || "")))   // le corse che finiscono qui non sono partenze
+    .map(c => ({ ...c, cat: prCat(c), dove: arr ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !here.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "") }))
     .filter(c => PR.f === "tutti" || c.cat === PR.f);
+  const ferm = c => me && c.fermata ? " · fermata " + esc(c.fermata.replace(/^mestre\s*centro\s+/i, "")) : "";
   if (!L.length){ box.innerHTML = `<div class="prMsg">Nessuna corsa ${PR.f === "tutti" ? "" : "di questo tipo "}nelle prossime 3 ore.</div>`; return; }
   const tra = m => m <= 0 ? `<b class="now">${arr ? "arriva" : "parte"}</b>` : m < 60 ? `<b>${m}</b><small>min</small>` : `<b>${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}</b>`;
   const card = (c, big) => `<div class="prRow${big ? " big" : ""}${c.tra_min <= 0 ? " go" : ""}" style="--lc:${prCol(c.linea)}">
       <span class="prLine">${PR_IC[c.cat]}<b>${esc(c.linea)}</b></span>
-      <span class="prDest"><b>${esc(c.dove)}</b><small>${arr ? "arrivo" : "partenza"} ${esc(c.ora)}${c.cat === "aereo" ? " · per l'aeroporto" : c.cat === "pm" ? " · navetta per Tronchetto" : ""}</small></span>
+      <span class="prDest"><b>${esc(c.dove)}</b><small>${arr ? "arrivo" : "partenza"} ${esc(c.ora)}${ferm(c)}${c.cat === "aereo" ? " · per l'aeroporto" : c.cat === "pm" ? " · navetta per Tronchetto" : ""}</small></span>
       <span class="prMin">${tra(c.tra_min)}</span></div>`;
   box.innerHTML = `<div class="prSec">${arr ? "In arrivo" : "Prossime partenze"}</div>` + L.slice(0, 3).map(c => card(c, true)).join("")
     + (L.length > 3 ? `<div class="prSec">Più tardi</div>` + L.slice(3).map(c => card(c)).join("") : "");

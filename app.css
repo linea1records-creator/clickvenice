@@ -2639,3 +2639,5 @@ body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;
 .mbSt{display:grid;grid-template-columns:84px 1fr 30px;align-items:center;gap:8px;font-size:12px;font-weight:900;font-style:italic;text-transform:uppercase;color:#bbb}
 .mbSt i{height:9px;background:#1a1b1e;border-radius:2px;overflow:hidden;transform:skewX(-20deg)} .mbSt i b{display:block;height:100%;background:linear-gradient(90deg,#b31600,#ff2a00,#ffb199)}
 .mbSt em{font-style:normal;color:#fff;text-align:right}
+
+.prTit .prSub{display:block;font-style:normal;font-weight:800;font-size:14px;opacity:.85;margin-top:-2px}
