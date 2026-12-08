@@ -2838,3 +2838,13 @@ body:not(.srvDark) #tabs button.on span{color:#111!important}
 @keyframes fsBob{50%{transform:translateY(-4px) rotate(-6deg)}}
 #fish .fsRulBtn{background:linear-gradient(90deg,#ffe066,#ffb020);color:#1b1300;border-radius:18px}
 #fish .fsTile:active{transform:scale(.95) rotate(-1deg)}
+
+/* banner delle serate */
+.devB{position:relative;display:block;min-height:120px;border-radius:16px;margin-top:9px;overflow:hidden;background-size:cover!important;background-position:center 25%!important;color:#fff;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.devB.ph{min-height:190px}
+.devE{position:absolute;right:12px;top:6px;font-size:54px;opacity:.9;animation:fsBob 3s ease-in-out infinite}
+.devD{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:800;text-transform:capitalize}
+.devT{position:absolute;left:12px;right:12px;bottom:10px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.devT b{display:block;font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.1} .devT small{display:block;font-size:12.5px;opacity:.95;margin-top:2px}
+.devAd{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:2} .devAd button{border:0;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;padding:5px 9px;font-size:13px}
+.devB:not(.ph) .devT{bottom:12px}

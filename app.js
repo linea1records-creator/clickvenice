@@ -9015,7 +9015,7 @@ let EVENTS = store.get("ln_events", []), eventsAt = 0;
 const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 async function loadEvents(){
   if (Date.now() - eventsAt < 10 * 60000) return EVENTS;
-  try{ const r = await api("events?select=id,title,kind,place,lat,lng,day_from,day_to,hour,info,link,source&order=day_from.asc&limit=300"); if (Array.isArray(r)){ EVENTS = r; store.set("ln_events", r); eventsAt = Date.now(); } }catch(e){}
+  try{ const r = await api("events?select=id,title,kind,place,lat,lng,day_from,day_to,hour,info,link,source,img,created_by&day_to=gte." + isoDay(new Date(Date.now() - 864e5)) + "&order=day_from.asc&limit=300"); if (Array.isArray(r)){ EVENTS = r; store.set("ln_events", r.map(e => /^data:/.test(e.img || "") ? { ...e, img: null } : e)); eventsAt = Date.now(); } }catch(e){}
   paintEvBanner(); try{ paintDiscoBanner(); }catch(e){} return EVENTS;
 }
 function weekEvents(){
@@ -9102,17 +9102,23 @@ async function addDiscos(){
 function discoCard(d){
   const ev = discoEvents(d), g = DISCO_GEO[d.k];
   return `<div class="dcard" id="dc-${d.k}"><h4>🪩 ${esc(d.n)}</h4><div class="dad">${esc(d.ad)}${d.note ? " · " + esc(d.note) : ""}</div>` +
-    (ev.length ? ev.map(e => `<div class="dev"><b>${esc(e.title)}</b><small>${dayLbl(e.day_from < isoDay(new Date()) ? isoDay(new Date()) : e.day_from)}${e.hour ? " · ore " + esc(e.hour) : ""}${e.info ? " · " + esc(e.info) : ""}</small></div>`).join("")
+    (ev.length ? ev.map(evBanner).join("")
       : `<div class="dnone">Nessuna serata annunciata per i prossimi 7 giorni.</div>`) +
     `<div class="evb">${g ? `<button class="btn ghost" data-dgo="${d.k}"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button>` : ""}<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none">Programma ↗</a></div></div>`;
 }
 async function openDiscos(focus){
   openSheet(`<h3>🪩 Discoteche</h3><p class="muted">Carico le serate…</p>`, "party");
   await loadEvents();
-  const list = focus ? DISCO.filter(d => d.k === focus).concat(DISCO.filter(d => d.k !== focus)) : DISCO;
-  $("#sheetIn").innerHTML = `<div class="ptHead"><span class="ptBall">🪩</span><h3>Feste &amp; discoteche</h3><p>Dove si balla questa settimana a Venezia 🔥</p><div class="ptEq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>` + list.map(discoCard).join("") +
+  const nx = d => { const e = discoEvents(d)[0]; return e ? e.day_from + (e.hour || "") : "9999"; };
+  const byProg = DISCO.slice().sort((a, b) => nx(a).localeCompare(nx(b)));   // prima chi ha il programma, dalla serata più vicina
+  const list = focus ? byProg.filter(d => d.k === focus).concat(byProg.filter(d => d.k !== focus)) : byProg;
+  $("#sheetIn").innerHTML = `<div class="ptHead"><span class="ptBall">🪩</span><h3>Feste &amp; discoteche</h3><p>Dove si balla questa settimana a Venezia 🔥</p><div class="ptEq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>` +
+    (isTropss() ? `<button class="btn" id="evAddIg" style="margin:8px 0;background:linear-gradient(90deg,#ff2fb3,#7c4dff);color:#fff">📸 Aggiungi serata da Instagram</button>` : "") + list.map(discoCard).join("") +
     `<p class="muted" style="font-size:12px;line-height:1.4;margin-top:10px">Le serate vengono dalle pagine dei locali e dai siti di eventi. Controlla sempre orari e ingresso sul programma del locale.</p>
     <button class="btn ghost" style="margin-top:6px" onclick="closeSheet()">Chiudi</button>`;
+  const ea = $("#evAddIg"); if (ea) ea.onclick = () => evIgForm(focus);
+  document.querySelectorAll("[data-evfoto]").forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); evFotoPick(+b.dataset.evfoto, () => openDiscos(focus)); });
+  document.querySelectorAll("[data-evx]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation(); if (!confirmDel(b)) return; try{ await rpc("event_delete", { p_id: +b.dataset.evx }); }catch(e){} eventsAt = 0; openDiscos(focus); });
   document.querySelectorAll("[data-dgo]").forEach(b => b.onclick = () => { const d = DISCO.find(x => x.k === b.dataset.dgo), g = DISCO_GEO[d.k]; if (!g) return;
     closeSheet(); setMode("nautica"); openPlan({ name: d.n, lat: g.lat, lng: g.lng }); });
 }
@@ -16638,4 +16644,54 @@ function proMacro(mk){
       return `<button data-prok="${k}" style="--tc:${col}"><i>${SRV_IC[S.ic] ? `<svg viewBox="0 0 24 24" class="ic">${SRV_IC[S.ic]}</svg>` : sv5("tools")}</i><span><b>${esc(T[0])}</b><small>${esc(T[1])}</small></span><em>›</em></button>`; }).join("")}</div>
     <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
   document.querySelectorAll("[data-prok]").forEach(b => b.onclick = () => srvPros(b.dataset.prok));
+}
+
+/* banner a tema per ogni serata: la foto della locandina se c'è, altrimenti colori generati dal titolo */
+const EV_EMO = ["🪩", "🎧", "🔥", "💃", "🎶", "🍾", "⚡", "🌙"];
+function evBanner(e){
+  let h = 0; for (const c of e.title || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const h1 = h % 360, h2 = (h1 + 70 + (h >> 9) % 90) % 360, emo = EV_EMO[(h >> 5) % EV_EMO.length];
+  const day = dayLbl(e.day_from < isoDay(new Date()) ? isoDay(new Date()) : e.day_from);
+  const own = isTropss() || (PROFILE && e.created_by === PROFILE.id);
+  const bg = e.img ? `background-image:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.85)),url('${String(e.img).replace(/'/g, "%27")}')` : `background:linear-gradient(130deg,hsl(${h1} 90% 55%),hsl(${h2} 85% 45%))`;
+  const tag = e.link ? "a" : "div";
+  return `<${tag} class="devB${e.img ? " ph" : ""}" style="${bg}"${e.link ? ` href="${esc(e.link)}" target="_blank" rel="noopener"` : ""}>${e.img ? "" : `<span class="devE">${emo}</span>`}
+    <span class="devD">${esc(day.split(" ").slice(0, 2).join(" "))}${e.hour ? " · " + esc(e.hour) : ""}</span>
+    <span class="devT"><b>${esc(e.title)}</b>${e.info ? `<small>${esc(e.info)}</small>` : ""}</span>
+    ${own ? `<span class="devAd"><button data-evfoto="${e.id}" title="Foto">📷</button><button data-evx="${e.id}" title="Elimina">🗑</button></span>` : ""}</${tag}>`;
+}
+function confirmDel(b){ if (b.dataset.ok) return true; b.dataset.ok = 1; b.textContent = "Sicuro?"; toast("Tocca di nuovo per eliminare la serata"); return false; }
+// foto dal telefono (anche lo screenshot del post Instagram) → jpeg leggero salvato con l'evento
+function evPhoto(file){ return new Promise((res, rej) => { const im = new Image(); im.onload = () => {
+    const W = Math.min(800, im.width), H = Math.round(im.height * W / im.width), c = document.createElement("canvas"); c.width = W; c.height = Math.min(H, 1100);
+    c.getContext("2d").drawImage(im, 0, 0, W, H); let q = .78, u = c.toDataURL("image/jpeg", q); while (u.length > 420000 && q > .4){ q -= .1; u = c.toDataURL("image/jpeg", q); } res(u); };
+  im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+function evFotoPick(id, done){
+  const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
+  i.onchange = async () => { if (!i.files[0]) return; try{ const u = await evPhoto(i.files[0]); const j = await rpc("event_extra_set", { p_id: id, p_img: u, p_link: null });
+    if (j && j.errore) return toast("Non riesco a salvare la foto (" + j.errore + ")"); toast("Foto della serata salvata 📸"); eventsAt = 0; done && done(); }catch(e){ toast("Non riesco a caricare la foto"); } };
+  i.click();
+}
+// tropss: dal post Instagram del locale alla serata in app (titolo, giorno, ora, foto della locandina, link al post)
+function evIgForm(focus){
+  const tm = isoDay(new Date(Date.now() + 864e5));
+  openSheet(`<h3>📸 Serata da Instagram</h3><p class="muted" style="margin-top:-4px">Fai lo screenshot del post del locale e copia il link del post: la locandina diventa il banner della serata.</p>
+    <div class="field"><label>Locale</label><select id="eiP">${DISCO.map(d => `<option value="${esc(d.n)}"${d.k === focus ? " selected" : ""}>${esc(d.n)}</option>`).join("")}</select></div>
+    <div class="field"><label>Serata (artista o nome)</label><input id="eiT" placeholder="es. G.Mineiro"></div>
+    <div class="field" style="display:flex;gap:8px"><div style="flex:1"><label>Giorno</label><input id="eiD" type="date" value="${tm}"></div><div style="flex:1"><label>Ora</label><input id="eiH" placeholder="23:00"></div></div>
+    <div class="field"><label>Info (ingresso, prezzi…)</label><input id="eiI" placeholder="facoltativo"></div>
+    <div class="field"><label>Link del post</label><input id="eiL" type="url" placeholder="https://www.instagram.com/p/…"></div>
+    <div class="field"><label>Locandina</label><input id="eiF" type="file" accept="image/*"><div id="eiPv" style="margin-top:8px"></div></div>
+    <button class="btn" id="eiOk">Pubblica la serata</button><button class="btn ghost" style="margin-top:8px" id="eiNo">Annulla</button>`, "light");
+  let img = null;
+  $("#eiF").onchange = async () => { const f = $("#eiF").files[0]; if (!f) return; img = await evPhoto(f); $("#eiPv").innerHTML = `<img src="${img}" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px">`; };
+  $("#eiNo").onclick = () => openDiscos(focus);
+  $("#eiOk").onclick = async () => {
+    const t = $("#eiT").value.trim(), d = $("#eiD").value, pl = $("#eiP").value; if (!t || !d) return toast("Scrivi il nome della serata e il giorno");
+    const g = DISCO_GEO[(DISCO.find(x => x.n === pl) || {}).k] || {}; $("#eiOk").disabled = true;
+    try{ const j = await rpc("event_add", { p_title: t, p_kind: "disco", p_place: pl, p_from: d, p_to: d, p_hour: $("#eiH").value.trim(), p_info: $("#eiI").value.trim(), p_lat: g.lat || null, p_lng: g.lng || null });
+      if (!j || j.errore) { $("#eiOk").disabled = false; return toast("Non riesco a pubblicare (" + ((j && j.errore) || "errore") + ")"); }
+      const L = $("#eiL").value.trim(); if (img || L) await rpc("event_extra_set", { p_id: j.id, p_img: img, p_link: L || null });
+      toast("Serata pubblicata 🪩"); eventsAt = 0; openDiscos((DISCO.find(x => x.n === pl) || {}).k);
+    }catch(e){ $("#eiOk").disabled = false; toast("Connessione assente: riprova"); } };
 }

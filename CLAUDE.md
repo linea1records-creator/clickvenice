@@ -25,3 +25,8 @@
 ## Limiti di velocità in laguna
 - `dati/velocita-laguna.png`: classi 7/11/14/20 km/h ricavate dalla mappa dell'ordinanza MAV 93/2007 (restoVenezia.it), georeferenziata (parametri in `VLAG` in app.js). `vlagWay()` dà a ogni canale il colore lungo cui passa per almeno metà del tracciato; centro storico e paesi delle isole (ZTL_AREAS) e i rii restano con le regole del Comune (`wayKmh`).
 - Correzioni a mano di tropss (Impostazioni → Modifica mappa → "Limiti di velocità"): tabella `limiti_canali` (chiave `n:<nome canale>` = tutto il canale, `w:<lat0,lon0,lat1,lon1>` = un tratto OSM, vince il tratto), RPC `limiti_canali_list()` / `limiti_canale_set`. Si applicano sopra mappa e regole (`limApplyAll`, `G.ways`). Forbici: tagli in `limiti_tagli` (way, lat, lng in µ°), RPC `limiti_tagli_list()` / `limiti_taglio_set`; i pezzi hanno chiave `<tratto>|<da>><a>` (s/e = inizio/fine) e `base` = tratto intero (`limCutsApply`, `gSplitEdge`).
+
+## Feste e discoteche
+- Locali in `DISCO` (app.js), serate nella tabella `events` (kind `disco`, place = nome del locale). Ordine: prima i locali con serate nei 7 giorni, dalla più vicina.
+- Ogni serata ha un banner (`evBanner`): foto della locandina in `events.img` (percorso in eventi/ o jpeg data-URL dal telefono), altrimenti colori generati dal titolo.
+- tropss aggiunge le serate dai post Instagram (screenshot + link) con "📸 Aggiungi serata da Instagram" (`evIgForm`): RPC `event_add` + `event_extra_set` (foto e link; solo tropss o chi l'ha creata). 📷/🗑 sul banner per cambiare foto o eliminare.
