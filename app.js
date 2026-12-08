@@ -2448,7 +2448,8 @@ function initMap(){
   map.on("zoomend", e => { if (!view3d || !e.originalEvent) return; const z = map.getZoom();
     if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); } });   // la distanza scelta col pizzico resta
   map.on("click", e => {
-    if (typeof DRAW !== "undefined" && DRAW) return;   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
+    if (typeof DRAW !== "undefined" && DRAW) return;
+    if (LIMED){ if (!($("#sheet") && !$("#sheet").classList.contains("hidden"))) limTap(e); return; }   // tropss sta correggendo i limiti   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
     if ($("#sheet") && !$("#sheet").classList.contains("hidden")) return;   // appena dopo il tocco lungo si apre la scheda: il rilascio non conta
     if (HIDEMODE && isTropss()) return hideAtPoint(e);
@@ -4035,6 +4036,7 @@ function nearKmh(la, lo){
 /* limiti in laguna dalla mappa dell'ordinanza del Magistrato alle Acque n. 93/2007 (mappa di restoVenezia.it):
    immagine georeferenziata con le classi 7, 11, 14, 20 km/h; ogni canale prende il limite del colore lungo cui passa.
    In centro storico e nei rii di Murano, Burano e Lido restano le regole del Comune. */
+let LIMOVR = store.get("ln_limovr", {}), LIMED = false;   // limiti corretti a mano da tropss (vedi in fondo)
 const VLAG = { x0: 518, y0: 0, p: [1632.3229974816943, 2041.0797732242195, -123501.20373700307, 58709.671987084825], W: 0, H: 0, c: null };
 function loadSpeedMap(){
   return new Promise(res => { const im = new Image(); im.onload = () => { try{
@@ -4071,7 +4073,7 @@ function loadGraph(){
   try{ buildFondoGrid(); }catch(e){}   // serve anche al calcolo delle rotte: niente scorciatoie sulle secche
   // il navigatore è per tutti: solo i canali veri (OpenStreetMap) e i passaggi verificati.
   // I tragitti GPS del lavoro e quelli registrati servono solo all'app San Marco Boat, qui non entrano nel calcolo.
-  G.ready = Promise.all([loadCanals(), loadSpeedMap()]).then(([pack]) => { const work = null, tracks = null;
+  G.ready = Promise.all([loadCanals(), loadSpeedMap(), limLoad()]).then(([pack]) => { G.ways = []; const work = null, tracks = null;
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
       G.names = pack.n.slice(); const idx = new Map(), UNNAMED = [];
@@ -4102,12 +4104,14 @@ function loadGraph(){
           prev = n; wn.push(n);
         }
         if (!nm) UNNAMED.push(wn);
+        G.ways.push({ nm, key: "w:" + fl[0] + "," + fl[1] + "," + fl[fl.length - 2] + "," + fl[fl.length - 1], n: wn, auto: 0 });
       });
       // i pezzi senza nome sono parte dell'acqua in cui stanno (un bacino, un canale): prendono il limite del canale con nome a cui si attaccano
       for (let pass = 0; pass < 3; pass++) UNNAMED.forEach(wn => {
         let k = 0; [wn[0], wn[wn.length - 1]].forEach(n => G.adj[n].forEach(e => { if (e[2] >= 0 && e[1] > 0 && (G.names[e[2]] || pass) && e[4] > 0) k = Math.max(k, 30 * e[4] / e[1]); }));
         if (!k) return; for (let i = 1; i < wn.length; i++){ const a = wn[i - 1], b = wn[i];
           [[a, b], [b, a]].forEach(([u, v]) => G.adj[u].forEach(e => { if (e[0] === v && e[2] >= 0 && !G.names[e[2]]) e[1] = e[4] * 30 / k; })); } });
+      G.ways.forEach(w => { w.auto = limWayK(w); }); limApplyAll(false);   // limiti corretti a mano da tropss
       G.canals = G.la.length; bridgeCanals(); passaggi();
     }
     G.canals = G.la.length;
@@ -10856,6 +10860,7 @@ async function admEditList(){
   if ($("#admList")) $("#admList").onclick = () => { $("#setPanel").classList.add("hidden"); admEditList(); };
   if ($("#admTes")) $("#admTes").onclick = () => { haptic(); $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); tesAddPick(); };
   if ($("#admBle")) $("#admBle").onclick = () => { haptic(); if (!isTropss()) return; window.open("strumenti-ble.html", "_blank"); };
+  if ($("#admLim")) $("#admLim").onclick = () => limEdOpen();
   if ($("#admAcqua")) $("#admAcqua").onclick = () => { haptic(); if (!isTropss()) return; $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); aqeOpen(); };
   if ($("#admHid")) $("#admHid").onclick = () => { $("#setPanel").classList.add("hidden"); hiddenSheet(); }; })();
 // tocco in modalità nascondi: cosa c'è sotto il dito?
@@ -16357,3 +16362,67 @@ function vxEdDraw(){
     else map.getSource("vxlink").setData(fc);
   }catch(e){}
 }
+
+
+/* ---------- limiti di velocità corretti a mano da tropss ----------
+   "n:<nome>" vale per tutto il canale con quel nome, "w:<inizio,fine>" per un solo tratto (vince sul canale intero).
+   Si applicano sopra la mappa dell'ordinanza e sulle regole del Comune. */
+async function limLoad(){ try{ const j = await api("rpc/limiti_canali_list", { method: "POST", ret: true, body: {} }); if (j && typeof j === "object" && !Array.isArray(j)){ LIMOVR = j; store.set("ln_limovr", j); } }catch(e){} }
+function limWayK(w){ let c = 0, d = 0; for (let i = 1; i < w.n.length; i++) G.adj[w.n[i - 1]].forEach(e => { if (e[0] === w.n[i] && e[1] > 0 && e[2] >= 0){ c += e[1]; d += e[4]; } }); return c ? Math.round(30 * d / c) : 0; }
+function limOf(w){ return LIMOVR[w.key] || (w.nm && LIMOVR["n:" + w.nm]) || 0; }
+function limSetWay(w, k){ for (let i = 1; i < w.n.length; i++){ const a = w.n[i - 1], b = w.n[i];
+  [[a, b], [b, a]].forEach(([u, v]) => G.adj[u].forEach(e => { if (e[0] === v && e[2] >= 0 && e[4] > 0) e[1] = e[4] * 30 / k; })); } }
+function limApplyAll(after){
+  if (!G.ways) return;
+  G.ways.forEach(w => { const k = limOf(w) || w.auto; if (k) limSetWay(w, k); });
+  if (after){ RULES = null; VX_LIM_K = ""; G.ways.forEach(w => { if (w.nm) delete w._v; }); try{ VELOX.list.forEach(v => v.auto = null); vxLimiti(); }catch(e){} try{ limDraw(); }catch(e){} }
+}
+const LIM_COL = k => k <= 5 ? "#f48fb1" : k <= 7 ? "#d873fb" : k <= 8 ? "#4fc3f7" : k <= 10 ? "#26a69a" : k <= 11 ? "#8e1cc0" : k <= 14 ? "#fbaa05" : "#e5201f";
+function limDraw(){
+  if (!map || !map.isStyleLoaded()) return;
+  const F = !LIMED || !G.ways ? [] : G.ways.map((w, i) => { const k = limOf(w) || w.auto; if (!k || w.n.length < 2) return null;
+    return { type: "Feature", properties: { i, c: LIM_COL(k), k: k + "", o: limOf(w) ? 1 : 0 }, geometry: { type: "LineString", coordinates: w.n.map(n => [G.lo[n], G.la[n]]) } }; }).filter(Boolean);
+  const fc = { type: "FeatureCollection", features: F };
+  try{
+    if (!map.getSource("limed")){ map.addSource("limed", { type: "geojson", data: fc });
+      map.addLayer({ id: "limed-c", type: "line", source: "limed", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 9] } });
+      map.addLayer({ id: "limed", type: "line", source: "limed", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["==", ["get", "o"], 1], 3.2, 1.8], 16, ["case", ["==", ["get", "o"], 1], 9, 6]] } });
+      map.addLayer({ id: "limed-t", type: "symbol", source: "limed", minzoom: 13, layout: { "symbol-placement": "line", "text-field": ["get", "k"], "text-font": ["Noto Sans Bold"], "text-size": 12, "symbol-spacing": 220 }, paint: { "text-color": ["get", "c"], "text-halo-color": "#fff", "text-halo-width": 2 } }); }
+    else map.getSource("limed").setData(fc);
+  }catch(e){}
+}
+function limEdOpen(){
+  if (!isTropss()) return; LIMED = true; haptic();
+  $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on");
+  let bar = $("#limBar"); if (!bar){ bar = document.createElement("div"); bar.id = "limBar"; document.body.appendChild(bar); }
+  bar.innerHTML = `<b>🚤 Limiti di velocità</b><span>Tocca un canale per cambiarne il limite. Le linee più spesse le hai corrette tu.</span>
+    <div class="limLeg">${[5, 7, 8, 11, 14, 20].map(k => `<i style="background:${LIM_COL(k)}"></i>${k}`).join(" ")}</div><div><button id="limOk">Fine</button></div>`;
+  $("#limOk").onclick = () => { LIMED = false; bar.remove(); limDraw(); haptic(); };
+  (G.ready || loadGraph()).then(() => limDraw());
+  if (map.getZoom() < 12) map.easeTo({ zoom: 12.5, duration: 600 });
+}
+function limTap(e){
+  const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["limed"] })[0]; if (!f) return toast("Tocca una linea colorata (un canale)");
+  const w = G.ways[f.properties.i]; if (!w) return;
+  const cur = limOf(w) || w.auto, ovW = LIMOVR[w.key], ovN = w.nm && LIMOVR["n:" + w.nm], nome = w.nm || "Canale senza nome";
+  try{ if (map.getSource("limsel")) map.getSource("limsel").setData(f.geometry); else { map.addSource("limsel", { type: "geojson", data: f.geometry }); map.addLayer({ id: "limsel", type: "line", source: "limsel", paint: { "line-color": "#000", "line-width": 10, "line-opacity": 0.35 } }, "limed"); } }catch(err){}
+  const K = [5, 7, 8, 9, 10, 11, 14, 20], btn = (scope, k, on) => `<button data-lk="${k}" data-ls="${scope}" class="${on ? "on" : ""}">${k}</button>`;
+  openSheet(`<h3>🚤 ${esc(nome)}</h3>
+    <p class="muted" style="margin-top:-4px">Adesso <b>${cur || "—"} km/h</b> · ${ovW ? "corretto a mano su questo tratto" : ovN ? "corretto a mano su tutto il canale" : "dalla mappa dell'ordinanza o dalle regole del Comune"}${w.auto && (ovW || ovN) ? ` (prima ${w.auto})` : ""}</p>
+    ${w.nm ? `<h4 class="lagH">Tutto il canale «${esc(w.nm)}»</h4><div class="limK">${K.map(k => btn("n", k, ovN === k && !ovW)).join("")}</div>` : ""}
+    <h4 class="lagH">Solo questo tratto</h4><div class="limK">${K.map(k => btn("w", k, ovW === k)).join("")}</div>
+    ${ovW || ovN ? `<button class="btn ghost" id="limRes" style="margin-top:10px">Ripristina il limite automatico${ovW && ovN ? " (tratto e canale)" : ""}</button>` : ""}
+    <button class="btn ghost" id="limX" style="margin-top:8px">Chiudi</button>`, "light");
+  const save = async (chiave, k) => { const j = await rpc("limiti_canale_set", { p_chiave: chiave, p_nome: nome, p_kmh: k }).catch(() => null);
+    if (!j || !j.ok){ toast("Non salvato, riprova."); return false; } if (k) LIMOVR[chiave] = k; else delete LIMOVR[chiave]; store.set("ln_limovr", LIMOVR); return true; };
+  document.querySelectorAll("[data-lk]").forEach(b => b.onclick = async () => { haptic(); const k = +b.dataset.lk, sc = b.dataset.ls;
+    if (!(await save(sc === "n" ? "n:" + w.nm : w.key, k))) return;
+    if (sc === "n" && ovW && !(await save(w.key, 0))) return;   // il canale intero vince sul vecchio valore del tratto
+    limApplyAll(true); closeSheet(); limClearSel(); toast(`${sc === "n" ? nome : "Tratto"} a ${k} km/h ✓ · vale per tutti`); });
+  if ($("#limRes")) $("#limRes").onclick = async () => { haptic(); if (ovW && !(await save(w.key, 0))) return; if (ovN && !(await save("n:" + w.nm, 0))) return;
+    // il valore automatico torna con la prossima apertura dell'app; intanto quello salvato prima della correzione
+    limApplyAll(true); closeSheet(); limClearSel(); toast("Limite automatico ripristinato ✓"); };
+  $("#limX").onclick = () => { closeSheet(); limClearSel(); };
+}
+function limClearSel(){ try{ if (map.getSource("limsel")) map.getSource("limsel").setData({ type: "FeatureCollection", features: [] }); }catch(e){} }
+setInterval(() => { try{ if (LIMED && map && map.isStyleLoaded() && !map.getSource("limed")) limDraw(); }catch(e){} }, 2000);

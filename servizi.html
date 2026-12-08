@@ -54,7 +54,7 @@
     if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
 </script>
 <title>clickVenice · Servizi</title>
-<link rel="stylesheet" href="app.css?v=6.09">
+<link rel="stylesheet" href="app.css?v=6.10">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -366,7 +366,8 @@
         <button class="srow" id="admList"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Luoghi modificati</span></button>
         <button class="srow" id="admHid"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1 13H6zM9 7V4h6v3"/></svg><span>Luoghi eliminati</span></button>
         <button class="srow" id="admBle"><svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span>Pannello interruttori BLE<small>test e comandi del pannello 12/24V via Bluetooth</small></span></button>
-        <button class="srow" id="admAcqua"><svg viewBox="0 0 24 24"><path d="M3 15c2.5-2 5-2 7.5 0s5 2 7.5 0M3 19c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M14 3l5 5-7 7H7v-5z"/></svg><span>Mappa dell'acqua<small>togli o aggiungi le zone dove si naviga</small></span></button></div>
+        <button class="srow" id="admAcqua"><svg viewBox="0 0 24 24"><path d="M3 15c2.5-2 5-2 7.5 0s5 2 7.5 0M3 19c2.5-2 5-2 7.5 0s5 2 7.5 0"/><path d="M14 3l5 5-7 7H7v-5z"/></svg><span>Mappa dell'acqua<small>togli o aggiungi le zone dove si naviga</small></span></button>
+        <button class="srow" id="admLim"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5h8"/></svg><span>Limiti di velocità<small>tocca un canale e cambia il limite</small></span></button></div>
     </div>
 
     <!-- tipo di mappa -->
@@ -685,7 +686,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ meClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 6.09</p>
+      <p class="sub">clickVenice · versione 6.10</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -764,6 +765,6 @@
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script>window.CV_PAGE = "servizi";</script>
-<script src="app.js?v=6.09"></script>
+<script src="app.js?v=6.10"></script>
 </body>
 </html>

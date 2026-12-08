@@ -2663,3 +2663,10 @@ body:not(.gm):not(.tesedit) .tesMk{display:none!important}
 #tabs button.mid:not(.on) .ring img{filter:none}
 .mwc b .mwU{font-size:.62em;font-weight:600;margin-left:2px;opacity:.8}
 :root{--c-mybarca:#2b7bba;--c-shop:#2b7bba}
+
+#limBar{position:fixed;z-index:60;left:10px;right:10px;top:calc(12px + var(--safe-t,0px));background:#111;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:13px}
+#limBar b{display:block;font-size:15px} #limBar span{display:block;opacity:.8;margin:2px 0 6px}
+#limBar .limLeg{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-weight:700;margin-bottom:6px} #limBar .limLeg i{display:inline-block;width:16px;height:5px;border-radius:3px;margin-right:3px;vertical-align:middle}
+#limBar div:last-child{display:flex;justify-content:flex-end} #limBar button{border:0;border-radius:10px;padding:8px 16px;font:inherit;font-weight:700;background:#fff;color:#111}
+.limK{display:grid;grid-template-columns:repeat(4,1fr);gap:6px} .limK button{border:1px solid #ccd;border-radius:10px;padding:10px 0;font:inherit;font-weight:800;background:#fff}
+.limK button.on{background:#111;color:#fff;border-color:#111}
