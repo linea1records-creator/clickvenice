@@ -37,7 +37,7 @@
 - `placeCard()`: scheda compatta (✕ in alto, tre tasti piccoli in riga: Indicazioni, Segnaposto nero con la bandierina di San Marco, Segnala). Se il punto è in acqua `pcDepth()` mostra la profondità: fondale (`fondaleAt`) + marea (`tideNow`) e quanto resta sotto la barca attiva. In acqua niente sottotitolo e tempo in barca (`computeRoute` + `boatMin`) invece che a piedi.
 
 ## Calcolo della rotta in barca (velocità)
-- `planBoat`: prima tutte le prove e i confronti (ZTL, regole, più corta, remi) con `ROUTE_QUICK = true` (solo rete dei canali, niente `gridRoute`) e si mostra subito; poi in sottofondo `aqEnsure` + un solo `computeRoute` preciso per la strada scelta, che sostituisce la rapida se il piano è lo stesso e non si sta navigando.
+- `planBoat`: prima tutte le prove e i confronti (ZTL, regole, più corta, remi) con `ROUTE_QUICK = true` (solo rete dei canali, niente `gridRoute` né "filo teso") e si mostra subito; poi in sottofondo `aqEnsure` + un solo `computeRoute` preciso per la strada scelta, che sostituisce la rapida se il piano è lo stesso e non si sta navigando.
 - Tessere della mappa dell'acqua salvate sul telefono (IndexedDB `cv-acqua`, chiave `x/y@AQ_V`, valide 3 giorni).
 
 ## Rive pubbliche

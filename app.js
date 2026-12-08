@@ -4746,7 +4746,7 @@ function computeRoute(from, to){
   // traiettoria corta, "da Formula 1": da ogni punto si punta il più lontano possibile in linea dritta,
   // così nei canali larghi non si va al centro e in curva si sta all'interno. La linea dritta vale solo se:
   // è tutta acqua (con un margine dalla riva), non attraversa le file di bricole né le sfiora, e fuori dai centri non passa sulle secche.
-  if (!gridOk && src !== "linea" && pts.length > 2){
+  if (!gridOk && !ROUTE_QUICK && src !== "linea" && pts.length > 2){   // nel calcolo rapido niente "filo teso": è pesante sui tragitti lunghi e lo rifà la rotta precisa
     const inTown = (la, lo) => ZTL_AREAS.some(q => la > q[0] && la < q[1] && lo > q[2] && lo < q[3]);
     const wOk = (la, lo) => onWater(la, lo) === true || (WATER_POLY_NONE() && wmAt(la, lo) === true);
     const fen = bricFence();
@@ -4759,7 +4759,10 @@ function computeRoute(from, to){
     for (let i = 0; i < pts.length - 2; i++){
       let best = -1, run = 0, jMax = i + 1;
       for (let j = i + 2; j < Math.min(pts.length, i + 70) && run < 1200; j++){ run += hav(pts[j - 1][0], pts[j - 1][1], pts[j][0], pts[j][1]); jMax = j; }
-      for (let j = jMax; j >= i + 2; j--) if (clear(pts[i], pts[j])){ best = j; break; }   // dal più lontano: il primo buono è quello giusto
+      // dal più lontano: il primo buono è quello giusto. A salti (al massimo ~12 prove per punto), poi si rifinisce: prima provava ogni punto e sui tragitti lunghi bloccava l'app
+      let hiBad = jMax + 1;
+      for (let j = jMax, tries = 0; j >= i + 2 && tries < 12; tries++){ if (clear(pts[i], pts[j])){ best = j; break; } hiBad = j; j -= Math.max(1, Math.floor((j - i) / 4)); }
+      if (best > 0) for (let j = Math.min(hiBad - 1, jMax), tries = 0; j > best && tries < 6; j--, tries++) if (clear(pts[i], pts[j])){ best = j; break; }
       if (best > 0){
         let v = Infinity, vx = 0; for (let k = i + 1; k <= best; k++){ if (spd[k]) v = Math.min(v, spd[k]); if (vxf[k]) vx = 1; }   // il tratto dritto tiene il limite più basso che taglia
         spd[best] = v < Infinity ? v : spd[best]; vxf[best] = vx;
