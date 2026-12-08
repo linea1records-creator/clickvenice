@@ -4811,7 +4811,7 @@ function computeRoute(from, to){
       if (j > i + 1 && run > 40 && hav(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) < 15) cut = j; }
     if (cut > 0){ const k = cut - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
   }
-  const R = { pts, names, kinds, src, to, end, riva: riva && tp ? riva : null, grid: gridOk, gridWhy: gridOk ? "" : GRID_WHY };
+  const R = { pts, names, kinds, src, to, end, riva: riva && tpR && tp === tpR ? riva : null, grid: gridOk, gridWhy: gridOk ? "" : GRID_WHY };
   // nessun percorso nella rete: mai una linea dritta sopra le case
   if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)) R.nessuno = true;
   const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + hav(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]));
@@ -4969,7 +4969,7 @@ function drawRoute(){
   try{ if (!map.getSource("routewalk")){ map.addSource("routewalk", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "routewalk", type: "line", source: "routewalk", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#111111", "line-width": 6, "line-dasharray": [0.1, 1.8] } }); }
     if (R && !R.walk && !R.car && !R.walkEnd && !R._wq && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25){ R._wq = 1;   // tratto a piedi dalla barca
-      walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
+      walkRoute(walkFrom(R), R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
     // tratti con i velox: gialli sopra la linea arancione, "vai piano"
     if (!map.getSource("routevx")){ map.addSource("routevx", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "routevx-case", type: "line", source: "routevx", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#050706", "line-width": 13 } }, map.getLayer("route") ? "route" : undefined);
@@ -5730,7 +5730,7 @@ function paintTravel(fit){
       else if (piedi){ more.innerHTML = vxTxt + `<p class="trnote" style="margin-top:0">Arrivi in barca nel punto d'acqua più vicino.${piedi}</p>`; more.classList.remove("hidden"); }
       else if (vxTxt){ more.innerHTML = vxTxt; more.classList.remove("hidden"); }
       if (!R.walkEnd && R.end && R.to && hav(R.end.lat, R.end.lng, R.to.lat, R.to.lng) > 25 && !R._wq){ R._wq = 1;   // tratto a piedi dalla barca: calli e ponti
-        walkRoute(R.end, R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
+        walkRoute(walkFrom(R), R.to).then(W => { if (!W) return; R.walkEnd = W.pts; R.walkMin = walkMin(W); drawRoute(); if (PLAN && PLAN.R === R) paintTravel(false); }).catch(() => {}); }
       if (!activeBoat()){ more.innerHTML = `<p class="trnote" style="margin-top:0">Imposta la tua barca (cruscotto → La mia barca) per avere fondali e acqua sotto il piede.</p>`; more.classList.remove("hidden"); }
     } else {
       const t = PLAN.tx; info.textContent = `${t.lo}–${t.hi} € · circa ${t.min} min`; go.textContent = "🚕 Chiama un taxi acqueo";
@@ -9338,7 +9338,7 @@ function layerVis(){
     "velox": n && LY.velox, "velox-tratte": n && LY.velox,
     "meman": me && d3 && !GM, "medot": me && !GM, "frman": d3 || !!GM,   // nel gioco gli omini si vedono anche in 2D
     "cantieri": n && LY.cantieri, "cantieri-lbl": n && LY.cantieri, "benzinai": n && LY.benzinai !== false,
-    "rive": n && LY.rive === true, "rive-lbl": n && LY.rive === true,
+    "rive": false, "rive-lbl": false,   // le rive servono solo al calcolo dell'arrivo in barca: mai sulla mappa
     "canali": n && LY.canali, "canali-lbl": n && LY.canali,
     "ponti": false,
     "carta": false, "carta-num": false, "depths": false,   // in Secca solo le zone colorate, senza puntini
@@ -10392,7 +10392,7 @@ async function segLoadPublic(){
   try{ veloxSeg(); drawVelox(); }catch(e){}
   try{ rivaSeg(); }catch(e){}
   try{ chiusiBuild(); }catch(e){}
-  L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox"].includes(s.tipo) || (s.tipo === "riva" && !isTropss())) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
+  L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox", "riva"].includes(s.tipo)) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
     el.onclick = ev => { ev.stopPropagation(); if (HIDEMODE) return hideAsk("segnal", "id=" + s.id, SEG_T[s.tipo][1]); segOpen(s); };
     SEG_MK.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s.lng, s.lat]).addTo(map)); });
 }
@@ -16770,4 +16770,14 @@ async function pcDepth(lat, lng){
   $("#pcDepS").textContent = [tide === null ? "" : "marea " + (tide > 0 ? "+" : "") + tide + " cm",
     under === null ? "" : under < 0 ? "la tua barca tocca" : Math.round(under) + " cm sotto la tua barca",
     f.src === "carta" ? "stima dalla carta" : f.n + (f.n === 1 ? " misura" : " misure") + " vicine"].filter(Boolean).join(" · ");
+}
+
+// da dove si scende dalla barca: la riva di sosta se la rotta arriva lì, altrimenti la sponda del canale dalla parte della destinazione
+// (dal centro del canale il calcolo a piedi poteva partire dalla fondamenta di fronte e far girare fino al ponte)
+function walkFrom(R){
+  if (R.riva) return { lat: R.riva.lat, lng: R.riva.lng };
+  const a = R.end, b = R.to, d = hav(a.lat, a.lng, b.lat, b.lng); if (!d) return a;
+  for (let m = 2; m <= Math.min(80, d); m += 2){ const t = m / d, la = a.lat + (b.lat - a.lat) * t, lo = a.lng + (b.lng - a.lng) * t;
+    if (!isWaterPt(la, lo)){ const t2 = Math.min(1, (m + 3) / d); return { lat: a.lat + (b.lat - a.lat) * t2, lng: a.lng + (b.lng - a.lng) * t2 }; } }
+  return a;
 }

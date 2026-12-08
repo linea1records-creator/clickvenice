@@ -41,4 +41,4 @@
 - Tessere della mappa dell'acqua salvate sul telefono (IndexedDB `cv-acqua`, chiave `x/y@AQ_V`, valide 3 giorni).
 
 ## Rive pubbliche
-- Oltre a rive-diporto.json (Comune), tropss segnala "⚓ Riva pubblica" dal modulo Segnala (`lagForm`, tipo `riva`, solo admin in `seg_send`, non scade in `seg_pubbliche`). `rivaSeg()` le aggiunge a `RIVE` (con `u` = id segnalazione), così `nearestRiva` le usa come arrivo in barca. Marker visibile solo a tropss, che la toglie con "Non c'è più".
+- Oltre a rive-diporto.json (Comune), tropss segnala "⚓ Riva pubblica" dal modulo Segnala (`lagForm`, tipo `riva`, solo admin in `seg_send`, non scade in `seg_pubbliche`). `rivaSeg()` le aggiunge a `RIVE` (con `u` = id segnalazione), così `nearestRiva` le usa come arrivo in barca. Le rive non si vedono mai sulla mappa (layer `rive` sempre spento, niente marker): servono solo al calcolo. Il tratto a piedi dopo la barca parte da `walkFrom(R)`: la riva (`R.riva`) se la rotta finisce lì, altrimenti la sponda del canale verso la destinazione (non il centro del canale).
