@@ -54,7 +54,7 @@
     if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
 </script>
 <title>clickVenice · Barketplace</title>
-<link rel="stylesheet" href="app.css?v=6.00">
+<link rel="stylesheet" href="app.css?v=6.01">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -341,7 +341,7 @@
       <button class="fab" id="fabView" title="Prima persona / nord in alto" style="display:none">3D</button>
       <button class="fab" id="fabSet" title="Impostazioni della mappa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="fab taxifab" id="fabMenu" title="Taxi" aria-label="Taxi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.5V12l2-5h12l2 5v4.5z"/><path d="M4 12h16M7.5 19.5v-3M16.5 19.5v-3M9.5 7V5h5v2"/><circle cx="7.5" cy="14.3" r=".8"/><circle cx="16.5" cy="14.3" r=".8"/></svg></button>
-      <button class="fab big" id="fabGps" title="Prima persona · tocca per cambiare visuale" data-noico><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.3" r="2.6"/><path d="M12 8.4v6.4M7.8 11.2l4.2-1.6 4.2 1.6M9.3 21l2.7-6.2 2.7 6.2"/></svg></button>
+      <button class="fab big" id="fabGps" title="Venezia dall'alto · tocca per cambiare visuale" data-noico><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.6l5.5-2.4 6 2.4 5.5-2.4v13.4l-5.5 2.4-6-2.4-5.5 2.4z"/><path d="M9 4.2v13.4M15 6.6V20"/></svg></button>
     </div>
 
     <!-- impostazioni della mappa: tocca una voce per mostrarla o nasconderla -->
@@ -694,7 +694,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ meClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 6.00</p>
+      <p class="sub">clickVenice · versione 6.01</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -773,6 +773,6 @@
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script>window.CV_PAGE = "barketplace";</script>
-<script src="app.js?v=6.00"></script>
+<script src="app.js?v=6.01"></script>
 </body>
 </html>

@@ -3359,6 +3359,7 @@ const CAM_IC = {
 const CAM_N = { persona: "Prima persona", libera: "Visuale libera", alto: "Venezia dall'alto" };
 const CAM_NEXT = { alto: "persona", persona: "libera", libera: "alto" };
 function paintCam(){ const b = $("#fabGps"); if (!b) return; const nx = CAM_NEXT[CAM] || "persona"; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CAM_IC[CAM] || CAM_IC.alto}</svg>`; b.title = CAM_N[CAM] + " · tocca per: " + CAM_N[nx]; b.dataset.cam = CAM; }
+setTimeout(() => { try{ paintCam(); }catch(e){} }, 0);
 function setCam(m){
   if (m === "persona"){ if (TRK && TRK.follow){ TRK.follow = false; paintTrkBtn(); } if (watchId === null) startGps(); setFirstPerson(true); setFollow(true); CAM = "persona"; if (lastPos) camera(true); }
   else if (m === "libera"){ setFirstPerson(false); setFollow(false); CAM = "libera"; }   // la mappa resta dov'è: la muovi tu con le dita
@@ -3487,7 +3488,7 @@ function startGps(){
     if (watchId !== null) navigator.geolocation.clearWatch(watchId);
     watchId = null; setFollow(follow);
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-  setFollow(true);
+  setFollow(CAM === "persona");   // dall'alto e in visuale libera la mappa non ti insegue
 }
 let speedMs = 0;
 function movingFast(){ return speedMs > 1.2; }
