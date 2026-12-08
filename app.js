@@ -3167,7 +3167,11 @@ function makeArrow(){
 }
 /* omino 3D: blocchetti in rilievo sulla mappa, gira verso dove guardi e si vede da ogni lato */
 const MAN_C = { skin: "#f6c9a0", hair: "#8c2d19", shirt: "#050706", legs: "#2b3a55", shoe: "#222222", eye: "#4a1410", mouth: "#c0392b" };
-function myAvatar(){ const a = avGet(); try{ if (GM || store.get("ln_boat_std", false)) return a; const b = activeBoat(); if (b && b.bb) return Object.assign({}, a, bbAv(b)); }catch(e){} return a; }   // fuori dal gioco: la barca costruita
+function myAvatar(){ const a = avGet(); try{
+    // chi non ha costruito la sua barca (o ha scelto la standard) va con la barca di partenza: Cofano MT o Patana. Nel gioco vale finché non compra una barca in cantiere
+    if (GM){ return a.boatm ? a : Object.assign({}, a, bbAv(starterBoat())); }
+    if (store.get("ln_boat_std", false)) return Object.assign({}, a, bbAv(starterBoat()));
+    const b = activeBoat(); if (b && b.bb) return Object.assign({}, a, bbAv(b)); return Object.assign({}, a, bbAv(starterBoat())); }catch(e){} return a; }   // fuori dal gioco: la barca costruita
 let manKey = "";
 function manFeatures(lat, lng, hdg, av, out, tilt, boatHint){
   av = av || myAvatar(); out = out || [];
@@ -11373,7 +11377,9 @@ function gmBoats(){ const L = []; if (GM.mine) L.push(Object.assign({ kind: "min
   Object.values(GM.rb).forEach(b => { if (b && !GM.stolen[b.id]) L.push(Object.assign({ kind: "riva" }, b)); }); return L; }
 // velocità della barca: la tua secondo il motore comprato in cantiere (senza: 30 km/h), quelle rubate 50 km/h
 const MOTOR_KMH = { m_25: 50, m_60: 80, m_115: 120, m_200: 160, m_300: 200 };
-function gmBoatMax(){ if (!GM.using || GM.using.kind !== "mine") return 50 / 3.6; const av = myAvatar(); if (av.boatm === "b_gondola") return 14 / 3.6; return (MOTOR_KMH[av.motor] || 30) / 3.6; }   // la gondola va a remi
+function gmBoatMax(){ if (!GM.using || GM.using.kind !== "mine") return 50 / 3.6; const a = avGet(); if (a.boatm === "b_gondola") return 14 / 3.6;
+  if (MOTOR_KMH[a.motor]) return MOTOR_KMH[a.motor] / 3.6;
+  return (bvOf(starterBoat()) || {}).velocita / 3.6 || 30 / 3.6; }   // senza motore comprato: la barca di partenza (Cofano MT 84 km/h, il valore «velocità» è in km/h)   // la gondola va a remi
 function gmBoatGeo(b, out){
   const u = MAN_U, sb = avSizes().boat, r = b.hdg * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), kLat = 1 / 111320, kLng = 1 / (111320 * Math.cos(b.lat * Math.PI / 180));
   const pt = (x, y) => { const E = (x * cs + y * sn) * u, N = (-x * sn + y * cs) * u; return [b.lng + E * kLng, b.lat + N * kLat]; };
@@ -14946,25 +14952,58 @@ async function mbThree(){
   catch(e){ MB.three = await import("https://unpkg.com/three@0.160.0/build/three.module.min.js"); }
   return MB.three;
 }
-function mbBoatNow(){ const L = (BOATS || []).filter(b => b.bb); if (store.get("ln_boat_std", false) || !L.length) return null; return L.find(b => b.id === boatId) || L[0]; }
+function mbBuiltNow(){ const L = (BOATS || []).filter(b => b.bb); if (store.get("ln_boat_std", false) || !L.length) return null; return L.find(b => b.id === boatId) || L[0]; }
+function mbBoatNow(){ return mbBuiltNow() || starterBoat(); }
+/* ---------- barche di partenza: chi non ha costruito la sua barca sceglie tra Cofano MT (Yamaha 40/70) e Patana Studioplast,
+   e può cambiarne colori e parti (salvati sul telefono). Ogni barca ha 4 valori da 0 a 100: stabilità, velocità, consumo, guapparia
+   (tabella barche_valori su Supabase; li cambia tropss). Nel gioco la velocità della barca di partenza è in km/h. ---------- */
+const STARTERS = {
+  cofano_mt: { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62",
+    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
+  patana: { name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516",
+    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} } };
+function starterBoat(){ const s = store.get("ln_starter", null) || { k: "cofano_mt" }, base = STARTERS[s.k] || STARTERS.cofano_mt;
+  return Object.assign({}, base, s.cust || {}, { id: "starter", starter: s.k in STARTERS ? s.k : "cofano_mt", bb: 1 }); }
+function starterSave(b){ const cust = Object.assign({}, b); ["id", "starter", "bb"].forEach(k => delete cust[k]); store.set("ln_starter", { k: b.starter, cust }); }
+let BV = store.get("ln_bvalori", {});   // valori delle barche (copia sul telefono)
+function bvKey(b){ if (!b) return ""; if (mbIsMT(b)) return "cofano_mt"; if (mbIsPatana(b)) return "patana"; if (mbIsRitmo(b)) return "ritmo_mare";
+  return norm(((b.bbBrand || "") + " " + (b.model || "")).trim()).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60); }
+function bvOf(b){ return BV[bvKey(b)] || null; }
+async function bvLoad(){ try{ const L = await api("barche_valori?select=id,stabilita,velocita,consumo,guapparia"); if (Array.isArray(L)){ BV = {}; L.forEach(r => BV[r.id] = r); store.set("ln_bvalori", BV); } }catch(e){} }
+bvLoad();
 const MB_STD = { bbCat: "Cofani", colorHull: "#f4f6f8", colorStripe: "#050706", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", hp: 10, parts: { ws: false, deck: false } };
 function renderMyBarca(){
-  const b = mbBoatNow(), L = (BOATS || []).filter(x => x.bb), shown = b || MB_STD;
+  const b = mbBoatNow(), L = (BOATS || []).filter(x => x.bb), shown = b, built = mbBuiltNow();
   const sub = x => [x.bbBrand, x.model].filter(Boolean).join(" · ");
   const specs = x => [x.loa ? String(x.loa).replace(".", ",") + " m" : "", x.beam ? "larga " + String(x.beam).replace(".", ",") + " m" : "", /Nessuno/.test(x.engType || "") ? "a remi" : [x.engBrand, x.hp ? x.hp + " CV" : ""].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
-  $("#mbInfo").innerHTML = b ? `<b>${esc(b.name || b.model || "La mia barca")}</b><span>${esc(sub(b))}</span><small>${esc(specs(b))}</small>`
-    : `<b>La tua barca</b><span>Non l'hai ancora costruita: ora vedi la barca standard</span><button class="btn" id="mbBuild">🛠 Costruisci la tua barca</button>`;
-  $("#mbEdit").querySelector("span").textContent = b ? "Personalizza barca" : "Costruisci barca";
+  const stat = bvOf(b), bar = (n, v) => `<div class="mbSt"><span>${n}</span><i><b style="width:${Math.max(0, Math.min(100, v))}%"></b></i><em>${v}</em></div>`;
+  $("#mbInfo").innerHTML = `<b>${esc(b.name || b.model || "La mia barca")}</b><span>${esc(b.starter ? "Barca di partenza" : sub(b))}</span><small>${esc(specs(b))}</small>`
+    + (b.starter ? `<div class="mbStarter">${Object.entries(STARTERS).map(([k, x]) => `<button data-st="${k}" class="${b.starter === k ? "on" : ""}">${esc(x.name)}</button>`).join("")}</div>` : "")
+    + (stat ? `<div class="mbStats">${bar("Stabilità", stat.stabilita)}${bar("Velocità", stat.velocita)}${bar("Consumo", stat.consumo)}${bar("Guapparia", stat.guapparia)}</div>` : "")
+    + (isTropss() ? `<button class="mbPL" id="mbBV">✏️ ${stat ? "Cambia i valori" : "Metti i valori"} di questa barca</button>` : "");
+  $("#mbEdit").querySelector("span").textContent = "Personalizza barca";
+  $("#mbInfo").querySelectorAll("[data-st]").forEach(x => x.onclick = () => { haptic(); if (x.dataset.st === b.starter) return; store.set("ln_starter", { k: x.dataset.st }); try{ manKey = ""; drawMan(true); }catch(e){} renderMyBarca(); });
+  if ($("#mbBV")) $("#mbBV").onclick = () => bvEdit(b);
   $("#mbMine").innerHTML = L.length > 1 ? `<h4>Le tue barche</h4><div class="mbList">${L.map(x => `<button data-mb="${x.id}" class="${b && b.id === x.id ? "on" : ""}"><span>${bbSvg(x)}</span><b>${esc(x.name || x.model || "Barca")}</b></button>`).join("")}</div>` : "";
   $("#mbMine").querySelectorAll("[data-mb]").forEach(x => x.onclick = () => { haptic(); store.set("ln_boat_std", false); boatId = x.dataset.mb; saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} renderMyBarca(); });
-  if ($("#mbBuild")) $("#mbBuild").onclick = () => bbOpen({ nuova: true });
-  $("#mbEdit").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; mbEditOpen(); mbPanel("barca"); } else bbOpen({ nuova: true }); };
+  $("#mbEdit").onclick = () => { haptic(); if (!b.starter){ store.set("ln_boat_std", false); boatId = b.id; } mbEditOpen(); mbPanel("barca"); };
   $("#mbCmp").onclick = () => { haptic(); mbCompare(); };
-  $("#mbModel").onclick = () => { haptic(); if (b){ store.set("ln_boat_std", false); boatId = b.id; bbOpen({ edit: true, modello: true }); } else bbOpen({ nuova: true }); };
+  $("#mbModel").onclick = () => { haptic(); if (built){ store.set("ln_boat_std", false); boatId = built.id; bbOpen({ edit: true, modello: true }); } else bbOpen({ nuova: true }); };
   $("#mbNew").onclick = () => { haptic(); bbOpen({ nuova: true }); };
   mbStart(shown);
-  // utente nuovo: la prima volta che entra in meBarca parte il costruttore
-  if (!L.length && !MB_ASKED && !store.get("ln_bb_seen", 0)){ MB_ASKED = true; setTimeout(() => { if (!$("#v-mybarca").classList.contains("hidden") && !$("#bb")) bbOpen({ nuova: true }); }, 700); }
+}
+// tropss: valori 0-100 della barca (valgono per tutti)
+function bvEdit(b){
+  const k = bvKey(b), v = Object.assign({ stabilita: 50, velocita: 50, consumo: 50, guapparia: 50 }, BV[k] || {});
+  const row = (id, n) => `<div class="field"><label>${n}: <b id="bvv_${id}">${v[id]}</b></label><input type="range" min="0" max="100" step="1" id="bv_${id}" value="${v[id]}"></div>`;
+  openSheet(`<h3>Valori · ${esc(b.name || b.model || k)}</h3><p class="muted" style="margin-top:-4px">Da 0 a 100, li vedono tutti. Nel gioco la velocità della barca di partenza è in km/h.</p>
+    ${row("stabilita", "Stabilità")}${row("velocita", "Velocità")}${row("consumo", "Consumo")}${row("guapparia", "Guapparia")}
+    <button class="btn" id="bvSave">Salva</button><button class="btn ghost" onclick="closeSheet()">Annulla</button>`, "light");
+  ["stabilita", "velocita", "consumo", "guapparia"].forEach(id => $("#bv_" + id).oninput = e => $("#bvv_" + id).textContent = e.target.value);
+  $("#bvSave").onclick = async () => { const g = id => +$("#bv_" + id).value;
+    const j = await rpc("barche_valori_set", { p_id: k, p_stabilita: g("stabilita"), p_velocita: g("velocita"), p_consumo: g("consumo"), p_guapparia: g("guapparia") }).catch(() => null);
+    if (!j || !j.ok) return toast("Non salvato, riprova.");
+    BV[k] = { id: k, stabilita: g("stabilita"), velocita: g("velocita"), consumo: g("consumo"), guapparia: g("guapparia") }; store.set("ln_bvalori", BV); closeSheet(); toast("Valori salvati"); renderMyBarca(); };
 }
 function mbStop(){ if (MB.raf){ cancelAnimationFrame(MB.raf); MB.raf = 0; } }
 async function mbStart(b){
@@ -15405,7 +15444,7 @@ function mbPick(nx, ny){
   haptic(); mbEditOpen();
   if (part === "motore") mbPanel("motore"); else mbPanel("barca", MB_PARTS.some(p => p[0] === part) ? part : null);
 }
-function mbApply(b){ saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} mbStart(b); }
+function mbApply(b){ if (b.starter) starterSave(b); else saveBoats(); try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} mbStart(b); }
 // pannello a comparsa (widget) sopra la barca a schermo intero
 function mbPanel(kind, part){
   const b = mbBoatNow(); if (!b) return; const P = $("#mbPanel"); P.classList.remove("hidden"); MB.fit = 0;
@@ -15417,7 +15456,7 @@ function mbPanel(kind, part){
       return `<button data-pp="${k}"><i style="background:${o.opts ? "#1c1d20" : sw(v)}">${o.opts ? "⚙" : ""}</i><span>${n}</span><small>${o.opts ? esc(v) : /acciaio/i.test(v) ? "Acciaio" : ""}</small></button>`; }).join("")}</div>
       <button class="mbPL" id="mbBB">🛠 Cambia tipo o modello di barca</button>`;
     wire(); P.querySelectorAll("[data-pp]").forEach(x => x.onclick = () => { haptic(); mbPanel("barca", x.dataset.pp); });
-    $("#mbBB").onclick = () => { mbEditClose(); bbOpen({ edit: true }); }; return;
+    $("#mbBB").onclick = () => { mbEditClose(); bbOpen(b.starter ? { nuova: true } : { edit: true }); }; return;
   }
   if (kind === "barca"){
     const [k, n, key, o0] = MB_PARTS.find(p => p[0] === part), o = o0 || {}, v = mbVal(b, key);
@@ -15488,7 +15527,7 @@ function mbSeatedMan(T, G, hand, floorY, cushC, addFn, opt){
 /* ---------- il Cofano MT 3D vero anche sulla mappa (Naviga): in acqua, al posto della barchetta a blocchetti,
    la barca di meBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
 var MT3D = { on: false, T: null, loading: false, key: "", model: null, pos: null, h: 0, tilt: 0 };
-function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; if (store.get("ln_boat_std", false)) return null; const b = activeBoat(); return b && b.bb && (mbIsMT(b) || mbIsRitmo(b) || mbIsPatana(b)) ? b : null; }catch(e){ return null; } }
+function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; const b = mbBoatNow(); return b && (mbIsMT(b) || mbIsRitmo(b) || mbIsPatana(b)) ? b : null; }catch(e){ return null; } }
 function mt3dSync(){
   const b = mt3dBoat(), want = !!b && manWat && map && map.getZoom() >= MAN_MINZ - 0.3;
   if (!want){ if (MT3D.on){ MT3D.on = false; map.triggerRepaint(); } return; }
