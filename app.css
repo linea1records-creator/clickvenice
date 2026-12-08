@@ -2688,3 +2688,36 @@ body.gm #searchBox, body.nav #searchBox{right:var(--hudw,10px)}
 #v-ship .sv5 .svSec.off{display:none}
 #v-ship .sv5 .tag.soon{background:#111;color:#fff;letter-spacing:.06em;font-size:10.5px}
 #v-ship .sv5 .card.isSoon{opacity:.78}
+
+/* Servizi: riquadri più piccoli, ognuno col suo colore (tonalità calde/fredde coerenti con l'app) */
+#v-ship .sv5 .bento{gap:9px}
+#v-ship .sv5 .card{padding:12px 13px;gap:8px;border-radius:18px;background:linear-gradient(155deg,color-mix(in srgb,var(--cc,#888) 15%,var(--surface)) 0%,var(--surface) 70%);border-color:color-mix(in srgb,var(--cc,#888) 28%,var(--line))}
+#v-ship .sv5 .tall{min-height:118px}
+#v-ship .sv5 .ico, #v-ship .sv5 .band .ico{width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,var(--cc,#888) 22%,transparent);color:var(--cc,var(--text))}
+#v-ship .sv5 .ico .ic{width:19px;height:19px}
+#v-ship .sv5 .c-t{font-size:14.5px}
+#v-ship .sv5 .c-d{font-size:12px;margin-top:2px}
+#v-ship .sv5 .band{gap:11px;padding:11px 12px}
+#v-ship .sv5 .band .row{margin-bottom:3px}
+#v-ship .sv5 .arrow-pill{width:30px;height:30px;background:color-mix(in srgb,var(--cc,#888) 18%,transparent);color:var(--cc,var(--text))}
+#v-ship .sv5 .go{top:12px;right:12px;color:var(--cc,var(--text-3))}
+#v-ship .sv5 .mini-meta{font-size:11px}
+#v-ship .sv5 .svSec{margin-top:10px;font-size:14px}
+#v-ship .sv5 .c-mezzi{--cc:#2b7bba} #v-ship .sv5 .c-auto{--cc:#14a3a3} #v-ship .sv5 .c-merci{--cc:#9a6a3f} #v-ship .sv5 .c-delivery{--cc:#d95f26}
+#v-ship .sv5 .c-feste{--cc:#8e3fd6} #v-ship .sv5 .c-pesca{--cc:#1aa39a} #v-ship .sv5 .c-pro{--cc:#d9a21b} #v-ship .sv5 .c-restauri{--cc:#b8543a} #v-ship .sv5 .c-aziende{--cc:#3d5a80}
+/* Venice Card: arancio-verde */
+#v-ship .sv5 .c-card{--cc:#e8892b;background:linear-gradient(135deg,color-mix(in srgb,#f08a24 30%,var(--surface)) 0%,color-mix(in srgb,#2e9e4f 30%,var(--surface)) 100%);border-color:color-mix(in srgb,#2e9e4f 40%,var(--line))}
+#v-ship .sv5 .c-card .vc-card{height:34px;background:linear-gradient(120deg,#f08a24,#2e9e4f);border-color:transparent}
+#v-ship .sv5 .c-card .vc-card::before{background:linear-gradient(135deg,#fff3,#fff9)}
+#v-ship .sv5 .c-card .vc-card::after{color:rgba(255,255,255,.9)}
+/* scelta del mezzo */
+.trSel{display:flex;flex-direction:column;gap:8px}
+.trSel button{display:flex;align-items:center;gap:12px;border:1px solid color-mix(in srgb,var(--tc) 30%,#e3e6ea);border-radius:14px;padding:11px 12px;background:color-mix(in srgb,var(--tc) 8%,#fff);text-align:left;font:inherit;color:#111}
+.trSel i{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--tc);color:#fff}
+.trSel i .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.trSel span{flex:1;min-width:0} .trSel b{display:block;font-size:15px} .trSel small{display:block;color:#667;font-size:12.5px;margin-top:1px}
+.trSel em{font-style:normal;font-size:22px;color:var(--tc);font-weight:700}
+.trBack{border:0;background:none;color:#555;font:inherit;font-weight:700;padding:0;margin:0 0 6px}
+/* domande del trasporto in un riquadro sopra la mappa (A e B restano visibili) */
+#wz.onMap{inset:auto 0 0 0;height:min(62vh,560px);border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.25);animation:wzUp .28s ease}
+@keyframes wzUp{from{transform:translateY(40px);opacity:.4}}

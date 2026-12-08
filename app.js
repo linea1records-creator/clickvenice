@@ -666,7 +666,7 @@ function paintSrv(){
   const MERCI = ["barca", "facchino", "fattorino"], A = srvAtt(), nPro = Object.keys(SRV).filter(k => !MERCI.includes(k) && A[k]).length;
   const GO = {
     taxi: () => taxiStart(),
-    mezzi: () => { if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=trasporti"); setMode("nautica"); setAppMode("trasporti"); },
+    mezzi: () => trSel(),
     auto: carRent,
     merci: () => sxScegli("Trasporto merci e traslochi", MERCI),
     delivery: () => toast("Delivery Express arriva presto"),
@@ -677,8 +677,8 @@ function paintSrv(){
     restauri: () => toast("L'assistente restauri arriva presto"),
     aziende: aziendeOpen };
   const go = `<span class="go">${sv5("arrow")}</span>`, soon = `<span class="tag soon">COMING SOON</span>`;
-  const tall = (cat, k, ic, t, d, extra) => `<button class="card tall rise" data-cat="${cat}" data-s="${k}"><div class="ico">${sv5(ic)}</div>${go}<div><div class="c-t">${t}</div><div class="c-d">${d}</div></div>${extra || ""}</button>`;
-  const band = (cat, k, ic, t, d, tags, cls) => `<button class="card band span2 rise${cls ? " " + cls : ""}" data-cat="${cat}" data-s="${k}"><div class="ico${cls === "brandc" ? " brand" : ""}">${sv5(ic)}</div>
+  const tall = (cat, k, ic, t, d, extra) => `<button class="card tall rise c-${k}" data-cat="${cat}" data-s="${k}"><div class="ico">${sv5(ic)}</div>${go}<div><div class="c-t">${t}</div><div class="c-d">${d}</div></div>${extra || ""}</button>`;
+  const band = (cat, k, ic, t, d, tags, cls) => `<button class="card band span2 rise c-${k}${cls ? " " + cls : ""}" data-cat="${cat}" data-s="${k}"><div class="ico${cls === "brandc" ? " brand" : ""}">${sv5(ic)}</div>
       <div class="body">${tags ? `<div class="row">${tags}</div>` : ""}<div class="c-t">${t}</div><div class="c-d">${d}</div></div><span class="arrow-pill">${sv5("right")}</span></button>`;
   const sec = (cat, t) => `<h3 class="svSec span2" data-cat="${cat}">${t}</h3>`;
   $("#shipTypes").innerHTML = `
@@ -696,7 +696,7 @@ function paintSrv(){
       ${band("mob", "merci", "box", "Trasporto merci / Traslochi", "Logistica in laguna", `<span class="tag">${sv5("clock", "width:13px;height:13px")}${esc(sxDa(MERCI, "Su preventivo"))}</span>`)}
       ${band("mob", "delivery", "bolt", "Delivery Express", "Consegne rapide in laguna", soon, "isSoon")}
       ${sec("citta", "Vivi la Città")}
-      <button class="card tall vc rise" data-cat="citta" data-s="card">${go}<div class="vc-card" aria-hidden="true"></div><div><div class="c-t">Venice Card</div><div class="c-d">Sconti &amp; vantaggi</div></div></button>
+      <button class="card tall vc rise c-card" data-cat="citta" data-s="card">${go}<div class="vc-card" aria-hidden="true"></div><div><div class="c-t">Venice Card</div><div class="c-d">Sconti &amp; vantaggi</div></div></button>
       ${tall("citta", "feste", "party", "Feste e discoteche", "Nightlife &amp; eventi", `<span class="mini-meta">${sv5("pin")}Serate della settimana</span>`)}
       ${band("citta", "pesca", "fish", "Assistente pesca", "Maree &amp; regolamenti", `<span class="tag">Laguna di Venezia</span>`)}
       ${sec("casa", "Casa &amp; Esperti")}
@@ -918,13 +918,15 @@ function pick2Map(onDone, mezzo){   // mezzo "taxi": partenza e arrivo, scrivibi
 }
 function shipStart(tipo, prev){
   haptic();
+  if (CV_PAGE !== "naviga" && !(prev && prev._mappa)) return cvGo("nautica", "azione=merci&tipo=" + encodeURIComponent(tipo));   // partenza e arrivo si toccano sulla mappa
   // consegna veloce a piedi: ritiro e consegna con due tocchi sulla mappa, poi le altre domande
   // a piedi: omino con il carrello e le scatole; trasporto merci in barca: omino sulla barca da lavoro
   if (!(prev && prev._mappa) && typeof map !== "undefined" && map){ if (MODES[modeIdx].v !== "map") setMode("nautica");   // ritiro e consegna sempre toccati sulla mappa (o scritti lì sotto)
     return setTimeout(() => pick2Map(r => { if (r) shipStart(tipo, Object.assign({}, prev || {}, r, { _mappa: true })); }, tipo === "barca" ? "barca" : tipo === "trasloco" ? "carrello" : "pacco"), 150); }
   const last = store.get("ln_ship_contatto", {});
   const oggi = new Date().toISOString().slice(0, 10);   // stesso formato dei giorni del wizard
-  wizard({ title: SH_TIPI[tipo].n, values: Object.assign({ nome: last.nome || "", tel: last.tel || "" }, prev || {}, { tipo, ship: true, categoria: SH_TIPI[tipo].cat }),
+  if (prev && prev._mappa) shipPins(prev.ritiro, prev.consegna);   // A e B restano sulla mappa, le domande nel riquadro sopra
+  wizard({ title: SH_TIPI[tipo].n, onMap: !!(prev && prev._mappa), values: Object.assign({ nome: last.nome || "", tel: last.tel || "" }, prev || {}, { tipo, ship: true, categoria: SH_TIPI[tipo].cat }),
     steps: [
       { k: "ritiro", q: "Dove ritiriamo?", hint: "Indirizzo e sestiere, oppure la riva di attracco", type: "place", hereLabel: "Usa posizione GPS attuale", hereName: "Posizione GPS del cliente", freeText: true, ph: "es. Cannaregio 4119 o Riva di Biasio", when: v => !v._mappa || !v.ritiro },
       { k: "consegna", q: "Dove consegniamo?", hint: "Indirizzo e sestiere, oppure la riva di attracco", type: "place", noHere: true, freeText: true, ph: "es. Dorsoduro 3246 o Zattere", when: v => !v._mappa || !v.consegna },
@@ -12034,9 +12036,9 @@ function wizard(o){
   WZ = { o, v: Object.assign({}, o.values || {}), i: -1, hist: [] };
   let el = document.getElementById("wz");
   if (!el){ el = document.createElement("div"); el.id = "wz"; document.body.appendChild(el); }
-  el.classList.remove("hidden"); wzNext();
+  el.classList.remove("hidden"); el.classList.toggle("onMap", !!o.onMap); wzNext();
 }
-function wzClose(){ const el = document.getElementById("wz"); if (el){ el.classList.add("hidden"); el.innerHTML = ""; } if (WZ && WZ.cam){ WZ.cam.getTracks().forEach(t => t.stop()); } WZ = null; }
+function wzClose(){ const el = document.getElementById("wz"); if (el){ el.classList.add("hidden"); el.classList.remove("onMap"); el.innerHTML = ""; } shipPinsOff(); if (WZ && WZ.cam){ WZ.cam.getTracks().forEach(t => t.stop()); } WZ = null; }
 function wzVisible(){ return WZ.o.steps.map((s, i) => i).filter(i => !WZ.o.steps[i].when || WZ.o.steps[i].when(WZ.v)); }
 function wzNext(){
   const vis = wzVisible(), next = vis.find(i => i > WZ.i);
@@ -13618,6 +13620,8 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
     if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (modo && CV_PAGES[modo]){ cvGo(modo); return; }   // es. il vecchio ?modo=shop: Barketplace ora ha la sua pagina
   if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => { setMode(modo); if (modo === "my" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){} });
+  if (az === "merci" && P.get("tipo")) pronta(() => { const go = () => { try{ setMode("nautica"); shipStart(P.get("tipo")); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
+  if (az === "tr" && P.get("t")) pronta(() => { const go = () => { try{ setMode("nautica"); trGo(P.get("t"), P.get("s")); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "trasporti") pronta(() => { const go = () => { try{ setMode("nautica"); setAppMode("trasporti"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "taxi") pronta(() => { const go = () => { try{ setMode("nautica"); taxiStart(); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
 })();
@@ -16539,3 +16543,59 @@ function aziendeOpen(){
 }
 // tasto tondo meClick accanto alla barra di ricerca (al posto del tasto nella barra in basso)
 if ($("#mcRound")) $("#mcRound").onclick = () => { haptic(); setMode("my"); };
+
+
+/* ---------- Mezzi pubblici: prima il tipo di mezzo, poi la stazione, poi orari o prenotazione ---------- */
+const TR_SEL = {
+  battelli: { n: "Battelli", d: "Vaporetti ACTV e Alilaguna", c: "#1d6fb8", ic: "boat",
+    st: [["Piazzale Roma"], ["Ferrovia"], ["Rialto"], ["San Marco", "San Zaccaria"], ["Fondamente Nove", "F.te Nove"], ["Lido S.M.E.", "Lido"], ["Murano Colonna", "Murano"], ["Burano"], ["Tronchetto"], ["Aeroporto", "Aeroporto"]] },
+  bus: { n: "Bus e tram", d: "ACTV terraferma e Lido", c: "#2b7bba", ic: "bus",
+    st: [["Piazzale Roma", "proma"], ["Mestre Centro · Cialdini", "mestre"], ["Lido S.M.E.", "lido"]] },
+  treni: { n: "Treni", d: "Partenze e arrivi in tempo reale", c: "#c0392b", ic: "train",
+    st: [["Venezia Santa Lucia", "treni"]] },
+  taxi: { n: "Taxi", d: "In barca o in auto", c: "#f2b738", ic: "car",
+    st: [["Chiama un taxi", "taxi"]] },
+  aerei: { n: "Aerei", d: "Voli dell'aeroporto Marco Polo", c: "#5b6b82", ic: "plane",
+    st: [["Aeroporto Marco Polo · partenze", "partenze"], ["Aeroporto Marco Polo · arrivi", "arrivi"]] } };
+function trSel(kind){
+  haptic();
+  if (!kind){
+    openSheet(`<h3>Mezzi pubblici</h3><p class="muted" style="margin-top:-4px">Che mezzo ti serve?</p>
+      <div class="trSel">${Object.entries(TR_SEL).map(([k, t]) => `<button data-trk="${k}" style="--tc:${t.c}"><i>${sv5(t.ic)}</i><span><b>${t.n}</b><small>${t.d}</small></span><em>›</em></button>`).join("")}</div>
+      <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
+    document.querySelectorAll("[data-trk]").forEach(b => b.onclick = () => trSel(b.dataset.trk)); return;
+  }
+  const T = TR_SEL[kind];
+  if (kind === "taxi") return trPick("taxi", "taxi");
+  openSheet(`<button class="trBack" id="trBack">‹ Mezzi pubblici</button><h3 style="color:${T.c}">${T.n}</h3>
+    <p class="muted" style="margin-top:-4px">${kind === "battelli" ? "Scegli la fermata: vedi le prossime partenze" : kind === "aerei" ? "Tabellone dei voli" : "Scegli la stazione: vedi orari e partenze"}</p>
+    <div class="trSel">${T.st.map(([n, id], i) => `<button data-trst="${i}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("")}</div>
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
+  $("#trBack").onclick = () => trSel();
+  document.querySelectorAll("[data-trst]").forEach(b => b.onclick = () => { const st = T.st[+b.dataset.trst]; trPick(kind, kind === "battelli" ? st[0] + "|" + (st[1] || st[0]) : st[1]); });
+}
+function trPick(kind, id){ closeSheet(); if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=tr&t=" + kind + "&s=" + encodeURIComponent(id)); trGo(kind, id); }
+async function trGo(kind, id){
+  if (kind === "taxi") return taxiStart();
+  if (kind === "treni"){ const st = STZ.find(x => x.k === "treni"); if (st) openStation(st, "partenze"); return; }
+  if (kind === "aerei"){ const st = STZ.find(x => x.k === "aereo"); if (st) openStation(st, id === "arrivi" ? "arrivi" : "partenze"); return; }
+  if (kind === "bus"){ const st = STZ.find(x => x.k === "bus" && x.luogo === id); if (!st) return; if (id === "proma" || id === "mestre") openProma(st); else openStation(st, "partenze"); return; }
+  if (kind === "battelli"){
+    const [nome, cerca] = String(id || "").split("|");
+    try{ if (!FERMATE.length) await loadFermate(); }catch(e){}
+    const q = norm(cerca || nome), f = (FERMATE || []).find(x => norm(x.n).startsWith(q)) || (FERMATE || []).find(x => norm(x.n).includes(q));
+    if (!f) return toast("Non trovo la fermata " + nome);
+    try{ map.flyTo({ center: [f.lng, f.lat], zoom: 16, duration: 700 }); }catch(e){}
+    openFermata(f.n.replace(/\s*"[A-Z]"\s*$/, ""), f.lat, f.lng);
+  }
+}
+/* trasporto merci e traslochi: dopo aver toccato A e B, i due punti restano sulla mappa mentre si risponde nel riquadro */
+let SHIP_PINS = null;
+function shipPins(A, B){
+  shipPinsOff(); if (!A || typeof map === "undefined" || !map) return;
+  const pin = (ll, t) => { const el = document.createElement("div"); el.className = "pk2Pin " + t; el.textContent = t.toUpperCase(); return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([ll.lng, ll.lat]).addTo(map); };
+  SHIP_PINS = [pin(A, "a")]; if (B){ SHIP_PINS.push(pin(B, "b"));
+    try{ map.getSource("pk2l").setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[A.lng, A.lat], [B.lng, B.lat]] } }] });
+      map.fitBounds(new maplibregl.LngLatBounds([A.lng, A.lat], [A.lng, A.lat]).extend([B.lng, B.lat]), { padding: { top: 90, bottom: Math.round(innerHeight * 0.55), left: 50, right: 50 }, maxZoom: 17, duration: 500 }); }catch(e){} }
+}
+function shipPinsOff(){ if (SHIP_PINS){ SHIP_PINS.forEach(m => m.remove()); SHIP_PINS = null; try{ map.getSource("pk2l").setData({ type: "FeatureCollection", features: [] }); }catch(e){} } }

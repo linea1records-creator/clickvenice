@@ -6,7 +6,7 @@
 - Nella barra, fuori da Barketplace, al posto del tasto Barketplace c'è meBarca (la barca 3D dell'utente, three.js in vendor/; modelli dettagliati: Cofano MT con power lift, Tullio Abbate Ritmo Mare, Patana Studioplast, taxi Cantiere Vizianello (mbVizianello, catalogo: Taxi veneziano → Cantiere Vizianello), Yamaha F40/F70, Mercury 2 tempi).
 - Barche di partenza (chi non ha costruito la sua): Cofano MT 530 (Yamaha 40/70, predefinita) o Patana Studioplast; `STARTERS`/`starterBoat()` in app.js, personalizzazioni in ln_starter. Valori 0-100 (stabilità, velocità, consumo, guapparia) nella tabella `barche_valori`, li cambia tropss con l'RPC `barche_valori_set`; nel gioco la velocità della barca di partenza è in km/h.
 - /myclick è solo un rimando a ?modo=my (anche il service worker lo apre con index.html).
-- Dalle pagine senza mappa, ciò che serve la mappa torna a Naviga con parametri: ?modo=, ?azione=taxi|vai|amici.
+- Dalle pagine senza mappa, ciò che serve la mappa torna a Naviga con parametri: ?modo=, ?azione=taxi|vai|amici|merci (&tipo=)|tr (&t=battelli|bus|treni|taxi|aerei &s=stazione). Mezzi pubblici: `trSel()` (prima il tipo di mezzo, poi la stazione); trasporti e traslochi: A e B toccati sulla mappa, domande nel riquadro `#wz.onMap` sopra la mappa.
 - servizi.html, food.html, barketplace.html (e il rimando myclick.html) si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.
 - Il codice è unico (app.js, app.css); `window.CV_PAGE` dice quale app è; `CV_PAGES` in app.js elenca le sezioni con pagina propria.
 - Nuova pagina: aggiungerla a PAGINE in strumenti/pagine.py, a CV_PAGES in app.js e all'elenco delle pagine in sw.js (SHELL e navigazione).
