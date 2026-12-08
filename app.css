@@ -2656,3 +2656,12 @@ body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;
 
 /* tesori: solo nel videogioco (e per tropss mentre ne aggiunge uno) */
 body:not(.gm):not(.tesedit) .tesMk{display:none!important}
+
+/* meBarca: icona del Cofano MT rosso; le icone dei tasti non selezionati sono in bianco e nero */
+#tabs .mbTabIc{width:50px;height:26px;display:flex;align-items:center;justify-content:center;transition:transform .15s}
+#tabs .mbTabIc img{width:50px;height:auto;display:block}
+#tabs button:active .mbTabIc{transform:scale(.9)}
+#tabs button:not(.on) img, #tabs button:not(.on) svg, #tabs button:not(.on) .srvIc, #tabs button:not(.on) .foodIc{filter:grayscale(1)}
+#tabs button.mid:not(.on) .ring{filter:grayscale(1) drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+#tabs button.mid:not(.on) .ring img{filter:none}
+.mwc b .mwU{font-size:.62em;font-weight:600;margin-left:2px;opacity:.8}
