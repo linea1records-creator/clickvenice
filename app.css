@@ -2800,3 +2800,9 @@ body:not(.srvDark) #tabs button.on span{color:#111!important}
 #sheet #sheetIn.party .btn.ghost{background:rgba(255,255,255,.12)!important}
 #sheet #sheetIn.party a{color:#7af7ff}
 #tabs .srvRip{left:16.5px;top:15.7px}
+
+#v-ship .sv5 .svT.svPro{border-left:3px solid var(--cc)}
+#v-ship .sv5 .svT.svPro .svI svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#v-ship .sv5 .svLeg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:-2px 2px 7px;font-size:10.5px;color:var(--text-2)}
+#v-ship .sv5 .svLeg span{display:inline-flex;align-items:center;gap:4px} #v-ship .sv5 .svLeg i{width:8px;height:8px;border-radius:50%;background:var(--cc)}
+#v-ship .sv5 .svNone{font-size:12.5px;color:var(--text-2);margin:0 2px}

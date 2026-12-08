@@ -690,15 +690,17 @@ function paintSrv(){
     <section id="sv5Bento" class="svWrap" aria-label="Servizi disponibili">
       ${[["Mobilità &amp; Logistica", [["mezzi", "bus", "Mezzi pubblici", "Orari live &amp; fermate"], ["auto", "key", "Noleggio auto", "P.le Roma &amp; Aeroporto"], ["merci", "box", "Trasporto merci / Traslochi", "Logistica in laguna"], ["delivery", "bolt", "Delivery Express", "Consegne rapide in laguna", 1]]],
          ["Vivi la Città", [["card", "card", "Venice Card", "Sconti &amp; vantaggi"], ["feste", "party", "Feste e discoteche", "Nightlife &amp; eventi"], ["pesca", "fish", "Assistente pesca", "Maree &amp; regolamenti"]]],
-         ["Casa &amp; Esperti", [["pro", "tools", "Professionisti a Venezia", "Artigiani &amp; tecnici"], ["restauri", "brush", "Assistente restauri", "Supporto lavori e pratiche", 1]]],
+         ["Casa &amp; Esperti", [["restauri", "brush", "Assistente restauri", "Supporto lavori e pratiche", 1]]],
          ["Business", [["aziende", "brief", "ClickVenice per aziende", "Soluzioni B2B &amp; flotte"]]]].map(([t, L]) =>
         `<h3 class="svSec">${t}</h3><div class="svGrid">${L.map(([k, ic, n, d, so]) => `<button class="svT c-${k}${so ? " isSoon" : ""}" data-s="${k}"><i class="svI">${sv5(ic)}</i><b>${n}</b><small>${d}</small>${so ? `<em class="svSoon">COMING SOON</em>` : ""}</button>`).join("")}</div>`).join("")}
+      ${proSecHtml(MERCI)}
     </section>
     <div class="section-h rise" style="animation-delay:.34s"><h3>Le tue richieste</h3></div>`;
   $("#sv5Me").onclick = () => { haptic(); setMode("my"); };
   B_delay();
   const B = $("#sv5Bento");
   B.onclick = e => {
+    const pr = e.target.closest("[data-pro]"); if (pr){ haptic(); return srvPros(pr.dataset.pro); }   // professionisti della categoria, con i loro profili e i lavori
     const c = e.target.closest("[data-s]"); if (c && GO[c.dataset.s]){ haptic(); GO[c.dataset.s](); } };
   $("#sv5Theme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); $("#sv5Theme").setAttribute("aria-label", SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"); };
   $("#sv5Bell").onclick = () => { const r = $("#shipAdmin .req") || $("#shipMine"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); const q = $("#shipAdmin .req"); if (q && q.dataset.open !== "true") $("#sv5ReqBtn").click(); };
@@ -16595,3 +16597,18 @@ function mcRoundPaint(){
     const badge = b.querySelector("i"); b.innerHTML = html; if (badge) b.appendChild(badge); b.classList.toggle("ini", !!nm); b.setAttribute("aria-label", nm ? "MyClick · " + nm : "MyClick"); });
 }
 setInterval(() => { try{ mcRoundPaint(); }catch(e){} }, 1500); setTimeout(() => { try{ mcRoundPaint(); }catch(e){} }, 300);
+
+
+/* ---------- Servizi: ultima sezione "Professionisti di Venezia" con i servizi già attivi (almeno un professionista),
+   uniti ma con il colore della categoria in cui lavorano ---------- */
+const PRO_MCOL = { media: "#8e3fd6", trasporti: "#9a6a3f", casa: "#d9a21b", nautica: "#2b7bba", benessere: "#e0559a", famiglia: "#2e9e4f", eventi: "#e8892b" };
+function proSecHtml(MERCI){
+  const A = srvAtt(), on = Object.keys(SRV).filter(k => !(MERCI || []).includes(k) && A[k]);
+  const ord = SRV_MACRO.map(m => m.k); on.sort((a, b) => ord.indexOf(SRV[a].m) - ord.indexOf(SRV[b].m));
+  const tile = k => { const S = SRV[k], T = (typeof SRV_TXT !== "undefined" && SRV_TXT[k]) || [S.s, S.d.replace(/ · (guarda|ascolta) .*$/, "")], M = SRV_MACRO.find(m => m.k === S.m);
+    return `<button class="svT svPro" data-pro="${k}" style="--cc:${PRO_MCOL[S.m] || "#555"}"><i class="svI">${(SRV_IC[S.ic] ? `<svg viewBox="0 0 24 24" class="ic">${SRV_IC[S.ic]}</svg>` : sv5("tools"))}</i><b>${esc(T[0])}</b><small>${esc(M ? M.n : "")}</small></button>`; };
+  const leg = [...new Set(on.map(k => SRV[k].m))].map(m => { const M = SRV_MACRO.find(x => x.k === m); return M ? `<span style="--cc:${PRO_MCOL[m] || "#555"}"><i></i>${M.n}</span>` : ""; }).join("");
+  return `<h3 class="svSec">Professionisti di Venezia</h3>` + (on.length
+    ? `<div class="svLeg">${leg}</div><div class="svGrid">${on.map(tile).join("")}</div>`
+    : `<p class="svNone">I professionisti arrivano a breve: fai un lavoro a Venezia? Candidati da MyClick → Lavoro.</p>`);
+}
