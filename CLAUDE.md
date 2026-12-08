@@ -15,3 +15,7 @@
 
 ## Dati dell'utente sull'account
 - Barche, barca di partenza, avatar e impostazioni (chiavi `SYNC_KEYS` in app.js) si salvano anche sul server: tabella `utente_sync` (per clickname), RPC `utente_sync_get` / `utente_sync_set` con l'owner_token; solo per chi ha un account. Nuova impostazione da portare su altri telefoni: aggiungerla a `SYNC_KEYS`.
+
+## Velox
+- Collegamenti tra velox nella tabella `velox_link` (a<b, limite v, manuale); lettura `velox_links()`, modifica solo tropss con `velox_link_set` (dal popup del velox → "Collegamenti"). velox.json resta come riserva.
+- Misura a catena (`VXCH` in app.js): se A-B e B-C sono collegati si misura AB, BC e AC; un velox grigio (rotto) non misura ma la catena passa da lui (AC vale lo stesso).
