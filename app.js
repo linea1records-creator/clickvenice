@@ -668,7 +668,7 @@ function paintSrv(){
     taxi: () => taxiStart(),
     mezzi: () => trSel(),
     auto: carRent,
-    merci: () => sxScegli("Trasporto merci e traslochi", MERCI),
+    merci: () => merciPick(),
     delivery: () => toast("Delivery Express arriva presto"),
     card: sxConv,
     feste: () => openDiscos(),
@@ -16694,4 +16694,21 @@ function evIgForm(focus){
       const L = $("#eiL").value.trim(); if (img || L) await rpc("event_extra_set", { p_id: j.id, p_img: img, p_link: L || null });
       toast("Serata pubblicata 🪩"); eventsAt = 0; openDiscos((DISCO.find(x => x.n === pl) || {}).k);
     }catch(e){ $("#eiOk").disabled = false; toast("Connessione assente: riprova"); } };
+}
+
+/* Trasporto merci e traslochi: scelta della categoria a schede grandi, giovane e animata (niente prezzi) */
+const MERCI_UI = {
+  barca: { e: "🚤", c1: "#00c6ff", c2: "#0072ff", t: "In barca", x: "Bancali, attrezzature e forniture: arriva dove arriva l'acqua" },
+  facchino: { e: "🛋️", c1: "#ff9a3d", c2: "#ff4f6d", t: "Trasloco", x: "Mobili ed elettrodomestici, con i facchini fino al piano" },
+  fattorino: { e: "🛒", c1: "#34e89e", c2: "#0f9b6c", t: "A piedi", x: "Pacchi e commissioni veloci tra calli e ponti" } };
+function merciPick(){
+  const K = ["barca", "facchino", "fattorino"];
+  openSheet(`<div class="mpHead"><span class="mpBox">📦</span><h3>Trasporti &amp; traslochi</h3><p>Cosa spostiamo oggi? Scegli come 👇</p></div>
+    <div class="mpGrid">${K.map((k, i) => { const U = MERCI_UI[k], S = SRV[k];
+      return `<button class="mpCard" data-mp="${k}" style="--c1:${U.c1};--c2:${U.c2};animation-delay:${i * 0.08}s"><span class="mpE">${U.e}</span><span class="mpT"><b>${esc(U.t)}</b><small>${esc(S.s)}</small><i>${esc(U.x)}</i></span><span class="mpGo">›</span></button>`; }).join("")}</div>
+    <button class="mpMis" id="mpMis">✨ Hai un'esigenza su misura? <b>Scrivici</b></button>
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light mp");
+  document.querySelectorAll("[data-mp]").forEach(b => b.onclick = () => { haptic(); b.classList.add("go"); const S = SRV[b.dataset.mp];
+    setTimeout(() => { closeSheet(); setTimeout(() => S.ship ? shipStart(S.ship) : srvStart(b.dataset.mp), 120); }, 260); });
+  $("#mpMis").onclick = () => sxSuMisura();
 }
