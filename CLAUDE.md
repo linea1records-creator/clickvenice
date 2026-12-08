@@ -19,3 +19,6 @@
 ## Velox
 - Collegamenti tra velox nella tabella `velox_link` (a<b, limite v, manuale); lettura `velox_links()`, modifica solo tropss con `velox_link_set` (dal popup del velox → "Collegamenti"). velox.json resta come riserva.
 - Misura a catena (`VXCH` in app.js): se A-B e B-C sono collegati si misura AB, BC e AC; un velox grigio (rotto) non misura ma la catena passa da lui (AC vale lo stesso).
+
+## Limiti di velocità in laguna
+- `dati/velocita-laguna.png`: classi 7/11/14/20 km/h ricavate dalla mappa dell'ordinanza MAV 93/2007 (restoVenezia.it), georeferenziata (parametri in `VLAG` in app.js). `vlagWay()` dà a ogni canale il colore lungo cui passa per almeno metà del tracciato; centro storico e paesi delle isole (ZTL_AREAS) e i rii restano con le regole del Comune (`wayKmh`).

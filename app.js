@@ -4032,19 +4032,53 @@ function nearKmh(la, lo){
   if (nb && G.adj[nb.n].length){ let v = 0; G.adj[nb.n].forEach(e => { if (e[1] > 0 && e[4] > 0) v = Math.max(v, 30 * e[4] / e[1]); }); if (v > 0) return Math.max(5, Math.min(20, v)); }
   return wayKmh("", la, lo, true);
 }
+/* limiti in laguna dalla mappa dell'ordinanza del Magistrato alle Acque n. 93/2007 (mappa di restoVenezia.it):
+   immagine georeferenziata con le classi 7, 11, 14, 20 km/h; ogni canale prende il limite del colore lungo cui passa.
+   In centro storico e nei rii di Murano, Burano e Lido restano le regole del Comune. */
+const VLAG = { x0: 518, y0: 0, p: [1632.3229974816943, 2041.0797732242195, -123501.20373700307, 58709.671987084825], W: 0, H: 0, c: null };
+function loadSpeedMap(){
+  return new Promise(res => { const im = new Image(); im.onload = () => { try{
+      const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, K = new Uint8Array(c.width * c.height);
+      const pal = { "222,115,251": 7, "145,28,192": 11, "251,170,5": 14, "229,32,31": 20 };
+      for (let i = 0; i < K.length; i++){ if (d[i * 4 + 3] < 200) continue; K[i] = pal[d[i * 4] + "," + d[i * 4 + 1] + "," + d[i * 4 + 2]] || 0; }
+      VLAG.W = c.width; VLAG.H = c.height; VLAG.c = K; }catch(e){} res(); }; im.onerror = () => res(); im.src = "dati/velocita-laguna.png"; setTimeout(res, 8000); });
+}
+function vlagAt(la, lo, r){
+  if (!VLAG.c) return 0; const p = VLAG.p, Y = -Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * 180 / Math.PI;
+  const x = Math.round(p[0] * lo - p[1] * Y + p[2] - VLAG.x0), y = Math.round(p[1] * lo + p[0] * Y + p[3] - VLAG.y0);
+  let best = 0, bd = 1e9;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++){ const X = x + dx, Yy = y + dy; if (X < 0 || Yy < 0 || X >= VLAG.W || Yy >= VLAG.H) continue;
+    const k = VLAG.c[Yy * VLAG.W + X]; if (!k) continue; const dd = dx * dx + dy * dy; if (dd < bd){ bd = dd; best = k; } }
+  return best;
+}
+// limite di un canale (punti in micro-gradi): il colore che si trova lungo la maggior parte del tracciato, se lo segue per almeno metà
+function vlagWay(nm, fl){
+  if (!VLAG.c || /^(rio|riello|ramo|bacino orseolo|canal grande|canale di cannaregio)\b/i.test(nm || "")) return 0;
+  const inBox = (la, lo, a) => la > a[0] && la < a[1] && lo > a[2] && lo < a[3];
+  let L = 0; for (let p = 2; p < fl.length; p += 2) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, fl[p] / 1e6, fl[p + 1] / 1e6);
+  const n = Math.max(3, Math.min(40, Math.round(L / 60))), cnt = {}; let hit = 0, tot = 0, acc = 0, k = 2, seg = 0;
+  for (let i = 0; i < n; i++){ const want = L * (i + 0.5) / n;
+    while (k < fl.length - 1 && acc + (seg = hav(fl[k - 2] / 1e6, fl[k - 1] / 1e6, fl[k] / 1e6, fl[k + 1] / 1e6)) < want){ acc += seg; k += 2; }
+    const t = seg ? Math.max(0, Math.min(1, (want - acc) / seg)) : 0, la = (fl[k - 2] + (fl[k] - fl[k - 2]) * t) / 1e6, lo = (fl[k - 1] + (fl[k + 1] - fl[k - 1]) * t) / 1e6;
+    if (ZTL_AREAS.some(a => inBox(la, lo, a))) continue;   // centro storico e paesi delle isole: regole del Comune
+    tot++; const c = vlagAt(la, lo, 4); if (c){ hit++; cnt[c] = (cnt[c] || 0) + 1; } }
+  if (!tot || hit < tot * 0.5) return 0;
+  let bk = 0, bc = 0; Object.entries(cnt).forEach(([c, v]) => { if (v > bc){ bc = v; bk = +c; } }); return bk;
+}
 function loadGraph(){
   if (G.ready) return G.ready;
   try{ buildFondoGrid(); }catch(e){}   // serve anche al calcolo delle rotte: niente scorciatoie sulle secche
   // il navigatore è per tutti: solo i canali veri (OpenStreetMap) e i passaggi verificati.
   // I tragitti GPS del lavoro e quelli registrati servono solo all'app San Marco Boat, qui non entrano nel calcolo.
-  G.ready = Promise.all([loadCanals()]).then(([pack]) => { const work = null, tracks = null;
+  G.ready = Promise.all([loadCanals(), loadSpeedMap()]).then(([pack]) => { const work = null, tracks = null;
     // 1) rete dei canali (OpenStreetMap)
     if (pack){
       G.names = pack.n.slice(); const idx = new Map(), UNNAMED = [];
       // un canale con un nome ha un limite solo, lungo tutto il canale: quello della zona dove passa per più metri
       const acc = new Map();
       pack.w.forEach(w => { const nm = pack.n[w[0]] || "", fl = w[2]; if (!nm) return; let L = 0; for (let p = 2; p < fl.length; p += 2) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, fl[p] / 1e6, fl[p + 1] / 1e6);
-        const mid = fl.length >> 2 << 1, k = wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, false), m = acc.get(nm) || new Map(); m.set(k, (m.get(k) || 0) + L + 1); acc.set(nm, m); });
+        const mid = fl.length >> 2 << 1, k = vlagWay(nm, fl) || wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, false), m = acc.get(nm) || new Map(); m.set(k, (m.get(k) || 0) + L + 1); acc.set(nm, m); });
       const NAME_K = new Map(); acc.forEach((m, nm) => { let bk = 11, bl = -1; m.forEach((l, k) => { if (l > bl){ bl = l; bk = k; } }); NAME_K.set(nm, bk); });
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
@@ -4058,7 +4092,7 @@ function loadGraph(){
           if (la > 45.424 && la < 45.450 && lo > 12.305 && lo < 12.368) city = true;
           if (p) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, la, lo); }
         const lag = !nm && L >= 400, mid = fl.length >> 2 << 1;
-        const f = 30 / (nm ? NAME_K.get(nm) : wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag));   // costo = tempo: 1 = 30 km/h
+        const f = 30 / (nm ? NAME_K.get(nm) : (lag && vlagWay("", fl)) || wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, lag));   // costo = tempo: 1 = 30 km/h
         let prev = -1; const wn = [];
         for (let p = 0; p < fl.length; p += 2){
           const k = fl[p] + "," + fl[p + 1]; let n = idx.get(k);
