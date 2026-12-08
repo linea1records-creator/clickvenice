@@ -2552,50 +2552,50 @@ body.fishOn #tabs,body.fishOn #miniW{visibility:hidden}
 /* meBarca: nero, stile corsa */
 #v-mybarca{background:#000;color:#f4f5f7}
 #mbScroll{padding:14px 16px calc(110px + env(safe-area-inset-bottom));min-height:100%;box-sizing:border-box;background:
-  radial-gradient(90% 45% at 50% 34%,rgba(255,40,0,.13),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000}
+  radial-gradient(90% 45% at 50% 34%,rgba(43,123,186,.13),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000}
 .mbHead{display:flex;align-items:center;gap:12px}
 .mbHead h2{margin:4px 0 0;font-size:34px;font-weight:900;font-style:italic;letter-spacing:-.02em;color:#fff;text-transform:uppercase;line-height:1}
-.mbHead h2 i{font-style:italic;color:#ff2a00;text-transform:none;margin-right:2px}
-.mbStripes{display:flex;gap:5px;flex:1;transform:skewX(-25deg);margin-top:6px} .mbStripes b{height:8px;flex:1;background:#ff2a00} .mbStripes b:nth-child(2){background:#fff} .mbStripes b:nth-child(3){background:#ff2a00;flex:.4}
+.mbHead h2 i{font-style:italic;color:#2b7bba;text-transform:none;margin-right:2px}
+.mbStripes{display:flex;gap:5px;flex:1;transform:skewX(-25deg);margin-top:6px} .mbStripes b{height:8px;flex:1;background:#2b7bba} .mbStripes b:nth-child(2){background:#fff} .mbStripes b:nth-child(3){background:#2b7bba;flex:.4}
 #mbStage{position:relative;height:min(52vh,420px);margin:4px -16px 0}
 #mbCv{width:100%;height:100%;display:block;touch-action:none}
 #mbWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-weight:700}
 #mbWait.hidden{display:none}
 #mbInfo{text-align:center;display:flex;flex-direction:column;gap:3px;align-items:center;margin-top:-6px}
-#mbInfo b{font-size:24px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.01em} #mbInfo span{color:#ff5a36;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em} #mbInfo small{color:#8b8b8b;font-size:13px;font-weight:700}
-#mbInfo .btn{margin-top:12px;width:auto;padding:12px 22px;background:#ff2a00;color:#fff;border:0;transform:skewX(-10deg);border-radius:6px;font-style:italic;font-weight:900;text-transform:uppercase}
+#mbInfo b{font-size:24px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.01em} #mbInfo span{color:#5bc0eb;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em} #mbInfo small{color:#8b8b8b;font-size:13px;font-weight:700}
+#mbInfo .btn{margin-top:12px;width:auto;padding:12px 22px;background:#2b7bba;color:#fff;border:0;transform:skewX(-10deg);border-radius:6px;font-style:italic;font-weight:900;text-transform:uppercase}
 .mbBtns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
-.mbB{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-radius:6px;border:0;background:linear-gradient(135deg,#ff2a00,#b31600);color:#fff;font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:14px;letter-spacing:.02em;transform:skewX(-8deg);box-shadow:0 10px 26px -12px rgba(255,42,0,.8)}
+.mbB{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-radius:6px;border:0;background:linear-gradient(135deg,#2b7bba,#1d4e89);color:#fff;font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:14px;letter-spacing:.02em;transform:skewX(-8deg);box-shadow:0 10px 26px -12px rgba(43,123,186,.8)}
 .mbB:nth-child(2){background:linear-gradient(135deg,#1c1d20,#0c0c0d);border:1px solid #2a2b2f;box-shadow:none}
 .mbB > *{transform:skewX(8deg)} .mbB:active{filter:brightness(1.15)}
-#mbMine h4{margin:22px 0 8px;color:#ff5a36;font-size:12px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em}
+#mbMine h4{margin:22px 0 8px;color:#5bc0eb;font-size:12px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em}
 .mbList{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .mbList button{flex:none;width:120px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:6px;border:1px solid #222;background:#0e0e10;color:#fff;font:inherit;font-size:12.5px;font-weight:800}
-.mbList button.on{border-color:#ff2a00} .mbList svg{width:100%;height:auto}
+.mbList button.on{border-color:#2b7bba} .mbList svg{width:100%;height:auto}
 /* Personalizza: barca a schermo intero e pannelli a comparsa */
 #mbEdBar{display:none}
-#v-mybarca.edit #mbStage{position:fixed;inset:0;z-index:5200;margin:0;height:auto;background:radial-gradient(80% 50% at 50% 40%,#1a0a06,#000 70%)}
+#v-mybarca.edit #mbStage{position:fixed;inset:0;z-index:5200;margin:0;height:auto;background:radial-gradient(80% 50% at 50% 40%,#06121f,#000 70%)}
 #v-mybarca.edit #mbEdBar{display:flex;position:absolute;left:0;right:0;top:calc(10px + var(--safe-t));gap:8px;align-items:center;padding:0 12px;z-index:2}
 #mbEdBar button{border:0;border-radius:6px;padding:9px 13px;font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:13px;background:#1c1d20;color:#fff}
-#mbEdX{background:#ff2a00!important}
+#mbEdX{background:#2b7bba!important}
 #mbEdHint{flex:1;color:#aaa;font-size:12.5px;font-weight:700;text-align:center}
 body.mbEditing #dock{visibility:hidden}
 #mbPanel{position:absolute;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));max-height:52vh;overflow-y:auto;z-index:3;background:rgba(14,14,16,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid #2a2b2f;border-top:3px solid #ff2a00;border-radius:12px;padding:10px 12px 14px;color:#fff;animation:mbUp .22s ease}
+  border:1px solid #2a2b2f;border-top:3px solid #2b7bba;border-radius:12px;padding:10px 12px 14px;color:#fff;animation:mbUp .22s ease}
 #mbPanel.hidden{display:none} @keyframes mbUp{from{transform:translateY(20px);opacity:0}}
 .mbPH{display:flex;align-items:center;gap:8px;margin:-10px -12px 8px;padding:10px 12px 6px;position:sticky;top:-10px;background:rgba(14,14,16,.98);z-index:2} .mbPH b{flex:1;font-size:16px;font-weight:900;font-style:italic;text-transform:uppercase}
 .mbPB,.mbPX{border:0;background:#1c1d20;color:#fff;width:34px;height:34px;border-radius:8px;font-size:18px;font-weight:800}
 .mbPG{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .mbPG button{display:grid;grid-template-columns:26px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;padding:8px;border-radius:8px;border:1px solid #26272b;background:#141416;color:#fff;font:inherit;font-size:12.5px;font-weight:800}
-.mbPG i{grid-row:1/3;width:26px;height:26px;border-radius:50%;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:#ff5a36}
+.mbPG i{grid-row:1/3;width:26px;height:26px;border-radius:50%;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:#5bc0eb}
 .mbPG small{color:#888;font-size:11px;font-weight:700}
 .mbPL{margin-top:10px;width:100%;border:1px dashed #333;background:none;color:#bbb;padding:10px;border-radius:8px;font:inherit;font-weight:800;font-size:13px}
 .mbPC{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 .mbPC button{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid transparent;background:none;color:#bbb;font:inherit;font-size:10px;padding:4px 2px;border-radius:8px}
-.mbPC i{width:34px;height:34px;border-radius:50%;border:2px solid #333} .mbPC button.on{border-color:#ff2a00;color:#fff} .mbPC span{line-height:1.1;text-align:center}
+.mbPC i{width:34px;height:34px;border-radius:50%;border:2px solid #333} .mbPC button.on{border-color:#2b7bba;color:#fff} .mbPC span{line-height:1.1;text-align:center}
 .mbPO{display:flex;flex-wrap:wrap;gap:7px} .mbPO button{border:1px solid #2a2b2f;background:#141416;color:#ddd;border-radius:6px;padding:9px 12px;font:inherit;font-weight:800;font-size:13px}
-.mbPO button.on{background:#ff2a00;border-color:#ff2a00;color:#fff}
-#mbPanel h5{margin:12px 0 6px;color:#ff5a36;font-size:11px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em}
+.mbPO button.on{background:#2b7bba;border-color:#2b7bba;color:#fff}
+#mbPanel h5{margin:12px 0 6px;color:#5bc0eb;font-size:11px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em}
 .mbPF{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:800;font-size:13px;color:#ccc} .mbPF input[type=color]{width:44px;height:32px;border:0;background:none;padding:0}
 .mbPF input[type=number]{width:80px;height:34px;border-radius:6px;border:1px solid #333;background:#141416;color:#fff;font:inherit;padding:0 8px}
 .mbPN{color:#888;font-size:12px;margin:10px 0 0} .mbPW{color:#888;padding:10px 0}
@@ -2611,21 +2611,21 @@ body.mbEditing #dock{visibility:hidden}
 
 .mbB.mbB2{padding:11px 8px;font-size:12.5px;background:#0e0e10!important;border:1px solid #2a2b2f!important;box-shadow:none!important}
 /* costruttore della barca in stile racing (come meBarca) */
-#bb.racing{background:radial-gradient(90% 45% at 50% 20%,rgba(255,40,0,.14),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000;font-family:inherit}
-#bb.racing .bbTop{position:relative} #bb.racing .bbTop::after{content:"";position:absolute;left:16px;right:16px;bottom:-2px;height:4px;background:linear-gradient(90deg,#ff2a00 0 40%,transparent 40% 42%,#fff 42% 70%,transparent 70% 72%,#ff2a00 72%);transform:skewX(-25deg);opacity:.9}
+#bb.racing{background:radial-gradient(90% 45% at 50% 20%,rgba(43,123,186,.14),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),#000;font-family:inherit}
+#bb.racing .bbTop{position:relative} #bb.racing .bbTop::after{content:"";position:absolute;left:16px;right:16px;bottom:-2px;height:4px;background:linear-gradient(90deg,#2b7bba 0 40%,transparent 40% 42%,#fff 42% 70%,transparent 70% 72%,#2b7bba 72%);transform:skewX(-25deg);opacity:.9}
 #bb.racing h2{font-style:italic;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
-#bb.racing h4{color:#ff5a36;font-style:italic;font-weight:900}
-#bb.racing .bbDots i.on{background:#ff2a00} #bb.racing .bbDots i.ok{background:#6b1a0c}
-#bb.racing .bbPrev,#bb.racing .bbHero{background:radial-gradient(120% 100% at 50% 0%,#1a0a06,#000);border:1px solid #2a1208;border-radius:10px}
-#bb.racing .bbNext{background:linear-gradient(135deg,#ff2a00,#b31600);border-radius:6px;transform:skewX(-8deg);font-style:italic;font-weight:900;text-transform:uppercase;box-shadow:0 12px 28px -12px rgba(255,42,0,.85)}
+#bb.racing h4{color:#5bc0eb;font-style:italic;font-weight:900}
+#bb.racing .bbDots i.on{background:#2b7bba} #bb.racing .bbDots i.ok{background:#13294b}
+#bb.racing .bbPrev,#bb.racing .bbHero{background:radial-gradient(120% 100% at 50% 0%,#06121f,#000);border:1px solid #0b2545;border-radius:10px}
+#bb.racing .bbNext{background:linear-gradient(135deg,#2b7bba,#1d4e89);border-radius:6px;transform:skewX(-8deg);font-style:italic;font-weight:900;text-transform:uppercase;box-shadow:0 12px 28px -12px rgba(43,123,186,.85)}
 #bb.racing .bbNext:disabled{background:#1c1d20;box-shadow:none}
 #bb.racing .bbCats button,#bb.racing .bbRes button,#bb.racing .bbSum div,#bb.racing .bbIn input,#bb.racing .bbSeg,#bb.racing .bbCalc{border-radius:8px;background:#0e0e10;border-color:#26272b}
-#bb.racing .bbCats button.on,#bb.racing .bbCols.named button.on{border-color:#ff2a00;background:#2a0c05}
-#bb.racing .bbChips button{border-radius:6px;background:#0e0e10} #bb.racing .bbChips button.on{background:#ff2a00;border-color:#ff2a00}
-#bb.racing .bbSearch{border-color:#ff2a00;border-radius:8px;background:#0e0e10}
-#bb.racing .bbParts button.on{border-color:#ff2a00;background:#2a0c05}
-#bb.racing .bbIn input:focus{border-color:#ff2a00}
-#bb.racing .bbSkip{color:#ff5a36;font-style:italic;text-transform:uppercase;font-weight:900}
+#bb.racing .bbCats button.on,#bb.racing .bbCols.named button.on{border-color:#2b7bba;background:#071a2e}
+#bb.racing .bbChips button{border-radius:6px;background:#0e0e10} #bb.racing .bbChips button.on{background:#2b7bba;border-color:#2b7bba}
+#bb.racing .bbSearch{border-color:#2b7bba;border-radius:8px;background:#0e0e10}
+#bb.racing .bbParts button.on{border-color:#2b7bba;background:#071a2e}
+#bb.racing .bbIn input:focus{border-color:#2b7bba}
+#bb.racing .bbSkip{color:#5bc0eb;font-style:italic;text-transform:uppercase;font-weight:900}
 
 /* meBarca: la barchetta del tasto è rossa come la pagina (anche quando il tasto non è scelto); le onde restano come prima */
 #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;opacity:1!important}
@@ -2634,10 +2634,10 @@ body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;
 
 /* meBarca: barche di partenza e valori */
 .mbStarter{display:flex;gap:8px;margin-top:12px;justify-content:center;flex-wrap:wrap} .mbStarter button{border:1px solid #2a2b2f;background:#0e0e10;color:#ddd;border-radius:6px;padding:9px 14px;font:inherit;font-weight:900;font-style:italic;text-transform:uppercase;font-size:12.5px;transform:skewX(-8deg)}
-.mbStarter button.on{background:#ff2a00;border-color:#ff2a00;color:#fff}
+.mbStarter button.on{background:#2b7bba;border-color:#2b7bba;color:#fff}
 .mbStats{width:100%;max-width:360px;margin:14px auto 0;display:flex;flex-direction:column;gap:7px}
 .mbSt{display:grid;grid-template-columns:84px 1fr 30px;align-items:center;gap:8px;font-size:12px;font-weight:900;font-style:italic;text-transform:uppercase;color:#bbb}
-.mbSt i{height:9px;background:#1a1b1e;border-radius:2px;overflow:hidden;transform:skewX(-20deg)} .mbSt i b{display:block;height:100%;background:linear-gradient(90deg,#b31600,#ff2a00,#ffb199)}
+.mbSt i{height:9px;background:#1a1b1e;border-radius:2px;overflow:hidden;transform:skewX(-20deg)} .mbSt i b{display:block;height:100%;background:linear-gradient(90deg,#1d4e89,#2b7bba,#bfe6f7)}
 .mbSt em{font-style:normal;color:#fff;text-align:right}
 
 .prTit .prSub{display:block;font-style:normal;font-weight:800;font-size:14px;opacity:.85;margin-top:-2px}
@@ -2657,11 +2657,9 @@ body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;
 /* tesori: solo nel videogioco (e per tropss mentre ne aggiunge uno) */
 body:not(.gm):not(.tesedit) .tesMk{display:none!important}
 
-/* meBarca: icona del Cofano MT rosso; le icone dei tasti non selezionati sono in bianco e nero */
-#tabs .mbTabIc{width:50px;height:26px;display:flex;align-items:center;justify-content:center;transition:transform .15s}
-#tabs .mbTabIc img{width:50px;height:auto;display:block}
-#tabs button:active .mbTabIc{transform:scale(.9)}
+/* le icone dei tasti non selezionati sono in bianco e nero */
 #tabs button:not(.on) img, #tabs button:not(.on) svg, #tabs button:not(.on) .srvIc, #tabs button:not(.on) .foodIc{filter:grayscale(1)}
 #tabs button.mid:not(.on) .ring{filter:grayscale(1) drop-shadow(0 3px 6px rgba(0,0,0,.35))}
 #tabs button.mid:not(.on) .ring img{filter:none}
 .mwc b .mwU{font-size:.62em;font-weight:600;margin-left:2px;opacity:.8}
+:root{--c-mybarca:#2b7bba;--c-shop:#2b7bba}

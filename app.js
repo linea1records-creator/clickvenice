@@ -388,8 +388,7 @@ function buildDial(){
     ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><img class="srvHand" src="srv-hand.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
-    : x.k === "mybarca" ? `<button role="tab" data-pm="mybarca"><i class="mbTabIc" aria-hidden="true"><img src="mebarca-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`   // il Cofano MT in 3D, rosso
-    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${x.k === "mybarca" ? TAB_IC.shop.replace(/#1d4e89/g, "#ff2a00").replace(/#0b2545/g, "#7a1200").replace(/fill="#2b7bba"/g, 'fill="#c41a00"').replace(/stroke="#5bc0eb"/g, 'stroke="#ffd2c7"') : TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
+    : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${x.k === "mybarca" ? TAB_IC.shop : TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
 }
 /* barra in basso: la pillola segue il tasto attivo con una molla, si allunga mentre corre e sparisce su Naviga */
 let tabPillX = null;
@@ -15147,7 +15146,7 @@ async function mbStart(b){
     const fill = new T.DirectionalLight(0x9fc8ff, 0.6); fill.position.set(-6, 3, -4); MB.scene.add(fill);
     const water = new T.Mesh(new T.CircleGeometry(9, 64), new T.MeshStandardMaterial({ color: 0x18c6c0, transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; MB.scene.add(water); MB.water = water;
-    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0xff2a00, transparent: true, opacity: 0.7 })); ring.position.z = 0.01; water.add(ring);
+    const ring = new T.Mesh(new T.RingGeometry(8.6, 9, 64), new T.MeshBasicMaterial({ color: 0x2b7bba, transparent: true, opacity: 0.7 })); ring.position.z = 0.01; water.add(ring);
   }
   const key = JSON.stringify(b) + JSON.stringify(typeof avGet === "function" ? avGet() : {});
   if (key !== MB.key){ if (MB.boat){ MB.scene.remove(MB.boat); MB.boat.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
