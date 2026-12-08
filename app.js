@@ -4602,7 +4602,9 @@ function edgeSecca(u, e){
 /* rive pubbliche per la sosta a tempo del diporto (ordinanza 375/2014): non si vedono sulla mappa,
    ma se una è vicina alla destinazione la rotta in barca o in taxi finisce lì */
 let RIVE = [];
-fetch("rive-diporto.json", { cache: "no-cache" }).then(r => r.json()).then(j => { RIVE = (j.rive || []).filter(x => x[4] && x[5]).map(x => ({ id: x[0], n: x[3], rio: x[1], lat: x[4], lng: x[5] })); drawRive(); }).catch(() => {});
+fetch("rive-diporto.json", { cache: "no-cache" }).then(r => r.json()).then(j => { RIVE = (j.rive || []).filter(x => x[4] && x[5]).map(x => ({ id: x[0], n: x[3], rio: x[1], lat: x[4], lng: x[5] })).concat(RIVE.filter(r => r.u)); drawRive(); }).catch(() => {});
+// rive pubbliche segnalate da Trops: si aggiungono a quelle del Comune e valgono come punto di arrivo in barca
+function rivaSeg(){ RIVE = RIVE.filter(r => !r.u).concat((SEG_PUB || []).filter(s => s.tipo === "riva").map(s => ({ id: "s" + s.id, u: s.id, n: (s.nota || "Riva pubblica").split(" · ")[0], lat: s.lat, lng: s.lng }))); try{ drawRive(); }catch(e){} }
 // sulla mappa solo se accese nelle impostazioni (spente di default)
 function drawRive(){
   if (!map || !map.isStyleLoaded || !RIVE.length) return;
@@ -10319,7 +10321,7 @@ function scheiWalk(p){
 
 /* ---------- Segnalazioni con foto ---------- */
 const SEG_T = { canale: ["⛔", "Canale bloccato"], lavori: ["🚧", "Lavori in corso"], fontanella: ["🚰", "Fontanella funzionante"], bagno: ["🚻", "Bagno pubblico aperto"], bar: ["🍹", "Affluenza bar"],
-  bricola_manca: ["🪵", "Bricola mancante"], bricola_rotta: ["⚠️", "Bricola rotta"], ostacolo: ["🕸️", "Oggetto in acqua"], benzinaio: ["⛽", "Benzinaio"], velox: ["📸", "Velox"], chiuso: ["🚫", "Passaggio chiuso"] };
+  bricola_manca: ["🪵", "Bricola mancante"], bricola_rotta: ["⚠️", "Bricola rotta"], ostacolo: ["🕸️", "Oggetto in acqua"], benzinaio: ["⛽", "Benzinaio"], velox: ["📸", "Velox"], chiuso: ["🚫", "Passaggio chiuso"], riva: ["⚓", "Riva pubblica"] };
 const LAG_T = ["chiuso", "bricola_manca", "bricola_rotta", "ostacolo", "benzinaio", "velox"];
 const LAG_CHIUSO = ["Non sbocca nell'altro canale", "Ponte troppo basso", "Chiuso da pali o catena", "Barene, non si passa", "Altro"];   // segnalazioni in laguna: foto facoltativa
 const LAG_OST = ["Rete da pesca", "Tronco", "Relitto", "Boa staccata", "Palo sommerso", "Altro"];
@@ -10373,8 +10375,9 @@ async function segLoadPublic(){
   try{ BRIC = BRIC.filter(b => !b.u).concat(BRIC_U); drawBricole(); drawBric3d(); }catch(e){}
   try{ drawFuel(); }catch(e){}
   try{ veloxSeg(); drawVelox(); }catch(e){}
+  try{ rivaSeg(); }catch(e){}
   try{ chiusiBuild(); }catch(e){}
-  L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox"].includes(s.tipo)) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
+  L.forEach(s => { const t = SEG_T[s.tipo]; if (["bricola_manca", "benzinaio", "velox"].includes(s.tipo) || (s.tipo === "riva" && !isTropss())) return; if (!t || (typeof isHidden === "function" && isHidden("segnal", "id=" + s.id))) return; const el = document.createElement("div"); el.className = "segMk"; el.textContent = t[0]; el.title = t[1];
     el.onclick = ev => { ev.stopPropagation(); if (HIDEMODE) return hideAsk("segnal", "id=" + s.id, SEG_T[s.tipo][1]); segOpen(s); };
     SEG_MK.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s.lng, s.lat]).addTo(map)); });
 }
@@ -10382,7 +10385,7 @@ async function segOpen(s){
   const t = SEG_T[s.tipo];
   openSheet(`<h3>${t[0]} ${esc(t[1])}</h3><div class="tsub" style="text-align:left">${LAG_T.includes(s.tipo) ? "Segnalata" : "Verificata da Trops"} · ${agoTxt(s.quando)}${s.nota ? " · " + esc(s.nota) : ""}</div>
     ${s.nota ? "" : ""}<div class="segimg${s.foto === false ? " hidden" : ""}" id="segImg">Carico la foto…</div>
-    ${LAG_T.includes(s.tipo) && PROFILE ? `<button class="btn ghost" id="segVia" style="margin-bottom:8px">${s.tipo === "bricola_rotta" ? "✓ È stata sistemata" : s.tipo === "chiuso" ? "✓ Adesso si passa" : "✓ Non c'è più"}</button>` : ""}
+    ${(LAG_T.includes(s.tipo) || (s.tipo === "riva" && isTropss())) && PROFILE ? `<button class="btn ghost" id="segVia" style="margin-bottom:8px">${s.tipo === "bricola_rotta" ? "✓ È stata sistemata" : s.tipo === "chiuso" ? "✓ Adesso si passa" : "✓ Non c'è più"}</button>` : ""}
     <button class="btn" id="segGoto"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`);
   $("#segGoto").onclick = () => { closeSheet(); setMode("nautica"); openPlan({ name: t[1], lat: s.lat, lng: s.lng }); };
   if ($("#segVia")) $("#segVia").onclick = () => segVia(s.id);
@@ -14159,13 +14162,14 @@ function lagForm(lat, lng, tipo0){
   const paint = () => {
     const sub = F.tipo === "ostacolo" ? LAG_OST : F.tipo === "bricola_rotta" ? LAG_BRIC : F.tipo === "chiuso" ? LAG_CHIUSO : null;
     openSheet(`<h3>⚠️ Segnala in laguna</h3><p class="muted" style="margin-top:-4px">${isTropss() ? "Va subito sulla mappa per tutti." : "Quando Trops la verifica va sulla mappa per tutti e ricevi +30 schei."}</p>
-      <div class="lagT">${LAG_T.map(k => `<button data-lt="${k}" class="${F.tipo === k ? "on" : ""}"><span>${SEG_T[k][0]}</span>${SEG_T[k][1]}</button>`).join("")}</div>
+      <div class="lagT">${(isTropss() ? LAG_T.concat("riva") : LAG_T).map(k => `<button data-lt="${k}" class="${F.tipo === k ? "on" : ""}"><span>${SEG_T[k][0]}</span>${SEG_T[k][1]}</button>`).join("")}</div>
       ${F.tipo === "chiuso" ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">Metti il punto proprio dove non si passa (sul ponte o dove il canale finisce): il navigatore non ci farà più passare nessuno.</p>` : ""}
       ${sub ? `<h4 class="lagH">${F.tipo === "ostacolo" ? "Cos'è?" : F.tipo === "chiuso" ? "Perché è chiuso?" : "Com'è?"}</h4><div class="segcats">${sub.map(x => `<button data-lsub="${esc(x)}" class="${F.sub === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
       ${F.tipo === "benzinaio" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Nome (es. Distributore Sacca Fisola)" value="${esc(F.nome || "")}"></div>
         <div class="segcats"><button data-lterra="0" class="${!F.terra ? "on" : ""}">Si fa dalla barca</button><button data-lterra="1" class="${F.terra ? "on" : ""}">A terra, con la tanica</button></div>
         <p class="muted" style="font-size:12.5px">Il prezzo lo mettiamo solo se lo riconosciamo dai dati del Ministero.</p>` : ""}
       ${F.tipo === "velox" ? `<div class="field" style="margin-top:10px"><input id="lagNome" maxlength="60" placeholder="Dove (es. Canale della Giudecca)" value="${esc(F.nome || "")}"></div>` : ""}
+      ${F.tipo === "riva" ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">Metti il punto sulla riva dove si può attraccare: il navigatore la usa come arrivo in barca per i posti lì vicino.</p><div class="field" style="margin-top:8px"><input id="lagNome" maxlength="60" placeholder="Nome (es. Riva de Biasio)" value="${esc(F.nome || "")}"></div>` : ""}
       ${F.tipo ? `<label class="photoPick${F.foto ? " has" : ""}" id="lagPh" style="margin-top:10px;${F.foto ? `background-image:url('${F.foto}')` : ""}"><span>📷 ${F.foto ? "Cambia foto" : "Foto (facoltativa)"}</span><input type="file" accept="image/*" id="lagFile" hidden></label>
         <div class="field" style="margin-top:10px"><input id="lagNota" maxlength="120" placeholder="Nota (facoltativa)" value="${esc(F.nota || "")}"></div>` : ""}
       <button class="btn" id="lagGo" ${F.tipo && (!["ostacolo", "bricola_rotta", "chiuso"].includes(F.tipo) || F.sub) && (F.tipo !== "benzinaio" || (F.nome || "").trim()) ? "" : "disabled"}>Invia</button>
@@ -14180,7 +14184,7 @@ function lagForm(lat, lng, tipo0){
     $("#lagX").onclick = () => { segTmpClear(); closeSheet(); };
     $("#lagGo").onclick = async () => { keep(); const b = $("#lagGo"); b.disabled = true; b.textContent = "Invio…";
       const nota = F.tipo === "benzinaio" ? [F.nome.trim(), F.terra ? "a terra" : "", F.nota].filter(Boolean).join(" · ")
-        : F.tipo === "velox" ? [F.nome, F.nota].filter(Boolean).join(" · ") : [F.sub, F.nota].filter(Boolean).join(" · ");
+        : F.tipo === "velox" || F.tipo === "riva" ? [F.nome, F.nota].filter(Boolean).join(" · ") : [F.sub, F.nota].filter(Boolean).join(" · ");
       try{ const j = await rpc("seg_send", { p_tipo: F.tipo, p_lat: F.lat, p_lng: F.lng, p_foto: F.foto, p_nota: nota || null });
         if (!j || j.errore){ b.disabled = false; b.textContent = "Invia";
           return toast(j && j.errore === "troppe" ? "Hai già 5 segnalazioni in attesa: aspetta che vengano verificate." : j && j.errore === "fuori_zona" ? "Il punto è fuori dalla laguna." : "Non inviata, riprova."); }

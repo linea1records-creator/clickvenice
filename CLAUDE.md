@@ -38,3 +38,6 @@
 ## Calcolo della rotta in barca (velocità)
 - `planBoat`: prima tutte le prove e i confronti (ZTL, regole, più corta, remi) con `ROUTE_QUICK = true` (solo rete dei canali, niente `gridRoute`) e si mostra subito; poi in sottofondo `aqEnsure` + un solo `computeRoute` preciso per la strada scelta, che sostituisce la rapida se il piano è lo stesso e non si sta navigando.
 - Tessere della mappa dell'acqua salvate sul telefono (IndexedDB `cv-acqua`, chiave `x/y@AQ_V`, valide 3 giorni).
+
+## Rive pubbliche
+- Oltre a rive-diporto.json (Comune), tropss segnala "⚓ Riva pubblica" dal modulo Segnala (`lagForm`, tipo `riva`, solo admin in `seg_send`, non scade in `seg_pubbliche`). `rivaSeg()` le aggiunge a `RIVE` (con `u` = id segnalazione), così `nearestRiva` le usa come arrivo in barca. Marker visibile solo a tropss, che la toglie con "Non c'è più".
