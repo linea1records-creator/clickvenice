@@ -5956,23 +5956,76 @@ function paintFondo(){
   if (!FG.ready || !map || !map.getSource("fondo")) return;
   const tide = tideNow() ?? 30; FG.tide = tide;
   if (!fondoCanvas){ fondoCanvas = document.createElement("canvas"); fondoCanvas.width = FG.W; fondoCanvas.height = FG.H; }
+  if (!fondoRaw){ fondoRaw = document.createElement("canvas"); fondoRaw.width = FG.W; fondoRaw.height = FG.H; }
   const g = fondoCanvas.getContext("2d"), img = g.createImageData(FG.W, FG.H), D = img.data, Z = FG.z, W = FG.W;
+  const imgR = fondoRaw.getContext("2d").createImageData(FG.W, FG.H), DR = imgR.data;   // senza maschera: da vicino si taglia con l'acqua vera della mappa
   // la carta dei fondali sborda fino a 480 m sulla terra: la maschera dell'acqua la taglia (isole, rive, Venezia)
   const WM = WMASK.m && WMASK.m.length === Z.length && WMASK.m[0] !== 255 ? WMASK.m : null;
   if (!WMASK.m && !WMASK.busy) setTimeout(() => buildWaterMask(() => { FG.tide = null; paintFondo(); }), 1500);
   const band = v => v <= 0 ? -1 : v < 100 ? Math.floor(v / 25) : v < 200 ? 4 + Math.floor((v - 100) / 10) : 14 + Math.floor((v - 200) / 50);
   for (let i = 0; i < Z.length; i++){
-    const z = Z[i]; if (z !== z || (WM && WM[i] === 0)){ D[i * 4 + 3] = 0; continue; }   // niente colore sulla terra
+    const z = Z[i]; if (z !== z){ D[i * 4 + 3] = 0; DR[i * 4 + 3] = 0; continue; }
     const cm = z * 100 + tide, o = i * 4;
-    if (cm >= 200){ D[o + 3] = 0; continue; }                 // secca: oltre 2 m niente colore (via gli azzurri e i blu)
+    if (cm >= 200){ D[o + 3] = 0; DR[o + 3] = 0; continue; }                 // secca: oltre 2 m niente colore (via gli azzurri e i blu)
     const c = cm <= 0 ? [120, 12, 12] : rampColor(cm);        // asciutto in rosso scuro invece del marrone
     // linea di livello: il pixel a destra o sotto cade in un'altra fascia
     const r = Z[i + 1], dn = Z[i + W];
     const edge = (r === r && band(r * 100 + tide) !== band(cm)) || (dn === dn && band(dn * 100 + tide) !== band(cm));
-    D[o] = edge ? c[0] * 0.55 : c[0]; D[o + 1] = edge ? c[1] * 0.55 : c[1]; D[o + 2] = edge ? c[2] * 0.55 : c[2]; D[o + 3] = 255;
+    D[o] = DR[o] = edge ? c[0] * 0.55 : c[0]; D[o + 1] = DR[o + 1] = edge ? c[1] * 0.55 : c[1]; D[o + 2] = DR[o + 2] = edge ? c[2] * 0.55 : c[2]; D[o + 3] = DR[o + 3] = 255;
+    if (WM && WM[i] === 0) D[o + 3] = 0;   // da lontano: niente colore sulla terra secondo la maschera a 75 m
   }
-  g.putImageData(img, 0, 0);
-  map.getSource("fondo").updateImage({ url: fondoCanvas.toDataURL("image/png"), coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
+  g.putImageData(img, 0, 0); fondoRaw.getContext("2d").putImageData(imgR, 0, 0);
+  FONDO_FINE.key = ""; FONDO_FINE.coarse = null;
+  fondoShow();
+}
+/* secca sopra l'acqua e sotto la terra: da vicino l'immagine si rifà sullo schermo e si ritaglia con i poligoni dell'acqua della mappa
+   (rive, isole, ponti e terraferma restano puliti); da lontano o se le tessere non ci sono ancora, la maschera a 75 m */
+let fondoRaw = null; const FONDO_FINE = { key: "", coarse: null, t: null };
+function fondoCoarse(){
+  if (!FONDO_FINE.coarse) FONDO_FINE.coarse = fondoCanvas.toDataURL("image/png");
+  map.getSource("fondo").updateImage({ url: FONDO_FINE.coarse, coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
+}
+function fondoShow(){
+  if (!fondoCanvas || !map || !map.getSource("fondo")) return;
+  fondoSopra();
+  if (!fondoFine()){ if (FONDO_FINE.key !== "coarse"){ FONDO_FINE.key = "coarse"; fondoCoarse(); } }
+}
+function fondoFine(){
+  if (!fondoRaw || map.getZoom() < 11.5 || map.getLayoutProperty("fondo", "visibility") === "none") return false;
+  let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }); }catch(e){}
+  if (!F.length) return false;
+  const b = map.getBounds(), padX = (b.getEast() - b.getWest()) * 0.25, padY = (b.getNorth() - b.getSouth()) * 0.25;
+  const w0 = Math.max(FG.lng0, b.getWest() - padX), e0 = Math.min(FG.lng1, b.getEast() + padX), n0 = Math.min(FG.lat0, b.getNorth() + padY), s0 = Math.max(FG.lat1, b.getSouth() - padY);
+  if (e0 <= w0 || n0 <= s0) return false;
+  const key = [w0, e0, n0, s0].map(x => x.toFixed(5)).join(",") + "|" + F.length; if (key === FONDO_FINE.key) return true;
+  const mx = (e0 - w0) * 111320 * Math.cos(n0 * Math.PI / 180), my = (n0 - s0) * 111320, sc = Math.min(1100 / mx, 1100 / my);
+  const cw = Math.max(64, Math.round(mx * sc)), ch = Math.max(64, Math.round(my * sc));
+  const c = document.createElement("canvas"); c.width = cw; c.height = ch; const g = c.getContext("2d");
+  g.imageSmoothingEnabled = true;
+  const sx = (w0 - FG.lng0) / (FG.lng1 - FG.lng0) * FG.W, sy = (FG.lat0 - n0) / (FG.lat0 - FG.lat1) * FG.H, sw = (e0 - w0) / (FG.lng1 - FG.lng0) * FG.W, sh = (n0 - s0) / (FG.lat0 - FG.lat1) * FG.H;
+  g.drawImage(fondoRaw, sx, sy, sw, sh, 0, 0, cw, ch);
+  const m = document.createElement("canvas"); m.width = cw; m.height = ch; const mg = m.getContext("2d"); mg.fillStyle = "#000";
+  const px = lo => (lo - w0) / (e0 - w0) * cw, py = la => (n0 - la) / (n0 - s0) * ch;
+  F.forEach(f => { const geo = f.geometry, P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+    P.forEach(rings => { mg.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? mg.lineTo(px(lo), py(la)) : mg.moveTo(px(lo), py(la)))); mg.closePath(); mg.fill("evenodd"); }); });
+  g.globalCompositeOperation = "destination-in"; g.drawImage(m, 0, 0);
+  FONDO_FINE.key = key;
+  map.getSource("fondo").updateImage({ url: c.toDataURL("image/png"), coordinates: [[w0, n0], [e0, n0], [e0, s0], [w0, s0]] });
+  return true;
+}
+setTimeout(() => { try{
+  map.on("moveend", () => { clearTimeout(FONDO_FINE.t); FONDO_FINE.t = setTimeout(() => { try{ fondoShow(); }catch(e){} }, 250); });
+  map.on("idle", () => { try{ if (FONDO_FINE.key && FONDO_FINE.key !== "coarse") fondoShow(); else if (FONDO_FINE.key === "coarse" && map.getZoom() >= 11.5) fondoShow(); }catch(e){} });
+}catch(e){} }, 3000);
+// ordine dei livelli: la secca subito sopra l'acqua della mappa (sotto terra, ponti, edifici); restituisce il livello sopra la secca
+function fondoSopra(){
+  try{
+    const Ls = map.getStyle().layers; let iw = -1;
+    Ls.forEach((l, i) => { if (l["source-layer"] === "water" && l.type === "fill") iw = i; });
+    let fi = Ls.findIndex(l => l.id === "fondo");
+    if (fi >= 0 && iw >= 0 && fi !== iw + 1 && Ls[iw + 1]){ map.moveLayer("fondo", Ls[iw + 1].id); return fondoSopra(); }
+    return fi >= 0 && Ls[fi + 1] ? Ls[fi + 1].id : undefined;
+  }catch(e){ return undefined; }
 }
 function fondoAt(la, lo){
   if (!FG.ready) return null;
@@ -15812,26 +15865,36 @@ function mbPatana(T, b){
   return G;
 }
 
-/* ---------- Ponte della Libertà sempre visibile (a ogni zoom): la strada (da OpenStreetMap) con accanto la ferrovia ---------- */
-const PONTE_LIB = {
-  strada: [[12.318535, 45.43848], [12.316979, 45.439473], [12.315996, 45.44044], [12.3155, 45.441081], [12.315276, 45.441497], [12.315236, 45.441787], [12.315171, 45.442734], [12.315134, 45.443152],
-    [12.314988, 45.443782], [12.314545, 45.44447], [12.313949, 45.444924], [12.311045, 45.446552], [12.30966, 45.447529], [12.306181, 45.449497], [12.30346, 45.45102], [12.297382, 45.454434], [12.280203, 45.464107]],
-  treno: [[12.315219, 45.444686], [12.314383, 45.445267], [12.31076, 45.44731], [12.307306, 45.449066], [12.301248, 45.452474], [12.287343, 45.460304], [12.280368, 45.464227]] };
+/* ---------- Ponte della Libertà sempre visibile (a ogni zoom), sopra la secca, dai dati di OpenStreetMap:
+   l'impalcato del ponte; dal lato verso la laguna sud le due carreggiate per auto e bus (2 corsie ciascuna, con il tram dentro),
+   la ciclopedonale; dal lato nord i quattro binari della ferrovia (ponte vecchio e ponte nuovo) ---------- */
+const PONTE_LIB = {"deck":[[12.314902,45.445012],[12.314929,45.445031],[12.315601,45.444659],[12.315663,45.444705],[12.315771,45.444645],[12.315318,45.444272],[12.315306,45.444267],[12.315275,45.444296],[12.315271,45.444317],[12.315277,45.444348],[12.313878,45.445121],[12.314068,45.445],[12.314338,45.444818],[12.314453,45.444717],[12.314561,45.444621],[12.314666,45.44452],[12.314789,45.444389],[12.314896,45.444254],[12.314984,45.444124],[12.315046,45.444024],[12.315094,45.443932],[12.315143,45.443825],[12.315178,45.443743],[12.315213,45.443648],[12.315245,45.443543],[12.315265,45.443451],[12.315285,45.443355],[12.315299,45.443251],[12.315315,45.443078],[12.315323,45.442964],[12.315333,45.442901],[12.315342,45.442862],[12.315038,45.442938],[12.315033,45.443135],[12.315027,45.443163],[12.315012,45.443307],[12.315001,45.44338],[12.314978,45.443467],[12.314955,45.443547],[12.314925,45.443631],[12.314897,45.443711],[12.314886,45.443738],[12.314868,45.443771],[12.314813,45.44388],[12.314792,45.443927],[12.314747,45.443992],[12.314705,45.444053],[12.314671,45.444104],[12.314619,45.444177],[12.314573,45.44423],[12.314526,45.444292],[12.314445,45.444378],[12.314356,45.444469],[12.314301,45.444523],[12.31423,45.444586],[12.314168,45.444648],[12.314091,45.444707],[12.313997,45.444769],[12.313924,45.444809],[12.313651,45.444966],[12.310637,45.446663],[12.309945,45.447212],[12.309565,45.447463],[12.280134,45.464041],[12.280152,45.464058],[12.280193,45.464097],[12.280203,45.464107],[12.280268,45.464168],[12.280279,45.464179],[12.280368,45.464227],[12.280399,45.464252],[12.298012,45.454494],[12.298946,45.453969],[12.314176,45.445413],[12.314902,45.445012]],"strada":[[[12.280203,45.464107],[12.297382,45.454434],[12.30346,45.45102],[12.306181,45.449497],[12.306285,45.449439],[12.306432,45.449357],[12.30966,45.447529],[12.309962,45.447331],[12.310559,45.446881],[12.311045,45.446552]],[[12.311493,45.446402],[12.311181,45.446574],[12.311054,45.446652],[12.310627,45.446927],[12.310039,45.447387],[12.309755,45.447567],[12.306369,45.449481],[12.303558,45.451057],[12.29751,45.454459],[12.28414,45.461977],[12.280268,45.464168]]],"coda":[[12.311045,45.446552],[12.313949,45.444924],[12.314545,45.44447],[12.314988,45.443782],[12.315134,45.443152],[12.315171,45.442734],[12.315236,45.441787],[12.315276,45.441497],[12.3155,45.441081],[12.315996,45.44044],[12.316979,45.439473],[12.318535,45.43848]],"ciclabile":[[12.280152,45.464058],[12.29011,45.458447],[12.295561,45.455379],[12.297936,45.454045],[12.298235,45.453886],[12.29841,45.453787],[12.298718,45.453612],[12.299387,45.45323],[12.299949,45.452912],[12.300693,45.452494],[12.301513,45.452034],[12.302609,45.451426],[12.303584,45.450867],[12.303932,45.450668],[12.304702,45.450237],[12.306828,45.449045],[12.307799,45.448521],[12.308032,45.44839],[12.308165,45.448312],[12.30881,45.447956],[12.309038,45.447828]],"binari":[[[12.307375,45.449123],[12.307093,45.449283],[12.306867,45.449411],[12.306027,45.449896],[12.305469,45.450218],[12.305042,45.450463],[12.304242,45.45092],[12.303488,45.451339],[12.302665,45.451808],[12.301341,45.452552],[12.297394,45.454769],[12.293749,45.45682],[12.292277,45.457648],[12.287436,45.460378]],[[12.287375,45.460327],[12.292212,45.457599],[12.293689,45.456769],[12.297326,45.454723],[12.301274,45.4525],[12.302604,45.451758],[12.303429,45.451292],[12.304186,45.450864],[12.30498,45.45042],[12.305423,45.450168],[12.306065,45.44981]],[[12.287466,45.4604],[12.292306,45.457672],[12.293779,45.456845],[12.297423,45.454793],[12.30137,45.452574],[12.302701,45.451835],[12.303519,45.451366],[12.304273,45.450943],[12.305072,45.450493],[12.305486,45.450263],[12.30611,45.449907],[12.306969,45.449434],[12.307433,45.449177]],[[12.301248,45.452474],[12.297295,45.454699],[12.293657,45.456745],[12.292181,45.457575],[12.287343,45.460304]],[[12.315219,45.444686],[12.314383,45.445267],[12.31076,45.44731],[12.307306,45.449066],[12.307375,45.449123]]]};
 function ponteLib(){
   if (!map || !map.isStyleLoaded || !map.isStyleLoaded() || map.getSource("ponteLib")) return;
-  const fc = { type: "FeatureCollection", features: [
-    { type: "Feature", properties: { k: "s", n: "Ponte della Libertà" }, geometry: { type: "LineString", coordinates: PONTE_LIB.strada } },
-    { type: "Feature", properties: { k: "t" }, geometry: { type: "LineString", coordinates: PONTE_LIB.treno } }] };
-  const before = (map.getStyle().layers.find(l => l.type === "symbol") || {}).id;
+  const L = (k, c, extra) => ({ type: "Feature", properties: Object.assign({ k }, extra || {}), geometry: { type: "LineString", coordinates: c } });
+  const fc = { type: "FeatureCollection", features: [{ type: "Feature", properties: { k: "deck" }, geometry: { type: "Polygon", coordinates: [PONTE_LIB.deck] } }]
+    .concat(PONTE_LIB.strada.map((c, i) => L("auto", c, i ? {} : { n: "Ponte della Libertà" })), [L("auto", PONTE_LIB.coda), L("bici", PONTE_LIB.ciclabile)], PONTE_LIB.binari.map(c => L("treno", c))) };
+  const before = fondoSopra();
   try{
     map.addSource("ponteLib", { type: "geojson", data: fc });
+    // larghezze in pixel: crescono con lo zoom come le misure vere (~2 m per ogni livello in più a z19)
     const w = (a, b, c, d) => ["interpolate", ["exponential", 2], ["zoom"], 9, a, 13, b, 16, c, 19, d];
-    map.addLayer({ id: "ponteLibT", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "t"], layout: { "line-cap": "round" }, paint: { "line-color": "#6b6f75", "line-width": w(1, 3, 10, 40) } }, before);
-    map.addLayer({ id: "ponteLibTr", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "t"], paint: { "line-color": "#f1f1f1", "line-width": w(0.3, 0.8, 2, 6), "line-dasharray": [3, 3] } }, before);
-    map.addLayer({ id: "ponteLibC", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "s"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#7d8389", "line-width": w(2, 5, 16, 64) } }, before);
-    map.addLayer({ id: "ponteLibS", type: "line", source: "ponteLib", filter: ["==", ["get", "k"], "s"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#d9dcdf", "line-width": w(1.2, 3.6, 13, 56) } }, before);
-    map.addLayer({ id: "ponteLibL", type: "symbol", source: "ponteLib", filter: ["==", ["get", "k"], "s"], minzoom: 11, layout: { "symbol-placement": "line", "text-field": ["get", "n"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": "#3b3f44", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
-  }catch(e){}
+    const off = (a, b, c, d) => ["interpolate", ["exponential", 2], ["zoom"], 9, a, 13, b, 16, c, 19, d];
+    const is = k => ["==", ["get", "k"], k];
+    map.addLayer({ id: "ponteLibD", type: "fill", source: "ponteLib", filter: is("deck"), paint: { "fill-color": "#cdc8be", "fill-outline-color": "#9b958a" } }, before);
+    map.addLayer({ id: "ponteLibDl", type: "line", source: "ponteLib", filter: is("deck"), paint: { "line-color": "#8f897e", "line-width": w(0.5, 1, 1.5, 3) } }, before);
+    // ferrovia: traversine + due rotaie per ogni binario (non sembra una strada)
+    map.addLayer({ id: "ponteLibTb", type: "line", source: "ponteLib", filter: is("treno"), paint: { "line-color": "#8a7a68", "line-width": w(0.8, 1.6, 6, 30) } }, before);
+    map.addLayer({ id: "ponteLibTt", type: "line", source: "ponteLib", minzoom: 14.5, filter: is("treno"), paint: { "line-color": "#5b4a3a", "line-width": w(0.8, 1.6, 6, 30), "line-dasharray": [0.12, 0.28] } }, before);
+    ["-", "+"].forEach((sg, i) => map.addLayer({ id: "ponteLibTr" + i, type: "line", source: "ponteLib", minzoom: 13, filter: is("treno"),
+      paint: { "line-color": "#2f3338", "line-width": w(0.3, 0.5, 1, 3), "line-offset": off(0, sg === "-" ? -0.3 : 0.3, sg === "-" ? -1.4 : 1.4, sg === "-" ? -7 : 7) } }, before));
+    // carreggiate: asfalto con i bordi bianchi e la riga tratteggiata tra le due corsie
+    map.addLayer({ id: "ponteLibAb", type: "line", source: "ponteLib", filter: is("auto"), layout: { "line-join": "round" }, paint: { "line-color": "#f4f4f4", "line-width": w(1.4, 3, 11, 46) } }, before);
+    map.addLayer({ id: "ponteLibA", type: "line", source: "ponteLib", filter: is("auto"), layout: { "line-join": "round" }, paint: { "line-color": "#55595f", "line-width": w(1.1, 2.4, 9.5, 42) } }, before);
+    map.addLayer({ id: "ponteLibAm", type: "line", source: "ponteLib", minzoom: 14.5, filter: is("auto"), paint: { "line-color": "#ffffff", "line-width": w(0.2, 0.4, 0.8, 2.5), "line-dasharray": [6, 6] } }, before);
+    map.addLayer({ id: "ponteLibB", type: "line", source: "ponteLib", minzoom: 12, filter: is("bici"), paint: { "line-color": "#c0573e", "line-width": w(0.4, 0.8, 3, 14) } }, before);
+    map.addLayer({ id: "ponteLibL", type: "symbol", source: "ponteLib", filter: ["has", "n"], minzoom: 11, layout: { "symbol-placement": "line", "text-field": ["get", "n"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": "#3b3f44", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
+  }catch(e){ console.warn("ponteLib", e); }
 }
 setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 
