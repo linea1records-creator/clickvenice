@@ -2721,3 +2721,35 @@ body.gm #searchBox, body.nav #searchBox{right:var(--hudw,10px)}
 /* domande del trasporto in un riquadro sopra la mappa (A e B restano visibili) */
 #wz.onMap{inset:auto 0 0 0;height:min(62vh,560px);border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.25);animation:wzUp .28s ease}
 @keyframes wzUp{from{transform:translateY(40px);opacity:.4}}
+
+/* Servizi: riquadri bianchi piccoli con l'icona colorata, tutti in una schermata */
+#v-ship .sv5 .title-row h1{font-size:30px} #v-ship .sv5 .title-row{margin-bottom:4px}
+#v-ship .sv5 .svSec{margin:10px 2px 6px;font-size:12.5px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--text-2)}
+#v-ship .sv5 .svGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#v-ship .sv5 .svT{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;min-height:84px;padding:9px 9px 8px;border-radius:14px;
+  background:#fff;border:1px solid #e6e8ec;color:#111;font:inherit;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:transform .15s}
+#v-ship[data-theme="dark"] .sv5 .svT{background:#fff;border-color:#fff}
+#v-ship .sv5 .svT:active{transform:scale(.96)}
+#v-ship .sv5 .svT .svI{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--cc) 14%,#fff);color:var(--cc);margin-bottom:2px}
+#v-ship .sv5 .svT .svI .ic{width:16px;height:16px}
+#v-ship .sv5 .svT b{font-size:12.5px;line-height:1.15;font-weight:750;letter-spacing:-.01em;color:#111}
+#v-ship .sv5 .svT small{font-size:10.5px;line-height:1.2;color:#6b7078}
+#v-ship .sv5 .svT.isSoon{opacity:.7}
+#v-ship .sv5 .svSoon{position:absolute;top:8px;right:7px;font-style:normal;font-size:7.5px;font-weight:800;letter-spacing:.05em;background:#111;color:#fff;border-radius:6px;padding:2px 4px}
+#v-ship .sv5 .svT.c-card .svI{background:linear-gradient(135deg,#f08a24,#2e9e4f);color:#fff}
+#v-ship .sv5 .svT{--cc:#555}
+#v-ship .sv5 .svT.c-mezzi{--cc:#2b7bba} #v-ship .sv5 .svT.c-auto{--cc:#14a3a3} #v-ship .sv5 .svT.c-merci{--cc:#9a6a3f} #v-ship .sv5 .svT.c-delivery{--cc:#d95f26}
+#v-ship .sv5 .svT.c-feste{--cc:#8e3fd6} #v-ship .sv5 .svT.c-pesca{--cc:#1aa39a} #v-ship .sv5 .svT.c-pro{--cc:#d9a21b} #v-ship .sv5 .svT.c-restauri{--cc:#b8543a} #v-ship .sv5 .svT.c-aziende{--cc:#3d5a80}
+/* MyClick bianco */
+#mcRound{background:#fff;color:#111}
+#mcRound small{color:#666;opacity:1}
+#v-ship .sv5 .mcRoundS{background:#fff;color:#111;border:1px solid #e3e5e8}
+/* scritte della barra in basso sempre nere (anche sul tasto selezionato); l'icona è a colori solo sul tasto selezionato */
+body:not(.srvDark) #tabs button.on span{color:#111!important}
+#v-ship .sv5 .svGrid{grid-template-columns:repeat(4,1fr);gap:6px}
+#v-ship .sv5 .svT{min-height:96px;padding:8px 7px 7px;border-radius:13px}
+#v-ship .sv5 .svT b{font-size:11.5px}
+#v-ship .sv5 .svT small{font-size:9.8px}
+#v-ship .sv5 .svT.isSoon{opacity:1} #v-ship .sv5 .svT.isSoon b, #v-ship .sv5 .svT.isSoon .svI{opacity:.55}
+#v-ship .sv5 .svSoon{top:auto;bottom:6px;right:auto;left:7px;position:static;margin-top:auto;font-size:7px}
+#v-ship .sv5 .svT b{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
