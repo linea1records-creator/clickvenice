@@ -2449,7 +2449,7 @@ function initMap(){
     if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); } });   // la distanza scelta col pizzico resta
   map.on("click", e => {
     if (typeof DRAW !== "undefined" && DRAW) return;
-    if (LIMED){ if (!($("#sheet") && !$("#sheet").classList.contains("hidden"))) limTap(e); return; }   // tropss sta correggendo i limiti   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
+    if (LIMED){ if (!($("#sheet") && !$("#sheet").classList.contains("hidden"))) (LIMCUT ? limCutTap(e) : limTap(e)); return; }   // tropss sta correggendo i limiti   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
     if ($("#sheet") && !$("#sheet").classList.contains("hidden")) return;   // appena dopo il tocco lungo si apre la scheda: il rilascio non conta
     if (HIDEMODE && isTropss()) return hideAtPoint(e);
@@ -4036,7 +4036,7 @@ function nearKmh(la, lo){
 /* limiti in laguna dalla mappa dell'ordinanza del Magistrato alle Acque n. 93/2007 (mappa di restoVenezia.it):
    immagine georeferenziata con le classi 7, 11, 14, 20 km/h; ogni canale prende il limite del colore lungo cui passa.
    In centro storico e nei rii di Murano, Burano e Lido restano le regole del Comune. */
-let LIMOVR = store.get("ln_limovr", {}), LIMED = false;   // limiti corretti a mano da tropss (vedi in fondo)
+let LIMOVR = store.get("ln_limovr", {}), LIMED = false, LIMCUTS = store.get("ln_limcuts", []), LIMCUT = null;   // limiti corretti a mano da tropss (vedi in fondo)
 const VLAG = { x0: 518, y0: 0, p: [1632.3229974816943, 2041.0797732242195, -123501.20373700307, 58709.671987084825], W: 0, H: 0, c: null };
 function loadSpeedMap(){
   return new Promise(res => { const im = new Image(); im.onload = () => { try{
@@ -4111,7 +4111,7 @@ function loadGraph(){
         let k = 0; [wn[0], wn[wn.length - 1]].forEach(n => G.adj[n].forEach(e => { if (e[2] >= 0 && e[1] > 0 && (G.names[e[2]] || pass) && e[4] > 0) k = Math.max(k, 30 * e[4] / e[1]); }));
         if (!k) return; for (let i = 1; i < wn.length; i++){ const a = wn[i - 1], b = wn[i];
           [[a, b], [b, a]].forEach(([u, v]) => G.adj[u].forEach(e => { if (e[0] === v && e[2] >= 0 && !G.names[e[2]]) e[1] = e[4] * 30 / k; })); } });
-      G.ways.forEach(w => { w.auto = limWayK(w); }); limApplyAll(false);   // limiti corretti a mano da tropss
+      limCutsApply(); G.ways.forEach(w => { w.auto = limWayK(w); }); limApplyAll(false);   // limiti corretti a mano da tropss
       G.canals = G.la.length; bridgeCanals(); passaggi();
     }
     G.canals = G.la.length;
@@ -16367,9 +16367,11 @@ function vxEdDraw(){
 /* ---------- limiti di velocità corretti a mano da tropss ----------
    "n:<nome>" vale per tutto il canale con quel nome, "w:<inizio,fine>" per un solo tratto (vince sul canale intero).
    Si applicano sopra la mappa dell'ordinanza e sulle regole del Comune. */
-async function limLoad(){ try{ const j = await api("rpc/limiti_canali_list", { method: "POST", ret: true, body: {} }); if (j && typeof j === "object" && !Array.isArray(j)){ LIMOVR = j; store.set("ln_limovr", j); } }catch(e){} }
+async function limLoad(){
+  try{ const t = await api("rpc/limiti_tagli_list", { method: "POST", ret: true, body: {} }); if (Array.isArray(t)){ LIMCUTS = t; store.set("ln_limcuts", t); } }catch(e){}
+  try{ const j = await api("rpc/limiti_canali_list", { method: "POST", ret: true, body: {} }); if (j && typeof j === "object" && !Array.isArray(j)){ LIMOVR = j; store.set("ln_limovr", j); } }catch(e){} }
 function limWayK(w){ let c = 0, d = 0; for (let i = 1; i < w.n.length; i++) G.adj[w.n[i - 1]].forEach(e => { if (e[0] === w.n[i] && e[1] > 0 && e[2] >= 0){ c += e[1]; d += e[4]; } }); return c ? Math.round(30 * d / c) : 0; }
-function limOf(w){ return LIMOVR[w.key] || (w.nm && LIMOVR["n:" + w.nm]) || 0; }
+function limOf(w){ return LIMOVR[w.key] || (w.base && LIMOVR[w.base]) || (w.nm && LIMOVR["n:" + w.nm]) || 0; }
 function limSetWay(w, k){ for (let i = 1; i < w.n.length; i++){ const a = w.n[i - 1], b = w.n[i];
   [[a, b], [b, a]].forEach(([u, v]) => G.adj[u].forEach(e => { if (e[0] === v && e[2] >= 0 && e[4] > 0) e[1] = e[4] * 30 / k; })); } }
 function limApplyAll(after){
@@ -16382,11 +16384,13 @@ function limDraw(){
   if (!map || !map.isStyleLoaded()) return;
   const F = !LIMED || !G.ways ? [] : G.ways.map((w, i) => { const k = limOf(w) || w.auto; if (!k || w.n.length < 2) return null;
     return { type: "Feature", properties: { i, c: LIM_COL(k), k: k + "", o: limOf(w) ? 1 : 0 }, geometry: { type: "LineString", coordinates: w.n.map(n => [G.lo[n], G.la[n]]) } }; }).filter(Boolean);
+  if (LIMED && G.ways) G.ways.forEach(w => { if (w.base && w.key.split("|")[1] && !w.key.endsWith(">e")){ const n = w.n[w.n.length - 1]; F.push({ type: "Feature", properties: { cut: 1 }, geometry: { type: "Point", coordinates: [G.lo[n], G.la[n]] } }); } });
   const fc = { type: "FeatureCollection", features: F };
   try{
     if (!map.getSource("limed")){ map.addSource("limed", { type: "geojson", data: fc });
       map.addLayer({ id: "limed-c", type: "line", source: "limed", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 9] } });
       map.addLayer({ id: "limed", type: "line", source: "limed", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["==", ["get", "o"], 1], 3.2, 1.8], 16, ["case", ["==", ["get", "o"], 1], 9, 6]] } });
+      map.addLayer({ id: "limed-cut", type: "circle", source: "limed", filter: ["==", ["get", "cut"], 1], paint: { "circle-radius": 6, "circle-color": "#fff", "circle-stroke-color": "#111", "circle-stroke-width": 2.5 } });
       map.addLayer({ id: "limed-t", type: "symbol", source: "limed", minzoom: 13, layout: { "symbol-placement": "line", "text-field": ["get", "k"], "text-font": ["Noto Sans Bold"], "text-size": 12, "symbol-spacing": 220 }, paint: { "text-color": ["get", "c"], "text-halo-color": "#fff", "text-halo-width": 2 } }); }
     else map.getSource("limed").setData(fc);
   }catch(e){}
@@ -16404,25 +16408,105 @@ function limEdOpen(){
 function limTap(e){
   const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["limed"] })[0]; if (!f) return toast("Tocca una linea colorata (un canale)");
   const w = G.ways[f.properties.i]; if (!w) return;
-  const cur = limOf(w) || w.auto, ovW = LIMOVR[w.key], ovN = w.nm && LIMOVR["n:" + w.nm], nome = w.nm || "Canale senza nome";
+  const cur = limOf(w) || w.auto, ovW = LIMOVR[w.key] || (w.base && LIMOVR[w.base]), ovN = w.nm && LIMOVR["n:" + w.nm], nome = w.nm || "Canale senza nome";
   try{ if (map.getSource("limsel")) map.getSource("limsel").setData(f.geometry); else { map.addSource("limsel", { type: "geojson", data: f.geometry }); map.addLayer({ id: "limsel", type: "line", source: "limsel", paint: { "line-color": "#000", "line-width": 10, "line-opacity": 0.35 } }, "limed"); } }catch(err){}
   const K = [5, 7, 8, 9, 10, 11, 14, 20], btn = (scope, k, on) => `<button data-lk="${k}" data-ls="${scope}" class="${on ? "on" : ""}">${k}</button>`;
   openSheet(`<h3>🚤 ${esc(nome)}</h3>
     <p class="muted" style="margin-top:-4px">Adesso <b>${cur || "—"} km/h</b> · ${ovW ? "corretto a mano su questo tratto" : ovN ? "corretto a mano su tutto il canale" : "dalla mappa dell'ordinanza o dalle regole del Comune"}${w.auto && (ovW || ovN) ? ` (prima ${w.auto})` : ""}</p>
     ${w.nm ? `<h4 class="lagH">Tutto il canale «${esc(w.nm)}»</h4><div class="limK">${K.map(k => btn("n", k, ovN === k && !ovW)).join("")}</div>` : ""}
     <h4 class="lagH">Solo questo tratto</h4><div class="limK">${K.map(k => btn("w", k, ovW === k)).join("")}</div>
+    <button class="btn ghost" id="limCut" style="margin-top:10px">✂️ Dividi questo tratto con le forbici</button>
+    ${w.base ? `<button class="btn ghost" id="limUncut" style="margin-top:8px">Togli i tagli di questo tratto</button>` : ""}
     ${ovW || ovN ? `<button class="btn ghost" id="limRes" style="margin-top:10px">Ripristina il limite automatico${ovW && ovN ? " (tratto e canale)" : ""}</button>` : ""}
     <button class="btn ghost" id="limX" style="margin-top:8px">Chiudi</button>`, "light");
   const save = async (chiave, k) => { const j = await rpc("limiti_canale_set", { p_chiave: chiave, p_nome: nome, p_kmh: k }).catch(() => null);
     if (!j || !j.ok){ toast("Non salvato, riprova."); return false; } if (k) LIMOVR[chiave] = k; else delete LIMOVR[chiave]; store.set("ln_limovr", LIMOVR); return true; };
   document.querySelectorAll("[data-lk]").forEach(b => b.onclick = async () => { haptic(); const k = +b.dataset.lk, sc = b.dataset.ls;
     if (!(await save(sc === "n" ? "n:" + w.nm : w.key, k))) return;
-    if (sc === "n" && ovW && !(await save(w.key, 0))) return;   // il canale intero vince sul vecchio valore del tratto
+    if (sc === "n" && LIMOVR[w.key] && !(await save(w.key, 0))) return;   // il canale intero vince sul vecchio valore del tratto
     limApplyAll(true); closeSheet(); limClearSel(); toast(`${sc === "n" ? nome : "Tratto"} a ${k} km/h ✓ · vale per tutti`); });
-  if ($("#limRes")) $("#limRes").onclick = async () => { haptic(); if (ovW && !(await save(w.key, 0))) return; if (ovN && !(await save("n:" + w.nm, 0))) return;
+  if ($("#limRes")) $("#limRes").onclick = async () => { haptic(); if (LIMOVR[w.key] && !(await save(w.key, 0))) return; if (w.base && LIMOVR[w.base] && !(await save(w.base, 0))) return; if (ovN && !(await save("n:" + w.nm, 0))) return;
     // il valore automatico torna con la prossima apertura dell'app; intanto quello salvato prima della correzione
     limApplyAll(true); closeSheet(); limClearSel(); toast("Limite automatico ripristinato ✓"); };
   $("#limX").onclick = () => { closeSheet(); limClearSel(); };
+  $("#limCut").onclick = () => { closeSheet(); limCutStart(w); };
+  if ($("#limUncut")) $("#limUncut").onclick = () => { closeSheet(); limClearSel(); limCutsClear(w.base); };
 }
 function limClearSel(){ try{ if (map.getSource("limsel")) map.getSource("limsel").setData({ type: "FeatureCollection", features: [] }); }catch(e){} }
 setInterval(() => { try{ if (LIMED && map && map.isStyleLoaded() && !map.getSource("limed")) limDraw(); }catch(e){} }, 2000);
+
+
+/* ---------- forbici: un tratto si divide in pezzi, ognuno col suo limite ----------
+   I tagli (punti sul tratto) stanno in limiti_tagli; il pezzo si chiama "<tratto>|<da>><a>" (s = inizio, e = fine del tratto). */
+// nodo nuovo a metà di un arco a-b (stesso costo per metro, stesso nome)
+function gSplitEdge(a, b, la, lo){
+  const ea = G.adj[a].find(e => e[0] === b); if (!ea) return -1;
+  const f = ea[4] > 0 ? ea[1] / ea[4] : 1, nm = ea[2], kind = ea[3];
+  G.adj[a] = G.adj[a].filter(e => e[0] !== b); G.adj[b] = G.adj[b].filter(e => e[0] !== a);
+  const n = gAdd(la, lo); gEdge(a, n, f, nm, kind); gEdge(n, b, f, nm, kind); return n;
+}
+// dove cade un punto lungo il tratto: indice del pezzo e frazione, con la distanza in metri
+function limProj(nodes, la, lo){
+  const kx = 111320 * Math.cos(la * Math.PI / 180); let best = null;
+  for (let i = 1; i < nodes.length; i++){ const a = nodes[i - 1], b = nodes[i];
+    const ax = (G.lo[a] - lo) * kx, ay = (G.la[a] - la) * 111320, bx = (G.lo[b] - lo) * kx, by = (G.la[b] - la) * 111320, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (!best || d < best.d) best = { i, t, d }; }
+  return best;
+}
+function limCutWay(w, cuts){   // cuts: [[lat µ°, lng µ°], ...] → pezzi al posto del tratto
+  let nodes = w.n.slice(); const mk = [];
+  cuts.forEach(([la6, lo6]) => { const la = la6 / 1e6, lo = lo6 / 1e6, pr = limProj(nodes, la, lo); if (!pr || pr.d > 60) return;
+    let n, pos;
+    if (pr.t < 0.02){ n = nodes[pr.i - 1]; pos = pr.i - 1; } else if (pr.t > 0.98){ n = nodes[pr.i]; pos = pr.i; }
+    else { n = gSplitEdge(nodes[pr.i - 1], nodes[pr.i], la, lo); if (n < 0) return; nodes.splice(pr.i, 0, n); pos = pr.i; mk.forEach(m => { if (m.pos >= pos) m.pos++; }); }
+    if (pos > 0 && pos < nodes.length - 1) mk.push({ pos, id: la6 + "," + lo6 }); });
+  if (!mk.length){ w.n = nodes; return [w]; }
+  mk.sort((a, b) => a.pos - b.pos); const out = []; let s0 = 0, id0 = "s";
+  mk.concat([{ pos: nodes.length - 1, id: "e" }]).forEach(m => { if (m.pos <= s0) return;
+    out.push({ nm: w.nm, key: w.key + "|" + id0 + ">" + m.id, base: w.key, n: nodes.slice(s0, m.pos + 1), auto: 0 }); s0 = m.pos; id0 = m.id; });
+  return out;
+}
+function limCutsApply(){
+  if (!G.ways || !LIMCUTS || !LIMCUTS.length) return;
+  const by = {}; LIMCUTS.forEach(([wk, la, lo]) => (by[wk] = by[wk] || []).push([la, lo]));
+  const out = []; G.ways.forEach(w => { const c = by[w.key]; if (c) out.push(...limCutWay(w, c)); else out.push(w); }); G.ways = out;
+}
+function limCutStart(w){
+  LIMCUT = { base: w.base || w.key, nm: w.nm }; haptic();
+  const bar = $("#limBar"); if (bar){ bar.classList.add("cut"); const sp = bar.querySelector("span"); if (sp) sp.textContent = "✂️ Tocca il punto del canale dove tagliarlo (sulla linea evidenziata)"; }
+  try{ const F = G.ways.filter(x => (x.base || x.key) === LIMCUT.base).map(x => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: x.n.map(n => [G.lo[n], G.la[n]]) } }));
+    map.getSource("limsel").setData({ type: "FeatureCollection", features: F }); }catch(e){}
+}
+async function limCutTap(e){
+  const C = LIMCUT; LIMCUT = null; const bar = $("#limBar"); if (bar){ bar.classList.remove("cut"); const sp = bar.querySelector("span"); if (sp) sp.textContent = "Tocca un canale per cambiarne il limite. Le linee più spesse le hai corrette tu."; }
+  const parts = G.ways.filter(x => (x.base || x.key) === C.base); let best = null;
+  parts.forEach(w => { const pr = limProj(w.n, e.lngLat.lat, e.lngLat.lng); if (pr && (!best || pr.d < best.pr.d)) best = { w, pr }; });
+  limClearSel();
+  if (!best) return;
+  const mpp = 156543 * Math.cos(e.lngLat.lat * Math.PI / 180) / Math.pow(2, map.getZoom());
+  if (best.pr.d > Math.max(25, mpp * 30)) return toast("Tocca proprio sulla linea del canale da tagliare");
+  const w = best.w, a = w.n[best.pr.i - 1], b = w.n[best.pr.i], la = G.la[a] + (G.la[b] - G.la[a]) * best.pr.t, lo = G.lo[a] + (G.lo[b] - G.lo[a]) * best.pr.t;
+  const la6 = Math.round(la * 1e6), lo6 = Math.round(lo * 1e6);
+  const j = await rpc("limiti_taglio_set", { p_way: C.base, p_lat: la6, p_lng: lo6, p_on: true }).catch(() => null);
+  if (!j || !j.ok) return toast("Taglio non salvato, riprova.");
+  LIMCUTS.push([C.base, la6, lo6]); store.set("ln_limcuts", LIMCUTS);
+  // il pezzo tagliato diventa due: se aveva un limite suo, lo tengono tutti e due
+  const prev = LIMOVR[w.key], idx = G.ways.indexOf(w), nuovi = limCutWay(Object.assign({}, w, { key: C.base }), [[la6, lo6]]);
+  if (nuovi.length < 2){ await rpc("limiti_taglio_set", { p_way: C.base, p_lat: la6, p_lng: lo6, p_on: false }).catch(() => null); LIMCUTS.pop(); store.set("ln_limcuts", LIMCUTS);
+    return toast("Troppo vicino all'inizio o alla fine del pezzo: taglia un po' più in là"); }
+  const a0 = w.key.split("|")[1] || "s>e", [da, aa] = a0.split(">");
+  nuovi.forEach((x, i) => { x.key = C.base + "|" + (i === 0 ? da : la6 + "," + lo6) + ">" + (i === 0 ? la6 + "," + lo6 : aa); x.base = C.base; x.auto = w.auto; });
+  G.ways.splice(idx, 1, ...nuovi);
+  if (prev){ for (const x of nuovi) await rpc("limiti_canale_set", { p_chiave: x.key, p_nome: x.nm || "", p_kmh: prev }).catch(() => null), LIMOVR[x.key] = prev;
+    await rpc("limiti_canale_set", { p_chiave: w.key, p_nome: "", p_kmh: 0 }).catch(() => null); delete LIMOVR[w.key]; store.set("ln_limovr", LIMOVR); }
+  limApplyAll(true); haptic(); toast("✂️ Tagliato: ora tocca il pezzo da cambiare");
+}
+async function limCutsClear(base){
+  const j = await rpc("limiti_taglio_set", { p_way: base, p_lat: null, p_lng: null, p_on: false }).catch(() => null);
+  if (!j || !j.ok) return toast("Non salvato, riprova.");
+  const pk = Object.keys(LIMOVR).filter(k => k.startsWith(base + "|"));
+  for (const k of pk){ await rpc("limiti_canale_set", { p_chiave: k, p_nome: "", p_kmh: 0 }).catch(() => null); delete LIMOVR[k]; }
+  LIMCUTS = LIMCUTS.filter(c => c[0] !== base); store.set("ln_limcuts", LIMCUTS); store.set("ln_limovr", LIMOVR);
+  toast("Tagli tolti ✓ · ricarico la mappa"); setTimeout(() => location.reload(), 900);
+}

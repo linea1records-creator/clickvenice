@@ -2670,3 +2670,4 @@ body:not(.gm):not(.tesedit) .tesMk{display:none!important}
 #limBar div:last-child{display:flex;justify-content:flex-end} #limBar button{border:0;border-radius:10px;padding:8px 16px;font:inherit;font-weight:700;background:#fff;color:#111}
 .limK{display:grid;grid-template-columns:repeat(4,1fr);gap:6px} .limK button{border:1px solid #ccd;border-radius:10px;padding:10px 0;font:inherit;font-weight:800;background:#fff}
 .limK button.on{background:#111;color:#fff;border-color:#111}
+#limBar.cut{background:#b3261e}
