@@ -4056,6 +4056,21 @@ function vlagAt(la, lo, r){
   return best;
 }
 // limite di un canale (punti in micro-gradi): il colore che si trova lungo la maggior parte del tracciato, se lo segue per almeno metà
+/* canali che mancano sulla mappa del 2007: limiti dell'ordinanza del Commissario n. 09/2002 (testo su archeosub.it), per nome.
+   Solo i canali che l'ordinanza nomina interi con un limite solo (quelli divisi a tratti con limiti diversi restano alle altre regole). */
+const ORD02 = (() => { const M = new Map(), add = (k, L) => L.split("|").forEach(n => M.set(n, k));
+  add(5, "arco|sant antonio|torcello|dolce|dossa|san pieretto|dese|terzo|berna|mazzorbo|lovigno|taia grande|gaggian|san lorenzo|basegia|basegia vecchio|basegia nuovo|bossolaro|colpo|civola|caorlina|cenesa|siletto|lanzoni|trelera|campalto|scaricatore|tresso|osellino|osellino ovest|tronco osellino est|cavaizza|lova|cornio|lugo|vena|santa caterina|san mattia|rio maggiore|san giovanni evangelista|ramo delle cape|ramo passerin|taglio perini|ramo casone");
+  add(7, "lusenzo|sottomarina|otregan|novissimo|taglio barbieri|bondante|bondante di sotto|san giuliano|salso|bissa|san servolo|san lazzaro|lazzaretto vecchio|ondello|sorze|carbonera|retro mazzorbo|san francesco|crevan|silone|siloncello|san felice|pordelio|casson|saccagnana|riga|bari|scirocco|acque negre|gatti|padoana|settemorti|buello|bastia|taietta|piovego|raina|tezze fonde|torson|tagliata nuova|poloschiavo|avesa|traghettini|volpego|grazia|la grazia|fasiol|reziol|lavraneri|saccafisola|sacca fisola|san giorgio|retro giudecca|retrogiudecca|perimetrale delle vignole|quattro fontane");
+  add(11, "sacche|nave|la nave|san cristoforo|serenella|fondamente nuove|fondamente nove|tortolo|sant erasmo|passaora|motte|burano|borgognoni|contorta|contorta sant angelo|fusina|nuovo fusina|tresse|mellison|fisolo|malamocco|poveglia|san spirito|orfano|orfanello|trezze|fosse|pocopesce|perognola|allacciante|valgrande|madonnetta");
+  add(5, "lovigno dolce|san antonio"); add(11, "san erasmo|contorta san angelo"); add(7, "lazzaretto|dietro la giudecca|pordello|la tagliata nuova|le tezze fonde|la bissa"); add(11, "poveglla|fondamenta nuove|borgononi|malamocca|le sacche");
+  add(20, "bocca di porto di lido|malamocco marghera|treporti|san nicolo|sant elena|vittorio emanuele|vittorio emanuele iii|san pietro|ca roman|tessera|san secondo|bisatto");
+  return M; })();
+function ord02Kmh(nm){
+  if (!nm || /^(rio|riello|bacino orseolo|canal grande|canale di cannaregio)\b/i.test(nm)) return 0;
+  let c = nm.replace(/\(.*?\)/g, "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’'`]/g, " ").replace(/\bs\.\s*/g, "san ").replace(/\bsanto\b/g, "san").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  c = c.replace(/^(canale|canal|canaletta|canalette|canali)\s+/, "").replace(/^(di|del|della|dei|delle|degli|de|d)\s+/, "").trim();
+  return ORD02.get(c) || 0;
+}
 function vlagWay(nm, fl){
   if (!VLAG.c || /^(rio|riello|ramo|bacino orseolo|canal grande|canale di cannaregio)\b/i.test(nm || "")) return 0;
   const inBox = (la, lo, a) => la > a[0] && la < a[1] && lo > a[2] && lo < a[3];
@@ -4081,7 +4096,7 @@ function loadGraph(){
       // un canale con un nome ha un limite solo, lungo tutto il canale: quello della zona dove passa per più metri
       const acc = new Map();
       pack.w.forEach(w => { const nm = pack.n[w[0]] || "", fl = w[2]; if (!nm) return; let L = 0; for (let p = 2; p < fl.length; p += 2) L += hav(fl[p - 2] / 1e6, fl[p - 1] / 1e6, fl[p] / 1e6, fl[p + 1] / 1e6);
-        const mid = fl.length >> 2 << 1, k = vlagWay(nm, fl) || wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, false), m = acc.get(nm) || new Map(); m.set(k, (m.get(k) || 0) + L + 1); acc.set(nm, m); });
+        const mid = fl.length >> 2 << 1, k = vlagWay(nm, fl) || ord02Kmh(nm) || wayKmh(nm, fl[mid] / 1e6, fl[mid + 1] / 1e6, false), m = acc.get(nm) || new Map(); m.set(k, (m.get(k) || 0) + L + 1); acc.set(nm, m); });
       const NAME_K = new Map(); acc.forEach((m, nm) => { let bk = 11, bl = -1; m.forEach((l, k) => { if (l > bl){ bl = l; bk = k; } }); NAME_K.set(nm, bk); });
       pack.w.forEach(w => {
         const nm = pack.n[w[0]] || "", fl = w[2];
