@@ -15028,7 +15028,7 @@ function starterBoat(){ const s = store.get("ln_starter", null) || { k: "cofano_
   return Object.assign({}, base, s.cust || {}, { id: "starter", starter: s.k in STARTERS ? s.k : "cofano_mt", bb: 1 }); }
 function starterSave(b){ const cust = Object.assign({}, b); ["id", "starter", "bb"].forEach(k => delete cust[k]); store.set("ln_starter", { k: b.starter, cust }); }
 let BV = store.get("ln_bvalori", {});   // valori delle barche (copia sul telefono)
-function bvKey(b){ if (!b) return ""; if (mbIsMT(b)) return "cofano_mt"; if (mbIsPatana(b)) return "patana"; if (mbIsRitmo(b)) return "ritmo_mare";
+function bvKey(b){ if (!b) return ""; if (mbIsMT(b)) return "cofano_mt"; if (mbIsPatana(b)) return "patana"; if (mbIsRitmo(b)) return "ritmo_mare"; if (mbIsViz(b)) return "taxi_vizianello";
   return norm(((b.bbBrand || "") + " " + (b.model || "")).trim()).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60); }
 function bvOf(b){ return BV[bvKey(b)] || null; }
 async function bvLoad(){ try{ const L = await api("barche_valori?select=id,stabilita,velocita,consumo,guapparia"); if (Array.isArray(L)){ BV = {}; L.forEach(r => BV[r.id] = r); store.set("ln_bvalori", BV); } }catch(e){} }
@@ -15123,6 +15123,7 @@ function mbModel(T, b){
   if (mbIsMT(b)) return mbMT(T, b);
   if (mbIsRitmo(b)) return mbRitmo(T, b);
   if (mbIsPatana(b)) return mbPatana(T, b);
+  if (mbIsViz(b)) return mbVizianello(T, b);
   const k = bbKind(b), P = bbParts(b), d = (BB_CATS[bbCatOf(b)] || {}).d || {};
   const L = +b.loa || d.loa || 5.5, B = +b.beam || d.beam || 2, col = c => new T.Color(bbHex(c || "#ffffff"));
   const H = col(b.colorHull || "#ffffff"), S = col(b.colorStripe || "#1d4e89"), D = col(b.colorDeck || "#c89b62"), CB = col(b.colorCab || b.colorDeck || "#eef3f6");
@@ -15589,7 +15590,7 @@ function mbSeatedMan(T, G, hand, floorY, cushC, addFn, opt){
 /* ---------- il Cofano MT 3D vero anche sulla mappa (Naviga): in acqua, al posto della barchetta a blocchetti,
    la barca di meBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
 var MT3D = { on: false, T: null, loading: false, key: "", model: null, pos: null, h: 0, tilt: 0 };
-function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; const b = mbBoatNow(); return b && (mbIsMT(b) || mbIsRitmo(b) || mbIsPatana(b)) ? b : null; }catch(e){ return null; } }
+function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; const b = mbBoatNow(); return b && (mbIsMT(b) || mbIsRitmo(b) || mbIsPatana(b) || mbIsViz(b)) ? b : null; }catch(e){ return null; } }
 function mt3dSync(){
   const b = mt3dBoat(), want = !!b && manWat && map && map.getZoom() >= MAN_MINZ - 0.3;
   if (!want){ if (MT3D.on){ MT3D.on = false; map.triggerRepaint(); } return; }
@@ -15779,6 +15780,180 @@ function mbRitmo(T, b){
     const E = mbYamaha(T, +b.hp || 90, { prop: b.propType, style: mbIsMerc(b) || !b.engBrand ? "merc" : "" });
     E.position.copy(mount); G.add(E); }
   G.position.y = 0.19;
+  return G;
+}
+
+/* ---------- Taxi Cantiere Vizianello (motoscafo taxi veneziano): scafo alto a V con prua svasata e spigolo,
+   falchetta con il listello in legno, cabina passeggeri bassa e lunga con i finestrini fumé e il tetto apribile a poppa,
+   posto di guida a dritta sotto il parabrezza con il tergicristallo, coperta di prua in mogano a doghe,
+   pozzetto di poppa in teak con le prese d'aria, scalette in teak ai due angoli di poppa, entrobordo (elica e timone) ---------- */
+const mbIsViz = b => /vizianello/i.test(((b && b.bbBrand) || "") + " " + ((b && b.model) || ""));
+function mbVizianello(T, b){
+  const env = MB.env, G = new T.Group();
+  // misure: i taxi veneziani stanno sui 9,2-9,3 m × 2,3 m (limiti del Comune); si correggono nel costruttore
+  const L = +b.loa >= 7 && +b.loa <= 12 ? +b.loa : 9.2, B = +b.beam >= 1.9 && +b.beam <= 3.2 ? +b.beam : 2.3;
+  const C = c => new T.Color(bbHex(c));
+  const hullC = C(b.colorHull || "#d9dcdb"), deckC = C(b.colorCop || "#6e2c17"), railC = C(b.colorRub || "#8a4320"), intC = C(b.colorInt || "#d8c3a0"), cushC = C(b.colorCusc || "#e8dcc4");
+  const steelB = !b.colorBitte || /acciaio/i.test(b.colorBitte);
+  let tag = "carena";
+  const gel = (c, o) => new T.MeshPhysicalMaterial(Object.assign({ color: c, roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07, envMap: env, envMapIntensity: 0.9, side: T.DoubleSide }, o || {}));
+  const varn = c => gel(c, { roughness: 0.32, clearcoatRoughness: 0.05, envMapIntensity: 0.55 });   // legno verniciato lucido
+  const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5, metalness: 0.05, envMap: env, side: T.DoubleSide }, o || {}));
+  const chrome = M(0xeef2f5, { roughness: 0.06, metalness: 1, side: T.FrontSide }), black = M(0x141619, { roughness: 0.55 });
+  const glass = new T.MeshPhysicalMaterial({ color: 0x1b2229, roughness: 0.05, metalness: 0.2, envMap: env, envMapIntensity: 1.2, transparent: true, opacity: 0.95, side: T.DoubleSide });
+  const teakM = M(new T.Color(0xc89a63), { roughness: 0.75 }), seam = M(new T.Color(0x3a2a1c), { roughness: 0.8 });
+  const bitte = steelB ? chrome : gel(C(b.colorBitte));
+  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; m.userData.part = tag; G.add(m); return m; };
+  // ---- carena
+  const ys = t => 0.86 + 0.06 * t + 0.34 * Math.pow(t, 3);                      // falchetta: sale verso prua
+  const hb = t => B / 2 * (t < 0.5 ? 0.9 + 0.1 * Math.sin(t / 0.5 * Math.PI / 2) : Math.pow(Math.max(0, Math.cos((t - 0.5) / 0.5 * Math.PI / 2)), 0.68));
+  const ky = t => t < 0.58 ? -0.42 : -0.42 + (ys(1) - 0.06 + 0.42) * Math.pow((t - 0.58) / 0.42, 2.1);   // dritto di prua slanciato
+  const beta = t => (15 + 36 * Math.pow(Math.max(0, (t - 0.15) / 0.85), 1.25)) * Math.PI / 180;
+  const X = t => -L / 2 + L * t;
+  const NS = 80, ts = []; for (let i = 0; i <= NS; i++){ const u = i / NS; ts.push(1 - Math.pow(1 - u, 1.25)); }
+  const xs = ts.map(X);
+  const sect = t => { const w = hb(t), y0 = ky(t), yS = ys(t), tb = Math.tan(beta(t)), hc0 = w * 0.84, ycRaw = y0 + hc0 * tb, yc = Math.min(ycRaw, yS - 0.42), hc = yc < ycRaw ? (yc - y0) / tb : hc0;
+    const yk = yc + (yS - yc) * 0.42, wk = Math.max(hc + 0.04, w * (0.9 - 0.12 * Math.max(0, t - 0.55)));   // spigolo di svaso (si vede bene a prua)
+    return { w, y0, yS, tb, hc, yc, yk, wk }; };
+  const SC = ts.map(sect);
+  add(mbLoft(T, xs, SC.map(s => [[0, s.y0], [s.hc * 0.5, s.y0 + s.hc * 0.5 * s.tb], [s.hc, s.yc]]), true), gel(hullC));
+  add(mbLoft(T, xs, SC.map(s => [[s.hc, s.yc], [s.hc + 0.035 * Math.min(1, s.w * 3), s.yc - 0.008]]), true), gel(hullC));            // pattino paraspruzzi
+  add(mbLoft(T, xs, SC.map(s => [[s.hc + 0.035 * Math.min(1, s.w * 3), s.yc - 0.008], [(s.hc + s.wk) / 2 + 0.01, (s.yc + s.yk) / 2], [s.wk, s.yk]]), true), gel(hullC));
+  add(mbLoft(T, xs, SC.map(s => [[s.wk, s.yk], [s.wk + 0.012, s.yk + 0.01], [(s.wk + s.w) / 2 + 0.01, (s.yk + s.yS) / 2], [s.w, s.yS - 0.05]]), true), gel(hullC));
+  // listello in legno lucido sulla falchetta (come in foto) e il bordo della coperta
+  tag = "bottazzo";
+  add(mbLoft(T, xs, SC.map(s => [[s.w, s.yS - 0.05], [s.w + 0.016, s.yS - 0.03], [s.w + 0.016, s.yS + 0.005], [s.w - 0.005, s.yS + 0.02]]), true), varn(railC));
+  tag = "carena";
+  // specchio di poppa (con gli angoli arrotondati)
+  const s0 = SC[0], tp = [[0, s0.y0], [s0.hc, s0.yc], [s0.wk, s0.yk], [s0.w, s0.yS - 0.05]];
+  const tr = new T.Shape(); tr.moveTo(-tp[3][0], tp[3][1]); tp.slice().reverse().forEach(p => tr.lineTo(-p[0], p[1])); tp.forEach(p => tr.lineTo(p[0], p[1])); tr.lineTo(-tp[3][0], tp[3][1]);
+  const trm = add(new T.ShapeGeometry(tr, 8), gel(hullC)); trm.rotation.y = -Math.PI / 2; trm.position.x = X(0) - 0.001;
+  // targhetta VIZIANELLO sullo specchio
+  { const c = document.createElement("canvas"); c.width = 512; c.height = 96; const x = c.getContext("2d"); x.fillStyle = "#f4f1ea"; x.fillRect(0, 0, 512, 96);
+    x.fillStyle = "#2b2b2b"; x.font = "500 54px Georgia, 'Times New Roman', serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("VIZIANELLO", 256, 52);
+    const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace;
+    const pl = add(new T.PlaneGeometry(0.62, 0.11), new T.MeshStandardMaterial({ map: tx, roughness: 0.3 }), X(0) - 0.006, s0.yS - 0.2, 0); pl.rotation.y = -Math.PI / 2; }
+  // ---- coperta di prua in mogano a doghe, bombata
+  tag = "coperta";
+  const tF = 0.69, fts = ts.filter(t => t >= tF), fxs = fts.map(X);
+  const dY = (t, f) => ys(t) + 0.02 + 0.07 * Math.min(1, hb(t) * 1.6) * (1 - f * f);
+  add(mbLoft(T, fxs, fts.map(t => { const w = hb(t) - 0.005; return [1, 0.8, 0.6, 0.4, 0.2, 0].map(f => [w * f, dY(t, f)]); }), true), varn(deckC));
+  [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].forEach(f => add(new T.TubeGeometry(new T.CatmullRomCurve3(fts.filter(t => hb(t) > 0.12).map(t => new T.Vector3(X(t), dY(t, Math.abs(f)) + 0.003, (hb(t) - 0.005) * f))), 60, 0.0035, 4, false), M(0xe9dcc4, { roughness: 0.6 })));
+  // passavanti laterali ai fianchi della cabina, e il bordo interno
+  const tA = 0.17, tc1 = 0.56, sts = ts.filter(t => t >= tA - 0.005 && t <= tF + 0.005), sxs = sts.map(X), cwOf = t => hb(t) - 0.17;
+  add(mbLoft(T, sxs, sts.map(t => [[hb(t) - 0.005, ys(t) + 0.02], [cwOf(t), ys(t) + 0.03]]), true), varn(deckC));
+  // ---- cabina passeggeri: fianchi con la fascia dei finestrini fumé, tetto bombato con l'apertura a poppa
+  const cts = ts.filter(t => t >= tA && t <= tc1), cxs = cts.map(X), rY = t => ys(t) + 0.66;
+  const wall = (f0, f1) => cts.map(t => { const cw = cwOf(t), y0 = ys(t) + 0.03, y1 = rY(t); return [f0, f1].map(f => [cw - 0.08 * f, y0 + (y1 - y0) * f]); });
+  add(mbLoft(T, cxs, wall(0, 0.28), true), varn(deckC));
+  tag = "carena";
+  add(mbLoft(T, cxs, wall(0.28, 0.8), true), glass);
+  tag = "coperta";
+  add(mbLoft(T, cxs, wall(0.8, 1), true), varn(deckC));
+  const roofP = t => { const cw = cwOf(t) - 0.08, y = rY(t); return [1, 0.75, 0.5, 0.25, 0].map(f => [cw * f, y + 0.09 * (1 - f * f)]); };
+  add(mbLoft(T, cxs, cts.map(roofP), true), varn(deckC));
+  // montanti dei finestrini
+  tag = "bitte";
+  [0.21, 0.3, 0.39, 0.48].forEach(t => [1, -1].forEach(sd => { const cw = cwOf(t), y0 = ys(t) + 0.03 + 0.66 * 0.28, y1 = ys(t) + 0.03 + 0.66 * 0.8;
+    add(new T.BoxGeometry(0.035, y1 - y0, 0.02), M(deckC, { roughness: 0.3 }), X(t), (y0 + y1) / 2, sd * (cw - 0.08 * 0.55)); }));
+  // apertura del tetto a poppa (vetro scuro con i binari inox)
+  tag = "carena";
+  const ro0 = tA + 0.02, ro1 = tA + 0.13, rts = cts.filter(t => t >= ro0 && t <= ro1);
+  add(mbLoft(T, rts.map(X), rts.map(t => { const cw = (cwOf(t) - 0.08) * 0.6, y = rY(t); return [1, 0.5, 0].map(f => [cw * f, y + 0.09 * (1 - Math.pow(f * 0.6, 2)) + 0.006]); }), true), glass);
+  tag = "bitte";
+  [1, -1].forEach(sd => add(new T.BoxGeometry(X(ro1) - X(ro0), 0.012, 0.014), chrome, (X(ro0) + X(ro1)) / 2, rY(tA + 0.075) + 0.09 * (1 - 0.36) + 0.01, sd * (cwOf(tA + 0.075) - 0.08) * 0.62));
+  // parete di poppa della cabina (porta a vetri) e parete di prua
+  const endWall = (t, front) => { const cw = cwOf(t), y0 = ys(t) + 0.03, y1 = rY(t), sh = new T.Shape();
+    sh.moveTo(-cw, y0); sh.lineTo(cw, y0); sh.lineTo(cw - 0.08, y1); for (let i = 0; i <= 8; i++){ const f = 1 - i / 4; if (f < -1) break; } 
+    [1, 0.5, 0, -0.5, -1].forEach(f => sh.lineTo((cw - 0.08) * f, y1 + 0.09 * (1 - f * f))); sh.lineTo(-cw, y0);
+    const g = new T.ShapeGeometry(sh, 6); g.rotateY(Math.PI / 2); return add(g, varn(deckC), X(t) + (front ? 0.002 : -0.002), 0, 0); };
+  tag = "coperta"; endWall(tA, false); endWall(tc1, true);
+  tag = "carena";
+  [[tA, -0.004], [tc1, 0.004]].forEach(([t, d]) => { const cw = cwOf(t), y0 = ys(t) + 0.03;
+    const gw = add(new T.PlaneGeometry(cw * 1.3, 0.5), glass, X(t) + d, y0 + 0.4, 0); gw.rotation.y = Math.PI / 2; });
+  // interni: divanetti in pelle lungo i fianchi (si vedono dai finestrini)
+  tag = "interni";
+  const fl = 0.42;   // pagliolo della cabina
+  [1, -1].forEach(sd => { add(new T.BoxGeometry(X(tc1 - 0.03) - X(tA + 0.03), 0.42, 0.42), M(intC, { roughness: 0.45 }), (X(tA + 0.03) + X(tc1 - 0.03)) / 2, fl + 0.21, sd * (cwOf(0.37) - 0.25));
+    add(new T.BoxGeometry(X(tc1 - 0.03) - X(tA + 0.03), 0.28, 0.1), M(intC, { roughness: 0.45 }), (X(tA + 0.03) + X(tc1 - 0.03)) / 2, fl + 0.56, sd * (cwOf(0.37) - 0.07)); });   // lo schienale resta sotto i finestrini
+  add(new T.BoxGeometry(X(tc1) - X(tA), 0.02, cwOf(0.37) * 2 - 0.02), M(0x3a2b20, { roughness: 0.9 }), (X(tA) + X(tc1)) / 2, fl, 0);
+  // ---- posto di guida: pagliolo, cruscotto, parabrezza avvolgente con il telaio inox e il tergicristallo
+  const tW = 0.71, tWt = 0.64, fy = 0.28;
+  add(mbLoft(T, ts.filter(t => t >= tc1 && t <= tF).map(X), ts.filter(t => t >= tc1 && t <= tF).map(t => [[cwOf(t), fy], [0, fy]]), true), teakM);
+  add(mbLoft(T, ts.filter(t => t >= tc1 && t <= tF).map(X), ts.filter(t => t >= tc1 && t <= tF).map(t => [[cwOf(t), ys(t) + 0.03], [cwOf(t), fy]]), true), M(intC, { roughness: 0.5 }));
+  const xd = X(tF - 0.015), dw = cwOf(tF) * 2, yDt = ys(tF) - 0.02;
+  add(new T.BoxGeometry(0.2, yDt - fy, dw), varn(deckC), xd, (yDt + fy) / 2, 0);
+  tag = "carena";
+  const face = M(0xf4f4f2, { roughness: 0.4 });
+  [[0.12, 0.045], [0.25, 0.045], [0.38, 0.03], [0.48, 0.03]].forEach(([z, r]) => { add(new T.CylinderGeometry(r, r, 0.01, 22).rotateZ(Math.PI / 2), face, xd - 0.102, yDt - 0.08, z);
+    add(new T.TorusGeometry(r, 0.006, 8, 22).rotateY(Math.PI / 2), chrome, xd - 0.104, yDt - 0.08, z); });
+  const wsP = []; for (let i = 0; i <= 26; i++){ const a = -Math.PI / 2 + Math.PI * i / 26, tt = tW - 0.045 + 0.045 * Math.cos(a); wsP.push([X(tt), (hb(tt) - 0.08) * Math.sin(a), ys(tt) + 0.05]); }
+  const wh = 0.5, wpos = [], widx = []; wsP.forEach(([x, z, y], i) => { wpos.push(x, y, z, x - 0.3, y + wh, z * 0.93); if (i){ const a = (i - 1) * 2; widx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } });
+  const wg = new T.BufferGeometry(); wg.setAttribute("position", new T.Float32BufferAttribute(wpos, 3)); wg.setIndex(widx); wg.computeVertexNormals();
+  add(wg, new T.MeshPhysicalMaterial({ color: 0x3c4a55, transparent: true, opacity: 0.38, roughness: 0.03, metalness: 0, envMap: env, side: T.DoubleSide, depthWrite: false }));
+  tag = "bitte";
+  add(new T.TubeGeometry(new T.CatmullRomCurve3(wsP.map(([x, z, y]) => new T.Vector3(x - 0.3, y + wh, z * 0.93))), 60, 0.014, 8, false), chrome);
+  add(new T.TubeGeometry(new T.CatmullRomCurve3(wsP.map(([x, z, y]) => new T.Vector3(x, y, z))), 60, 0.01, 8, false), chrome);
+  [-0.34, 0.34].forEach(f => { const i = Math.round((f + 0.5) * 26), [x, z, y] = wsP[i]; add(new T.TubeGeometry(new T.LineCurve3(new T.Vector3(x, y, z), new T.Vector3(x - 0.3, y + wh, z * 0.93)), 2, 0.011, 6, false), chrome); });
+  // tergicristallo (a dritta, davanti al guidatore)
+  { const [x, z, y] = wsP[18]; add(new T.BoxGeometry(0.012, 0.012, 0.42).rotateX(0.5), black, x - 0.1, y + 0.18, z * 0.92 - 0.12); }
+  // volante a dritta e l'avatar seduto; sedile del guidatore
+  tag = "interni";
+  const wz = cwOf(tF) - 0.32, wc = new T.Vector3(xd - 0.24, yDt - 0.02, wz);
+  const wq = new T.Group(); wq.position.copy(wc); wq.rotation.z = 0.5; G.add(wq);
+  const wheel = new T.Mesh(new T.TorusGeometry(0.17, 0.017, 10, 36), varn(new T.Color(0x5a2a12))); wheel.rotation.y = Math.PI / 2; wq.add(wheel);
+  const hubm = new T.Mesh(new T.CylinderGeometry(0.035, 0.045, 0.16, 16).rotateZ(Math.PI / 2), chrome); hubm.position.set(0.08, 0, 0); wq.add(hubm);
+  [0, 2.1, 4.2].forEach(a => { const sp = new T.Mesh(new T.BoxGeometry(0.012, 0.16, 0.02), chrome); sp.position.set(0, Math.cos(a) * 0.08, Math.sin(a) * 0.08); sp.rotation.x = -a; wq.add(sp); });
+  G.updateMatrixWorld(true);
+  const hand = wq.localToWorld(new T.Vector3(0, -0.11, -0.12));
+  let seatAt = null;
+  if (!b.noAvatar) seatAt = mbSeatedMan(T, G, hand, fy, cushC, null, { noSeat: true });
+  const sx = seatAt ? seatAt.x : X(tc1 + 0.04), sz = seatAt ? seatAt.z : wz;
+  tag = "cuscini";
+  add(new T.BoxGeometry(0.42, 0.36, 0.44), M(intC, { roughness: 0.5 }), sx, fy + 0.18, sz);
+  add(new T.BoxGeometry(0.44, 0.09, 0.46), M(cushC, { roughness: 0.55 }), sx + 0.02, fy + 0.4, sz);
+  add(new T.BoxGeometry(0.09, 0.42, 0.44), M(cushC, { roughness: 0.55 }), sx - 0.2, fy + 0.62, sz);
+  // ---- pozzetto di poppa in teak con il boccaporto del motore e due prese d'aria inox
+  tag = "coperta";
+  const ats = ts.filter(t => t <= tA + 0.005), axs = ats.map(X), aY = t => ys(t) - 0.03;
+  add(mbLoft(T, axs, ats.map(t => [[hb(t) - 0.005, ys(t) + 0.02], [hb(t) - 0.13, ys(t) + 0.02], [hb(t) - 0.15, aY(t)], [0, aY(t)]]), true), teakM);
+  for (let k = -5; k <= 5; k++) add(new T.BoxGeometry(X(tA) - X(0.005), 0.004, 0.005), seam, (X(0.005) + X(tA)) / 2, aY(0.08) + 0.003, k * 0.085);
+  add(new T.BoxGeometry(0.55, 0.03, 0.75), teakM, X(0.085), aY(0.085) + 0.02, 0);
+  { const g = new T.Shape(); g.moveTo(-0.18, 0); g.lineTo(0.18, 0); g.lineTo(0, 0.2); g.lineTo(-0.18, 0); const gm = add(new T.ShapeGeometry(g), M(0x2a2018, { roughness: 0.9 }), X(0.085) + 0.1, aY(0.085) + 0.037, 0); gm.rotation.x = -Math.PI / 2; gm.rotation.z = Math.PI / 2; }
+  tag = "bitte";
+  [1, -1].forEach(sd => { const v = add(new T.SphereGeometry(0.075, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), chrome, X(0.05), aY(0.05) + 0.005, sd * 0.55); v.scale.set(1.4, 0.8, 1);
+    add(new T.BoxGeometry(0.01, 0.05, 0.09), black, X(0.05) - 0.1, aY(0.05) + 0.03, sd * 0.55); });
+  // bitte inox: due a poppa, due a metà, una a prua; parabordo di prua in acciaio
+  [1, -1].forEach(sd => { [0.04, 0.6].forEach(t => add(new T.CapsuleGeometry(0.014, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(t), ys(t) + 0.045, sd * (hb(t) - 0.07))); });
+  add(new T.CapsuleGeometry(0.014, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.93), dY(0.93, 0) + 0.03, 0);
+  add(new T.TubeGeometry(new T.CatmullRomCurve3([0.955, 0.975, 0.99, 1].map(t => new T.Vector3(X(t), ys(t) - 0.02, 0))), 20, 0.02, 8, false), chrome);
+  // faro / tromba cromata sulla coperta di prua (come in foto)
+  const fx = X(0.76), fyy = dY(0.76, 0); add(new T.CylinderGeometry(0.015, 0.03, 0.09, 12), chrome, fx, fyy + 0.045, 0);
+  add(new T.SphereGeometry(0.075, 20, 14), chrome, fx, fyy + 0.15, 0); add(new T.CylinderGeometry(0.062, 0.062, 0.02, 20).rotateZ(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d8, emissiveIntensity: 1.2 }), fx + 0.07, fyy + 0.15, 0);
+  // scalette in teak con il bordo inox ai due angoli di poppa
+  tag = "coperta";
+  [1, -1].forEach(sd => { const z = sd * (s0.w - 0.25); add(new T.BoxGeometry(0.34, 0.05, 0.46), teakM, X(0) - 0.17, s0.yS - 0.42, z);
+    add(new T.BoxGeometry(0.36, 0.015, 0.48), chrome, X(0) - 0.17, s0.yS - 0.452, z); });
+  // ---- luci di via: verde a dritta, rossa a sinistra (sul parabrezza) e il fanale bianco di poppa sull'asta
+  tag = "luci";
+  [[1, 0x22ff55], [-1, 0xff2a1a]].forEach(([sd, col]) => { const p = new T.Vector3(X(tW) - 0.06, ys(tW) + 0.1, sd * (hb(tW) - 0.06));
+    add(new T.BoxGeometry(0.06, 0.04, 0.03), new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2 }), p.x, p.y, p.z); mbGlow(T, G, p.clone().add(new T.Vector3(0, 0, sd * 0.03)), col, 0.4); });
+  const sl = new T.Vector3(X(0.035), aY(0.035) + 0.62, 0); add(new T.CylinderGeometry(0.009, 0.009, 0.6, 8), chrome, sl.x, sl.y - 0.31, sl.z);
+  add(new T.SphereGeometry(0.022, 12, 10), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.5 }), sl.x, sl.y, sl.z); mbGlow(T, G, sl, 0xfff1d6, 0.3);
+  // ---- motore: entrobordo (asse, elica in bronzo, timone); se nel costruttore c'è un fuoribordo, il fuoribordo al centro dello specchio
+  tag = "motore";
+  if (/Fuoribordo/i.test(b.engType || "") && b.engBrand){
+    const E = mbYamaha(T, +b.hp || 115, { prop: b.propType, style: mbIsMerc(b) ? "merc" : "" }); E.position.set(X(0) - 0.03, s0.yS - 0.2, 0); G.add(E);
+  } else if (!/Nessuno/.test(b.engType || "")){
+    const bronze = M(0xb08a4a, { roughness: 0.25, metalness: 0.9, side: T.FrontSide });
+    const a = new T.Vector3(X(0.2), ky(0.2) + 0.02, 0), p = new T.Vector3(X(0.045), ky(0.045) - 0.14, 0);
+    add(new T.TubeGeometry(new T.LineCurve3(a, p), 2, 0.025, 10, false), chrome);
+    add(new T.BoxGeometry(0.12, 0.2, 0.05), black, X(0.11), ky(0.11) - 0.07, 0);   // supporto dell'asse
+    const hubP = add(new T.CylinderGeometry(0.035, 0.04, 0.1, 14).rotateZ(Math.PI / 2), bronze, p.x - 0.02, p.y, 0);
+    for (let k = 0; k < 3; k++){ const bl = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.012, 3, 1, false, 0, 1.1), bronze); bl.rotation.x = k * 2.094; bl.rotation.z = Math.PI / 2; bl.position.set(p.x - 0.02, p.y, 0); bl.userData.part = "motore"; G.add(bl); }
+    add(new T.BoxGeometry(0.22, 0.34, 0.02), chrome, X(0) + 0.08, ky(0) - 0.05, 0);   // timone
+  }
+  G.position.y = 0.32;
   return G;
 }
 
