@@ -9181,6 +9181,8 @@ const STZ = [
     ic: '<rect x="4" y="3.5" width="16" height="15" rx="3"/><path d="M4 12h16M7 18.5v2M17 18.5v2M9 7h6"/><circle cx="8" cy="15.3" r="1"/><circle cx="16" cy="15.3" r="1"/>' },
   { k: "bus", luogo: "lido", n: "Lido S.M.E.", full: "Lido S.M.E. · bus", lat: 45.41760, lng: 12.36890,
     ic: '<rect x="4" y="3.5" width="16" height="15" rx="3"/><path d="M4 12h16M7 18.5v2M17 18.5v2M9 7h6"/><circle cx="8" cy="15.3" r="1"/><circle cx="16" cy="15.3" r="1"/>' },
+  { k: "bus", luogo: "mestre", n: "Cialdini", full: "Mestre Centro · Cialdini", lat: 45.49320, lng: 12.24570,   // bus e tram ACTV di Mestre Centro (fermate A1-A4, B1-B7)
+    ic: '<rect x="4" y="3.5" width="16" height="15" rx="3"/><path d="M4 12h16M7 18.5v2M17 18.5v2M9 7h6"/><circle cx="8" cy="15.3" r="1"/><circle cx="16" cy="15.3" r="1"/>' },
   { k: "porto", n: "S. Basilio", full: "Terminal San Basilio", lat: 45.43060, lng: 12.31960,
     ic: '<path d="M3 15h18l-2.5 4.5h-13z"/><path d="M6 15v-4h12v4M9 11V8h6v3M12 8V5"/><path d="M2 21.5c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1"/>' },
   { k: "aereo", n: "Aeroporto", full: "Aeroporto Marco Polo", lat: 45.50530, lng: 12.35190,
@@ -9250,12 +9252,12 @@ async function openStation(st, verso){
   box.innerHTML = tren
     ? j.corse.map(c => `<div class="bdr${c.soppresso ? " sop" : ""}" data-n="${esc((String(c.treno || "").match(/(\d+)\s*$/) || [])[1] || "")}" data-cat="${esc(String(c.treno || "").split(" ")[0])}" data-o="${verso === "arrivi" ? esc(c.luogo || "") : "VENEZIA"}" data-ita="${c.italo ? 1 : ""}"><span class="c-tr">${trn(c.treno)}</span><span class="c-to">${up(c.luogo)}</span><span class="c-h">${esc(c.ora || "")}</span>
         <span class="c-d">${c.ritardo > 0 && !c.soppresso ? c.ritardo + "'" : ""}</span><span class="c-b${c.cambio_binario ? " chg" : ""}${c.in_stazione ? " blink" : ""}">${up(c.binario)}</span><span class="c-i">${info(c) ? `<b>${info(c)}</b>` : ""}</span></div>`).join("")
-    : j.corse.map(c => { const lg = verso === "arrivi" ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma|elisabetta|s\.?m\.?e/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "");
-        return `<div class="bdr bus"><span class="c-tr">${up(c.linea)}</span><span class="c-to">${up(lg)}</span><span class="c-h">${esc(c.ora)}</span><span class="c-d">${c.tra_min <= 0 ? "ORA" : c.tra_min + "'"}</span><span class="c-i"></span></div>`; }).join("");
+    : j.corse.filter(c => !(st.luogo === "mestre" && verso !== "arrivi" && /^mestre\s*centro/i.test(c.luogo || ""))).map(c => { const lg = verso === "arrivi" ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma|elisabetta|s\.?m\.?e/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "");
+        return `<div class="bdr bus"><span class="c-tr">${up(c.linea)}</span><span class="c-to">${up(lg)}</span><span class="c-h">${esc(c.ora)}</span><span class="c-d">${c.tra_min <= 0 ? "ORA" : c.tra_min + "'"}</span><span class="c-i">${c.tram ? "<b>TRAM</b> " : ""}${st.luogo === "mestre" && c.fermata ? "FERMATA " + up(/^mestre\s*centro\s+/i.test(c.fermata) ? c.fermata.replace(/^mestre\s*centro\s+/i, "") : c.fermata) : ""}</span></div>`; }).join("");
   if (tren){
     box.querySelectorAll(".bdr[data-n]").forEach(el => { if (el.dataset.n) el.onclick = () => trainStops(el.dataset); });
     $("#bdNote").innerHTML = `Dati RFI · ViaggiaTreno e Italo · tocca un treno per le fermate · <a href="${TR_BUY.tn}" target="_blank" rel="noopener">🎟️ Trenitalia</a><a href="${TR_BUY.it}" target="_blank" rel="noopener">🎟️ Italo</a>`;
-  } else $("#bdNote").textContent = "Orari programmati ACTV · si aggiorna ogni 30 secondi";
+  } else $("#bdNote").textContent = st.luogo === "mestre" ? "Bus e tram ACTV a Mestre Centro (via e piazzale Cialdini) · orari programmati · si aggiorna ogni 30 secondi" : "Orari programmati ACTV · si aggiorna ogni 30 secondi";
 }
 /* fermate di un treno, nello stile del tabellone, con il link per il biglietto */
 const TR_BUY = { tn: "https://www.trenitalia.com/", it: "https://www.italotreno.com/" };
