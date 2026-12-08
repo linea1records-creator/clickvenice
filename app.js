@@ -4527,7 +4527,8 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
   BRIC.forEach(b => { const [bx, by] = aqPx(b.lat, b.lng); if (bx < X0 || by < Y0 || bx > X0 + W || by > Y0 + Hh) return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mark(bx + dx, by + dy); });
   // secche (fuori dai centri): fondale sotto 1 m dallo zero
   if (FG.ready){ const st = 12; for (let cy = 0; cy < Hh; cy += st) for (let cx = 0; cx < W; cx += st){ const [la, lo] = aqLL(X0 + cx + st / 2, Y0 + cy + st / 2); if (town(la, lo)) continue;
-    const z = fondoAt(la, lo); if (z === null || z >= 1.0) continue; for (let y = cy; y < Math.min(Hh, cy + st); y++) for (let x = cx; x < Math.min(W, cx + st); x++) blk[y * W + x] = 1; } }
+    const z = fondoAt(la, lo); if (z === null || z >= 1.0) continue; for (let y = cy; y < Math.min(Hh, cy + st); y++) for (let x = cx; x < Math.min(W, cx + st); x++){ const c = y * W + x; if (dist[c] > 6) blk[c] = 1; } } }
+  // (le secche si tengono lontane solo fuori dal canale: la carta dei fondali è a blocchi di ~40 m e nei canali stretti tra le barene, come verso Burano, chiudeva il canale stesso)
   // partenza e arrivo: la cella libera più vicina
   const free = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0;
     for (let r = 0; r < 40; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++){ if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const nx = cx + dx, ny = cy + dy;
@@ -5416,11 +5417,16 @@ async function planBoat(seq){
   if (!PLAN || seq !== planSeq) return;
   aqEnsure(from, PLAN.to).catch(() => {});   // la mappa dell'acqua si scarica intanto (e resta sul telefono): serve solo per rifinire
   ROUTE_QUICK = true;   // tutte le prove e i confronti con la sola rete dei canali: veloci
+  const resid = isResident(); if (resid && !ZTL_SCELTA) ZTL_SCELTA = "ztl";   // residente: i rii della ZTL valgono, niente domanda
   let R = null; try{ R = computeRoute(from, PLAN.to); }catch(e){}
   if (!PLAN || seq !== planSeq){ ROUTE_QUICK = false; return; }
   // strade alternative (ZTL, ponti bassi, divieti): si chiede solo se sono davvero diverse e fanno risparmiare almeno 2 minuti
   try{ const bb = activeBoat() || {}, O = [];
-    if (R && !ZTL_SCELTA && !/^Sì/.test(bb.ztl || "")){
+    if (R && resid && !R.nessuno){   // residente: si va dalla ZTL; se così si fa prima, lo dico con un banner verde
+      ZTL_SCELTA = "legale"; let Rl = null; try{ Rl = computeRoute(from, PLAN.to); }catch(e){} ZTL_SCELTA = "ztl";
+      if (Rl && !Rl.nessuno && boatMin(R) < boatMin(Rl) && !routeSimile(R, Rl)) resBanner();
+    }
+    if (R && !ZTL_SCELTA && !resid && !/^Sì/.test(bb.ztl || "")){
       const okR = r => r && !r.nessuno ? r : null;   // una prova che non trova la strada non deve prendere il posto di una che la trova
       ZTL_SCELTA = "ztl"; const Rz = okR(computeRoute(from, PLAN.to)); ZTL_SCELTA = "legale"; const Rl = okR(computeRoute(from, PLAN.to)); ZTL_SCELTA = null;
       if (R.nessuno && (Rl || Rz)){ R = Rl || Rz; if (!Rl) ZTL_SCELTA = "ztl"; }
@@ -11293,12 +11299,12 @@ async function extraDel(id){
    barbiere → acconciature · cantiere → barche e motori · tabaccheria → sigarette, cartine, filtri, accendino, biglietto ACTV
    Campo Santa Margherita e Marghera → due personaggi inventati (solo per maggiorenni) · stadio Penzo → maglia arancioneroverde */
 const LUOGO_T = {
-  barbiere: { e: "💈", n: "dal barbiere", t: "Barbiere", r: 30 }, cantiere: { e: "⚓", n: "nel cantiere", t: "Cantiere", r: 45 },
-  tabacchi: { e: "🚬", n: "in tabaccheria", t: "Tabaccheria", r: 30 },
+  barbiere: { e: "💈", n: "dal barbiere", t: "Barbiere", r: 15 }, cantiere: { e: "⚓", n: "nel cantiere", t: "Cantiere", r: 15 },
+  tabacchi: { e: "🚬", n: "in tabaccheria", t: "Tabaccheria", r: 15 },   // il tasto «Entra» solo quando sei proprio davanti (15 m)
   santamargherita: { e: "🧥", n: "dal Cappuccio", t: "Il Cappuccio", r: 35, npc: "Il Cappuccio" },     // nascosto da qualche parte a Venezia
   marghera: { e: "🛴", n: "da Monopattino", t: "Monopattino", r: 60, npc: "Monopattino" },              // nascosto da qualche parte a Marghera
   stadio: { e: "⚽", n: "allo stadio", t: "Stadio Penzo", r: 180, fix: { lat: 45.42771, lng: 12.36402, nome: "Stadio Penzo" } },
-  squero: { e: "🛶", n: "nello squero", t: "Squero di San Trovaso", r: 45, fix: { lat: 45.43065, lng: 12.32655, nome: "Squero di San Trovaso" } }
+  squero: { e: "🛶", n: "nello squero", t: "Squero di San Trovaso", r: 15, fix: { lat: 45.43065, lng: 12.32655, nome: "Squero di San Trovaso" } }
 };
 let LUOGHI = store.get("ln_luoghi", null), LUOGO_QUI = null;
 /* Personaggi nascosti: niente nome né figura sulla mappa. Ogni giorno si spostano in un angolo tranquillo
@@ -16786,4 +16792,14 @@ function walkFrom(R){
   for (let m = 2; m <= Math.min(80, d); m += 2){ const t = m / d, la = a.lat + (b.lat - a.lat) * t, lo = a.lng + (b.lng - a.lng) * t;
     if (!isWaterPt(la, lo)){ const t2 = Math.min(1, (m + 3) / d); return { lat: a.lat + (b.lat - a.lat) * t2, lng: a.lng + (b.lng - a.lng) * t2 }; } }
   return a;
+}
+
+// residente a Venezia (o posto barca del Comune): l'ultima risposta data, sulla barca attiva o su un'altra
+function isResident(){
+  const b = activeBoat(); if (b && b.ztl) return /^Sì/.test(b.ztl);
+  const L = (BOATS || []).filter(x => x.ztl); return L.length ? /^Sì/.test(L[L.length - 1].ztl) : false;
+}
+function resBanner(){
+  const el = document.createElement("div"); el.className = "resBan"; el.textContent = "✓ Puoi fare questa strada perché sei residente";
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add("on")); setTimeout(() => { el.classList.remove("on"); setTimeout(() => el.remove(), 400); }, 2000);
 }
