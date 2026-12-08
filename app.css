@@ -2641,3 +2641,8 @@ body.srvDark #tabs button[data-pm="mybarca"]:not(.on) svg{filter:none!important;
 .mbSt em{font-style:normal;color:#fff;text-align:right}
 
 .prTit .prSub{display:block;font-style:normal;font-weight:800;font-size:14px;opacity:.85;margin-top:-2px}
+.ospR span small{display:block;color:#667;font-size:11.5px;margin-top:1px}
+.ospR.ospMain{background:#e8f0fe;box-shadow:inset 0 0 0 2px #1a73e8}
+.ospSteps{margin:10px 0 8px;padding-left:22px}
+.ospSteps li{margin:0 0 10px;font-size:14px}
+.ospSteps li span{display:block;color:#555;font-size:12.5px;margin-top:2px}

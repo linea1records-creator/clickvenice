@@ -12,3 +12,6 @@
 ## Pesci (sezione pesca)
 - Catalogo dei pesci della laguna in dati/pesci-laguna.json (107 specie, chiave di riconoscimento, glossario), immagini in pesci/; dettagli in pesci/LEGGIMI.md.
 - Fonte: guida Click & Fish (E. Cenci, EUT 2015), licenza CC BY-SA 3.0: nella sezione pesca mostrare sempre la fonte e la licenza.
+
+## Dati dell'utente sull'account
+- Barche, barca di partenza, avatar e impostazioni (chiavi `SYNC_KEYS` in app.js) si salvano anche sul server: tabella `utente_sync` (per clickname), RPC `utente_sync_get` / `utente_sync_set` con l'owner_token; solo per chi ha un account. Nuova impostazione da portare su altri telefoni: aggiungerla a `SYNC_KEYS`.

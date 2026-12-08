@@ -3681,6 +3681,7 @@ function renderResults(list, title){
     if (r.pickmap){ resBox.classList.add("hidden"); qIn.blur(); qIn.value = ""; addMode = "pickfrom"; const h = $("#modeHint"); h.textContent = "Tocca la mappa nel punto di partenza"; h.classList.remove("hidden"); return; }
     resBox.classList.add("hidden"); qIn.blur(); qIn.value = r.name;
     if (r.geo && !r.lat){ toast("Cerco il pontile…"); geocodeVenice(r.geo).then(p => { if (!p) return toast("Non trovo la posizione di questo pontile: prova a cercare la fondamenta."); pickPlace({ ...r, lat: p.lat, lng: p.lng }); }); return; }
+    if (r.osp && searchTarget !== "from"){ qIn.value = ""; $("#qClear").classList.add("hidden"); ospPick(r.osp, r.name); return; }   // reparto dell'ospedale: prima la conferma, poi il tragitto fino al reparto
     if (r.person){ const f = (FR_LOC || []).find(x => x.nome === r.person); if (f){ r.lat = f.lat; r.lng = f.lng; } pickPlace(r); return; }   // una persona si muove: niente ricerche recenti, posizione aggiornata
     const rec = store.get("ln_recent", []).filter(x => x.name !== r.name); rec.unshift(r); store.set("ln_recent", rec.slice(0, 8));
     pickPlace(r);
@@ -14621,7 +14622,7 @@ function aqeClose(){
    Da lontano un segno per ogni lettera (A, B, C…), ognuna col suo colore (le lettere dello stesso padiglione: tonalità dello stesso colore);
    molto da vicino ogni codice (B3, F6…) con i suoi reparti, solo dove le scritte non si sovrappongono.
    ========================================================= */
-let OSP = null, OSP_ON = false;
+let OSP = null, OSP_ON = false, OSP_RT = null;
 fetch("dati/ospedale.json", { cache: "no-cache" }).then(r => r.json()).then(j => { OSP = j; ospCheck(); }).catch(() => {});
 function ospIn(lat, lng){ const P = OSP.contorno; let a = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const [yi, xi] = P[i], [yj, xj] = P[j];
   if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) a = !a; } return a; }
@@ -14637,7 +14638,7 @@ function ospCheck(){
   if (!OSP || !map) return;
   const dest = (NAV && NAV.dest) || (PLAN && PLAN.to) || null;
   const c = map.getCenter();
-  const on = (lastPos && ospDist(lastPos.lat, lastPos.lng) <= 5) || (dest && ospDist(dest.lat, dest.lng) <= 60) || (map.getZoom() >= 16.6 && ospDist(c.lat, c.lng) <= 120);
+  const on = (lastPos && ospDist(lastPos.lat, lastPos.lng) <= 5) || (dest && ospDist(dest.lat, dest.lng) <= 60) || (map.getZoom() >= 16.6 && ospDist(c.lat, c.lng) <= 120) || !!OSP_RT;
   if (on !== OSP_ON){ OSP_ON = on; ospShow(on); }
 }
 setInterval(() => { try{ ospCheck(); }catch(e){} }, 2000);
@@ -14678,14 +14679,13 @@ function ospSheet(sel){
     const rows = L[l].flatMap(([c, v]) => v.r.map(r => [c, r])).filter(([c, r]) => (!sel || sel.length === 1 || c === sel) && (!f || norm(r).includes(f) || norm(c) === f));
     if (!rows.length) return "";
     return `<div class="ospG"><div class="ospGh" style="--c:${OSP.colori[l]}"><b>${l}</b><span>${rows.length} ${rows.length === 1 ? "reparto" : "reparti"}</span></div>`
-      + rows.map(([c, r]) => `<button class="ospR" data-oc="${c}"><i style="background:${OSP.colori[l]}">${c}</i>${esc(r)}</button>`).join("") + `</div>`; }).join("") || `<p class="muted">Nessun reparto trovato.</p>`;
+      + rows.map(([c, r]) => `<button class="ospR" data-oc="${c}" data-on="${esc(r)}"><i style="background:${OSP.colori[l]}">${c}</i>${esc(r)}</button>`).join("") + `</div>`; }).join("") || `<p class="muted">Nessun reparto trovato.</p>`;
   openSheet(`<h3>🏥 ${esc(OSP.nome)}</h3>${sel ? `<p class="muted" style="margin-top:-4px">Zona ${esc(sel)} · <a href="#" id="ospAll">tutti i reparti</a></p>` : ""}
     <div class="field"><input id="ospQ" placeholder="Cerca un reparto (es. cardiologia)"></div><div id="ospL">${lista("")}</div>
     ${sel ? "" : OSP.info.map(([t, r]) => `<div class="ospI"><b>${esc(t)}</b>${r.map(x => `<span>${esc(x)}</span>`).join("")}</div>`).join("")}
     <p class="muted" style="font-size:11.5px;margin-top:10px">${esc(OSP.fonte)}. Le posizioni sulla mappa sono indicative: verifica sempre le indicazioni in ospedale.</p>
     <button class="btn ghost" onclick="closeSheet()">Chiudi</button>`, "light");
-  const wire = () => $("#ospL").querySelectorAll("[data-oc]").forEach(b => b.onclick = () => { const v = OSP.codici[b.dataset.oc]; closeSheet(); setFollow(false);
-    map.flyTo({ center: [v.p[1], v.p[0]], zoom: 19, pitch: 0, duration: 900 }); });
+  const wire = () => $("#ospL").querySelectorAll("[data-oc]").forEach(b => b.onclick = () => { haptic(); ospPick(b.dataset.oc, b.dataset.on); });
   $("#ospQ").oninput = e => { sel = null; $("#ospL").innerHTML = lista(norm(e.target.value)); wire(); }; wire();
   if ($("#ospAll")) $("#ospAll").onclick = ev => { ev.preventDefault(); ospSheet(); };
 }
@@ -14694,7 +14694,7 @@ function ospSearch(q){
   if (!OSP) return []; const n = norm(q); if (n.length < 3) return [];
   const out = [], c0 = OSP.punti["Accesso principale (6:45-21)"];
   if (/ospedal|giovanni e paolo|civile|pronto soccorso/.test(n)) out.push({ name: OSP.nome, sub: "Ospedale · reparti e informazioni", lat: c0[0], lng: c0[1] });
-  Object.entries(OSP.codici).forEach(([c, v]) => v.r.forEach(r => { if (norm(r).includes(n)) out.push({ name: r, sub: "Ospedale Ss. Giovanni e Paolo · " + c, lat: v.p[0], lng: v.p[1] }); }));
+  Object.entries(OSP.codici).forEach(([c, v]) => v.r.forEach(r => { if (norm(r).includes(n)) out.push({ name: r, sub: "Ospedale Ss. Giovanni e Paolo · " + c, lat: v.p[0], lng: v.p[1], osp: c }); }));
   return out.slice(0, 8);
 }
 
@@ -15834,3 +15834,155 @@ function ponteLib(){
   }catch(e){}
 }
 setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
+
+/* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
+   Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
+   Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
+const SYNC_KEYS = ["ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+  "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
+const SYNC = { pulled: false, timer: null, busy: false };
+function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }
+function syncSnap(){ const o = {}; SYNC_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) o[k] = v; }); return o; }
+async function syncPush(){
+  if (!SYNC.pulled || SYNC.busy || !syncAccount()) return;
+  SYNC.busy = true;
+  try{ const r = await rpc("utente_sync_set", { p_data: syncSnap() });
+    if (r && r.ok){ localStorage.setItem("ln_sync_at", String(r.at)); localStorage.removeItem("ln_sync_dirty"); } }catch(e){}
+  SYNC.busy = false;
+}
+async function syncPull(){
+  if (!syncAccount()) return;
+  let r; try{ r = await rpc("utente_sync_get", {}); }catch(e){ return; }
+  if (!r || !r.ok) return;
+  SYNC.pulled = true;
+  const who = PROFILE.clickname.toLowerCase(); if (localStorage.getItem("ln_sync_who") !== who){ localStorage.setItem("ln_sync_who", who); localStorage.removeItem("ln_sync_at"); }   // altro account su questo telefono: si riparte dai suoi dati
+  const localAt = +(localStorage.getItem("ln_sync_at") || 0), dirty = !!localStorage.getItem("ln_sync_dirty");
+  if (!r.at || !r.data){ syncPush(); return; }   // l'account non ha ancora niente sul server: ci mando quello che c'è qui
+  if (r.at > localAt){
+    const now = syncSnap(); let diff = false;
+    SYNC_KEYS.forEach(k => { const v = r.data[k]; if (v === undefined) return; if (now[k] !== v){ diff = true; localStorage.setItem(k, v); } });
+    localStorage.setItem("ln_sync_at", String(r.at)); localStorage.removeItem("ln_sync_dirty");
+    const last = +(sessionStorage.getItem("cv_sync_reload") || 0);
+    if (diff && Date.now() - last > 60000){ sessionStorage.setItem("cv_sync_reload", String(Date.now())); location.reload(); }
+    return;
+  }
+  if (dirty) syncPush();
+}
+(function(){
+  const set0 = store.set;
+  store.set = function(k, v){ set0.call(store, k, v);
+    if (SYNC_KEYS.indexOf(k) < 0) return;
+    try{ localStorage.setItem("ln_sync_dirty", "1"); }catch(e){}
+    clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncPush, 2500); };
+  setTimeout(syncPull, 1200);
+  // se ti registri o entri mentre usi l'app, appena c'è l'account si sincronizza
+  setInterval(() => { if (!syncAccount()) return; if (!SYNC.pulled) syncPull(); else if (localStorage.getItem("ln_sync_dirty")) syncPush(); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && SYNC.pulled && localStorage.getItem("ln_sync_dirty")) syncPush(); });
+})();
+
+/* ---------- ospedale: tragitto fino al reparto ----------
+   Tocchi un reparto (dalla scheda o dalla ricerca): se lo stesso reparto ha anche altre sedi (degenze, ambulatori, segreteria, area cure…)
+   prima chiede se è proprio quella giusta; poi consiglia l'ingresso aperto adesso e disegna il tragitto dentro l'ospedale
+   (sui percorsi pedonali interni di OpenStreetMap dove ci sono, altrimenti in linea d'aria) fino alla zona del reparto. */
+const OSP_TIPI = [[/degenz/, "Reparto con i ricoverati: qui vai a trovare un parente"], [/area cure/, "Terapie in giornata (day hospital)"],
+  [/segreteria/, "Segreteria: prenotazioni, certificati e pratiche"], [/ambulator|poliambulator/, "Visite e controlli prenotati"], [/dialisi/, "Dialisi"], [/servizio/, "Servizio"]];
+function ospBase(r){ const n = norm(r); const m = n.match(/^(.*?)\s+(degenz|ambulator|segreteria|area cure|servizio|emodialisi)/); return (m ? m[1] : n).replace(/,.*$/, "").trim(); }
+function ospTipo(r){ const n = norm(r), t = OSP_TIPI.find(x => x[0].test(n)); return t ? t[1] : ""; }
+function ospAlt(code, r){
+  const b = ospBase(r), out = [];
+  Object.entries(OSP.codici).forEach(([c, v]) => v.r.forEach(x => { if (c === code && x === r) return; const b2 = ospBase(x);
+    if (b2 === b || b2.startsWith(b + " ") || b.startsWith(b2 + " ")) out.push([c, x]); }));
+  return out;
+}
+function ospPick(code, r){
+  if (!OSP || !OSP.codici[code]) return;
+  r = r || OSP.codici[code].r[0] || code;
+  const alt = ospAlt(code, r);
+  if (!alt.length){ closeSheet(); ospRoute(code, r); return; }
+  const col = c => OSP.colori[ospLetter(c)];
+  const riga = (c, x, main) => `<button class="ospR${main ? " ospMain" : ""}" data-pc="${c}" data-pn="${esc(x)}"><i style="background:${col(c)}">${c}</i><span>${esc(x)}${ospTipo(x) ? `<small>${esc(ospTipo(x))}</small>` : ""}</span></button>`;
+  openSheet(`<h3>Devi andare proprio qui?</h3>
+    <p class="muted" style="margin-top:-4px">${esc(r)} è in zona ${code}, ma lo stesso reparto ha anche altre sedi in ospedale.</p>
+    ${riga(code, r, true)}
+    <p class="muted" style="margin:12px 0 4px">Oppure devi andare a:</p>
+    ${alt.map(([c, x]) => riga(c, x)).join("")}
+    <p class="muted" style="font-size:11.5px;margin-top:10px">Se hai un appuntamento, controlla sul foglio della prenotazione dove devi presentarti.</p>
+    <button class="btn ghost" onclick="closeSheet()">Annulla</button>`, "light");
+  document.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => { haptic(); closeSheet(); ospRoute(b.dataset.pc, b.dataset.pn); });
+}
+function ospAperti(){
+  const d = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Rome" })), m = d.getHours() * 60 + d.getMinutes(), giorno = m >= 405 && m < 1260;
+  return Object.entries(OSP.punti).filter(([n]) => /^Accesso/.test(n) && (giorno ? !/H24/.test(n) : /H24/.test(n))).map(([n, p]) => ({ n, lat: p[0], lng: p[1] }));
+}
+const ospM = (a, b) => hav(a[0], a[1], b[0], b[1]);
+// cammino più corto sui percorsi interni (con i collegamenti in linea d'aria da partenza e arrivo al percorso più vicino)
+function ospPath(A, B){
+  const straight = [A, B], S = ospM(A, B);
+  if (!OSP.vie || !OSP.vie.length) return straight;
+  const key = p => p[0].toFixed(6) + "," + p[1].toFixed(6), N = new Map(), adj = new Map();
+  const node = p => { const k = key(p); if (!N.has(k)){ N.set(k, p); adj.set(k, []); } return k; };
+  const edge = (a, b) => { const ka = node(a), kb = node(b), w = ospM(a, b); adj.get(ka).push([kb, w]); adj.get(kb).push([ka, w]); };
+  OSP.vie.forEach(L => { for (let i = 1; i < L.length; i++) edge(L[i - 1], L[i]); });
+  const near = P => { let best = null, bd = Infinity; N.forEach(p => { const d = ospM(P, p); if (d < bd){ bd = d; best = p; } }); return [best, bd]; };
+  const [na, da] = near(A), [nb, db] = near(B); if (!na || !nb) return straight;
+  edge(A, na); edge(B, nb);
+  const kA = key(A), kB = key(B), dist = new Map([[kA, 0]]), prev = new Map(), done = new Set();
+  while (true){
+    let u = null, ud = Infinity; dist.forEach((d, k) => { if (!done.has(k) && d < ud){ ud = d; u = k; } });
+    if (u === null || u === kB) break; done.add(u);
+    adj.get(u).forEach(([v, w]) => { const nd = ud + w; if (nd < (dist.has(v) ? dist.get(v) : Infinity)){ dist.set(v, nd); prev.set(v, u); } });
+  }
+  if (!dist.has(kB)) return straight;
+  const L = dist.get(kB); if (L > Math.max(S * 1.6, S + 60) || da + db > L * 0.7) return straight;   // il percorso interno allunga troppo: meglio la direzione diretta
+  const out = []; let k = kB; while (k){ out.unshift(N.get(k)); k = prev.get(k); } return out;
+}
+function ospLen(P){ let s = 0; for (let i = 1; i < P.length; i++) s += ospM(P[i - 1], P[i]); return s; }
+function ospRoute(code, r){
+  const v = OSP.codici[code], T = v.p, me = lastPos ? [lastPos.lat, lastPos.lng] : null, dentro = me && ospDist(me[0], me[1]) <= 5;
+  const E = ospAperti(); if (!E.length) return;
+  // da dentro l'ospedale si parte da dove sei; da fuori si sceglie l'ingresso aperto che fa camminare meno (fuori + dentro)
+  let best = null;
+  E.forEach(e => { const P = ospPath([e.lat, e.lng], T), L = ospLen(P) + (me && !dentro ? ospM(me, [e.lat, e.lng]) : 0); if (!best || L < best.L) best = { e, P, L }; });
+  const P = dentro ? ospPath(me, T) : best.P, inM = Math.round(ospLen(P) / 5) * 5, col = OSP.colori[ospLetter(code)];
+  OSP_RT = { code, r, P, e: dentro ? null : best.e }; ospCheck(); ospRtDraw();
+  setFollow(false);
+  const bb = P.reduce((b, p) => [[Math.min(b[0][0], p[1]), Math.min(b[0][1], p[0])], [Math.max(b[1][0], p[1]), Math.max(b[1][1], p[0])]], [[180, 90], [-180, -90]]);
+  try{ map.fitBounds(bb, { padding: { top: 90, bottom: Math.round(innerHeight * 0.5), left: 50, right: 50 }, maxZoom: 19, pitch: 0, bearing: 0, duration: 900 }); }catch(e){}
+  const ing = OSP_RT.e, nome = ing ? ing.n.replace(/\s*\(.*\)$/, "") : "", orario = ing ? (ing.n.match(/\((.*)\)/) || [])[1] || (/H24/.test(ing.n) ? "sempre aperto" : "") : "";
+  // orari di visita: quelli generali, più quelli del reparto se ne ha di suoi (chirurgie, Ucic, ostetricia, rianimazione)
+  let visite = [];
+  if (/degenz|ostetricia|sala parto|nido|rianimazione/i.test(r)){
+    const V = (OSP.info.find(x => /visite/i.test(x[0])) || [0, []])[1] || [], nr = norm(r), spec = [];
+    V.forEach(l => l.split(" · ").forEach(seg => { const m = seg.match(/^([^:]+):/); if (m && norm(m[1]).split(/[^a-z]+/).some(w => w.length > 3 && nr.includes(w.slice(0, 6)))) spec.push(seg); }));
+    visite = spec.length ? ["Visite: " + spec.join(" · ")] : V.filter(l => !/:/.test(l));
+  }
+  openSheet(`<h3>🏥 ${esc(r)}</h3>
+    <p class="muted" style="margin-top:-4px">Zona <b style="color:${col}">${code}</b> · Ospedale Ss. Giovanni e Paolo</p>
+    <ol class="ospSteps">
+      ${ing ? `<li><b>Entra da: ${esc(nome)}</b>${orario ? `<span>Aperto ${esc(orario)}${/H24/.test(ing.n) ? "" : " · di notte e per le persone con disabilità: accesso H24 dalla Fondamenta dei Mendicanti"}</span>` : ""}</li>` : `<li><b>Sei già dentro l'ospedale</b><span>Parti da dove sei</span></li>`}
+      <li><b>Segui il tragitto blu fino alla zona ${code}</b><span>Circa ${inM} m a piedi, ${Math.max(1, Math.round(inM / 70))} min · segui anche i cartelli con la lettera <b style="color:${col}">${ospLetter(code)}</b></span></li>
+      <li><b>${esc(r)}</b><span>${esc(ospTipo(r) || "Zona " + code)}</span>${visite.map(x => `<span>${esc(x)}</span>`).join("")}</li>
+    </ol>
+    <p class="muted" style="font-size:11.5px">Tragitto indicativo: dentro l'ospedale segui sempre i cartelli. ${esc(OSP.fonte)}${P.length > 2 ? " · " + esc(OSP.vie_fonte || "") : ""}.</p>
+    ${ing ? `<button class="btn" id="ospGo">Portami all'ingresso</button>` : ""}
+    <button class="btn ghost" id="ospRtX">Togli il tragitto</button>`, "light");
+  if ($("#ospGo")) $("#ospGo").onclick = () => { haptic(); closeSheet(); openPlan({ name: "Ospedale · " + nome, lat: ing.lat, lng: ing.lng }); };
+  $("#ospRtX").onclick = () => { haptic(); closeSheet(); ospRtClear(); };
+}
+function ospRtDraw(){
+  if (!OSP_RT || !map) return;
+  const R = OSP_RT, col = OSP.colori[ospLetter(R.code)], F = [{ type: "Feature", properties: { k: "l" }, geometry: { type: "LineString", coordinates: R.P.map(p => [p[1], p[0]]) } }];
+  if (R.e) F.push({ type: "Feature", properties: { k: "e", t: "Entra qui" }, geometry: { type: "Point", coordinates: [R.e.lng, R.e.lat] } });
+  F.push({ type: "Feature", properties: { k: "t", t: R.r, c: col }, geometry: { type: "Point", coordinates: [R.P[R.P.length - 1][1], R.P[R.P.length - 1][0]] } });
+  const fc = { type: "FeatureCollection", features: F };
+  try{
+    if (map.getSource("ospRt")){ map.getSource("ospRt").setData(fc); return; }
+    map.addSource("ospRt", { type: "geojson", data: fc });
+    map.addLayer({ id: "ospRt-c", type: "line", source: "ospRt", filter: ["==", ["get", "k"], "l"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": 9 } });
+    map.addLayer({ id: "ospRt-l", type: "line", source: "ospRt", filter: ["==", ["get", "k"], "l"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1a73e8", "line-width": 5, "line-dasharray": [1.4, 1] } });
+    map.addLayer({ id: "ospRt-p", type: "circle", source: "ospRt", filter: ["!=", ["get", "k"], "l"], paint: { "circle-radius": 9, "circle-color": ["case", ["==", ["get", "k"], "e"], "#16a34a", ["get", "c"]], "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+    map.addLayer({ id: "ospRt-t", type: "symbol", source: "ospRt", filter: ["!=", ["get", "k"], "l"], layout: { "text-field": ["get", "t"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-anchor": "top", "text-offset": [0, 1], "text-max-width": 12, "text-allow-overlap": true }, paint: { "text-color": "#111", "text-halo-color": "#fff", "text-halo-width": 2 } });
+  }catch(e){ console.warn("ospRt", e); }
+}
+function ospRtClear(){ OSP_RT = null; try{ if (map.getSource("ospRt")) map.getSource("ospRt").setData({ type: "FeatureCollection", features: [] }); }catch(e){} ospCheck(); }
+setInterval(() => { try{ if (OSP_RT && map && map.isStyleLoaded() && !map.getSource("ospRt")) ospRtDraw(); }catch(e){} }, 2000);   // se la mappa cambia stile, il tragitto si ridisegna
