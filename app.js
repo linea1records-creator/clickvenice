@@ -5786,6 +5786,9 @@ Object.assign(INST, { speed: true, velox: true, tide: true, depth: true }); INST
 // cosa si vede sulla mappa in Nautica (finestrella delle impostazioni)
 // impostazioni di chi apre il sito la prima volta (poi valgono le sue scelte)
 let LY = Object.assign({ correnti: false, bricole: true, velox: true, boat: true, d3: true, cantieri: true, canali: true, benzinai: true, tesori: true, webcam: true, actv: false, alilaguna: false, rive: false, esperienze: false, gondole: false, segnal: false }, store.get("ln_layers", {}));
+// sempre visibili (non si tolgono più dal menu): secca, bricole, la tua barca, canali lagunari, segnalazioni, rive di sosta.
+// Tesori: solo nel videogioco. Esperienze: tolte per ora (torneranno nella modalità turista).
+Object.assign(LY, { bricole: true, boat: true, canali: true, segnal: true, rive: true, tesori: true, esperienze: false }); INST.water = true;
 function paintInst(){
   document.querySelectorAll("#toggles button[data-inst]").forEach(b => b.classList.toggle("on", !!INST[b.dataset.inst]));
   $("#i-speed").classList.toggle("hidden", !INST.speed);
@@ -6963,7 +6966,7 @@ async function loadWaterColor(){
   try{ const r = await api("app_settings?key=eq.water_color&select=value"); const v = r && r[0] ? r[0].value : null;
     if (v !== WATER_COL){ WATER_COL = v; store.set("ln_water_col", v); applyWaterColor(); } }catch(e){}
 }
-function paintWaterRow(){ const r = $("#waterColRow"); if (r) r.classList.toggle("hidden", !isTropss()); }
+function paintWaterRow(){ const r = $("#waterColRow"); if (r) r.classList.add("hidden"); }   // il colore della mappa non si cambia più dal menu
 async function saveWaterColor(v){
   try{ const j = await rpc("app_setting_set", { p_key: "water_color", p_value: v });
     if (!j || j.errore) return toast(j && j.errore === "non_autorizzato" ? "Solo tropss può cambiare il colore dell'acqua." : "Colore non salvato, riprova.");
@@ -6996,7 +6999,7 @@ function applyMapMode(){
 [["szMan", "man"], ["szBoat", "boat"]].forEach(([id, k]) => { const el = $("#" + id); if (!el) return; el.value = AV_SIZE[k];
   const show = () => { $("#" + id + "V").textContent = Math.round(AV_SIZE[k] * 100) + "%"; }; show();
   el.oninput = () => { AV_SIZE[k] = +el.value; store.set("ln_avsize", AV_SIZE); show(); try{ manKey = ""; drawMan(true); drawFriends(); }catch(e){} }; });
-function setGet(k){ return k === "water" ? !!INST.water : k === "sat" ? mapMode === "sat" : LY[k] !== false; }
+function setGet(k){ return k === "vap" ? LY.actv !== false && LY.alilaguna !== false : k === "water" ? !!INST.water : k === "sat" ? mapMode === "sat" : LY[k] !== false; }
 function paintSet(){ document.querySelectorAll("#setPanel [data-set]").forEach(b => b.classList.toggle("on", setGet(b.dataset.set))); }
 // 2D: mappa piatta, niente rilievi (edifici, bricole 3D, omino) · 3D: mappa inclinabile con i rilievi
 function apply3d(anim){
@@ -7015,6 +7018,8 @@ document.querySelectorAll("#setPanel [data-set]").forEach(b => b.onclick = () =>
   const k = b.dataset.set;
   if (k === "water"){ INST.water = !INST.water; store.set("ln_inst", INST); paintInst(); applyMapMode(); if (INST.water){ loadTide(); loadChart(); drawFondo(); } }
   else if (k === "sat"){ mapMode = mapMode === "sat" ? "simple" : "sat"; store.set("ln_mapmode", mapMode); applyMapMode(); }
+  else if (k === "vap"){ const on = !setGet("vap"); LY.actv = LY.alilaguna = on; store.set("ln_layers", LY); layerVis(); mkVis();
+    if (appMode === "nautica" && on){ loadFermate(); actvStart(); } else actvStop(); setBattelliFilter(); }
   else { LY[k] = !setGet(k); store.set("ln_layers", LY); if (k === "d3") apply3d(true); else if (k === "correnti") corrToggle(); else layerVis(); mkVis();
     if (k === "actv" || k === "alilaguna"){ if (appMode === "nautica" && (LY.actv || LY.alilaguna)){ if (LY.actv) loadFermate(); actvStart(); } else actvStop(); setBattelliFilter(); } }
   paintSet(); try{ haptic(); }catch(e){}
@@ -10351,7 +10356,7 @@ async function segAdmin(){
 // solo tropss: tocca la mappa e metti un nuovo tesoro (da Impostazioni di Naviga o dalla pagina Schei)
 function tesAddPick(){
   if (!isTropss()) return; setMode("nautica"); addMode = "wzpick"; const h = $("#modeHint"); h.textContent = "💰 Tocca la mappa dove mettere il tesoro"; h.classList.remove("hidden");
-  if (LY.tesori === false){ LY.tesori = true; store.set("ln_layers", LY); mkVis(); paintSet(); }
+  document.body.classList.add("tesedit");   // i tesori si vedono anche fuori dal gioco mentre tropss ne mette uno
   window._wzPick = async ll => { const nome = prompt("Nome del tesoro (es. «Torcello · il campanile»)", "Tesoro"); if (nome === null) return;
     const j = await rpc("tesoro_admin", { p_azione: "add", p_nome: nome, p_lat: ll.lat, p_lng: ll.lng }).catch(() => null); if (j && j.ok){ toast("Tesoro aggiunto"); tesLoad(); } else toast("Non aggiunto"); };
 }
