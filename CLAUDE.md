@@ -1,7 +1,7 @@
 
 ## App separate sotto lo stesso dominio
 - clickvenice.com (index.html) = Naviga, l'unica con la mappa, che contiene anche meBarca e meClick (passaggio fluido tra i tasti); /servizi, /food e /barketplace sono app a sé senza mappa.
-- Nella barra, fuori da Barketplace, al posto del tasto Barketplace c'è meBarca (la barca 3D dell'utente, three.js in vendor/; modelli dettagliati: Cofano MT con power lift, Tullio Abbate Ritmo Mare, Yamaha F40/F70, Mercury 2 tempi).
+- Nella barra, fuori da Barketplace, al posto del tasto Barketplace c'è meBarca (la barca 3D dell'utente, three.js in vendor/; modelli dettagliati: Cofano MT con power lift, Tullio Abbate Ritmo Mare, Patana Studioplast, Yamaha F40/F70, Mercury 2 tempi).
 - /myclick è solo un rimando a ?modo=my (anche il service worker lo apre con index.html).
 - Dalle pagine senza mappa, ciò che serve la mappa torna a Naviga con parametri: ?modo=, ?azione=taxi|vai|amici.
 - servizi.html, food.html, barketplace.html (e il rimando myclick.html) si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.

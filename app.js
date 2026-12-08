@@ -15021,6 +15021,7 @@ async function mbStart(b){
 function mbModel(T, b){
   if (mbIsMT(b)) return mbMT(T, b);
   if (mbIsRitmo(b)) return mbRitmo(T, b);
+  if (mbIsPatana(b)) return mbPatana(T, b);
   const k = bbKind(b), P = bbParts(b), d = (BB_CATS[bbCatOf(b)] || {}).d || {};
   const L = +b.loa || d.loa || 5.5, B = +b.beam || d.beam || 2, col = c => new T.Color(bbHex(c || "#ffffff"));
   const H = col(b.colorHull || "#ffffff"), S = col(b.colorStripe || "#1d4e89"), D = col(b.colorDeck || "#c89b62"), CB = col(b.colorCab || b.colorDeck || "#eef3f6");
@@ -15487,7 +15488,7 @@ function mbSeatedMan(T, G, hand, floorY, cushC, addFn, opt){
 /* ---------- il Cofano MT 3D vero anche sulla mappa (Naviga): in acqua, al posto della barchetta a blocchetti,
    la barca di meBarca con il tuo avatar seduto al timone, nella tua posizione e direzione (livello 3D di MapLibre con three.js) ---------- */
 var MT3D = { on: false, T: null, loading: false, key: "", model: null, pos: null, h: 0, tilt: 0 };
-function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; if (store.get("ln_boat_std", false)) return null; const b = activeBoat(); return b && b.bb && (mbIsMT(b) || mbIsRitmo(b)) ? b : null; }catch(e){ return null; } }
+function mt3dBoat(){ try{ if (typeof GM !== "undefined" && GM) return null; if (store.get("ln_boat_std", false)) return null; const b = activeBoat(); return b && b.bb && (mbIsMT(b) || mbIsRitmo(b) || mbIsPatana(b)) ? b : null; }catch(e){ return null; } }
 function mt3dSync(){
   const b = mt3dBoat(), want = !!b && manWat && map && map.getZoom() >= MAN_MINZ - 0.3;
   if (!want){ if (MT3D.on){ MT3D.on = false; map.triggerRepaint(); } return; }
@@ -15677,5 +15678,85 @@ function mbRitmo(T, b){
     const E = mbYamaha(T, +b.hp || 90, { prop: b.propType, style: mbIsMerc(b) || !b.engBrand ? "merc" : "" });
     E.position.copy(mount); G.add(E); }
   G.position.y = 0.19;
+  return G;
+}
+
+/* ---------- Patana Studioplast (barca da lavoro veneziana): fondo quasi piatto a spigolo, prua alta, falchetta larga grigia,
+   pozzetto aperto con pagliolato e ordinate, bottazzo basso nero sulla murata, fuoribordo a barra ---------- */
+const mbIsPatana = b => /patana|patente|patantone/i.test(((b && b.bbBrand) || "") + " " + ((b && b.model) || "")) && /studioplast/i.test(((b && b.bbBrand) || "") + " " + ((b && b.model) || ""));
+function mbPatana(T, b){
+  const env = MB.env, G = new T.Group();
+  const L = +b.loa || 6.4, B = +b.beam || 2.05;   // misure stimate dalle foto: si correggono nel costruttore
+  const C = c => new T.Color(bbHex(c));
+  const hullC = C(b.colorHull || "#1f4fbf"), deckC = C(b.colorCop || "#c7ccd1"), rubC = C(b.colorRub || "#141516"), intC = C(b.colorInt || "#b9bfc5");
+  const steelB = !b.colorBitte || /acciaio/i.test(b.colorBitte);
+  let tag = "carena";
+  const gel = (c, o) => new T.MeshPhysicalMaterial(Object.assign({ color: c, roughness: 0.28, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.2, envMap: env, envMapIntensity: 0.8, side: T.DoubleSide }, o || {}));
+  const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, metalness: 0.05, envMap: env, side: T.DoubleSide }, o || {}));
+  const chrome = M(0xeef2f5, { roughness: 0.08, metalness: 1, side: T.FrontSide }), bitte = steelB ? chrome : gel(C(b.colorBitte));
+  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; m.userData.part = tag; G.add(m); return m; };
+  // forma: falchetta che sale piano verso prua, murate quasi dritte, prua alta e inclinata, fondo piatto che diventa a V solo a prua
+  const ys = t => 0.62 + 0.06 * t + 0.22 * Math.pow(t, 4);
+  const hb = t => B / 2 * (t < 0.6 ? 0.94 + 0.06 * Math.sin(t / 0.6 * Math.PI / 2) : Math.pow(Math.max(0, Math.cos((t - 0.6) / 0.4 * Math.PI / 2)), 0.55));
+  const ky = t => t < 0.62 ? -0.2 : -0.2 + (ys(1) - 0.08 + 0.2) * Math.pow((t - 0.62) / 0.38, 1.7);
+  const beta = t => (7 + 28 * Math.pow(Math.max(0, (t - 0.45) / 0.55), 1.5)) * Math.PI / 180;
+  const X = t => -L / 2 + L * t;
+  const NS = 64, ts = []; for (let i = 0; i <= NS; i++){ const u = i / NS; ts.push(1 - Math.pow(1 - u, 1.25)); }
+  const xs = ts.map(X);
+  const SC = ts.map(t => { const w = hb(t), y0 = ky(t), yS = ys(t), tb = Math.tan(beta(t)), hc = w * 0.93, ycR = y0 + hc * tb, yc = Math.min(ycR, yS - 0.18), hcE = yc < ycR ? (yc - y0) / tb : hc; return { w, y0, yS, hc: hcE, yc }; });
+  // fondo, spigolo, murata leggermente svasata, falchetta con il bordo arrotondato
+  add(mbLoft(T, xs, SC.map(s => [[0, s.y0], [s.hc * 0.5, (s.y0 + s.yc) / 2], [s.hc, s.yc]]), true), gel(hullC));
+  add(mbLoft(T, xs, SC.map(s => [[s.hc, s.yc], [s.w - 0.03 + (s.w - s.hc) * 0.1, s.yc + (s.yS - s.yc) * 0.5], [s.w, s.yS - 0.03]]), true), gel(hullC));
+  // bottazzo nero in cima e bottazzo basso lungo la murata (dal centro a poppa, come in foto)
+  tag = "bottazzo";
+  const rub = gel(rubC, { roughness: 0.5, clearcoat: 0.2 });
+  [1, -1].forEach(sd => { add(new T.TubeGeometry(new T.CatmullRomCurve3(ts.map((t, i) => new T.Vector3(xs[i], SC[i].yS - 0.015, sd * (SC[i].w + 0.008)))), 140, 0.02, 8, false), rub);
+    const lo = ts.filter(t => t >= 0.05 && t <= 0.72); add(new T.TubeGeometry(new T.CatmullRomCurve3(lo.map(t => { const s = SC[ts.indexOf(t)]; return new T.Vector3(X(t), s.yc + 0.2, sd * (s.hc + (s.w - s.hc) * 0.45 + 0.02)); })), 80, 0.03, 8, false), rub); });
+  add(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(X(0) - 0.01, SC[0].yS - 0.015, -SC[0].w), new T.Vector3(X(0) - 0.02, SC[0].yS - 0.015, 0), new T.Vector3(X(0) - 0.01, SC[0].yS - 0.015, SC[0].w)]), 20, 0.02, 8, false), rub);
+  // specchio di poppa
+  tag = "carena";
+  const s0 = SC[0], tr = new T.Shape(), tp = [[0, s0.y0], [s0.hc, s0.yc], [s0.w, s0.yS - 0.03], [s0.w, s0.yS + 0.02]];
+  tr.moveTo(-tp[3][0], tp[3][1]); tp.slice().reverse().forEach(p => tr.lineTo(-p[0], p[1])); tp.forEach(p => tr.lineTo(p[0], p[1]));
+  const trm = add(new T.ShapeGeometry(tr), gel(hullC)); trm.rotation.y = -Math.PI / 2; trm.position.x = X(0) - 0.001;
+  // falchetta larga grigia tutto intorno, coperta di prua rialzata con lo scalino, coperta di poppa sotto il motore
+  tag = "coperta";
+  const gw = 0.26, tA = 0.07, tF = 0.8;
+  add(mbLoft(T, xs, ts.map(t => [[hb(t), ys(t) + 0.02], [Math.max(0, hb(t) - gw), ys(t) + 0.025]]), true), gel(deckC));
+  const fts = ts.filter(t => t >= tF), aft = ts.filter(t => t <= tA);
+  add(mbLoft(T, fts.map(X), fts.map(t => [[Math.max(0, hb(t) - gw + 0.001), ys(tF) + 0.09], [0, ys(tF) + 0.11]]), true), gel(deckC));
+  add(mbLoft(T, fts.map(X), fts.map(t => [[Math.max(0, hb(t) - 0.02), ys(t) + 0.025], [Math.max(0, hb(t) - gw), ys(tF) + 0.09]]), true), gel(deckC));
+  add(new T.BoxGeometry(0.03, ys(tF) + 0.1 - 0.1, (hb(tF) - gw) * 2), gel(deckC), X(tF), (ys(tF) + 0.1 + 0.1) / 2, 0);
+  add(mbLoft(T, aft.map(X), aft.map(t => [[Math.max(0, hb(t) - gw + 0.001), ys(t) + 0.02], [0, ys(t) + 0.02]]), true), gel(deckC));
+  // pozzetto: fianchi interni, ordinate scure e pagliolato
+  tag = "interni";
+  const fy = 0.1, cts = ts.filter(t => t >= tA && t <= tF), cx = cts.map(X);
+  add(mbLoft(T, cx, cts.map(t => [[hb(t) - gw, ys(t) + 0.025], [hb(t) - gw - 0.02, fy]]), true), gel(intC));
+  add(new T.BoxGeometry(0.03, ys(tA) + 0.02 - fy, (hb(tA) - gw) * 2), gel(intC), X(tA), (ys(tA) + fy) / 2, 0);
+  for (let t = tA + 0.06; t < tF - 0.02; t += 0.055) [1, -1].forEach(sd => add(new T.BoxGeometry(0.05, ys(t) - fy - 0.02, 0.06), M(0x5d636a), X(t), (ys(t) + fy) / 2, sd * (hb(t) - gw - 0.05)));
+  const tS = 0.62, wS = hb(tS) - gw - 0.08;   // pagliolato in legno (fino a dove lo scafo comincia a stringersi)
+  for (let z = -1; z <= 1.001; z += 0.2) add(new T.BoxGeometry(X(tS) - X(tA) - 0.1, 0.025, 0.14), M(0x8a7f72, { roughness: 0.85 }), (X(tA) + X(tS)) / 2, fy + 0.012, z * wS * 0.92);
+  // maniglie/gallocce a "D" sulla falchetta, faro e luci di via a prua
+  tag = "bitte";
+  [0.12, 0.3, 0.48, 0.66].forEach(t => [1, -1].forEach(sd => { const d = add(new T.TorusGeometry(0.045, 0.01, 8, 16, Math.PI), bitte, X(t), ys(t) + 0.03, sd * (hb(t) - 0.07)); d.rotation.y = 0; }));
+  add(new T.CapsuleGeometry(0.014, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.95), ys(0.95) + 0.13, 0);
+  tag = "luci";
+  const fp = new T.Vector3(X(0.9), ys(tF) + 0.25, -0.12);
+  add(new T.CylinderGeometry(0.012, 0.012, 0.12, 8), chrome, fp.x, fp.y - 0.08, fp.z);
+  const fl = add(new T.CylinderGeometry(0.075, 0.06, 0.07, 20).rotateZ(Math.PI / 2), chrome, fp.x, fp.y, fp.z);
+  add(new T.CircleGeometry(0.065, 20).rotateY(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2 }), fp.x + 0.037, fp.y, fp.z); mbGlow(T, G, fp.clone().add(new T.Vector3(0.1, 0, 0)), 0xfff1d6, 0.45);
+  [[1, 0x22ff55], [-1, 0xff2a1a]].forEach(([sd, col]) => { const p = new T.Vector3(X(0.86), ys(tF) + 0.16, sd * 0.2); add(new T.BoxGeometry(0.06, 0.06, 0.05), M(0x1a1b1d), p.x, p.y - 0.01, p.z);
+    add(new T.SphereGeometry(0.02, 10, 8), new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2 }), p.x + 0.03, p.y, p.z); mbGlow(T, G, p.clone().add(new T.Vector3(0.05, 0, 0)), col, 0.35); });
+  const sl = new T.Vector3(X(0.02), ys(0.02) + 0.25, hb(0.02) - 0.12); add(new T.CylinderGeometry(0.008, 0.008, 0.22, 8), chrome, sl.x, sl.y - 0.12, sl.z);
+  add(new T.SphereGeometry(0.02, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.5 }), sl.x, sl.y, sl.z); mbGlow(T, G, sl, 0xfff1d6, 0.3);
+  // fuoribordo con la barra (si guida a barra) e l'avatar al timone
+  tag = "carena";
+  if (!/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "")){
+    const style = mbIsMerc(b) ? "merc" : "";
+    const E = mbIsYam(b) || style || !b.engBrand ? mbYamaha(T, +b.hp || 40, { tiller: true, prop: b.propType, style }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
+    E.position.set(X(0) - 0.02, ys(0) + 0.03, 0); G.add(E);
+    if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), base = Math.max(fy, hand.y - 4.3 * 0.155);
+      tag = "cuscini"; const at = mbSeatedMan(T, G, hand, base, C(b.colorCusc || "#c7ccd1"), null);
+      if (base > fy + 0.02) add(new T.BoxGeometry(0.34, base - fy + 0.15, 0.5), gel(intC), at.x - 0.03, (base + fy) / 2 + 0.07, at.z); tag = "carena"; } }
+  G.position.y = 0.15;
   return G;
 }
