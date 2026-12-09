@@ -7850,20 +7850,29 @@ function actvPaint(){
   };
   // posizioni stimate dall'orario
   const est = []; actvRaw.forEach(b => { const st = b[4]; if (!st || !st.length) return; const q = boatPos(b, t0); if (q) est.push({ b, q }); });
-  const live = ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 ? ACTV_LIVE.L.filter(v => v.linea) : null;
+  const live = ACTV_LIVE && Date.now() - ACTV_LIVE.t < 90000 && ACTV_LIVE.L.length ? ACTV_LIVE.L : null;
   if (!live){ est.forEach(e => add(e.q.pos, e.q.ang, e.b, {})); }
   else {
     // con il GPS ogni battello ACTV è quello vero (niente doppioni stimati): all'orario si chiede solo direzione e fermate.
     // Abbinamento: coppie stessa linea più vicine prima; se il battello aveva già la sua corsa la tiene.
     const pairs = [];
-    live.forEach((v, j) => est.forEach((e, n) => { if (e.b[3] === "Alilaguna" || e.b[0] !== v.linea) return;
-      let d = hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]); if (ACTV_VM.get(v.id) === boatKey(e.b)) d *= 0.4; if (d < 3000) pairs.push([d, j, n]); }));
+    live.forEach((v, j) => { if (!v.linea) return; est.forEach((e, n) => { if (e.b[3] === "Alilaguna" || e.b[0] !== v.linea) return;
+      let d = hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]); if (ACTV_VM.get(v.id) === boatKey(e.b)) d *= 0.4; if (d < 3000) pairs.push([d, j, n]); }); });
     pairs.sort((x, y) => x[0] - y[0]);
     const uj = new Map(), un = new Set();
     pairs.forEach(([, j, n]) => { if (uj.has(j) || un.has(n)) return; uj.set(j, n); un.add(n); });
+    // il feed spesso manda battelli senza linea: li abbino alla corsa dell'orario più vicina (entro 400 m, o quella che avevano già)
+    const p2 = [];
+    live.forEach((v, j) => { if (v.linea) return; est.forEach((e, n) => { if (e.b[3] === "Alilaguna" || un.has(n)) return;
+      let d = hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]); if (ACTV_VM.get(v.id) === boatKey(e.b)) d *= 0.4; if (d < 400) p2.push([d, j, n]); }); });
+    p2.sort((x, y) => x[0] - y[0]).forEach(([, j, n]) => { if (uj.has(j) || un.has(n)) return; uj.set(j, n); un.add(n); });
     live.forEach((v, j) => { const n = uj.get(j), b = n != null ? est[n].b : null; if (b) ACTV_VM.set(v.id, boatKey(b));
-      const ang = gpsHeading(v, b); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea, stop: v.stop }); });
-    est.forEach(e => { if (e.b[3] === "Alilaguna") add(e.q.pos, e.q.ang, e.b, {}); });   // Alilaguna non ha il GPS: resta stimato
+      if (!v.linea && !b) return;   // senza linea e senza corsa vicina: mezzo fuori servizio o di deposito
+      const ang = gpsHeading(v, b); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea || b[0], stop: v.stop }); });
+    // corse dell'orario senza nessun GPS vicino (linee che il feed non manda): restano stimate, come prima del GPS
+    est.forEach((e, n) => { if (un.has(n)) return;
+      if (e.b[3] !== "Alilaguna" && live.some(v => hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]) < 500)) return;
+      add(e.q.pos, e.q.ang, e.b, {}); });   // Alilaguna non ha il GPS: resta stimato
   }
   map.getSource("battelli").setData({ type: "FeatureCollection", features: feats });
   if (map.getSource("battelli3d") && (near || actvPaint.had)){ map.getSource("battelli3d").setData({ type: "FeatureCollection", features: v3 }); actvPaint.had = near; }

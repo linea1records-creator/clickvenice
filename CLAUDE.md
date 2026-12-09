@@ -52,3 +52,6 @@
 ## Rete dei canali (area)
 - La rete arriva fino a Pellestrina, Chioggia e Sottomarina: bbox `45.18,12.15,45.53,12.48` sia nella funzione `dati` (CB) sia in app.js (`CAN_BBOX`, cache sul telefono `ln_canali_v2`).
 - Overpass dal server a volte non risponde: il pezzo a sud di 45.36 è stato aggiunto al pacchetto `canali` con la funzione `osmprobe?f=canali&bbox=…&key=probe_can…` (API OSM a riquadri, max 50000 nodi) e unito in SQL. Se la funzione `dati` riesce a riscaricare da Overpass, il pacchetto si rifà intero con la bbox nuova.
+
+## Battelli sulla mappa (actvPaint)
+- Con il GPS (funzione `actv-live`, ogni 10 s) i battelli ACTV sono quelli veri. Il feed spesso manda battelli senza linea: si abbinano alla corsa dell'orario più vicina entro 400 m; quelli senza linea e senza corsa vicina non si mostrano (fuori servizio/deposito). Le corse dell'orario senza nessun GPS entro 500 m restano stimate (prima sparivano: si vedevano solo i battelli con la linea nel feed).
