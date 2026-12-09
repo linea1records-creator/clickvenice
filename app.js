@@ -7866,7 +7866,7 @@ function actvPaint(){
     live.forEach((v, j) => { if (v.linea) return; est.forEach((e, n) => { if (e.b[3] === "Alilaguna" || un.has(n)) return;
       let d = hav(v.lat, v.lng, e.q.pos[1], e.q.pos[0]); if (ACTV_VM.get(v.id) === boatKey(e.b)) d *= 0.4; if (d < 400) p2.push([d, j, n]); }); });
     p2.sort((x, y) => x[0] - y[0]).forEach(([, j, n]) => { if (uj.has(j) || un.has(n)) return; uj.set(j, n); un.add(n); });
-    live.forEach((v, j) => { const n = uj.get(j), b = n != null ? est[n].b : null; if (b) ACTV_VM.set(v.id, boatKey(b));
+    live.forEach((v, j) => { const n = uj.get(j), b = n != null ? est[n].b : null; if (b){ ACTV_VM.set(v.id, boatKey(b)); gpsDelay(v, b, t0); }
       if (!v.linea && !b) return;   // senza linea e senza corsa vicina: mezzo fuori servizio o di deposito
       const ang = gpsHeading(v, b); add(liveNow(v), ang, b, { gps: 1, vid: v.id, linea: v.linea || b[0], stop: v.stop }); });
     // corse dell'orario senza nessun GPS vicino (linee che il feed non manda): restano stimate, come prima del GPS
@@ -7878,6 +7878,35 @@ function actvPaint(){
   if (map.getSource("battelli3d") && (near || actvPaint.had)){ map.getSource("battelli3d").setData({ type: "FeatureCollection", features: v3 }); actvPaint.had = near; }
 }
 const ACTV_VM = new Map();   // mezzo GPS → corsa dell'orario abbinata
+/* ritardo dal GPS: dove si trova davvero il battello lungo la sua corsa e a che ora ci doveva essere secondo l'orario.
+   ACTV_DELAY: corsa (boatKey) → { m: minuti di ritardo (negativo = in anticipo), t: quando l'ho misurato } */
+const ACTV_DELAY = new Map();
+function gpsDelay(v, b, t0){
+  const st = b[4]; if (!st || st.length < 2) return;
+  let t = t0; if (t < st[0][2] - 600) t += 1440; else if (t > st[0][2] + 600) t -= 1440;
+  const kx = 111320 * Math.cos(v.lat * Math.PI / 180), ky = 111320; let best = null;
+  for (let k = 0; k < st.length; k++){
+    const [la, lo, ar, dp] = st[k], d0 = Math.hypot((lo - v.lng) * kx, (la - v.lat) * ky);
+    if (d0 < 70){ const sc = t < ar ? ar : t <= dp + 0.999 ? t : dp; const score = d0 + 60 * Math.abs(sc - t) / 10;   // all'imbarcadero
+      if (!best || score < best.s) best = { s: score, d: d0, sch: sc }; }
+    const nx = st[k + 1]; if (!nx) continue;
+    const ax = (lo - v.lng) * kx, ay = (la - v.lat) * ky, bx = (nx[1] - v.lng) * kx, by = (nx[0] - v.lat) * ky, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    if (L < 1) continue; const f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)), d = Math.hypot(ax + f * dx, ay + f * dy);
+    const sc = dp + f * (nx[2] - dp), score = d + 6 * Math.abs(sc - t);   // a parità di distanza, il tratto con l'orario più vicino ad adesso (giri che ripassano)
+    if (!best || score < best.s) best = { s: score, d, sch: sc };
+  }
+  if (!best || best.d > 350) return;
+  const m = t - best.sch, k = boatKey(b), o = ACTV_DELAY.get(k);
+  ACTV_DELAY.set(k, { m: o && Date.now() - o.t < 120000 ? o.m * 0.6 + m * 0.4 : m, t: Date.now() });
+}
+// ritardo della corsa che passa da questo imbarcadero a quell'ora (linea, ora "HH:MM"), se c'è un battello col GPS abbinato
+function stopDelay(linea, ora, lat, lng){
+  if (!actvRaw || !ACTV_DELAY.size) return null;
+  const hm = /^(\d{1,2}):(\d{2})/.exec(ora || ""); if (!hm) return null; const tm = +hm[1] * 60 + +hm[2];
+  for (const b of actvRaw){ if (b[0] !== linea || !b[4]) continue; const D = ACTV_DELAY.get(boatKey(b)); if (!D || Date.now() - D.t > 90000) continue;
+    for (const s of b[4]) if (Math.abs(((s[3] - tm) % 1440 + 1440 + 720) % 1440 - 720) <= 1 && hav(s[0], s[1], lat, lng) < 350) return D.m; }
+  return null;
+}
 // tragitto tra due imbarcaderi lungo la rete dei canali (calcolato una volta e tenuto in memoria; pochi per volta per non bloccare)
 const ACTV_PATH = new Map(); let actvBudget = 0, actvDeadline = 0;
 /* tragitti imparati: i percorsi dei battelli di linea non cambiano, quindi una volta calcolati (o disegnati da tropss)
@@ -8229,8 +8258,12 @@ async function openFermata(nm, lat, lng){
     // gli imbarcaderi del pontile (A, B, C…) con le linee di ognuno
     const IMB = (j.imbarcaderi || []).filter(o => o.l && o.l !== "·");
     const imbHtml = IMB.length > 1 ? `<div class="imbList">${IMB.map(o => `<span><b class="imbL">${esc(o.l)}</b>${o.linee.map(l => lineBadge(l)).join("")}</span>`).join("")}</div>` : "";
+    let anyLate = false;
+    L.forEach(p => { const dl = stopDelay(p.linea, p.ora, lat, lng); p.rit = dl !== null && Math.abs(dl) >= 2 ? Math.round(dl) : null; if (p.rit !== null) anyLate = true;
+      if (p.rit !== null){ const hm = String(p.ora).split(":"), x = (+hm[0] * 60 + +hm[1] + p.rit + 1440) % 1440; p.oraVera = String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); p.tra_min = Math.max(0, p.tra_min + p.rit); } });
+    if (anyLate) $("#cbNote").textContent = "Ritardi calcolati dal GPS dei battelli ACTV";
     $("#cbList").innerHTML = imbHtml + (L.length ? L.map((p, k) => `<div class="dep fmRow" data-k="${k}">${lineBadge(p.linea, p.colore)}<span class="dd">${esc(cleanDir(p.direzione))}${p.prossima && norm(p.prossima) !== norm(cleanDir(p.direzione)) ? `<small style="display:block;opacity:.7;font-size:11px">via ${esc(p.prossima)}</small>` : ""}</span>
-      ${p.banchina ? `<span class="imbB" title="Imbarcadero ${esc(p.banchina)}"><small>imb.</small><b>${esc(p.banchina)}</b></span>` : ""}<span class="dt"><b>${p.tra_min <= 0 ? "ora" : p.tra_min < 60 ? p.tra_min + " min" : p.ora}</b><small>${p.ora}</small></span></div>`).join("")
+      ${p.banchina ? `<span class="imbB" title="Imbarcadero ${esc(p.banchina)}"><small>imb.</small><b>${esc(p.banchina)}</b></span>` : ""}<span class="dt"><b>${p.tra_min <= 0 ? "ora" : p.tra_min < 60 ? p.tra_min + " min" : (p.oraVera || p.ora)}</b>${p.rit != null ? `<small class="${p.rit > 0 ? "late" : "early"}">${p.rit > 0 ? "+" + p.rit : p.rit} min · ${p.oraVera}</small><small style="text-decoration:line-through">${p.ora}</small>` : `<small>${p.ora}</small>`}</span></div>`).join("")
       : `<div class="cbMsg">Nessuna partenza nelle prossime 4 ore.</div>`);
     document.querySelectorAll("#cbList .fmRow").forEach(el => el.onclick = () => { const p = L[+el.dataset.k], hm = String(p.ora || "").split(":"); clearInterval(fmTimer);
       openCorsa({ linea: p.linea, dir: p.direzione, la: lat, lng, t: +hm[0] * 60 + +hm[1], tol: 400, az: p.azienda, nx: p.prossima }); });

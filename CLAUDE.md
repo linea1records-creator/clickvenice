@@ -55,3 +55,4 @@
 
 ## Battelli sulla mappa (actvPaint)
 - Con il GPS (funzione `actv-live`, ogni 10 s) i battelli ACTV sono quelli veri. Il feed spesso manda battelli senza linea: si abbinano alla corsa dell'orario più vicina entro 400 m; quelli senza linea e senza corsa vicina non si mostrano (fuori servizio/deposito). Le corse dell'orario senza nessun GPS entro 500 m restano stimate (prima sparivano: si vedevano solo i battelli con la linea nel feed).
+- Ritardi: per ogni battello GPS abbinato a una corsa, `gpsDelay()` trova dove si trova lungo le fermate della corsa e confronta con l'orario (minuti, media mobile) → `ACTV_DELAY` (per `boatKey`). In `openFermata` `stopDelay(linea, ora, lat, lng)` trova la corsa che passa da lì a quell'ora: se il ritardo è ≥ 2 min la riga mostra "+N min · ora prevista" (rosso, in anticipo verde) e l'ora dell'orario barrata.

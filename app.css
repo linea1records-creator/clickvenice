@@ -2906,3 +2906,4 @@ body.dark .mpMis,html.dark .mpMis{color:#e5e7eb;border-color:#444}
 .resBan{position:fixed;z-index:9999;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translate(-50%,-20px);opacity:0;transition:.3s;background:#2e9d4f;color:#fff;font-weight:800;font-size:14.5px;
   padding:11px 16px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.3);white-space:nowrap}
 .resBan.on{opacity:1;transform:translate(-50%,0)}
+.dep .dt small.late{color:#d0342c;font-weight:800}.dep .dt small.early{color:#1a8f3c;font-weight:800}
