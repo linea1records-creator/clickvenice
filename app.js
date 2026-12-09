@@ -4217,6 +4217,7 @@ const ONE_WAY = [   // rii: nomi come in OpenStreetMap · verso: il canale (o il
   { n: "Rio di San Vio", rii: /^Rio de San Vio$/, to: /^Canale della Giudecca$/ },
   { n: "Rio dei Vetrai (Murano, feriali 8-14)", rii: /^Rio dei Vetrai$/, to: /^Canal Grande$/, ore: [8, 14], feriali: true }
 ];
+const PUB_ONLY = /^Canale (di )?San Cristoforo$/i;   // riservato ai mezzi pubblici (indicazione di Trops)
 const NO_MOTOR = /^(Rio dell'Arsenale|Rio de San Felice|Rio dei Miracoli|Rio del Vin|Rio de la Pietà|Rio di San Antonin|Rio de San Salvador|Bacino Orseolo|Rio Orseolo)$/;
 const WIDE_OK = /^(Canal Grande|Canale di San Pietro|Rio della Giudecca|Canale della Giudecca|Bacino San Marco|Canale Dietro la Giudecca)$/;   // dove si passa anche oltre 2,40 m
 const METAL_OK = /^(Canal Grande|Canale di Cannaregio|Rio del Ponte Longo|Rio di Quintavalle|Canale di San Pietro|Rio dei Giardini|Canale di Sant'Elena|Canale della Giudecca|Bacino San Marco|Canale Dietro la Giudecca)$/;
@@ -4245,7 +4246,7 @@ function buildRules(){
     let lim = Infinity; if (r.fromPt){ let fb = 1e9; dT.forEach((d, n) => { const x = hav(G.la[n], G.lo[n], r.fromPt[0], r.fromPt[1]); if (x < fb){ fb = x; lim = d; } }); }
     const rule = { r, names, dT, lim }; ow.push(rule); names.forEach(i => owByName.set(i, rule));
   });
-  return { ow, owByName, noMotor: nmIdx(NO_MOTOR), wideOk: nmIdx(WIDE_OK), metalOk: nmIdx(METAL_OK), cg: nmIdx(/^Canal Grande$/), rio: nmIdx(/^(Rio|Riello|Ramo|Bacino Orseolo)\b/i) };
+  return { ow, owByName, noMotor: nmIdx(NO_MOTOR), pub: nmIdx(PUB_ONLY), wideOk: nmIdx(WIDE_OK), metalOk: nmIdx(METAL_OK), cg: nmIdx(/^Canal Grande$/), rio: nmIdx(/^(Rio|Riello|Ramo|Bacino Orseolo)\b/i) };
 }
 function nodesNear(n, m){ const out = [], gy = Math.floor(G.la[n] / 0.0015), gx = Math.floor(G.lo[n] / 0.0021);
   for (let y = gy - 1; y <= gy + 1; y++) for (let x = gx - 1; x <= gx + 1; x++){ const c = G.grid.get(y + ":" + x); if (c) c.forEach(k => { if (hav(G.la[k], G.lo[k], G.la[n], G.lo[n]) < m) out.push(k); }); }
@@ -4266,6 +4267,7 @@ function edgeBanned(u, e, cx, ends){
   if (ow && ruleActive(ow.r)){ const du = ow.dT.get(u), dv = ow.dT.get(v); if (du !== undefined && dv !== undefined && du <= ow.lim && dv > du + 0.5) return "senso"; }
   if (cx.onlyOW || nearEnd) return false;
   if (R.noMotor.has(nm) && !ROUTE_REMI_OK) return "vietato";
+  if (R.pub && R.pub.has(nm)) return "pubblico";
   if (cx.cgBan && R.cg.has(nm) && CG_TIMED.some(c => hav(G.la[v], G.lo[v], c[0], c[1]) < c[2])) return "cg";
   if (cx.metal && !R.metalOk.has(nm) && inZtl(v)) return "metallo";
   if (cx.wide && R.rio.has(nm) && !R.wideOk.has(nm)) return "largo";
@@ -5360,7 +5362,7 @@ async function showPlan(){
   { const em = effMode(); if (em === "barca" || em === "taxi" || (PLAN.taxiOnly && !(PLAN.kw && PLAN.kw.terra))) setTimeout(() => planBoat(seq), 80); }
 }
 // perché il percorso fa il giro: si confronta con la strada senza ponti bassi e senza divieti (i sensi unici restano sempre)
-const WHY_N = { vietato: "rio vietato ai motori", cg: "Canal Grande vietato al diporto (feriali 8-12)", metallo: "rio vietato agli scafi in metallo", largo: "rio vietato alle barche più larghe di 2,40 m", ztl: "rii della ZTL (solo residenti o posto barca del Comune)" };
+const WHY_N = { vietato: "rio vietato ai motori", pubblico: "canale riservato ai mezzi pubblici (San Cristoforo)", cg: "Canal Grande vietato al diporto (feriali 8-12)", metallo: "rio vietato agli scafi in metallo", largo: "rio vietato alle barche più larghe di 2,40 m", ztl: "rii della ZTL (solo residenti o posto barca del Comune)" };
 function routeWhy(from, to, R){
   ROUTE_NO_BR = true; ROUTE_OW_ONLY = true; let F = null; try{ F = computeRoute(from, to); } finally { ROUTE_NO_BR = false; ROUTE_OW_ONLY = false; }
   if (!F || !(F.len < R.len - 400 && F.len < R.len * 0.8)) return null;

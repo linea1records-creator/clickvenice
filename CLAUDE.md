@@ -45,6 +45,7 @@
 
 ## Residenti e ZTL
 - `isResident()`: ultima risposta "Sì" alla domanda ZTL (barca attiva, altrimenti l'ultima barca che l'ha data). Per i residenti `planBoat` usa subito `ZTL_SCELTA = "ztl"` senza chiedere le strade alternative; se la strada dalla ZTL è più veloce di quella "legale" compare per 2 s il banner verde `resBanner()`.
+- Canale di San Cristoforo riservato ai mezzi pubblici (`PUB_ONLY`, `edgeBanned` → "pubblico"): il navigatore non ci fa passare.
 - `gridRoute`: le secche bloccano solo le celle a più di ~20 m (6 px) dalla rotta dei canali, perché la carta dei fondali è a blocchi e chiudeva i canali stretti (es. verso Burano).
 - Tasto «Entra» dei luoghi (barbiere, tabacchi, cantiere, squero): raggio 15 m (`LUOGO_T`).
 
