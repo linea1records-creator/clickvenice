@@ -47,3 +47,7 @@
 - `isResident()`: ultima risposta "Sì" alla domanda ZTL (barca attiva, altrimenti l'ultima barca che l'ha data). Per i residenti `planBoat` usa subito `ZTL_SCELTA = "ztl"` senza chiedere le strade alternative; se la strada dalla ZTL è più veloce di quella "legale" compare per 2 s il banner verde `resBanner()`.
 - `gridRoute`: le secche bloccano solo le celle a più di ~20 m (6 px) dalla rotta dei canali, perché la carta dei fondali è a blocchi e chiudeva i canali stretti (es. verso Burano).
 - Tasto «Entra» dei luoghi (barbiere, tabacchi, cantiere, squero): raggio 15 m (`LUOGO_T`).
+
+## Rete dei canali (area)
+- La rete arriva fino a Pellestrina, Chioggia e Sottomarina: bbox `45.18,12.15,45.53,12.48` sia nella funzione `dati` (CB) sia in app.js (`CAN_BBOX`, cache sul telefono `ln_canali_v2`).
+- Overpass dal server a volte non risponde: il pezzo a sud di 45.36 è stato aggiunto al pacchetto `canali` con la funzione `osmprobe?f=canali&bbox=…&key=probe_can…` (API OSM a riquadri, max 50000 nodi) e unito in SQL. Se la funzione `dati` riesce a riscaricare da Overpass, il pacchetto si rifà intero con la bbox nuova.

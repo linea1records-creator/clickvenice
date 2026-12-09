@@ -3963,7 +3963,7 @@ async function searchNav(q){
    PERCORSI: tragitti abituali del lavoro + rete dei canali
    ========================================================= */
 const G = { la: [], lo: [], adj: [], names: [], grid: new Map(), ready: null, canals: 0, lag: new Set() };
-const CAN_KEY = "ln_canali_v1", CAN_BBOX = "45.36,12.20,45.53,12.48";
+const CAN_KEY = "ln_canali_v2", CAN_BBOX = "45.18,12.15,45.53,12.48";   // fino a Pellestrina, Chioggia e Sottomarina
 function gKey(la, lo){ return Math.floor(la / 0.0015) + ":" + Math.floor(lo / 0.0021); }
 function gAdd(la, lo){
   const i = G.la.length; G.la.push(la); G.lo.push(lo); G.adj.push([]);
@@ -4062,13 +4062,13 @@ const ORD02 = (() => { const M = new Map(), add = (k, L) => L.split("|").forEach
   add(5, "arco|sant antonio|torcello|dolce|dossa|san pieretto|dese|terzo|berna|mazzorbo|lovigno|taia grande|gaggian|san lorenzo|basegia|basegia vecchio|basegia nuovo|bossolaro|colpo|civola|caorlina|cenesa|siletto|lanzoni|trelera|campalto|scaricatore|tresso|osellino|osellino ovest|tronco osellino est|cavaizza|lova|cornio|lugo|vena|santa caterina|san mattia|rio maggiore|san giovanni evangelista|ramo delle cape|ramo passerin|taglio perini|ramo casone");
   add(7, "lusenzo|sottomarina|otregan|novissimo|taglio barbieri|bondante|bondante di sotto|san giuliano|salso|bissa|san servolo|san lazzaro|lazzaretto vecchio|ondello|sorze|carbonera|retro mazzorbo|san francesco|crevan|silone|siloncello|san felice|pordelio|casson|saccagnana|riga|bari|scirocco|acque negre|gatti|padoana|settemorti|buello|bastia|taietta|piovego|raina|tezze fonde|torson|tagliata nuova|poloschiavo|avesa|traghettini|volpego|grazia|la grazia|fasiol|reziol|lavraneri|saccafisola|sacca fisola|san giorgio|retro giudecca|retrogiudecca|perimetrale delle vignole|quattro fontane");
   add(11, "sacche|nave|la nave|san cristoforo|serenella|fondamente nuove|fondamente nove|tortolo|sant erasmo|passaora|motte|burano|borgognoni|contorta|contorta sant angelo|fusina|nuovo fusina|tresse|mellison|fisolo|malamocco|poveglia|san spirito|orfano|orfanello|trezze|fosse|pocopesce|perognola|allacciante|valgrande|madonnetta");
-  add(5, "lovigno dolce|san antonio"); add(11, "san erasmo|contorta san angelo"); add(7, "lazzaretto|dietro la giudecca|pordello|la tagliata nuova|le tezze fonde|la bissa"); add(11, "poveglla|fondamenta nuove|borgononi|malamocca|le sacche");
+  add(5, "lovigno dolce|san antonio"); add(7, "sette morti|settemorti"); add(11, "lio"); add(11, "san erasmo|contorta san angelo"); add(7, "lazzaretto|dietro la giudecca|pordello|la tagliata nuova|le tezze fonde|la bissa"); add(11, "poveglla|fondamenta nuove|borgononi|malamocca|le sacche");
   add(20, "bocca di porto di lido|malamocco marghera|treporti|san nicolo|sant elena|vittorio emanuele|vittorio emanuele iii|san pietro|ca roman|tessera|san secondo|bisatto");
   return M; })();
 function ord02Kmh(nm){
   if (!nm || /^(rio|riello|bacino orseolo|canal grande|canale di cannaregio)\b/i.test(nm)) return 0;
   let c = nm.replace(/\(.*?\)/g, "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’'`]/g, " ").replace(/\bs\.\s*/g, "san ").replace(/\bsanto\b/g, "san").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  c = c.replace(/^(canale|canal|canaletta|canalette|canali)\s+/, "").replace(/^(di|del|della|dei|delle|degli|de|d)\s+/, "").trim();
+  c = c.replace(/^canaledi\s+/, "canale di ").replace(/^(canale|canal|canaletta|canalette|canali)\s+/, "").replace(/^(di|del|della|dei|delle|degli|de|d)\s+/, "").trim();
   return ORD02.get(c) || 0;
 }
 function vlagWay(nm, fl){

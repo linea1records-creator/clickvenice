@@ -14,7 +14,7 @@ const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.pr
 const UA = 'LagunaNav/0.8 (navigatore laguna di Venezia)';
 const BROWSER_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const PONTILI_XLS = 'https://www.comune.venezia.it/sites/default/files/flex/files/D.6f2955060d6230c48a2d/lista_pontili_comunali_per_internet.xls';
-const CB = '45.36,12.20,45.53,12.48', PB = '45.38,12.20,45.53,12.45';
+const CB = '45.18,12.15,45.53,12.48', PB = '45.38,12.20,45.53,12.45';
 const MAREA_URLS = ['https://dati.venezia.it/sites/default/files/dataset/opendata/livello.json'];
 const PREV_URLS = ['https://dati.venezia.it/sites/default/files/dataset/opendata/previsione.json'];
 
