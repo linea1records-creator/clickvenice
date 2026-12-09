@@ -4527,6 +4527,17 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
   // le bricole stesse come ostacoli (le zone dove non si passa le segna Trops a mano sulla mappa dell'acqua: le file non si chiudono più da sole)
   const mark = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0; if (cx >= 0 && cy >= 0 && cx < W && cy < Hh) blk[cy * W + cx] = 1; };
   BRIC.forEach(b => { const [bx, by] = aqPx(b.lat, b.lng); if (bx < X0 || by < Y0 || bx > X0 + W || by > Y0 + Hh) return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mark(bx + dx, by + dy); });
+  // canali vietati per nome (es. San Cristoforo, riservato ai mezzi pubblici): la griglia non guarda i nomi, quindi l'acqua lungo il loro
+  // tracciato si chiude (a ~30 m dalla linea del canale), tranne vicino a partenza e arrivo
+  try{ if (G.done){ const ban = new Set(); G.names.forEach((n, i) => { if (PUB_ONLY.test(n)) ban.add(i); });
+    if (ban.size){ const rr = Math.max(2, Math.round(30 / pxM)), S = G0[0], E = G0[G0.length - 1], free0 = 140 / pxM;
+      const near0 = (x, y) => Math.hypot(x - S[0], y - S[1]) < free0 || Math.hypot(x - E[0], y - E[1]) < free0;
+      for (let u = 0; u < G.adj.length; u++) for (const e of G.adj[u]){ if (e[0] < u || !ban.has(e[2])) continue;
+        const [ax, ay] = aqPx(G.la[u], G.lo[u]), [bx, by] = aqPx(G.la[e[0]], G.lo[e[0]]);
+        if (Math.max(ax, bx) < X0 - rr || Math.min(ax, bx) > X0 + W + rr || Math.max(ay, by) < Y0 - rr || Math.min(ay, by) > Y0 + Hh + rr) continue;
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
+        for (let t = 0; t <= n; t++){ const px = ax + (bx - ax) * t / n, py = ay + (by - ay) * t / n; if (near0(px, py)) continue;
+          for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) if (dx * dx + dy * dy <= rr * rr) mark(px + dx, py + dy); } } } } }catch(e){}
   // secche (fuori dai centri): fondale sotto 1 m dallo zero
   if (FG.ready){ const st = 12; for (let cy = 0; cy < Hh; cy += st) for (let cx = 0; cx < W; cx += st){ const [la, lo] = aqLL(X0 + cx + st / 2, Y0 + cy + st / 2); if (town(la, lo)) continue;
     const z = fondoAt(la, lo); if (z === null || z >= 1.0) continue; for (let y = cy; y < Math.min(Hh, cy + st); y++) for (let x = cx; x < Math.min(W, cx + st); x++){ const c = y * W + x; if (dist[c] > 6) blk[c] = 1; } } }
