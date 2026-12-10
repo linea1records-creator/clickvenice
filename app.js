@@ -4828,7 +4828,7 @@ function computeRoute(from, to){
       if (j > i + 1 && run > 40 && hav(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) < 15) cut = j; }
     if (cut > 0){ const k = cut - i - 1; [pts, names, kinds, spd, vxf].forEach(A => A.splice(i + 1, k)); }
   }
-  const R = { pts, names, kinds, src, to, end, riva: riva && tpR && tp === tpR ? riva : null, grid: gridOk, gridWhy: gridOk ? "" : GRID_WHY };
+  const R = { pts, names, kinds, src, to, end, riva: riva && tpR && tp === tpR ? riva : null, quick: ROUTE_QUICK, grid: gridOk, gridWhy: gridOk ? "" : GRID_WHY };
   // nessun percorso nella rete: mai una linea dritta sopra le case
   if (src === "linea" && G.done && !segWater(start.lat, start.lng, end.lat, end.lng)){ R.nessuno = true;
     R.diag = (a ? "A" + a.n : "A-") + " " + (b ? "B" + b.n : "B-") + " " + (G.done ? "G" + G.la.length : "G-") + " to " + to.lat.toFixed(5) + "," + to.lng.toFixed(5); }
@@ -4918,6 +4918,7 @@ async function startNav(dest, opt){
   const walk = opt.travel === "piedi";
   NAV = { dest, R: null, idx: 0, spoken: "", lastCalc: 0, arrived: false, origin: opt.from || null, pending: !!opt.from, travel: walk ? "piedi" : "barca" };
   document.body.classList.add("nav"); setFollow(true); setTimeout(() => setFirstPerson(true), 300);   // navigazione = vista da dietro l'omino
+  { const me = NAV; setTimeout(() => { if (NAV === me && !view3d && lastPos){ setFollow(true); setFirstPerson(true); } }, 1800); }   // se l'anteprima o un calcolo l'hanno tolta, si rimette
   $("#searchBox").classList.add("hidden"); $("#routeBox").classList.add("hidden"); $("#maneuver").classList.remove("hidden"); $("#navBar").classList.remove("hidden");
   $("#maneuver").classList.remove("off"); $("#mIcon").textContent = "…"; $("#mDist").textContent = dest.name; $("#mText").textContent = NAV.pending ? "Vai al punto di partenza" : "Preparo le rotte…";
   if (destMarker) destMarker.remove();
@@ -4946,6 +4947,9 @@ async function startNav(dest, opt){
     return;
   }
   NAV.R = opt.R || computeRoute(from, dest); NAV.lastCalc = Date.now();
+  if (opt.R && opt.R.quick) setTimeout(() => {   // rotta del piano ancora rapida: la rifinisce dopo che la visuale è passata in prima persona
+    if (NAV !== myNav || NAV.pending) return; let F = null; try{ F = computeRoute(lastPos || from, dest); }catch(e){}
+    if (F && !F.nessuno && NAV === myNav){ NAV.R = F; NAV.idx = 0; NAV.done = 0; NAV.proj = null; NAV.lastCalc = Date.now(); drawRoute(); navTick(lastPos); } }, 2500);
   drawRoute();
   if (!lastPos){ const b = new maplibregl.LngLatBounds(); NAV.R.pts.forEach(p => b.extend([p[1], p[0]])); map.fitBounds(b, { padding: 80, duration: 800 }); droneStart(); }
   else { setFollow(true); camera(true); }
@@ -5871,7 +5875,7 @@ $("#rbGo").onclick = () => {
   PLAN = null;
   const travel = m === "piedi" ? "piedi" : "barca";
   if (p.from){ startNav(p.to, { from: p.from, R: p.R, travel }); const s = document.createElement("div"); s.className = "startpin"; startMarker = new maplibregl.Marker({ element: s }).setLngLat([p.from.lng, p.from.lat]).addTo(map); }
-  else startNav(p.to, travel === "piedi" ? { travel, R: p.R } : {});
+  else startNav(p.to, travel === "piedi" ? { travel, R: p.R } : { R: p.Rb && !p.Rb.nessuno && p.Rb.src !== "aria" ? p.Rb : null });   // la rotta del piano è già pronta: niente ricalcolo che blocca la partenza
 };
 
 /* =========================================================

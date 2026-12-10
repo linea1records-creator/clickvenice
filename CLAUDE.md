@@ -38,6 +38,7 @@
 
 ## Calcolo della rotta in barca (velocità)
 - `planBoat`: prima tutte le prove e i confronti (ZTL, regole, più corta, remi) con `ROUTE_QUICK = true` (solo rete dei canali, niente `gridRoute` né "filo teso") e si mostra subito; poi in sottofondo `aqEnsure` + un solo `computeRoute` preciso per la strada scelta, che sostituisce la rapida se il piano è lo stesso e non si sta navigando.
+- Partenza (`#rbGo` → `startNav`): usa la rotta già pronta del piano (`PLAN.Rb`), niente ricalcolo che blocca; se era rapida (`R.quick`) la rifinisce 2,5 s dopo. A 1,8 s dalla partenza, se la prima persona non è attiva, si rimette.
 - Tessere della mappa dell'acqua salvate sul telefono (IndexedDB `cv-acqua`, chiave `x/y@AQ_V`, valide 3 giorni).
 
 ## Rive pubbliche
