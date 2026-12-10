@@ -4524,6 +4524,12 @@ function gridRoute(P, NM, KD, SP, VX){ gridRoute.why = "";
     while (h < t){ const c = Q[h++], cx = c % W, cy = (c / W) | 0; if (dL[c] >= 10) continue;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= Hh) continue; const d = ny * W + nx;
         if (dL[d] === 255){ dL[d] = dL[c] + 1; Q[t++] = d; } } } }
+  // nei centri (Venezia, isole) la rotta precisa nei rii (acqua stretta, a meno di ~30 m dalla riva) resta a ~35 m dalla rotta dei canali: la griglia non conosce sensi unici e divieti,
+  // e con un corridoio largo poteva prendere un rio parallelo contromano (es. Rio di San Lorenzo)
+  { const rT = Math.max(4, Math.round(35 / pxM)), TZ = ZTL_AREAS.map(z => { const [ax, ay] = aqPx(z[0], z[2]), [bx, by] = aqPx(z[1], z[3]);
+      return [Math.min(ax, bx) - X0, Math.max(ax, bx) - X0, Math.min(ay, by) - Y0, Math.max(ay, by) - Y0]; });
+    for (let c = 0; c < N; c++){ if (blk[c] || dist[c] <= rT || dL[c] >= 10) continue; const cx = c % W, cy = (c / W) | 0;   // acqua larga (bacini) resta libera
+      for (const t of TZ) if (cx >= t[0] && cx <= t[1] && cy >= t[2] && cy <= t[3]){ blk[c] = 1; break; } } }
   // le bricole stesse come ostacoli (le zone dove non si passa le segna Trops a mano sulla mappa dell'acqua: le file non si chiudono più da sole)
   const mark = (px, py) => { const cx = Math.round(px) - X0, cy = Math.round(py) - Y0; if (cx >= 0 && cy >= 0 && cx < W && cy < Hh) blk[cy * W + cx] = 1; };
   BRIC.forEach(b => { const [bx, by] = aqPx(b.lat, b.lng); if (bx < X0 || by < Y0 || bx > X0 + W || by > Y0 + Hh) return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mark(bx + dx, by + dy); });
