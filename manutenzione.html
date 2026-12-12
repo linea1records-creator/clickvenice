@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c0d0f">
 <title>clickVenice · Manutenzione barche</title>
-<link rel="icon" href="favicon.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="officina-192.png">
+<link rel="manifest" href="officina.webmanifest">
+<link rel="apple-touch-icon" href="officina-apple.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Officina">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{--tc:#ffc400;--tr:255,196,0;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -105,7 +110,7 @@
   <div class="top"><button class="round l" id="back" aria-label="Indietro">‹</button><div class="tit"><b>MANUTENZIONE</b><small id="boatName">Officina della mia barca</small></div><button class="round r" id="home" aria-label="clickVenice">✕</button></div>
   <div class="body" id="body"></div>
 </div>
-<script src="officina.js?v=6.39"></script>
+<script src="officina.js?v=6.40"></script>
 <script>
 /* Manutenzione barche: cruscotto in carbonio con i tasti gialli. Qui ci sono solo gli strumenti già pronti dell'Officina
    (i calcoli stanno in officina.js, gli stessi di meBarca → Officina). I calcoli salvati sono gli stessi dell'app (ln_officina). */
@@ -305,6 +310,8 @@ function stReg(){
       <li>Abbina sempre i watt RMS di casse e ampli, non quelli di picco. Una radio di media qualità con casse ottime suona meglio del contrario.</li></ul></div>`;
   stWire(() => {});
 }
+// installabile come app "Officina" (icona gialla): serve il service worker dell'app
+try{ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); }catch(e){}
 show(["cavo", "stereo"].includes(new URLSearchParams(location.search).get("s")) ? new URLSearchParams(location.search).get("s") : "home");
 </script>
 </body>

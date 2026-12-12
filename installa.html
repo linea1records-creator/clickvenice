@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Installa clickVenice</title>
+<meta name="description" content="Installa clickVenice sul telefono: navigatore della laguna, mezzi pubblici, servizi di Venezia.">
+<link rel="icon" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="clickVenice">
+<style>
+  :root{--t:#17b6b0;--td:#0e8f8a;--ink:#14171a;--mut:#6b7078;--line:#e8eaed;--safe-b:env(safe-area-inset-bottom,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#fff}
+  .wrap{max-width:520px;margin:0 auto;padding:22px 18px calc(30px + var(--safe-b))}
+  .hero{text-align:center;padding:8px 0 4px}
+  .hero img{width:104px;height:104px;border-radius:24px;box-shadow:0 10px 30px rgba(23,182,176,.25),0 0 0 1px var(--line)}
+  .hero h1{margin:14px 0 4px;font-size:26px;letter-spacing:-.01em}
+  .hero p{margin:0 auto;color:var(--mut);max-width:380px}
+  .det{display:flex;align-items:center;gap:10px;margin:18px 0 6px;padding:10px 12px;border-radius:14px;background:#effaf9;color:#0b5d59;font-size:14px}
+  .det b{font-weight:800}
+  .pick{display:flex;gap:6px;margin:12px 0 4px}
+  .pick button{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 6px;font:inherit;font-size:14px;font-weight:700;color:#444}
+  .pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .go{display:block;width:100%;margin:16px 0 4px;border:0;border-radius:16px;padding:16px;font:inherit;font-size:17px;font-weight:800;color:#fff;background:linear-gradient(120deg,var(--t),var(--td));box-shadow:0 8px 20px rgba(23,182,176,.35)}
+  .go[hidden]{display:none}
+  ol.steps{list-style:none;margin:16px 0 0;padding:0;counter-reset:s}
+  ol.steps li{counter-increment:s;position:relative;display:flex;gap:12px;align-items:flex-start;padding:14px 0 14px;border-bottom:1px solid var(--line)}
+  ol.steps li::before{content:counter(s);flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--t)}
+  ol.steps li div{flex:1}
+  ol.steps b{display:block;font-size:16px}
+  ol.steps span{color:var(--mut);font-size:14px}
+  .ic{display:inline-flex;align-items:center;justify-content:center;vertical-align:-6px;width:28px;height:28px;margin:0 2px;border-radius:7px;background:#f1f3f5;color:#0a66d8}
+  .ic svg{width:18px;height:18px}
+  .note{margin:14px 0 0;padding:12px 14px;border-radius:14px;background:#fff6e0;color:#6b4a00;font-size:14px}
+  .ok{margin:18px 0 0;padding:14px;border-radius:14px;background:#e9f8ee;color:#1a6b35;font-weight:700;text-align:center}
+  .stores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px}
+  .store{position:relative;display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:14px;background:#0f1113;color:#fff;overflow:hidden}
+  .store svg{flex:none;width:24px;height:24px}
+  .store small{display:block;font-size:10.5px;color:#b9bec4;letter-spacing:.02em}
+  .store b{display:block;font-size:14.5px;line-height:1.15}
+  .store i{position:absolute;top:6px;right:-26px;transform:rotate(35deg);background:var(--t);color:#fff;font-style:normal;font-size:9px;font-weight:800;padding:2px 28px;letter-spacing:.06em}
+  .foot{margin-top:18px;text-align:center;font-size:13px;color:var(--mut)}
+  .foot a{color:var(--td);font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><img src="icon-512.png" alt="clickVenice"><h1>Installa clickVenice</h1>
+    <p>Il navigatore della laguna, i mezzi pubblici e i servizi di Venezia, con un'icona sul telefono come un'app vera. Gratis, ci vuole un minuto.</p></div>
+  <div class="det" id="det"></div>
+  <div class="pick" id="pick"><button data-os="ios">iPhone / iPad</button><button data-os="android">Android</button><button data-os="pc">Computer</button></div>
+  <button class="go" id="go" hidden>📲 Installa adesso</button>
+  <div id="how"></div>
+  <div class="stores">
+    <div class="store"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 17v2.5h16V17"/></svg><span><small>PRESTO DISPONIBILE SU</small><b>Google Play</b></span></div>
+    <div class="store"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg><span><small>PRESTO DISPONIBILE SU</small><b>App Store</b></span></div>
+  </div>
+  <p class="foot">Hai già l'app? <a href="./">Apri clickVenice</a></p>
+</div>
+<script>
+/* Pagina per invitare a installare clickVenice: riconosce telefono e browser e mostra i passi giusti.
+   Su Android/computer con Chrome o Edge, se il browser lo permette, compare il tasto "Installa adesso". */
+const ua = navigator.userAgent, $ = s => document.querySelector(s);
+const IOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const AND = /Android/i.test(ua);
+const inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|Telegram|GSA\/|; wv\)/i.test(ua);
+const iosVer = (() => { const m = /OS (\d+)_(\d+)/.exec(ua); return m ? +m[1] + +m[2] / 100 : null; })();
+const br = IOS ? (/CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : /OPiOS|OPT\//.test(ua) ? "Opera" : /DuckDuckGo/.test(ua) ? "DuckDuckGo" : "Safari")
+  : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /EdgA?\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "il browser";
+const standalone = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone;
+let OS = IOS ? "ios" : AND ? "android" : "pc", prompt = null;
+const I = {
+  share: '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg></span>',
+  plus: '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>',
+  dots: '<span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>',
+  hdots: '<span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span>',
+  burger: '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>',
+  inst: '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 8v6M9 11l3 3 3-3M8 21h8"/></svg></span>' };
+const st = (t, s) => `<li><div><b>${t}</b>${s ? `<span>${s}</span>` : ""}</div></li>`;
+function steps(os){
+  const real = os === (IOS ? "ios" : AND ? "android" : "pc");   // il tutorial è per il dispositivo che hai in mano?
+  const b = real ? br : os === "ios" ? "Safari" : "Chrome";
+  if (real && inApp) return `<div class="note">Stai aprendo la pagina dentro un'altra app (Instagram, Facebook, WhatsApp…): da qui non si installa. Tocca ${I.hdots} o ${I.dots} in alto e scegli <b>Apri nel browser</b> (${IOS ? "Safari" : "Chrome"}), poi ripeti da lì.</div>`;
+  if (os === "ios"){
+    if (b === "Safari") return `<ol class="steps">
+      ${st(`Tocca ${I.share} Condividi`, "in basso al centro. Se non vedi la barra, scorri un po' la pagina verso l'alto. Con la barra compatta (iOS più recenti) tocca prima " + I.hdots + " accanto all'indirizzo.")}
+      ${st(`Scorri e tocca ${I.plus} Aggiungi alla schermata Home`, "se non c'è, scorri in fondo e tocca «Modifica azioni» per aggiungerla")}
+      ${st("Tocca Aggiungi", "in alto a destra: l'icona di clickVenice compare sulla schermata Home")}</ol>`;
+    if (b === "Chrome" || b === "Edge") return `<ol class="steps">
+      ${st(`Tocca ${I.share} Condividi`, b === "Chrome" ? "nella barra dell'indirizzo, in alto a destra" : "nel menu " + I.hdots + " in basso")}
+      ${st(`Tocca ${I.plus} Aggiungi alla schermata Home`, "scorri il menu se non lo vedi subito")}
+      ${st("Tocca Aggiungi", "l'icona di clickVenice compare sulla schermata Home")}</ol>` + (iosVer && iosVer < 16.4 ? `<div class="note">Il tuo iPhone ha una versione di iOS vecchia: da ${b} potresti non avere l'opzione. Apri questa pagina in <b>Safari</b>.</div>` : "");
+    return `<div class="note">Da ${b} su iPhone l'opzione «Aggiungi alla schermata Home» spesso non c'è. Copia l'indirizzo <b>clickvenice.com/installa</b>, aprilo in <b>Safari</b> e segui i passi.</div>`;
+  }
+  if (os === "android"){
+    if (b === "Samsung Internet") return `<ol class="steps">${st(`Tocca ${I.burger} Menu`, "in basso a destra")}${st(`Tocca ${I.plus} Aggiungi pagina a`, "poi «Schermata Home»")}${st("Conferma con Aggiungi", "l'icona compare sulla schermata Home")}</ol>`;
+    if (b === "Firefox") return `<ol class="steps">${st(`Tocca ${I.dots} Menu`, "in alto o in basso a destra")}${st(`Tocca ${I.plus} Aggiungi alla schermata Home`, "o «Installa»")}${st("Conferma con Aggiungi", "l'icona compare sulla schermata Home")}</ol>`;
+    if (b === "Edge") return `<ol class="steps">${st(`Tocca ${I.hdots} Menu`, "in basso al centro")}${st(`Tocca ${I.inst} Aggiungi al telefono`, "o «Installa»")}${st("Conferma con Installa", "l'icona compare sulla schermata Home")}</ol>`;
+    return `<ol class="steps">${real && prompt ? st("Tocca «Installa adesso» qui sopra", "è il modo più veloce") : ""}
+      ${st(`${real && prompt ? "Altrimenti tocca" : "Tocca"} ${I.dots} Menu`, "in alto a destra in Chrome")}
+      ${st(`Tocca ${I.inst} Installa app`, "o «Aggiungi a schermata Home» → «Installa»")}
+      ${st("Conferma", "clickVenice compare tra le app e sulla schermata Home")}</ol>`;
+  }
+  if (b === "Firefox") return `<div class="note">Firefox sul computer non installa le app web. Apri <b>clickvenice.com</b> con Chrome o Edge, oppure usala dal telefono.</div>`;
+  if (b === "Safari") return `<ol class="steps">${st("Menu File", "nella barra in alto del Mac")}${st("Aggiungi al Dock", "serve macOS Sonoma o più recente")}${st("Conferma con Aggiungi", "clickVenice si apre come un'app")}</ol>`;
+  return `<ol class="steps">${real && prompt ? st("Clicca «Installa adesso» qui sopra", "è il modo più veloce") : ""}
+    ${st(`Clicca l'icona ${I.inst} nella barra dell'indirizzo`, "a destra, accanto alla stellina")}${st("Clicca Installa", "clickVenice si apre in una finestra sua e la trovi tra le app")}</ol>`;
+}
+function paint(){
+  const name = IOS ? (/iPad/.test(ua) || (navigator.platform === "MacIntel") ? "iPad" : "iPhone") : AND ? "Android" : "computer";
+  $("#det").innerHTML = standalone ? `✅ <span>Stai già usando clickVenice come app. Puoi mandare questa pagina a un amico: <b>clickvenice.com/installa</b></span>`
+    : `🔎 <span>Ho visto che usi <b>${name}</b> con <b>${inApp ? "un'app (non un browser)" : br}</b>: ecco i passi giusti.</span>`;
+  document.querySelectorAll("[data-os]").forEach(x => x.classList.toggle("on", x.dataset.os === OS));
+  $("#how").innerHTML = steps(OS);
+  $("#go").hidden = !(prompt && OS === (IOS ? "ios" : AND ? "android" : "pc"));
+}
+document.querySelectorAll("[data-os]").forEach(x => x.onclick = () => { OS = x.dataset.os; paint(); });
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; paint(); });
+addEventListener("appinstalled", () => { prompt = null; $("#how").innerHTML = `<div class="ok">🎉 Fatto! Trovi clickVenice sulla schermata Home.</div>`; $("#go").hidden = true; });
+$("#go").onclick = async () => { if (!prompt) return; prompt.prompt(); try{ const r = await prompt.userChoice; if (r && r.outcome === "accepted") prompt = null; }catch(e){} paint(); };
+try{ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}); }catch(e){}
+paint();
+</script>
+</body>
+</html>
