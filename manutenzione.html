@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d0f">
+<title>clickVenice · Manutenzione barche</title>
+<link rel="icon" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root{--tc:#ffc400;--tr:255,196,0;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0c0d0f;color:#eef1f4;font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  button,input,select{font:inherit}
+  /* plancia in fibra di carbonio, come quella del Tullio Abbate, con le luci gialle della manutenzione */
+  #dash{position:fixed;inset:0;display:flex;flex-direction:column;padding:calc(8px + var(--safe-t)) 10px calc(10px + var(--safe-b));
+    background:linear-gradient(115deg,transparent 55%,rgba(255,255,255,.045) 55.2%,transparent 75%),
+      repeating-linear-gradient(45deg,#0b0c0e 0 3px,#17191c 3px 6px),repeating-linear-gradient(-45deg,rgba(255,255,255,.03) 0 3px,rgba(0,0,0,.3) 3px 6px);
+    background-color:#0c0d0f;box-shadow:inset 0 0 0 3px #2a2d31,inset 0 0 0 5px #0a0b0c}
+  .screw{position:absolute;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#6b7178,#202326 70%);box-shadow:inset 0 0 0 1px #000;z-index:3}
+  .screw::after{content:"";position:absolute;left:3px;right:3px;top:6px;height:2px;background:#0c0d0e;transform:rotate(35deg)}
+  .screw.a{top:calc(6px + var(--safe-t));left:6px}.screw.b{top:calc(6px + var(--safe-t));right:6px}.screw.c{bottom:calc(6px + var(--safe-b));left:6px}.screw.d{bottom:calc(6px + var(--safe-b));right:6px}
+  .top{display:flex;align-items:center;justify-content:center;position:relative;height:66px;flex:0 0 auto}
+  .tit{text-align:center;user-select:none}
+  .tit b{display:block;font:900 21px/1 system-ui;letter-spacing:.3em;color:var(--tc);text-shadow:0 0 10px rgba(var(--tr),.6)}
+  .tit small{display:block;margin-top:6px;font-size:11.5px;letter-spacing:.12em;color:#9aa0a8;text-transform:uppercase}
+  .round{position:absolute;top:8px;width:46px;height:46px;border-radius:50%;border:0;color:#e5e7eb;font-size:20px;font-weight:800;cursor:pointer;
+    background:radial-gradient(circle at 35% 30%,#5a6067,#1c1f22 70%);box-shadow:0 0 0 3px #3a3e43,0 0 0 5px #121315,0 4px 8px rgba(0,0,0,.7)}
+  .round.l{left:8px}.round.r{right:8px}
+  .body{flex:1;min-height:0;overflow:auto;padding:6px 4px 4px;scrollbar-width:none;overscroll-behavior:contain}
+  .body::-webkit-scrollbar{display:none}
+  /* tasto / strumento: cornice in metallo, tacca col LED, barra gialla */
+  .card{position:relative;border-radius:20px;padding:7px;color:#eef1f4;text-align:center;display:block;width:100%;
+    background:linear-gradient(155deg,#5d6268,#2a2d31 30%,#17191b 60%,#3c4046);border:2px solid #4b5056;
+    box-shadow:0 6px 12px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .09s,box-shadow .25s,border-color .25s}
+  .in{position:relative;border-radius:14px;padding:22px 8px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:100%;
+    background:radial-gradient(ellipse at 50% 35%,#2a2d31,#0f1012 70%),repeating-linear-gradient(90deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px);
+    box-shadow:inset 0 2px 8px rgba(0,0,0,.9),inset 0 0 0 1px #000,0 0 0 1px rgba(255,255,255,.08)}
+  .notch{position:absolute;top:2px;left:50%;width:46px;height:17px;margin-left:-23px;z-index:2;border-radius:0 0 16px 16px;background:linear-gradient(#3b3f44,#1a1c1f);box-shadow:inset 0 -1px 0 rgba(255,255,255,.12),0 2px 3px rgba(0,0,0,.6)}
+  .led{position:absolute;left:50%;top:2px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;
+    background:radial-gradient(circle at 38% 32%,#fff3c4,#c99a00 55%,#4d3b00);box-shadow:0 0 0 2px #111,0 0 6px rgba(var(--tr),.55)}
+  .bar{position:absolute;bottom:9px;left:50%;width:40%;height:3px;margin-left:-20%;border-radius:3px;background:var(--tc);box-shadow:0 0 8px var(--tc),0 0 16px rgba(var(--tr),.5);opacity:.6}
+  .card.on{border-color:var(--tc);box-shadow:0 0 0 1px #6b5200,0 0 14px rgba(var(--tr),.85),0 0 30px rgba(var(--tr),.35),inset 0 1px 0 rgba(255,255,255,.2)}
+  .card.on .led{background:radial-gradient(circle at 38% 32%,#fffbe6,var(--tc) 45%,#7a5d00);box-shadow:0 0 0 2px #111,0 0 8px var(--tc),0 0 18px var(--tc);animation:led 2.4s ease-in-out infinite}
+  .card.on .bar{opacity:1}
+  @keyframes led{50%{box-shadow:0 0 0 2px #111,0 0 5px var(--tc),0 0 10px rgba(var(--tr),.6)}}
+  button.card{cursor:pointer;font:inherit}
+  button.card:active{transform:translateY(3px) scale(.965)}
+  .ico{font-size:clamp(30px,8vw,44px);line-height:1;filter:drop-shadow(0 0 6px rgba(var(--tr),.5)) drop-shadow(0 2px 2px #000)}
+  .lab{font-size:clamp(14px,4.2vw,17px);font-weight:900;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 0 6px rgba(var(--tr),.35),0 1px 2px #000}
+  .sub{font-size:12px;color:#aab0b8}
+  .val{font-size:clamp(34px,11vw,54px);font-weight:900;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+    background:linear-gradient(#ffffff,#d5dae0 50%,#9aa3ad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 6px rgba(var(--tr),.55)) drop-shadow(0 2px 1px rgba(0,0,0,.9))}
+  .val em{font-style:normal;font-size:.5em;margin-left:4px}
+  .val.s{font-size:clamp(22px,7vw,32px)}
+  .val.warn{background:linear-gradient(#fff3c4,#ffc400 60%,#b88a00);-webkit-background-clip:text;background-clip:text}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .home .card.big{grid-column:1/-1}.home .card.big .in{padding:30px 8px 26px}
+  /* pannello comandi: interruttori gialli */
+  .panel{margin-top:12px;border-radius:18px;padding:10px 12px;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.35));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 2px 10px rgba(0,0,0,.8)}
+  .panel h4{margin:4px 0 8px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--tc);text-shadow:0 0 8px rgba(var(--tr),.4)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}.row:last-child{border-bottom:0}
+  .row label{flex:1;font-size:13.5px;font-weight:700;color:#e3e7eb}.row label small{display:block;font-weight:400;color:#8f969e;font-size:11.5px;margin-top:2px}
+  .sw{display:flex;gap:6px}
+  .sw button{position:relative;border:0;border-radius:11px;padding:9px 12px 9px 24px;font-weight:800;font-size:13px;color:#d5d9de;cursor:pointer;
+    background:linear-gradient(#3a3e43,#1b1d20);box-shadow:0 3px 0 #08090a,inset 0 1px 0 rgba(255,255,255,.18)}
+  .sw button::before{content:"";position:absolute;left:9px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#3a3320;box-shadow:inset 0 0 0 1px #000}
+  .sw button.on{color:#1a1400;background:linear-gradient(#ffd84a,#e0a800);box-shadow:0 3px 0 #6b5200,0 0 14px rgba(var(--tr),.55),inset 0 1px 0 rgba(255,255,255,.6)}
+  .sw button.on::before{background:#fff7cc;box-shadow:0 0 6px #fff3a0}
+  .sw button:active{transform:translateY(2px);box-shadow:0 1px 0 #08090a}
+  .lcd{display:flex;align-items:center;gap:6px}
+  .lcd input,.lcd select{width:96px;padding:9px 10px;border-radius:10px;border:1px solid #000;background:#0a1208;color:#ffd84a;font-weight:800;font-size:18px;text-align:right;
+    font-variant-numeric:tabular-nums;box-shadow:inset 0 2px 6px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06);text-shadow:0 0 6px rgba(var(--tr),.5)}
+  .lcd select{width:120px;font-size:14px;text-align:left}
+  .lcd span{color:#aab0b8;font-weight:800}
+  .devs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .devs .card{padding:4px;border-radius:15px}
+  .devs .in{padding:16px 2px 12px;border-radius:11px;gap:3px}
+  .devs .notch{width:30px;height:12px;margin-left:-15px}.devs .led{width:8px;height:8px;margin-left:-4px;top:1px}
+  .devs .ico{font-size:24px}.devs .sub{font-size:10px;line-height:1.15;color:#d0d4d9}
+  .devs .bar{bottom:5px;height:2px}
+  .res{margin-top:12px}
+  .why{margin:10px 2px 0;font-size:13px;color:#c9ced4}
+  .info{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(var(--tr),.08);box-shadow:inset 0 0 0 1px rgba(var(--tr),.25)}
+  .info i{font-style:normal;font-size:22px}.info b{display:block;color:#ffd84a}.info span{font-size:12.5px;color:#c9ced4}
+  .tips{margin:0;padding-left:18px}.tips li{font-size:13px;margin:6px 0;color:#d7dbe0;line-height:1.35}
+  .act{display:block;width:100%;margin-top:12px;border:0;border-radius:14px;padding:14px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#1a1400;cursor:pointer;
+    background:linear-gradient(#ffd84a,#e0a800);box-shadow:0 4px 0 #6b5200,0 0 18px rgba(var(--tr),.45),inset 0 1px 0 rgba(255,255,255,.6)}
+  .act:active{transform:translateY(3px);box-shadow:0 1px 0 #6b5200}
+  .bad{color:#ffb4a8}
+  .list>div{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .list i{font-style:normal;font-size:22px}.list span{flex:1;min-width:0}.list b{display:block}.list small{color:#8f969e}
+  .list em{font-style:normal;font-weight:900;color:#ffd84a;text-align:right}.list em small{display:block;font-weight:600}
+  .list button{border:0;border-radius:50%;width:30px;height:30px;color:#ddd;background:radial-gradient(circle at 35% 30%,#5a6067,#1c1f22 70%)}
+  .empty{color:#8f969e;font-size:13.5px;text-align:center;padding:16px 8px}
+  .src{font-size:11px;color:#7d848c;margin:14px 4px 4px;line-height:1.4;text-align:center}
+  .toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%);background:#ffd84a;color:#1a1400;font-weight:800;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.6);z-index:9;transition:opacity .3s}
+</style>
+</head>
+<body>
+<div id="dash">
+  <i class="screw a"></i><i class="screw b"></i><i class="screw c"></i><i class="screw d"></i>
+  <div class="top"><button class="round l" id="back" aria-label="Indietro">‹</button><div class="tit"><b>MANUTENZIONE</b><small id="boatName">Officina della mia barca</small></div><button class="round r" id="home" aria-label="clickVenice">✕</button></div>
+  <div class="body" id="body"></div>
+</div>
+<script src="officina.js?v=6.38"></script>
+<script>
+/* Manutenzione barche: cruscotto in carbonio con i tasti gialli. Qui ci sono solo gli strumenti già pronti dell'Officina
+   (i calcoli stanno in officina.js, gli stessi di meBarca → Officina). I calcoli salvati sono gli stessi dell'app (ln_officina). */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
+const buzz = () => { try{ navigator.vibrate && navigator.vibrate(8); }catch(e){} };
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.style.opacity = 0, 1800); setTimeout(() => d.remove(), 2200); }
+const card = (inner, cls = "", attr = "") => `<button class="card ${cls}" ${attr}><i class="notch"></i><i class="led"></i><div class="in">${inner}</div><i class="bar"></i></button>`;
+const gauge = (inner, cls = "") => `<div class="card on ${cls}"><i class="notch"></i><i class="led"></i><div class="in">${inner}</div><i class="bar"></i></div>`;
+let C = Object.assign({ dev: "amp", V: 12, val: 600, unit: "w", cls: "d", len: 3, eng: false, bund: "1-2", crit: null }, store.get("ln_off_last", {}) || {});
+if (!OFC_DEV[C.dev]) C.dev = "amp";
+// nome della barca attiva dell'app, se c'è
+try{ const B = store.get("ln_boats", []) || [], id = store.get("ln_boat_active"), b = B.find(x => x.id === id) || B[0]; if (b) $("#boatName").textContent = (b.name || b.model || "La mia barca") + " · officina"; }catch(e){}
+let VIEW = "home";
+$("#home").onclick = () => location.href = "./?modo=mybarca";
+$("#back").onclick = () => { buzz(); if (VIEW === "home") location.href = "./?modo=mybarca"; else show("home"); };
+function show(v){ VIEW = v; $("#body").scrollTop = 0; v === "home" ? home() : v === "cavo" ? cavo() : lista(); }
+/* home: solo gli strumenti disponibili */
+function home(){
+  const n = (store.get("ln_officina", []) || []).length;
+  $("#body").innerHTML = `<div class="grid home">
+    ${card(`<span class="ico">⚡</span><span class="lab">Calcolo cavo</span><span class="sub">Sezione, fusibile e capicorda per ogni apparecchio a 12 e 24 V</span>`, "big on", 'data-go="cavo"')}
+    ${card(`<span class="val s">${n}</span><span class="lab">Il mio impianto</span><span class="sub">${n === 1 ? "calcolo salvato" : "calcoli salvati"}</span>`, n ? "on" : "", 'data-go="lista"')}
+    ${card(`<span class="val s">${Object.keys(OFC_DEV).length}</span><span class="lab">Apparecchi</span><span class="sub">con correnti tipiche e consigli</span>`, "", 'data-go="cavo"')}
+  </div>
+  <p class="src">Regole ABYC E-11: portata dei cavi con isolamento 105 °C, caduta di tensione 3% sui circuiti critici e 10% sugli altri, fusibili. Le correnti degli apparecchi sono indicative: vale l'etichetta. Per il circuito principale e i lavori importanti fatti controllare da un elettricista nautico.</p>`;
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { buzz(); show(b.dataset.go); });
+}
+/* calcolatore del cavo, in stile cruscotto */
+function cavo(){
+  const D = OFC_DEV[C.dev], crit = C.crit === null ? D.crit : C.crit;
+  const sw = (k, opts) => `<div class="sw">${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(C[k] === null && k === "crit" ? D.crit : C[k]) === String(v) ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  $("#body").innerHTML = `<div id="gauges"></div>
+    <div class="panel"><h4>Impianto</h4><div class="row"><label>Tensione</label>${sw("V", [[12, "12 V"], [24, "24 V"]])}</div></div>
+    <div class="panel"><h4>Cosa colleghi</h4><div class="devs">${Object.entries(OFC_DEV).map(([k, d]) => card(`<span class="ico">${d.e}</span><span class="sub">${esc(d.n)}</span>`, k === C.dev ? "on" : "", `data-dev="${k}"`)).join("")}</div></div>
+    <div class="panel"><h4>Dati</h4>
+      <div class="row"><label>${esc(C.unit === D.q ? D.lab : C.unit === "w" ? "Watt" : "Ampere")}</label><div class="lcd"><input id="val" type="number" inputmode="decimal" min="0" step="any" value="${C.val}"></div>${sw("unit", [["w", "W"], ["a", "A"]])}</div>
+      ${C.dev === "amp" && C.unit === "w" ? `<div class="row"><label>Amplificatore</label>${sw("cls", [["d", "Classe D"], ["ab", "Classe AB"]])}</div>` : ""}
+      <div class="row"><label>Lunghezza, solo andata<small>dalla batteria o dal quadro all'apparecchio: il ritorno lo conto io</small></label><div class="lcd"><input id="len" type="number" inputmode="decimal" min="0.1" step="0.5" value="${C.len}"><span>m</span></div></div>
+      <div class="row"><label>Passa nel vano motore</label>${sw("eng", [[false, "No"], [true, "Sì"]])}</div>
+      <div class="row"><label>Cavi nello stesso fascio</label><div class="lcd"><select id="bund">${OFC_BUND.map(b => `<option value="${b[0]}"${b[0] === C.bund ? " selected" : ""}>${b[1]}</option>`).join("")}</select></div></div>
+      <div class="row"><label>Circuito<small>${D.crit ? "di solito critico per questo apparecchio" : "di solito non critico"}</small></label>${sw("crit", [[true, "Critico 3%"], [false, "Normale 10%"]])}</div>
+    </div>
+    <div id="res"></div>`;
+  const save = () => { store.set("ln_off_last", C); paint(); };
+  $("#val").oninput = e => { C.val = Math.max(0, parseFloat(String(e.target.value).replace(",", ".")) || 0); save(); };
+  $("#len").oninput = e => { C.len = Math.max(0.1, parseFloat(String(e.target.value).replace(",", ".")) || 0.1); save(); };
+  $("#bund").onchange = e => { C.bund = e.target.value; save(); };
+  document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { buzz(); const k = b.dataset.k, raw = b.dataset.v;
+    const v = k === "V" ? +raw : k === "eng" || k === "crit" ? raw === "true" : raw;
+    if (k === "unit" && v !== C.unit){ const r = ofcCalc(C); C.val = v === "a" ? Math.round(r.I * 10) / 10 : Math.round(r.I * C.V); }
+    C[k] = v; store.set("ln_off_last", C); cavo(); });
+  document.querySelectorAll("[data-dev]").forEach(b => b.onclick = () => { buzz(); const D2 = OFC_DEV[b.dataset.dev]; C.dev = b.dataset.dev; C.unit = D2.q; C.val = D2.q === "a" && C.V === 24 ? D2.d / 2 : D2.d; C.crit = null; store.set("ln_off_last", C); cavo(); });
+  paint();
+}
+function paint(){
+  const r = ofcCalc(C), G = $("#gauges"), R = $("#res"); if (!G) return;
+  if (!(r.I > 0)){ G.innerHTML = `<div class="grid3">${gauge('<span class="val s">—</span><span class="lab">Sezione</span>')}${gauge('<span class="val s">—</span><span class="lab">Caduta</span>')}${gauge('<span class="val s">—</span><span class="lab">Fusibile</span>')}</div>`; R.innerHTML = `<p class="empty">Inserisci quanto consuma l'apparecchio.</p>`; return; }
+  if (!r.pick){ G.innerHTML = gauge(`<span class="val s bad">Troppo</span><span class="lab">${ofcN(r.I)} A su ${ofcN(C.len)} m</span>`);
+    R.innerHTML = `<div class="panel"><p class="bad">Non basta nemmeno il cavo da 120 mm². Accorcia il percorso, avvicina batteria e apparecchio, passa a 24 V o dividi il carico su più linee.</p></div>`; return; }
+  const p = r.pick, next = r.rows[r.rows.indexOf(p) + 1], D = r.D, tips = [...D.tips];
+  if (C.eng) tips.push("Nel vano motore la portata cala (caldo): ho già ridotto i valori del 15%. Fissa il cavo lontano dal collettore di scarico.");
+  if (C.bund !== "1-2") tips.push("Nel fascio i cavi si scaldano a vicenda: ho ridotto la portata. Se puoi, fai passare questo cavo da solo.");
+  if (p.mm >= 25) tips.push("Con cavi così grossi ogni connessione conta: morsetti puliti e capicorda della misura della vite.");
+  tips.push("Cavo marino in rame stagnato, flessibile, rosso il positivo e nero (o giallo) il negativo, della stessa sezione.");
+  G.innerHTML = `${gauge(`<span class="val">${ofcN(p.mm, 1)}<em>mm²</em></span><span class="lab">Sezione del cavo</span><span class="sub">≈ AWG ${ofcAwg(p.mm)} · decide ${esc(r.why)}</span>`)}
+    <div class="grid3" style="margin-top:10px">${gauge(`<span class="val s">${ofcN(r.I)}<em>A</em></span><span class="lab">Corrente</span>`)}
+    ${gauge(`<span class="val s ${p.dp > r.pct * 0.8 ? "warn" : ""}">${ofcN(p.dp)}<em>%</em></span><span class="lab">Caduta</span><span class="sub">su ${r.pct}% ammessi</span>`)}
+    ${gauge(`<span class="val s">${String(r.fuse).replace(".", ",")}<em>A</em></span><span class="lab">Fusibile</span>`)}</div>`;
+  R.innerHTML = `<div class="panel res"><h4>Montaggio</h4>
+      <div class="info"><i>🧯</i><div><b>Fusibile ${String(r.fuse).replace(".", ",")} A</b><span>${ofcFuseType(r.fuse)}, sul positivo entro 18 cm dalla batteria (fino a 1 m se il cavo è in guaina o in un tubo).</span></div></div>
+      <div class="info"><i>🔩</i><div><b>Capicorda</b><span>${ofcLug(p.mm)}; foro del capicorda uguale alla vite.</span></div></div>
+      <div class="info"><i>🔌</i><div><b>Il cavo regge ${Math.floor(p.amp)} A</b><span>caduta ${ofcN(p.drop, 2)} V su ${ofcN(r.L2)} m di andata e ritorno${next ? `; con ${ofcN(next.mm, 1)} mm² scende al ${ofcN(next.dp)}%` : ""}.</span></div></div></div>
+    <div class="panel"><h4>Consigli</h4><ul class="tips">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
+    <button class="act" id="save">💾 Salva nel mio impianto</button>
+    <p class="src">ABYC E-11 · correnti indicative: vale l'etichetta dell'apparecchio.</p>`;
+  $("#save").onclick = () => { buzz(); const L = store.get("ln_officina", []) || [];
+    L.unshift({ t: Date.now(), dev: C.dev, n: D.n, V: C.V, I: Math.round(r.I * 10) / 10, len: C.len, mm: p.mm, fuse: r.fuse });
+    store.set("ln_officina", L.slice(0, 60)); toast("Salvato nel tuo impianto"); };
+}
+function lista(){
+  const L = store.get("ln_officina", []) || [];
+  $("#body").innerHTML = `<div class="panel"><h4>Il mio impianto</h4>${L.length ? `<div class="list">${L.map((x, i) => `<div><i>${(OFC_DEV[x.dev] || {}).e || "⚙️"}</i><span><b>${esc(x.n)}</b><small>${x.V} V · ${ofcN(x.I)} A · ${ofcN(x.len)} m</small></span><em>${ofcN(x.mm, 1)} mm²<small>fus. ${String(x.fuse).replace(".", ",")} A</small></em><button data-x="${i}" aria-label="Togli">✕</button></div>`).join("")}</div>`
+    : `<p class="empty">Ancora nessun calcolo salvato: fai un calcolo del cavo e premi "Salva nel mio impianto".</p>`}</div>
+    <button class="act" id="nuovo">⚡ Nuovo calcolo</button>`;
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { buzz(); const L2 = store.get("ln_officina", []) || []; L2.splice(+b.dataset.x, 1); store.set("ln_officina", L2); lista(); });
+  $("#nuovo").onclick = () => show("cavo");
+}
+show(new URLSearchParams(location.search).get("s") === "cavo" ? "cavo" : "home");
+</script>
+</body>
+</html>
