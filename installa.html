@@ -21,7 +21,7 @@
     --line:rgba(16,18,22,.07); --line-2:rgba(16,18,22,.12);
     --text:#121418; --text-2:#5A606B; --text-3:#8D929B;
     --ink:#111111; --ink-on:#FFFFFF;                      /* tasto principale e selezione: nero come .btn e .chips.on */
-    --brand:#D95F26; --brand-soft:rgba(217,95,38,.12);    /* il rame di "click" nel logo (--coral di app.css) */
+    --brand:#12A361; --brand-soft:rgba(18,163,97,.12);    /* verde dell'app (--ok di Servizi, tema chiaro) */
     --wave:#17B6B0; --wave-soft:rgba(23,182,176,.13);     /* il turchese delle onde del logo */
     --ok:#12A361; --ok-soft:rgba(18,163,97,.11); --wait:#C98A06; --wait-soft:rgba(201,138,6,.12); --info:#2A72D8; --info-soft:rgba(42,114,216,.10);
     --shadow:0 14px 34px rgba(20,22,26,.12); --shadow-sm:0 1px 2px rgba(0,0,0,.04);
@@ -35,7 +35,7 @@
       --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
       --text:#F4F5F7; --text-2:#A3A9B3; --text-3:#6E747E;
       --ink:#F4F5F7; --ink-on:#0B0C0E;
-      --brand-soft:rgba(217,95,38,.18); --wave-soft:rgba(23,182,176,.16);
+      --brand:#1FB874; --brand-soft:rgba(61,214,140,.16); --wave-soft:rgba(23,182,176,.16);
       --ok:#3DD68C; --ok-soft:rgba(61,214,140,.13); --wait:#F5B83D; --wait-soft:rgba(245,184,61,.13); --info:#62A8FF; --info-soft:rgba(98,168,255,.14);
       --shadow:0 18px 40px rgba(0,0,0,.45);
     }
@@ -57,7 +57,7 @@
   .pill svg{width:13px;height:13px;color:var(--wave)}
   .pill.beta{background:var(--ink);color:var(--ink-on);border-color:var(--ink)}.pill.beta svg{color:var(--brand)}
   .promo{display:flex;align-items:center;gap:12px;margin-top:6px;padding:12px 16px;border-radius:var(--r-lg);text-align:left;color:#fff;
-    background:linear-gradient(120deg,var(--brand),#E9834F);box-shadow:0 10px 26px rgba(217,95,38,.28)}
+    background:linear-gradient(120deg,var(--brand),#2FBF7A);box-shadow:0 10px 26px rgba(18,163,97,.28)}
   .promo>svg{flex:none;width:26px;height:26px}
   .promo b{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
   .promo small{display:block;font-size:13px;font-weight:600;opacity:.9}
@@ -70,71 +70,6 @@
   /* scheda */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm)}
   .sec{margin:22px 2px 10px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--text-2);text-transform:uppercase}
-
-  /* tasto principale e selezione: nero come .btn e .chips.on */
-    --brand:#D95F26; --brand-soft:rgba(217,95,38,.12);    /* il rame di "click" nel logo (--coral di app.css) */
-    --wave:#17B6B0; --wave-soft:rgba(23,182,176,.13);     /* il turchese delle onde del logo */
-    --ok:#12A361; --ok-soft:rgba(18,163,97,.11); --wait:#C98A06; --wait-soft:rgba(201,138,6,.12); --info:#2A72D8; --info-soft:rgba(42,114,216,.10);
-    --shadow:0 14px 34px rgba(20,22,26,.12); --shadow-sm:0 1px 2px rgba(0,0,0,.04);
-    --r-xl:26px; --r-lg:20px; --r-md:14px; --r-sm:10px;
-    --ease:cubic-bezier(.2,.8,.2,1);
-    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
-  }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --bg:#0B0C0E; --surface:#15171B; --surface-2:#1C1F24; --surface-3:#24282E;
-      --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
-      --text:#F4F5F7; --text-2:#A3A9B3; --text-3:#6E747E;
-      --ink:#F4F5F7; --ink-on:#0B0C0E;
-      --brand-soft:rgba(217,95,38,.18); --wave-soft:rgba(23,182,176,.16);
-      --ok:#3DD68C; --ok-soft:rgba(61,214,140,.13); --wait:#F5B83D; --wait-soft:rgba(245,184,61,.13); --info:#62A8FF; --info-soft:rgba(98,168,255,.14);
-      --shadow:0 18px 40px rgba(0,0,0,.45);
-    }
-  }
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased}
-  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-  a{color:inherit}
-  svg{display:block}
-  .wrap{max-width:520px;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:calc(22px + var(--safe-t)) 18px calc(26px + var(--safe-b))}
-
-  /* intestazione: icona dell'app + titolo come le pagine del sito */
-  .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:10px 0 6px}
-  .appicon{width:92px;height:92px;border-radius:22px;background:#fff;box-shadow:var(--shadow),0 0 0 1px var(--line)}
-  .hero h1{margin:0;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.04em}
-  .hero p{margin:0;max-width:360px;font-size:15px;line-height:1.45;color:var(--text-2)}
-  .pills{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px}
-  .pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--text-2)}
-  .pill svg{width:13px;height:13px;color:var(--wave)}
-  .pill.beta{background:var(--ink);color:var(--ink-on);border-color:var(--ink)}.pill.beta svg{color:var(--brand)}
-  .promo{display:flex;align-items:center;gap:12px;margin-top:6px;padding:12px 16px;border-radius:var(--r-lg);text-align:left;color:#fff;
-    background:linear-gradient(120deg,var(--brand),#E9834F);box-shadow:0 10px 26px rgba(217,95,38,.28)}
-  .promo>svg{flex:none;width:26px;height:26px}
-  .promo b{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
-  .promo small{display:block;font-size:13px;font-weight:600;opacity:.9}
-
-  /* icona in un riquadro colorato, come i riquadri di Servizi (.svI) */
-  .ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--cc,var(--text));background:color-mix(in srgb,var(--cc,var(--text)) 13%,transparent)}
-  .ico svg{width:19px;height:19px}
-  .ico.sm{width:28px;height:28px;border-radius:9px}.ico.sm svg{width:16px;height:16px}
-
-  /* scheda */
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm)}
-  .sec{margin:22px 2px 10px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--text-2);text-transform:uppercase}
-
-  /* dispositivo riconosciuto */
-  .det{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:18px}
-  .det b{display:block;font-size:15px;font-weight:750;letter-spacing:-.01em}
-  .det span{display:block;font-size:13px;color:var(--text-2);margin-top:1px}
-  .det.ok{border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
-
-  /* selettore a segmenti (come .seg del sito: fondo surface-2, scelta in nero) */
-  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin-top:12px;border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--line)}
-  .seg button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 8px;border-radius:var(--r-sm);font-size:13px;font-weight:700;color:var(--text-2);transition:background .2s var(--ease),color .2s var(--ease)}
-  .seg button svg{width:20px;height:20px}
-  .seg button.on{background:var(--ink);color:var(--ink-on);box-shadow:0 4px 12px rgba(0,0,0,.12)}
-  .seg button .you{position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--wave);box-shadow:0 0 0 2px var(--surface-2)}
-  .seg button.on .you{box-shadow:0 0 0 2px var(--ink)}
 
   /* tasto principale (come .btn del sito) */
   .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:20px;padding:16px;border-radius:var(--r-md);background:var(--ink);color:var(--ink-on);font-weight:800;font-size:16.5px;letter-spacing:-.01em;transition:transform .15s var(--ease)}
