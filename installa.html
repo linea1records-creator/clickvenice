@@ -45,7 +45,7 @@
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   a{color:inherit}
   svg{display:block}
-  .wrap{max-width:520px;margin:0 auto;padding:calc(18px + var(--safe-t)) 18px calc(28px + var(--safe-b))}
+  .wrap{max-width:520px;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:calc(22px + var(--safe-t)) 18px calc(26px + var(--safe-b))}
 
   /* intestazione: icona dell'app + titolo come le pagine del sito */
   .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:10px 0 6px}
@@ -55,6 +55,63 @@
   .pills{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px}
   .pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--text-2)}
   .pill svg{width:13px;height:13px;color:var(--wave)}
+  .pill.beta{background:var(--ink);color:var(--ink-on);border-color:var(--ink)}.pill.beta svg{color:var(--brand)}
+  .promo{display:flex;align-items:center;gap:12px;margin-top:6px;padding:12px 16px;border-radius:var(--r-lg);text-align:left;color:#fff;
+    background:linear-gradient(120deg,var(--brand),#E9834F);box-shadow:0 10px 26px rgba(217,95,38,.28)}
+  .promo>svg{flex:none;width:26px;height:26px}
+  .promo b{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+  .promo small{display:block;font-size:13px;font-weight:600;opacity:.9}
+
+  /* icona in un riquadro colorato, come i riquadri di Servizi (.svI) */
+  .ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--cc,var(--text));background:color-mix(in srgb,var(--cc,var(--text)) 13%,transparent)}
+  .ico svg{width:19px;height:19px}
+  .ico.sm{width:28px;height:28px;border-radius:9px}.ico.sm svg{width:16px;height:16px}
+
+  /* scheda */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm)}
+  .sec{margin:22px 2px 10px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--text-2);text-transform:uppercase}
+
+  /* tasto principale e selezione: nero come .btn e .chips.on */
+    --brand:#D95F26; --brand-soft:rgba(217,95,38,.12);    /* il rame di "click" nel logo (--coral di app.css) */
+    --wave:#17B6B0; --wave-soft:rgba(23,182,176,.13);     /* il turchese delle onde del logo */
+    --ok:#12A361; --ok-soft:rgba(18,163,97,.11); --wait:#C98A06; --wait-soft:rgba(201,138,6,.12); --info:#2A72D8; --info-soft:rgba(42,114,216,.10);
+    --shadow:0 14px 34px rgba(20,22,26,.12); --shadow-sm:0 1px 2px rgba(0,0,0,.04);
+    --r-xl:26px; --r-lg:20px; --r-md:14px; --r-sm:10px;
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0B0C0E; --surface:#15171B; --surface-2:#1C1F24; --surface-3:#24282E;
+      --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
+      --text:#F4F5F7; --text-2:#A3A9B3; --text-3:#6E747E;
+      --ink:#F4F5F7; --ink-on:#0B0C0E;
+      --brand-soft:rgba(217,95,38,.18); --wave-soft:rgba(23,182,176,.16);
+      --ok:#3DD68C; --ok-soft:rgba(61,214,140,.13); --wait:#F5B83D; --wait-soft:rgba(245,184,61,.13); --info:#62A8FF; --info-soft:rgba(98,168,255,.14);
+      --shadow:0 18px 40px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  a{color:inherit}
+  svg{display:block}
+  .wrap{max-width:520px;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:calc(22px + var(--safe-t)) 18px calc(26px + var(--safe-b))}
+
+  /* intestazione: icona dell'app + titolo come le pagine del sito */
+  .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:10px 0 6px}
+  .appicon{width:92px;height:92px;border-radius:22px;background:#fff;box-shadow:var(--shadow),0 0 0 1px var(--line)}
+  .hero h1{margin:0;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.04em}
+  .hero p{margin:0;max-width:360px;font-size:15px;line-height:1.45;color:var(--text-2)}
+  .pills{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--text-2)}
+  .pill svg{width:13px;height:13px;color:var(--wave)}
+  .pill.beta{background:var(--ink);color:var(--ink-on);border-color:var(--ink)}.pill.beta svg{color:var(--brand)}
+  .promo{display:flex;align-items:center;gap:12px;margin-top:6px;padding:12px 16px;border-radius:var(--r-lg);text-align:left;color:#fff;
+    background:linear-gradient(120deg,var(--brand),#E9834F);box-shadow:0 10px 26px rgba(217,95,38,.28)}
+  .promo>svg{flex:none;width:26px;height:26px}
+  .promo b{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+  .promo small{display:block;font-size:13px;font-weight:600;opacity:.9}
 
   /* icona in un riquadro colorato, come i riquadri di Servizi (.svI) */
   .ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--cc,var(--text));background:color-mix(in srgb,var(--cc,var(--text)) 13%,transparent)}
@@ -80,7 +137,7 @@
   .seg button.on .you{box-shadow:0 0 0 2px var(--ink)}
 
   /* tasto principale (come .btn del sito) */
-  .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;padding:16px;border-radius:var(--r-md);background:var(--ink);color:var(--ink-on);font-weight:800;font-size:16.5px;letter-spacing:-.01em;transition:transform .15s var(--ease)}
+  .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:20px;padding:16px;border-radius:var(--r-md);background:var(--ink);color:var(--ink-on);font-weight:800;font-size:16.5px;letter-spacing:-.01em;transition:transform .15s var(--ease)}
   .btn svg{width:20px;height:20px}
   .btn:active{transform:scale(.98)}
   .btn[hidden]{display:none}
@@ -120,18 +177,13 @@
     <img class="appicon" src="icon-512.png" alt="Icona di clickVenice" width="92" height="92">
     <h1>Installa clickVenice</h1>
     <p>Il navigatore della laguna, i mezzi pubblici e i servizi di Venezia, con un'icona sul telefono come un'app vera.</p>
-    <div class="pills"><span class="pill" data-i="check">Gratis</span><span class="pill" data-i="clock">1 minuto</span><span class="pill" data-i="shield">Senza store</span></div>
+    <div class="pills"><span class="pill beta" data-i="spark">Versione beta</span><span class="pill" data-i="clock">Ci vuole 1 minuto</span></div>
+    <div class="promo" data-i="gift"><span><b>100% gratis per sempre</b><small>per chi installa adesso</small></span></div>
   </header>
 
-  <section class="card det" id="det" aria-live="polite"></section>
-  <nav class="seg" id="pick" aria-label="Dispositivo">
-    <button data-os="ios" data-i="phone">iPhone / iPad</button>
-    <button data-os="android" data-i="android">Android</button>
-    <button data-os="pc" data-i="laptop">Computer</button>
-  </nav>
 
   <button class="btn" id="go" data-i="download" hidden>Installa adesso</button>
-  <h2 class="sec">Come si fa</h2>
+  <h2 class="sec">Come si installa</h2>
   <div id="how"></div>
 
   <h2 class="sec">Presto negli store</h2>
@@ -149,7 +201,8 @@ const ua = navigator.userAgent, $ = s => document.querySelector(s);
 const ICON = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  shield: '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/>',
+  spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M3 9h18M12 9v11M12 9c-1.5-3-5.5-3.5-5.5-1S10 9 12 9zM12 9c1.5-3 5.5-3.5 5.5-1S14 9 12 9z"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 18.5h3"/>',
   android: '<rect x="5" y="9" width="14" height="11" rx="2.5"/><path d="M8 9a4 4 0 0 1 8 0M7.5 4.5 9 6.8M16.5 4.5 15 6.8"/><circle cx="9.5" cy="12.8" r=".6" fill="currentColor"/><circle cx="14.5" cy="12.8" r=".6" fill="currentColor"/>',
   laptop: '<rect x="4.5" y="5" width="15" height="10.5" rx="1.8"/><path d="M2.5 19h19"/>',
@@ -180,7 +233,7 @@ const MINE = IOS ? "ios" : AND ? "android" : "pc";
 let OS = MINE, prompt = null;
 
 const st = (t, s) => `<li><div class="tx"><b>${t}</b>${s ? `<span>${s}</span>` : ""}</div></li>`;
-const list = items => `<ol class="steps card">${items.join("")}</ol>`;
+const list = items => `<ol class="steps card">${items.join("")}</ol>`;   // passi solo per il dispositivo e il browser che si stanno usando
 const note = (kind, icon, html) => `<div class="card note ${kind}"><span class="ico sm" style="--cc:var(--${kind === "warn" ? "wait" : "ok"})">${svg(icon)}</span><p>${html}</p></div>`;
 function steps(os){
   const real = os === MINE, b = real ? br : os === "ios" ? "Safari" : "Chrome";
@@ -213,18 +266,9 @@ function steps(os){
     st("Clicca Installa", "clickVenice si apre in una finestra sua e la trovi tra le app.")]);
 }
 function paint(){
-  const name = IOS ? (/iPad/.test(ua) || navigator.platform === "MacIntel" ? "iPad" : "iPhone") : AND ? "Android" : "Computer";
-  const det = $("#det");
-  det.classList.toggle("ok", !!standalone);
-  det.innerHTML = standalone
-    ? `<span class="ico" style="--cc:var(--ok)">${svg("done")}</span><div><b>Stai già usando l'app</b><span>Manda questa pagina a un amico: clickvenice.com/installa</span></div>`
-    : `<span class="ico" style="--cc:var(--wave)">${svg(MINE === "ios" ? "phone" : MINE === "android" ? "android" : "laptop")}</span><div><b>${name} · ${inApp ? "dentro un'app" : br}</b><span>${OS === MINE ? "Ecco i passi giusti per il tuo dispositivo." : "Stai guardando i passi per un altro dispositivo."}</span></div>`;
-  document.querySelectorAll("[data-os]").forEach(x => { x.classList.toggle("on", x.dataset.os === OS); x.setAttribute("aria-pressed", x.dataset.os === OS);
-    if (x.dataset.os === MINE && !x.querySelector(".you")) x.insertAdjacentHTML("beforeend", '<i class="you" title="Il tuo dispositivo"></i>'); });
-  $("#how").innerHTML = steps(OS);
-  $("#go").hidden = !(prompt && OS === MINE && !standalone);
+  $("#how").innerHTML = standalone ? note("okk", "done", "Stai già usando clickVenice come app. Manda questa pagina a un amico: clickvenice.com/installa") : steps(OS);
+  $("#go").hidden = !(prompt && !standalone);
 }
-document.querySelectorAll("[data-os]").forEach(x => x.onclick = () => { OS = x.dataset.os; paint(); });
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; paint(); });
 addEventListener("appinstalled", () => { prompt = null; $("#go").hidden = true; $("#how").innerHTML = note("okk", "party", "Fatto! Trovi clickVenice sulla schermata Home."); });
 $("#go").onclick = async () => { if (!prompt) return; prompt.prompt(); try{ const r = await prompt.userChoice; if (r && r.outcome === "accepted") prompt = null; }catch(e){} paint(); };
