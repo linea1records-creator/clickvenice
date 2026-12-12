@@ -56,7 +56,8 @@
   .val.warn{background:linear-gradient(#fff3c4,#ffc400 60%,#b88a00);-webkit-background-clip:text;background-clip:text}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-  .home .card.big{grid-column:1/-1}.home .card.big .in{padding:30px 8px 26px}
+  .home .card.big{grid-column:1/-1}
+  .sw.stTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.sw.stTabs button{padding:11px 8px 11px 22px;font-size:12.5px}.home .card.big .in{padding:30px 8px 26px}
   /* pannello comandi: interruttori gialli */
   .panel{margin-top:12px;border-radius:18px;padding:10px 12px;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.35));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 2px 10px rgba(0,0,0,.8)}
   .panel h4{margin:4px 0 8px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--tc);text-shadow:0 0 8px rgba(var(--tr),.4)}
@@ -104,7 +105,7 @@
   <div class="top"><button class="round l" id="back" aria-label="Indietro">‹</button><div class="tit"><b>MANUTENZIONE</b><small id="boatName">Officina della mia barca</small></div><button class="round r" id="home" aria-label="clickVenice">✕</button></div>
   <div class="body" id="body"></div>
 </div>
-<script src="officina.js?v=6.38"></script>
+<script src="officina.js?v=6.39"></script>
 <script>
 /* Manutenzione barche: cruscotto in carbonio con i tasti gialli. Qui ci sono solo gli strumenti già pronti dell'Officina
    (i calcoli stanno in officina.js, gli stessi di meBarca → Officina). I calcoli salvati sono gli stessi dell'app (ln_officina). */
@@ -122,16 +123,17 @@ try{ const B = store.get("ln_boats", []) || [], id = store.get("ln_boat_active")
 let VIEW = "home";
 $("#home").onclick = () => location.href = "./?modo=mybarca";
 $("#back").onclick = () => { buzz(); if (VIEW === "home") location.href = "./?modo=mybarca"; else show("home"); };
-function show(v){ VIEW = v; $("#body").scrollTop = 0; v === "home" ? home() : v === "cavo" ? cavo() : lista(); }
+function show(v){ VIEW = v; $("#body").scrollTop = 0; v === "home" ? home() : v === "cavo" ? cavo() : v === "stereo" ? stereo() : lista(); }
 /* home: solo gli strumenti disponibili */
 function home(){
   const n = (store.get("ln_officina", []) || []).length;
   $("#body").innerHTML = `<div class="grid home">
+    ${card(`<span class="ico">🔊</span><span class="lab">Impianto stereo</span><span class="sub">Ampli, casse, subwoofer: cavi, ohm, collegamenti e regolazioni</span>`, "big on", 'data-go="stereo"')}
     ${card(`<span class="ico">⚡</span><span class="lab">Calcolo cavo</span><span class="sub">Sezione, fusibile e capicorda per ogni apparecchio a 12 e 24 V</span>`, "big on", 'data-go="cavo"')}
     ${card(`<span class="val s">${n}</span><span class="lab">Il mio impianto</span><span class="sub">${n === 1 ? "calcolo salvato" : "calcoli salvati"}</span>`, n ? "on" : "", 'data-go="lista"')}
     ${card(`<span class="val s">${Object.keys(OFC_DEV).length}</span><span class="lab">Apparecchi</span><span class="sub">con correnti tipiche e consigli</span>`, "", 'data-go="cavo"')}
   </div>
-  <p class="src">Regole ABYC E-11: portata dei cavi con isolamento 105 °C, caduta di tensione 3% sui circuiti critici e 10% sugli altri, fusibili. Le correnti degli apparecchi sono indicative: vale l'etichetta. Per il circuito principale e i lavori importanti fatti controllare da un elettricista nautico.</p>`;
+  <p class="src">Impianto stereo: cavi delle casse per una perdita sotto 0,5 dB, guide Garmin/Fusion, Wet Sounds, KICKER, West Marine. Regole ABYC E-11: portata dei cavi con isolamento 105 °C, caduta di tensione 3% sui circuiti critici e 10% sugli altri, fusibili. Le correnti degli apparecchi sono indicative: vale l'etichetta. Per il circuito principale e i lavori importanti fatti controllare da un elettricista nautico.</p>`;
   document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { buzz(); show(b.dataset.go); });
 }
 /* calcolatore del cavo, in stile cruscotto */
@@ -194,7 +196,116 @@ function lista(){
   document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { buzz(); const L2 = store.get("ln_officina", []) || []; L2.splice(+b.dataset.x, 1); store.set("ln_officina", L2); lista(); });
   $("#nuovo").onclick = () => show("cavo");
 }
-show(new URLSearchParams(location.search).get("s") === "cavo" ? "cavo" : "home");
+/* ================= IMPIANTO STEREO =================
+   Quattro pannelli: alimentazione dell'amplificatore (stesso calcolo del cavo, con le regole dell'audio), cavi delle casse
+   (perdita sotto 0,5 dB: resistenza del cavo andata e ritorno ≤ ~6% dell'impedenza; minimo 1,5 mm² rame OFC, niente CCA),
+   ohm e collegamenti (serie / parallelo, bobine doppie dei subwoofer, carico minimo dell'amplificatore), regolazioni (filtri e gain). */
+let S = Object.assign({ tab: "ali", W: 600, cls: "d", len: 3, V: 12, eng: false, z: 4, sl: 5, n: 2, zc: 4, dvc: false, amin: 2, srms: 100, arms: 100, fsub: true }, store.get("ln_stereo", {}) || {});
+const sSave = () => store.set("ln_stereo", S);
+const SP_MM = [1.5, 2.5, 4, 6, 10];
+function spWire(z, len){ const lim = z * (Math.pow(10, 0.5 / 20) - 1);   // ohm del cavo per perdere al massimo 0,5 dB
+  return SP_MM.map(mm => { const r = OFC_RHO * 2 * len / mm, db = 20 * Math.log10((z + r) / z), lost = (1 - Math.pow(z / (z + r), 2)) * 100; return { mm, r, db, lost, ok: r <= lim }; }); }
+function spLoads(n, zc, dvc){ const c = n * (dvc ? 2 : 1), out = [];   // c = bobine in tutto
+  out.push({ k: "Tutto in parallelo", z: zc / c, d: c > 1 ? `le ${c} bobine con i + insieme e i − insieme` : "una sola bobina" });
+  if (c > 1) out.push({ k: "Tutto in serie", z: zc * c, d: `il − di una bobina al + della successiva` });
+  if (c >= 4 && c % 2 === 0){ out.push({ k: "Serie-parallelo", z: zc * 2 / (c / 2), d: `bobine a coppie in serie, poi le coppie in parallelo` });
+    out.push({ k: "Parallelo-serie", z: zc / 2 * (c / 2), d: `bobine a coppie in parallelo, poi le coppie in serie` }); }
+  if (dvc && n === 1) out.push({ k: "Bobine in serie", z: zc * 2, d: "il − della bobina 1 al + della bobina 2" });
+  const seen = new Set(); return out.filter(o => { const k = o.z.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }); }
+function stereo(){
+  const tabs = [["ali", "⚡ Alimentazione"], ["casse", "🔈 Cavi casse"], ["ohm", "Ω Collegamenti"], ["reg", "🎚️ Regolazioni"]];
+  $("#body").innerHTML = `<div class="sw stTabs">${tabs.map(([k, t]) => `<button data-st="${k}" class="${S.tab === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="st"></div>`;
+  document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { buzz(); S.tab = b.dataset.st; sSave(); stereo(); });
+  ({ ali: stAli, casse: stCasse, ohm: stOhm, reg: stReg })[S.tab]();
+}
+const swS = (k, opts) => `<div class="sw">${opts.map(([v, t]) => `<button data-sk="${k}" data-sv="${v}" class="${String(S[k]) === String(v) ? "on" : ""}">${t}</button>`).join("")}</div>`;
+const lcdS = (k, step = "any", unit = "") => `<div class="lcd"><input data-sn="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${S[k]}">${unit ? `<span>${unit}</span>` : ""}</div>`;
+function stWire(fn){ document.querySelectorAll("[data-sk]").forEach(b => b.onclick = () => { buzz(); const k = b.dataset.sk, v = b.dataset.sv; S[k] = v === "true" ? true : v === "false" ? false : isNaN(+v) ? v : +v; sSave(); stereo(); });
+  document.querySelectorAll("[data-sn]").forEach(i => i.oninput = () => { S[i.dataset.sn] = Math.max(0, parseFloat(String(i.value).replace(",", ".")) || 0); sSave(); fn(); }); }
+/* 1) alimentazione dell'amplificatore */
+function stAli(){
+  $("#st").innerHTML = `<div id="g"></div><div class="panel"><h4>Amplificatore</h4>
+      <div class="row"><label>Watt RMS totali<small>somma di tutti i canali, anche il sub (non i watt "di picco")</small></label>${lcdS("W", "10", "W")}</div>
+      <div class="row"><label>Tipo</label>${swS("cls", [["d", "Classe D"], ["ab", "Classe AB"]])}</div>
+      <div class="row"><label>Impianto</label>${swS("V", [[12, "12 V"], [24, "24 V"]])}</div>
+      <div class="row"><label>Cavo dalla batteria, solo andata</label>${lcdS("len", "0.5", "m")}</div>
+      <div class="row"><label>Passa nel vano motore</label>${swS("eng", [[false, "No"], [true, "Sì"]])}</div></div><div id="r"></div>`;
+  const paint = () => { const r = ofcCalc({ dev: "amp", V: S.V, val: S.W, unit: "w", cls: S.cls, len: S.len, eng: S.eng, bund: "1-2", crit: true });
+    if (!(r.I > 0) || !r.pick){ $("#g").innerHTML = gauge(`<span class="val s">${r.I > 0 ? "Troppo" : "—"}</span><span class="lab">${r.I > 0 ? "Accorcia il cavo o passa a 24 V" : "Inserisci i watt"}</span>`); $("#r").innerHTML = ""; return; }
+    const p = r.pick;
+    $("#g").innerHTML = `${gauge(`<span class="val">${ofcN(p.mm, 1)}<em>mm²</em></span><span class="lab">Positivo e negativo</span><span class="sub">≈ AWG ${ofcAwg(p.mm)} · caduta ${ofcN(p.dp)}% a pieno volume</span>`)}
+      <div class="grid3" style="margin-top:10px">${gauge(`<span class="val s">${ofcN(r.I)}<em>A</em></span><span class="lab">Assorbe</span>`)}${gauge(`<span class="val s">${String(r.fuse).replace(".", ",")}<em>A</em></span><span class="lab">Fusibile</span>`)}${gauge(`<span class="val s">${S.cls === "d" ? "85" : "55"}<em>%</em></span><span class="lab">Resa</span>`)}</div>`;
+    $("#r").innerHTML = `<div class="panel"><h4>Collegamenti dell'amplificatore</h4><ul class="tips">
+      <li><b>Positivo</b> dalla batteria (o dallo staccabatterie) con il fusibile da ${String(r.fuse).replace(".", ",")} A entro 18 cm dalla batteria: ${esc(ofcFuseType(r.fuse))}. Il fusibile dentro l'amplificatore protegge l'ampli, non il cavo.</li>
+      <li><b>Negativo</b> della stessa sezione, sul negativo comune o sulla batteria. Mai sul motore o su parti metalliche dello scafo.</li>
+      <li><b>Remote (REM)</b>: un filo sottile (0,75–1 mm²) dall'uscita "remote/antenna" della radio, così l'ampli si accende e si spegne con la radio e non scarica la batteria.</li>
+      <li><b>RCA</b>: sul lato opposto ai cavi di potenza, o almeno incrociandoli ad angolo retto: evita il ronzio.</li>
+      <li>Con più amplificatori: un distributore con un fusibile per ognuno, ognuno dimensionato sul suo cavo.</li>
+      <li>Rendimento: un classe D trasforma in suono circa l'85% di quello che prende, un classe AB circa la metà; il resto è calore. Ho calcolato la corrente a pieno volume, sul sicuro.</li>
+      <li>A motore spento lo stereo scarica la batteria di servizio: tienila separata da quella d'avviamento (separatore o staccabatterie 1-2-entrambe).</li></ul></div>`; };
+  stWire(paint); paint();
+}
+/* 2) cavi delle casse */
+function stCasse(){
+  $("#st").innerHTML = `<div id="g"></div><div class="panel"><h4>Cassa o subwoofer</h4>
+      <div class="row"><label>Carico sul canale (ohm)<small>quello che vede l'ampli: se non lo sai, calcolalo in "Collegamenti"</small></label>${swS("z", [[2, "2 Ω"], [4, "4 Ω"], [8, "8 Ω"]])}</div>
+      <div class="row"><label>Distanza ampli → cassa, solo andata</label>${lcdS("sl", "0.5", "m")}</div></div><div id="r"></div>`;
+  const paint = () => { const L = spWire(S.z, Math.max(0.1, S.sl)), p = L.find(x => x.ok) || L[L.length - 1];
+    $("#g").innerHTML = `${gauge(`<span class="val">${ofcN(p.mm, 1)}<em>mm²</em></span><span class="lab">Cavo della cassa</span><span class="sub">≈ AWG ${ofcAwg(p.mm)} · perde ${ofcN(p.db, 2)} dB (${ofcN(p.lost)}% della potenza)</span>`)}`;
+    $("#r").innerHTML = `<div class="panel"><h4>Sezioni a confronto</h4><div class="list">${L.map(x => `<div><i>${x.ok ? "✅" : "⚠️"}</i><span><b>${ofcN(x.mm, 1)} mm²</b><small>${ofcN(x.r, 3)} Ω andata e ritorno</small></span><em>${ofcN(x.db, 2)} dB<small>${ofcN(x.lost)}% persi</small></em></div>`).join("")}</div></div>
+      <div class="panel"><h4>Consigli sui cavi delle casse</h4><ul class="tips">
+      <li>Minimo 1,5 mm² in rame (meglio stagnato, per l'acqua salata). Niente cavo CCA, cioè alluminio ramato: costa meno ma ha più resistenza e in barca si ossida.</li>
+      <li>Più basso è l'ohm, più grosso dev'essere il cavo: con 2 Ω la stessa sezione arriva alla metà della distanza che con 4 Ω.</li>
+      <li>Rispetta + e −: una cassa con i fili invertiti suona "vuota" e perde i bassi, perché spinge al contrario dell'altra.</li>
+      <li>Giunte con guaina termorestringente con colla, mai nastro: in barca l'umidità entra nei contatti e il suono gracchia.</li>
+      <li>Fai passare i cavi delle casse lontano dal cavo dell'antenna VHF e dai cavi di potenza.</li></ul></div>`; };
+  stWire(paint); paint();
+}
+/* 3) ohm e collegamenti */
+function stOhm(){
+  $("#st").innerHTML = `<div class="panel"><h4>Casse su un canale</h4>
+      <div class="row"><label>Quante casse o subwoofer</label>${swS("n", [[1, "1"], [2, "2"], [3, "3"], [4, "4"]])}</div>
+      <div class="row"><label>Ohm di ognuna (per bobina)</label>${swS("zc", [[1, "1 Ω"], [2, "2 Ω"], [4, "4 Ω"], [8, "8 Ω"]])}</div>
+      <div class="row"><label>Bobina<small>i subwoofer DVC hanno due bobine: due coppie di morsetti</small></label>${swS("dvc", [[false, "Singola"], [true, "Doppia (DVC)"]])}</div>
+      <div class="row"><label>Carico minimo dell'amplificatore<small>sul manuale: "stabile a 2 Ω", "1 Ω"…</small></label>${swS("amin", [[1, "1 Ω"], [2, "2 Ω"], [4, "4 Ω"]])}</div></div>
+    <div id="r"></div>
+    <div class="panel"><h4>Potenza: ampli e casse</h4>
+      <div class="row"><label>Watt RMS della cassa</label>${lcdS("srms", "5", "W")}</div>
+      <div class="row"><label>Watt RMS del canale<small>al carico in ohm che hai scelto sopra</small></label>${lcdS("arms", "5", "W")}</div>
+      <div id="pw"></div></div>`;
+  const paint = () => { const L = spLoads(S.n, S.zc, S.dvc), ok = L.filter(o => o.z >= S.amin - 1e-9), best = ok.length ? ok.reduce((a, b) => b.z < a.z ? b : a) : null;
+    $("#r").innerHTML = `<div class="panel"><h4>Come collegarle</h4><div class="list">${L.map(o => `<div><i>${o.z < S.amin - 1e-9 ? "⛔" : o === best ? "⭐" : "✅"}</i><span><b>${esc(o.k)}</b><small>${esc(o.d)}</small></span><em>${ofcN(o.z, 2)} Ω<small>${o.z < S.amin - 1e-9 ? "troppo basso" : o === best ? "più potenza" : "va bene"}</small></em></div>`).join("")}</div>
+      <p class="why">${best ? `⭐ = il carico più basso che il tuo amplificatore regge: lì dà più watt. Sotto i ${S.amin} Ω l'ampli scalda e va in protezione.` : `Nessun collegamento resta sopra i ${S.amin} Ω: servono casse da più ohm, meno casse sullo stesso canale o un altro canale.`}</p>
+      <p class="why">Su un canale stereo collega solo casse uguali, con gli stessi ohm: la potenza si divide in parti uguali solo così.</p></div>`;
+    const q = S.srms > 0 ? S.arms / S.srms : 0, el = $("#pw");
+    el.innerHTML = !(S.srms > 0 && S.arms > 0) ? "" : `<p class="why">${q < 0.75 ? "⚠️ L'ampli è debole per queste casse: per avere volume lo spingerai al massimo e distorcerà. La distorsione rompe i tweeter più dei watt in più." : q <= 1.5 ? "✅ Ampli e casse sono ben abbinati: confronta sempre i watt RMS, mai quelli di picco." : "⚠️ L'ampli dà molto più di quanto regge la cassa: va bene solo se regoli il gain con cura (vedi Regolazioni) e non lo tiri al massimo."}</p>`; };
+  stWire(paint); paint();
+}
+/* 4) regolazioni e componenti */
+function stReg(){
+  $("#st").innerHTML = `<div class="panel"><h4>Hai un subwoofer?</h4><div class="row"><label>Subwoofer nell'impianto</label>${swS("fsub", [[true, "Sì"], [false, "No"]])}</div></div>
+    <div class="grid" style="margin-top:12px">
+      ${gauge(`<span class="val s">${S.fsub ? "80–100" : "—"}<em>${S.fsub ? "Hz" : ""}</em></span><span class="lab">Passa-alto casse</span><span class="sub">${S.fsub ? "filtro HPF sulle casse" : "senza sub: filtro spento o al minimo"}</span>`)}
+      ${gauge(`<span class="val s">${S.fsub ? "~80" : "—"}<em>${S.fsub ? "Hz" : ""}</em></span><span class="lab">Passa-basso sub</span><span class="sub">${S.fsub ? "filtro LPF sul subwoofer" : "nessun sub"}</span>`)}
+    </div>
+    <div class="panel"><h4>Filtri (crossover)</h4><ul class="tips">
+      <li>Le casse normali non devono fare i bassi profondi: con il filtro passa-alto (HPF) a 80–100 Hz suonano più forti e pulite, e non si rompono. Le casse sulla torre spesso vanno più in alto, verso 150 Hz.</li>
+      <li>Il subwoofer prende solo i bassi: passa-basso (LPF) intorno agli 80 Hz. Se i bassi suonano confusi o "vuoti", abbassa il passa-basso.</li>
+      <li>Se l'ampli ha il filtro subsonico, usalo: taglia le frequenze bassissime che non si sentono ma fanno sbattere il cono del sub.</li></ul></div>
+    <div class="panel"><h4>Gain: come si regola</h4><ul class="tips">
+      <li>Il gain non è il volume: adatta l'ampli al segnale della radio. Se è troppo alto, distorce prima di arrivare al volume massimo.</li>
+      <li>1. Gain al minimo, equalizzatore e "bass boost" della radio a zero. 2. Alza la radio fino al massimo volume pulito (di solito circa ¾). 3. Alza piano il gain finché senti distorcere, poi torna un po' indietro.</li>
+      <li>Fai un canale alla volta (casse, poi sub) e ripeti se cambi radio o casse.</li></ul></div>
+    <div class="panel"><h4>Casse: cosa sono</h4><ul class="tips">
+      <li><b>Woofer</b>: il cono grande, fa medi e bassi. <b>Tweeter</b>: il piccolo, fa gli acuti (voci, piatti).</li>
+      <li><b>Coassiali</b>: tweeter montato dentro il woofer, con il filtro già dentro. Si montano in un foro solo: la scelta più comune in barca.</li>
+      <li><b>A componenti</b>: woofer e tweeter separati, con un filtro esterno (crossover passivo). Suonano meglio ma il tweeter va sempre collegato attraverso il suo filtro, mai diretto all'ampli: si brucia.</li>
+      <li><b>Subwoofer</b>: solo bassi profondi, con un amplificatore suo (o un canale "bridge"). In barca si usano spesso "free air", cioè senza cassa chiusa: guarda cosa dice il costruttore.</li>
+      <li>In barca servono casse marine: resistono a raggi UV, sale e acqua (guarda la protezione IP o le prove UV/nebbia salina). Quelle da auto si rovinano in una stagione.</li>
+      <li>Abbina sempre i watt RMS di casse e ampli, non quelli di picco. Una radio di media qualità con casse ottime suona meglio del contrario.</li></ul></div>`;
+  stWire(() => {});
+}
+show(["cavo", "stereo"].includes(new URLSearchParams(location.search).get("s")) ? new URLSearchParams(location.search).get("s") : "home");
 </script>
 </body>
 </html>
