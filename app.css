@@ -2907,3 +2907,40 @@ body.dark .mpMis,html.dark .mpMis{color:#e5e7eb;border-color:#444}
   padding:11px 16px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.3);white-space:nowrap}
 .resBan.on{opacity:1;transform:translate(-50%,0)}
 .dep .dt small.late{color:#d0342c;font-weight:800}.dep .dt small.early{color:#1a8f3c;font-weight:800}
+/* Officina della mia barca */
+.mbOffB{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:14px;border-radius:18px;border:1px solid #2a2b2f;background:linear-gradient(120deg,#1b1d22,#121316);color:#f4f5f7;text-align:left}
+.mbOffB i{font-style:normal;font-size:26px;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#ffb020,#ff6a00)}
+.mbOffB span{flex:1;min-width:0}.mbOffB b{display:block;font-size:16px}.mbOffB small{display:block;color:#9aa0a8;font-size:12.5px;margin-top:2px}.mbOffB em{font-style:normal;font-size:26px;color:#777}
+#sheetIn.ofc .offHd{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+#sheetIn.ofc .offHd>span{font-size:28px;width:50px;height:50px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,#ffb020,#ff6a00)}
+#sheetIn.ofc .offHd h3{margin:0;font-size:20px}#sheetIn.ofc .offHd p{margin:2px 0 0;color:#6b7078;font-size:13px}
+.offTabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}.offTabs button{flex:none;border:1px solid #e1e3e6;background:#f6f7f8;border-radius:99px;padding:7px 12px;font-size:13px;color:#555}
+.offTabs button.on{background:#111;color:#fff;border-color:#111}
+.offV{display:flex;align-items:center;gap:6px;margin:6px 0 4px}.offV span{font-size:13px;color:#6b7078;margin-right:auto}
+.offV button,.offSeg button{border:1px solid #dfe2e6;background:#fff;border-radius:10px;padding:7px 12px;font-weight:700;font-size:13.5px;color:#333}
+.offV button.on,.offSeg button.on{background:#ff8a00;border-color:#ff8a00;color:#fff}
+.offH{margin:14px 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#6b7078}
+.offDev{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.offDev button{border:1px solid #e6e8eb;background:#fafbfc;border-radius:14px;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#222}
+.offDev button i{font-style:normal;font-size:22px}.offDev button span{font-size:10.5px;line-height:1.15;text-align:center}
+.offDev button.on{background:#fff4e6;border-color:#ff8a00;box-shadow:0 0 0 2px #ff8a0033}
+.offCard{margin-top:12px;border:1px solid #eceef0;border-radius:16px;padding:12px;background:#fff}
+.offRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #f0f1f3}.offRow:last-child{border-bottom:0}
+.offRow label{font-size:13.5px;font-weight:600;flex:1}.offRow label small{display:block;font-weight:400;color:#80858c;font-size:11.5px;margin-top:2px}
+.offIn{display:flex;align-items:center;gap:6px}.offIn input{width:84px;padding:8px;border:1px solid #dfe2e6;border-radius:10px;font-size:16px;font-weight:700;text-align:right}
+.offU{font-weight:700;color:#555}.offSeg{display:flex;gap:4px}.offSeg.wide button{font-size:12px;padding:7px 9px}
+.offRow select{width:118px;flex:none;padding:8px;border:1px solid #dfe2e6;border-radius:10px;font-size:14px;background:#fff}
+.offOk{border:2px solid #2e9e4f22;background:linear-gradient(180deg,#f2fbf4,#fff 120px)}
+.offBad{border-color:#f3c2c2;background:#fff5f5}.offBad b{color:#a11}
+.offBig{display:flex;align-items:baseline;gap:10px}.offBig b{font-size:38px;font-weight:900;color:#147a35;letter-spacing:-.02em}.offBig span{font-size:15px;color:#555;font-weight:700}
+.offWhy{margin:2px 0 8px;font-size:13px;color:#555}
+.offKpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.offKpi div{background:#f6f7f8;border-radius:12px;padding:8px}
+.offKpi small{display:block;font-size:11px;color:#777}.offKpi b{font-size:17px}.offKpi b.warn{color:#c47a00}.offKpi em{display:block;font-style:normal;font-size:10.5px;color:#888}
+.offFuse,.ofcLug{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px;border-radius:12px;background:#fff8ec}.ofcLug{background:#f3f6fa}
+.offFuse i,.ofcLug i{font-style:normal;font-size:22px}.offFuse b,.ofcLug b{display:block;font-size:15px}.offFuse span,.ofcLug span{font-size:12.5px;color:#555}
+.offAlt{font-size:12.5px;color:#555;margin:10px 0 0}
+.offTips{margin:0;padding-left:18px}.offTips li{font-size:13px;margin:5px 0;line-height:1.35}
+.offList>div{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f0f1f3}.offList i{font-style:normal;font-size:20px}
+.offList span{flex:1;min-width:0}.offList b{display:block;font-size:14px}.offList small{color:#80858c}.offList em{font-style:normal;font-weight:800;text-align:right;font-size:14px}
+.offList button{border:0;background:#f1f2f4;border-radius:50%;width:28px;height:28px}
+.offSrc{font-size:11.5px;color:#80858c;margin:14px 0 8px;line-height:1.4}

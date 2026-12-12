@@ -58,3 +58,8 @@
 ## Battelli sulla mappa (actvPaint)
 - Con il GPS (funzione `actv-live`, ogni 10 s) i battelli ACTV sono quelli veri. Il feed spesso manda battelli senza linea: si abbinano alla corsa dell'orario più vicina entro 400 m; quelli senza linea e senza corsa vicina non si mostrano (fuori servizio/deposito). Le corse dell'orario senza nessun GPS entro 500 m restano stimate (prima sparivano: si vedevano solo i battelli con la linea nel feed).
 - Ritardi: per ogni battello GPS abbinato a una corsa, `gpsDelay()` trova dove si trova lungo le fermate della corsa e confronta con l'orario (minuti, media mobile) → `ACTV_DELAY` (per `boatKey`). In `openFermata` `stopDelay(linea, ora, lat, lng)` trova la corsa che passa da lì a quell'ora: se il ritardo è ≥ 2 min la riga mostra "+N min · ora prevista" (rosso, in anticipo verde) e l'ora dell'orario barrata.
+
+## Officina della mia barca (meBarca → `#mbOff` → `openOfficina()`)
+- Impianto elettrico 12/24 V. Calcolatore del cavo (`ofcCalc`): ABYC E-11, portata Table IV isolamento 105 °C (`OFC_AMP`, ×0,85 nel vano motore, fasci `OFC_BUND` 70/60/50/40%), caduta di tensione 3% (critici) / 10% su andata+ritorno con ρ = 0,0179 Ω·mm²/m, sezioni italiane `OFC_MM` (minimo 1,5 mm²); vince la più grande. Fusibile ≥ 125% della corrente e ≤ 150% della portata, entro 18 cm dalla batteria (1 m in guaina).
+- Apparecchi in `OFC_DEV` (correnti tipiche indicative + consigli). Calcoli salvati in `ln_officina` (in `SYNC_KEYS`). Variabili con prefisso `ofc`/`OFC_` (`OFF`/`offPaint` sono già delle mappe offline).
+- Da fare: bilancio energetico, guasti col tester (tasti già presenti come "in arrivo").

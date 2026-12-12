@@ -15273,6 +15273,7 @@ function renderMyBarca(){
   $("#mbCmp").onclick = () => { haptic(); mbCompare(); };
   $("#mbModel").onclick = () => { haptic(); if (built){ store.set("ln_boat_std", false); boatId = built.id; bbOpen({ edit: true, modello: true }); } else bbOpen({ nuova: true }); };
   $("#mbNew").onclick = () => { haptic(); bbOpen({ nuova: true }); };
+  if ($("#mbOff")) $("#mbOff").onclick = () => { haptic(); openOfficina(); };
   mbStart(shown);
 }
 // tropss: valori 0-100 della barca (valgono per tutti)
@@ -16297,7 +16298,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }
@@ -16867,4 +16868,140 @@ function isResident(){
 function resBanner(){
   const el = document.createElement("div"); el.className = "resBan"; el.textContent = "✓ Puoi fare questa strada perché sei residente";
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add("on")); setTimeout(() => { el.classList.remove("on"); setTimeout(() => el.remove(), 400); }, 2000);
+}
+
+/* ================= OFFICINA DELLA MIA BARCA · impianto elettrico 12/24 V =================
+   Calcolatore del cavo secondo ABYC E-11: sezione = la più grande tra quella per la portata (Table IV, isolamento 105 °C,
+   ridotta in sala motore e nei fasci) e quella per la caduta di tensione (3% circuiti critici, 10% gli altri), lunghezza di
+   andata e ritorno. Fusibile: almeno 125% della corrente, al massimo 150% della portata del cavo, entro 175 mm dalla batteria
+   (1 m se il cavo è in guaina). Le correnti tipiche degli apparecchi sono indicative: vince l'etichetta o il manuale. */
+const OFC_RHO = 0.0179;   // Ω·mm²/m del rame (la costante 10,75 di ABYC in unità metriche)
+const OFC_AMP = [[0.82, 20], [1.31, 25], [2.08, 35], [3.31, 45], [5.26, 60], [8.39, 80], [13.3, 120], [21.2, 160], [26.6, 180], [33.6, 210], [42.4, 245], [53.5, 285], [67.7, 330], [85.2, 385], [107, 445]];
+const OFC_AWG = [["18", 0.82], ["16", 1.31], ["14", 2.08], ["12", 3.31], ["10", 5.26], ["8", 8.39], ["6", 13.3], ["4", 21.2], ["3", 26.6], ["2", 33.6], ["1", 42.4], ["1/0", 53.5], ["2/0", 67.7], ["3/0", 85.2], ["4/0", 107]];
+const OFC_MM = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120];   // sezioni che si trovano in Italia (sotto 1,5 mm² ABYC non va: minimo AWG 16 = 1,31 mm²)
+const OFC_FUSE = [1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 500];
+const OFC_BUND = [["1-2", "1 o 2", 1], ["3", "3", 0.7], ["4-6", "da 4 a 6", 0.6], ["7-24", "da 7 a 24", 0.5], ["25+", "25 o più", 0.4]];
+// ampere ammessi per una sezione in mm² (tra i valori della tabella, in scala logaritmica)
+function ofcAmp(mm){ const T = OFC_AMP; if (mm <= T[0][0]) return T[0][1] * mm / T[0][0];
+  for (let i = 1; i < T.length; i++) if (mm <= T[i][0]){ const [a, x] = T[i - 1], [b, y] = T[i]; return x * Math.pow(y / x, Math.log(mm / a) / Math.log(b / a)); }
+  const [a, x] = T[T.length - 2], [b, y] = T[T.length - 1]; return y * Math.pow(y / x, Math.log(mm / b) / Math.log(b / a)); }
+function ofcAwg(mm){ let best = OFC_AWG[0], d = 1e9; OFC_AWG.forEach(r => { const x = Math.abs(Math.log(r[1] / mm)); if (x < d){ d = x; best = r; } }); return best[0]; }
+/* apparecchi: q = come si inserisce il carico (w = watt, a = ampere), d = valore tipico a 12 V, crit = circuito critico (3%) */
+const OFC_DEV = {
+  amp:    { e: "🔊", n: "Amplificatore", q: "w", d: 600, crit: true, lab: "Watt RMS totali (tutti i canali)",
+    tips: ["Positivo diretto dalla batteria (o dal sezionatore) con il suo fusibile vicino alla batteria: non dal quadro delle luci.", "Negativo della stessa sezione del positivo, sul negativo comune o sulla batteria: mai sul motore o su parti metalliche.", "Cavo audio (RCA) lontano dai cavi di potenza, sull'altro lato della barca se puoi: evita il ronzio.", "Il fusibile sull'amplificatore non basta: protegge l'amplificatore, non il cavo."] },
+  sentina:{ e: "💧", n: "Pompa di sentina", q: "a", d: 6, crit: true, lab: "Ampere (sull'etichetta: piccola ~3 A, media ~6 A, grande ~10 A)",
+    tips: ["Il galleggiante va alimentato direttamente dalla batteria, sempre acceso anche con lo staccabatterie aperto, con il suo fusibile.", "Interruttore a tre posizioni sul quadro (auto / spento / manuale) e una spia che dice quando gira.", "Giunte sopra il livello dell'acqua di sentina, con guaina termorestringente con colla: in sentina i contatti si mangiano in un anno.", "Prova il galleggiante ogni mese alzandolo a mano."] },
+  nav:    { e: "🚦", n: "Luci di navigazione", q: "w", d: 10, crit: true, lab: "Watt totali delle luci accese insieme",
+    tips: ["Sono un circuito di sicurezza: caduta massima 3%, una luce che arriva con poca tensione si vede meno.", "Con le luci LED la corrente è piccola: la sezione la decide quasi sempre il minimo di 1,5 mm².", "Connettori della fanaleria di prua stagni e ingrassati: è il punto che si guasta di più."] },
+  luci:   { e: "💡", n: "Luci di coperta / cabina", q: "w", d: 20, crit: false, lab: "Watt totali delle luci",
+    tips: ["Circuito non critico: caduta fino al 10%. Se sono LED dimmerabili, meglio tenerla bassa lo stesso o sfarfallano.", "Più luci in parallelo: somma i watt e usa un solo fusibile per tutta la linea."] },
+  faro:   { e: "🔦", n: "Faro di profondità / da coperta", q: "w", d: 50, crit: false, lab: "Watt del faro",
+    tips: ["Se è alogeno consuma molto più di un LED che fa la stessa luce: valuta il cambio.", "Interruttore con spia: è facile dimenticarlo acceso."] },
+  frigo:  { e: "🧊", n: "Frigo a compressore", q: "a", d: 5, crit: true, lab: "Ampere (spesso 3–6 A)",
+    tips: ["I compressori si fermano se la tensione scende: chi li costruisce chiede cavi grossi, segui la tabella del manuale se è più severa.", "Linea dedicata dalla batteria di servizio, non insieme ad altre utenze."] },
+  salpa:  { e: "⚓", n: "Salpancora / verricello", q: "a", d: 80, crit: false, lab: "Ampere massimi dal manuale (es. 700 W ≈ 80 A a 12 V)",
+    tips: ["Il costruttore indica il magnetotermico o il fusibile giusto per il motore: usa quello, non uno più grande.", "Comando con il teleruttore (relè) vicino al salpancora: i pulsanti portano solo la corrente del relè.", "Si usa a motore acceso: la batteria si ricarica intanto e la tensione regge meglio."] },
+  tromba: { e: "📯", n: "Tromba elettrica", q: "a", d: 12, crit: true, lab: "Ampere (spesso 8–15 A)",
+    tips: ["Segnale di sicurezza: caduta al 3%, con poca tensione il suono si abbassa.", "Pulsante con relè se la tromba assorbe più di 10 A."] },
+  vhf:    { e: "📻", n: "VHF fisso", q: "a", d: 6, crit: true, lab: "Ampere in trasmissione (25 W ≈ 5–6 A)",
+    tips: ["Si calcola sulla corrente in trasmissione, non in ascolto.", "Il cavo d'antenna è un'altra cosa: non va mai nel fascio dei cavi di potenza."] },
+  plotter:{ e: "🗺️", n: "Plotter / ecoscandaglio", q: "a", d: 2, crit: true, lab: "Ampere (spesso 1–3 A)",
+    tips: ["Elettronica: caduta al 3%, con la tensione bassa si spegne all'avviamento del motore.", "Alimentalo dalla batteria di servizio, non da quella del motore."] },
+  usb:    { e: "🔌", n: "Prese USB / 12 V", q: "a", d: 10, crit: false, lab: "Ampere massimi delle prese",
+    tips: ["Le prese da accendisigari prendono umidità: in coperta usa quelle con il tappo stagno.", "Un fusibile per ogni linea di prese."] },
+  inv:    { e: "🔋", n: "Inverter 12/24 → 230 V", q: "w", d: 1000, crit: true, lab: "Watt dell'inverter (potenza continua)",
+    tips: ["Corrente = watt / tensione / rendimento (~90%): un 1000 W a 12 V tira quasi 100 A.", "Cavi più corti possibile: mettilo vicino alla batteria e porta il 230 V lontano.", "Il lato 230 V ha regole sue (salvavita, messa a terra): falla controllare a un elettricista."] },
+  acqua:  { e: "🚿", n: "Pompa acqua dolce (autoclave)", q: "a", d: 7, crit: false, lab: "Ampere (spesso 5–8 A)",
+    tips: ["Se parte e si ferma da sola a rubinetti chiusi c'è una perdita o aria nel circuito."] },
+  blower: { e: "🌬️", n: "Aspiratore vano motore", q: "a", d: 4, crit: true, lab: "Ampere (spesso 2–5 A)",
+    tips: ["Con motori a benzina entrobordo va acceso qualche minuto prima dell'avviamento: è un circuito di sicurezza."] },
+  flaps:  { e: "🛞", n: "Flaps / correttori d'assetto", q: "a", d: 10, crit: false, lab: "Ampere della pompa dei flaps",
+    tips: ["La centralina va protetta con il fusibile indicato dal costruttore."] },
+  altro:  { e: "⚙️", n: "Altro apparecchio", q: "w", d: 60, crit: false, lab: "Watt (o passa ad ampere)",
+    tips: [] } };
+let OFC = { dev: "amp", V: 12, val: 600, unit: "w", cls: "d", len: 3, eng: false, bund: "1-2", crit: null };
+function ofcCalc(o){
+  const D = OFC_DEV[o.dev], V = o.V, eff = o.dev === "amp" ? (o.cls === "ab" ? 0.55 : 0.85) : o.dev === "inv" ? 0.9 : 1;
+  const I = o.unit === "a" ? +o.val : +o.val / V / eff;
+  const crit = o.crit === null ? D.crit : o.crit, pct = crit ? 3 : 10, dVmax = V * pct / 100, L2 = Math.max(0.1, +o.len) * 2;
+  const k = (o.eng ? 0.85 : 1) * (OFC_BUND.find(b => b[0] === o.bund) || OFC_BUND[0])[2];
+  const fuseMin = I * 1.25, rows = OFC_MM.map(mm => { const amp = ofcAmp(mm) * k, drop = OFC_RHO * L2 * I / mm, dp = drop / V * 100;
+    return { mm, amp, drop, dp, okA: amp >= I, okV: dp <= pct, okF: amp * 1.5 >= fuseMin }; });
+  const pick = rows.find(r => r.okA && r.okV && r.okF) || null;
+  const byA = rows.find(r => r.okA && r.okF), byV = rows.find(r => r.okV);
+  let fuse = null; if (pick){ fuse = OFC_FUSE.find(f => f >= fuseMin && f <= pick.amp * 1.5) || OFC_FUSE.find(f => f >= fuseMin); }
+  const why = !pick ? "" : byA && byV && byA.mm >= byV.mm ? "la portata (quanta corrente regge senza scaldarsi)" : "la caduta di tensione (" + pct + "% sulla lunghezza)";
+  return { D, I, crit, pct, L2, k, rows, pick, fuse, why };
+}
+function ofcFuseType(f){ return f <= 30 ? "fusibile a lama (tipo ATO) in un portafusibili stagno, o su una scatola fusibili" : f <= 80 ? "fusibile MIDI o MAXI in un portafusibili stagno" : f <= 300 ? "fusibile MRBF sul morsetto della batteria, o ANL in un portafusibili" : "fusibile ANL o Classe T (per batterie al litio)"; }
+function ofcLug(mm){ return mm <= 2.5 ? "capicorda preisolati (rossi fino a 1,5 mm², blu fino a 2,5 mm²) con pinza a cricchetto" : mm <= 6 ? "capicorda preisolati gialli (4–6 mm²) o capicorda in rame stagnato" : "capicorda tubolari in rame stagnato da " + String(mm).replace(".", ",") + " mm², crimpati con la pressa (non con la pinza) e coperti con guaina termorestringente con colla"; }
+const ofcN = (x, d = 1) => String(Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).replace(".", ",");
+function openOfficina(){
+  const b = (typeof mbBoatNow === "function" && mbBoatNow()) || {};
+  try{ const sv = store.get("ln_off_last"); if (sv && OFC_DEV[sv.dev]) OFC = Object.assign(OFC, sv); }catch(e){}
+  if (b.volt === 24) OFC.V = 24;
+  openSheet(`<div class="offHd"><span>🔧</span><div><h3>Officina della mia barca</h3><p>${esc(b.name || b.model || "La tua barca")} · impianto elettrico</p></div></div>
+    <div class="offTabs"><button class="on">⚡ Calcola il cavo</button><button data-soon>🔋 Bilancio energetico</button><button data-soon>🩺 Guasti col tester</button></div>
+    <div class="offV"><span>Impianto</span><button data-v="12">12 V</button><button data-v="24">24 V</button></div>
+    <h4 class="offH">Cosa colleghi?</h4>
+    <div class="offDev">${Object.entries(OFC_DEV).map(([k, d]) => `<button data-dev="${k}"><i>${d.e}</i><span>${esc(d.n)}</span></button>`).join("")}</div>
+    <div id="offForm"></div><div id="offRes"></div>
+    <div id="offSaved"></div>
+    <p class="offSrc">Regole: ABYC E-11 (portata dei cavi con isolamento 105 °C, caduta di tensione 3% / 10%, fusibili). Correnti degli apparecchi indicative: vale l'etichetta. Per il circuito principale e i lavori importanti fatti controllare da un elettricista nautico.</p>
+    <button class="btn ghost" onclick="closeSheet()">Chiudi</button>`, "light ofc");
+  document.querySelectorAll("[data-soon]").forEach(x => x.onclick = () => toast("In arrivo: per ora c'è il calcolatore del cavo"));
+  document.querySelectorAll(".offV [data-v]").forEach(x => x.onclick = () => { haptic(); OFC.V = +x.dataset.v; ofcPaint(); });
+  document.querySelectorAll("[data-dev]").forEach(x => x.onclick = () => { haptic(); const D = OFC_DEV[x.dataset.dev]; OFC.dev = x.dataset.dev; OFC.unit = D.q; OFC.val = D.q === "a" && OFC.V === 24 ? D.d / 2 : D.d; OFC.crit = null; ofcPaint(); });
+  ofcPaint(); ofcSavedPaint();
+}
+function ofcPaint(){
+  const o = OFC, D = OFC_DEV[o.dev];
+  document.querySelectorAll(".offV [data-v]").forEach(x => x.classList.toggle("on", +x.dataset.v === o.V));
+  document.querySelectorAll("[data-dev]").forEach(x => x.classList.toggle("on", x.dataset.dev === o.dev));
+  const crit = o.crit === null ? D.crit : o.crit;
+  $("#offForm").innerHTML = `<div class="offCard">
+    <div class="offRow"><label>${esc(o.unit === D.q ? D.lab : o.unit === "w" ? "Watt" : "Ampere")}</label><div class="offIn"><input id="offVal" type="number" inputmode="decimal" min="0" step="any" value="${o.val}"><div class="offSeg"><button data-u="w" class="${o.unit === "w" ? "on" : ""}">W</button><button data-u="a" class="${o.unit === "a" ? "on" : ""}">A</button></div></div></div>
+    ${o.dev === "amp" && o.unit === "w" ? `<div class="offRow"><label>Tipo di amplificatore</label><div class="offSeg wide"><button data-cl="d" class="${o.cls === "d" ? "on" : ""}">Classe D (digitale)</button><button data-cl="ab" class="${o.cls === "ab" ? "on" : ""}">Classe AB</button></div></div>` : ""}
+    <div class="offRow"><label>Lunghezza del cavo, solo andata (m)<small>dalla batteria o dal quadro all'apparecchio: il ritorno lo conto io</small></label><div class="offIn"><input id="offLen" type="number" inputmode="decimal" min="0.1" step="0.5" value="${o.len}"><span class="offU">m</span></div></div>
+    <div class="offRow"><label>Passa nel vano motore?</label><div class="offSeg"><button data-eng="0" class="${!o.eng ? "on" : ""}">No</button><button data-eng="1" class="${o.eng ? "on" : ""}">Sì</button></div></div>
+    <div class="offRow"><label>Cavi che portano corrente nello stesso fascio</label><select id="offBund">${OFC_BUND.map(b => `<option value="${b[0]}"${b[0] === o.bund ? " selected" : ""}>${b[1]}</option>`).join("")}</select></div>
+    <div class="offRow"><label>Circuito<small>${D.crit ? "di solito critico per questo apparecchio" : "di solito non critico"}</small></label><div class="offSeg wide"><button data-cr="1" class="${crit ? "on" : ""}">Critico (3%)</button><button data-cr="0" class="${!crit ? "on" : ""}">Normale (10%)</button></div></div></div>`;
+  const F = $("#offForm"), re = () => { store.set("ln_off_last", OFC); ofcResult(); };
+  $("#offVal").oninput = e => { OFC.val = Math.max(0, parseFloat(String(e.target.value).replace(",", ".")) || 0); re(); };
+  $("#offLen").oninput = e => { OFC.len = Math.max(0.1, parseFloat(String(e.target.value).replace(",", ".")) || 0.1); re(); };
+  $("#offBund").onchange = e => { OFC.bund = e.target.value; re(); };
+  F.querySelectorAll("[data-u]").forEach(x => x.onclick = () => { if (OFC.unit === x.dataset.u) return; const r = ofcCalc(OFC); OFC.val = x.dataset.u === "a" ? Math.round(r.I * 10) / 10 : Math.round(r.I * OFC.V); OFC.unit = x.dataset.u; ofcPaint(); });
+  F.querySelectorAll("[data-cl]").forEach(x => x.onclick = () => { OFC.cls = x.dataset.cl; ofcPaint(); });
+  F.querySelectorAll("[data-eng]").forEach(x => x.onclick = () => { OFC.eng = x.dataset.eng === "1"; ofcPaint(); });
+  F.querySelectorAll("[data-cr]").forEach(x => x.onclick = () => { OFC.crit = x.dataset.cr === "1"; ofcPaint(); });
+  re();
+}
+function ofcResult(){
+  const r = ofcCalc(OFC), o = OFC, el = $("#offRes"); if (!el) return;
+  if (!(r.I > 0)){ el.innerHTML = `<div class="offCard muted">Inserisci quanto consuma l'apparecchio.</div>`; return; }
+  if (!r.pick){ el.innerHTML = `<div class="offCard offBad"><b>Troppa corrente per questa lunghezza</b><p>Con ${ofcN(r.I)} A su ${ofcN(o.len)} m non basta nemmeno il cavo da 120 mm². Accorcia il percorso (avvicina l'apparecchio o la batteria), passa a 24 V o dividi il carico su più linee.</p></div>`; return; }
+  const p = r.pick, i = r.rows.indexOf(p), next = r.rows[i + 1], D = r.D;
+  const tips = [...D.tips];
+  if (o.eng) tips.push("Nel vano motore la portata cala (caldo): ho già ridotto i valori del 15%. Fissa il cavo lontano dal collettore di scarico.");
+  if (o.bund !== "1-2") tips.push("Nel fascio i cavi si scaldano a vicenda: ho ridotto la portata. Se puoi, fai passare questo cavo da solo.");
+  if (p.mm >= 25) tips.push("Con cavi così grossi ogni connessione conta: pulisci i morsetti, stringi con la chiave dinamometrica se il costruttore dà il valore, e controlla che il capicorda sia della misura della vite.");
+  tips.push("Cavo marino in rame stagnato, flessibile, rosso il positivo e nero (o giallo) il negativo. Il negativo è della stessa sezione del positivo.");
+  el.innerHTML = `<div class="offCard offOk">
+    <div class="offBig"><b>${ofcN(p.mm, 1)} mm²</b><span>≈ AWG ${ofcAwg(p.mm)}</span></div>
+    <p class="offWhy">Decide ${r.why}.</p>
+    <div class="offKpi"><div><small>Corrente</small><b>${ofcN(r.I)} A</b></div><div><small>Caduta</small><b class="${p.dp > r.pct * 0.8 ? "warn" : ""}">${ofcN(p.dp)}%</b><em>${ofcN(p.drop, 2)} V di ${r.pct}% ammessi</em></div><div><small>Il cavo regge</small><b>${Math.floor(p.amp)} A</b></div></div>
+    <div class="offFuse"><i>🧯</i><div><b>Fusibile ${String(r.fuse).replace(".", ",")} A</b><span>${ofcFuseType(r.fuse)}, sul positivo entro 18 cm dalla batteria (fino a 1 m se il cavo è in guaina o in un tubo).</span></div></div>
+    <div class="ofcLug"><i>🔩</i><div><b>Capicorda</b><span>${ofcLug(p.mm)}; foro del capicorda uguale alla vite.</span></div></div>
+    ${next ? `<p class="offAlt">Con ${ofcN(next.mm, 1)} mm² la caduta scende al ${ofcN(next.dp)}%: conviene se il percorso potrebbe allungarsi.</p>` : ""}
+    <h4 class="offH">Consigli</h4><ul class="offTips">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+    <button class="btn" id="offSave">💾 Salva nel mio impianto</button></div>`;
+  $("#offSave").onclick = () => { haptic(); const L = store.get("ln_officina") || [];
+    L.unshift({ t: Date.now(), dev: o.dev, n: D.n, V: o.V, I: Math.round(r.I * 10) / 10, len: o.len, mm: p.mm, fuse: r.fuse });
+    store.set("ln_officina", L.slice(0, 60)); try{ syncPush && syncPush(); }catch(e){} toast("Salvato nel tuo impianto"); ofcSavedPaint(); };
+}
+function ofcSavedPaint(){
+  const L = store.get("ln_officina") || [], el = $("#offSaved"); if (!el) return;
+  el.innerHTML = L.length ? `<h4 class="offH">Il mio impianto</h4><div class="offList">${L.map((x, i) => `<div><i>${(OFC_DEV[x.dev] || {}).e || "⚙️"}</i><span><b>${esc(x.n)}</b><small>${x.V} V · ${ofcN(x.I)} A · ${ofcN(x.len)} m</small></span><em>${ofcN(x.mm, 1)} mm²<br><small>fus. ${String(x.fuse).replace(".", ",")} A</small></em><button data-offx="${i}" aria-label="Togli">✕</button></div>`).join("")}</div>` : "";
+  el.querySelectorAll("[data-offx]").forEach(x => x.onclick = () => { const L2 = store.get("ln_officina") || []; L2.splice(+x.dataset.offx, 1); store.set("ln_officina", L2); ofcSavedPaint(); });
 }
