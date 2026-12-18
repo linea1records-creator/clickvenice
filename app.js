@@ -15868,7 +15868,7 @@ function mt3dLayer(){
    cupola piccola del presbiterio e due campanili) è costruita a parte e messa al centro della sua pianta vera.
    Gli edifici 3D della mappa di base in quella zona si nascondono (filtro "distance" sui punti interni). */
 var SAL = { T: null, loading: false, built: false, group: null, O: null, hide: null, tries: 0, at: 0 };
-const SAL_O = { lat: 45.43080, lng: 12.33460 };   // dove cercare la Salute (si corregge con la sua pianta vera)
+const SAL_O = { lat: 45.43080, lng: 12.33485 };   // dove cercare la Salute (si corregge con la sua pianta vera)
 const SAL_BOX = [12.3330, 45.4294, 12.3386, 45.4318];
 function salEN(O, lng, lat){ return [(lng - O.lng) * 111320 * Math.cos(O.lat * Math.PI / 180), (lat - O.lat) * 111320]; }
 function salLL(O, e, n){ return [O.lng + e / (111320 * Math.cos(O.lat * Math.PI / 180)), O.lat + n / 111320]; }
@@ -16048,7 +16048,7 @@ function salBuild(T, pieces){
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const k = j * N + i; if (!D[k]) continue; nb1.forEach(([di, dj, w]) => { const a = i + di, b = j + dj; D[k] = Math.min(D[k], a < 0 || b < 0 || a >= N ? w : D[b * N + a] + w); }); }
   for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--){ const k = j * N + i; if (!D[k]) continue; nb2.forEach(([di, dj, w]) => { const a = i + di, b = j + dj; D[k] = Math.min(D[k], a < 0 || b >= N || a >= N ? w : D[b * N + a] + w); }); }
   let C = [0, 0], R = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const x = X0 + (i + 0.5) * S, y = X0 + (j + 0.5) * S; if (Math.hypot(x, y) > 30) continue; if (D[j * N + i] > R){ R = D[j * N + i]; C = [x, y]; } }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const x = X0 + (i + 0.5) * S, y = X0 + (j + 0.5) * S; if (Math.hypot(x, y) > 55) continue; if (D[j * N + i] > R){ R = D[j * N + i]; C = [x, y]; } }
   const ok = R >= 12 && R <= 30; if (!ok){ C = [0, 0]; R = 21; }
   // abside: dove c'è più costruito oltre l'ottagono, verso sud (fra 140° e 220°)
   let vx = 0, vy = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ if (!ins[j * N + i]) continue; const x = X0 + (i + 0.5) * S - C[0], y = X0 + (j + 0.5) * S - C[1], d = Math.hypot(x, y);
