@@ -30,8 +30,31 @@ map.on("error", e => { if (!styled && e && e.error && /style|json/i.test(String(
 map.on("style.load", () => {
   styled = true; clearTimeout(fallback);
   try{ map.setSky({ "sky-color": "#6fb4ea", "horizon-color": "#d8e8f4", "sky-horizon-blend": .5, "horizon-fog-blend": .1, "fog-color": "#d8e8f4", "fog-ground-blend": 0 }); }catch(e){}
+  try{ venezia(); }catch(e){}
   if (!map.getLayer("gtv-man")) map.addLayer(layer);
 });
+// la mappa di base ridipinta come Venezia vista da terra: masegni, intonaci, pietra d'Istria, acqua di laguna; niente icone né righe delle strade
+const INTONACI = ["#d9a27e", "#e8c9a0", "#c9775a", "#e3b68a", "#b8574a", "#efe3cf", "#d58f6b", "#caa27a"];
+function venezia(){
+  const st = map.getStyle(); if (!st || !st.layers) return;
+  const set = (id, k, v) => { try{ if (map.getLayer(id)) map.setPaintProperty(id, k, v); }catch(e){} };
+  const hide = id => { try{ map.setLayoutProperty(id, "visibility", "none"); }catch(e){} };
+  st.layers.forEach(l => {
+    const id = l.id;
+    if (/^(poi_|highway-name|highway-shield|road_shield|road_one_way|label_)/.test(id)) hide(id);
+    else if (id === "road_area_pattern" || /^(road_|tunnel_)/.test(id)) hide(id);   // calli e campi: basta il pavimento
+    else if (/^bridge_.*casing$/.test(id)) set(id, "line-color", "#8f8678");
+    else if (/^bridge_/.test(id)) set(id, "line-color", "#e4ddd0");   // ponti in pietra d'Istria
+  });
+  set("background", "background-color", "#bdb3a4");   // masegni
+  set("water", "fill-color", "#3e8a86");
+  ["park", "landcover_grass", "landcover_wood"].forEach(id => set(id, "fill-color", "#7f9d62"));
+  set("landuse_residential", "fill-color", "#bdb3a4");
+  set("building-3d", "fill-extrusion-opacity", 1);
+  set("building-3d", "fill-extrusion-vertical-gradient", true);
+  set("building-3d", "fill-extrusion-color", ["at", ["%", ["floor", ["*", ["coalesce", ["get", "render_height"], 10], 7.3]], INTONACI.length], ["literal", INTONACI]]);
+  try{ map.setLight({ anchor: "map", position: [1.4, 215, 40], color: "#fff1dc", intensity: .38 }); }catch(e){}
+}
 function padding(){ map.setPadding({ top: Math.round(innerHeight * .3), bottom: 0, left: 0, right: 0 }); }
 padding(); addEventListener("resize", padding);
 
