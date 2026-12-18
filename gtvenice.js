@@ -1,0 +1,239 @@
+// GTVenice (clickvenice.com/gtvenice): il personaggio cammina e corre sulla mappa di clickVenice
+// con la telecamera alle spalle e i comandi stile GTA (levetta a sinistra, visuale a destra, Corri e Salta).
+// Personaggio: gtvenice/avatar.glb (three.js dentro la mappa MapLibre come livello personalizzato).
+import * as THREE from "./vendor/three.module.min.js";
+import { GLTFLoader } from "./vendor/GLTFLoader.js";
+
+const $ = s => document.querySelector(s);
+const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
+const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap",
+  tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
+  layers: [{ id: "osm", type: "raster", source: "osm" }] };
+const START = { lat: 45.43405, lng: 12.33879 };   // Piazza San Marco
+const WALK = 1.7, RUN = 6.4, JUMP = 4.3, GRAV = 9.8;   // m/s
+const VIEWS = [{ z: 22.25, p: 74 }, { z: 21.4, p: 70 }, { z: 22.9, p: 78 }];   // vicina, lontana, alle spalle
+const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
+
+const SV = store.get("ln_gtv_pos", null);
+const S = { lat: SV ? SV.lat : START.lat, lng: SV ? SV.lng : START.lng, hdg: SV ? SV.hdg || 0 : 0, yaw: SV ? SV.hdg || 0 : 0, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view", 0) % VIEWS.length,
+  v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, placed: !!SV };
+S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
+
+/* ---------- mappa ---------- */
+if (!window.maplibregl){ $("#lt").textContent = "Controlla la connessione internet e ricarica la pagina."; throw new Error("maplibre"); }
+const map = new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw,
+  maxBounds: [[11.95, 45.12], [12.80, 45.68]], minZoom: 12, maxZoom: 23.5, maxPitch: 85, interactive: false, attributionControl: { compact: true }, fadeDuration: 0, antialias: true });
+let styled = false;
+const fallback = setTimeout(() => { if (!styled) map.setStyle(STYLE_RASTER); }, 9000);
+map.on("error", e => { if (!styled && e && e.error && /style|json/i.test(String(e.error.message || ""))){ clearTimeout(fallback); map.setStyle(STYLE_RASTER); } });
+map.on("style.load", () => {
+  styled = true; clearTimeout(fallback);
+  try{ map.setSky({ "sky-color": "#7fbfee", "horizon-color": "#e6eef3", "sky-horizon-blend": .6, "horizon-fog-blend": .8, "fog-color": "#dfe8ee", "fog-ground-blend": .85 }); }catch(e){}
+  if (!map.getLayer("gtv-man")) map.addLayer(layer);
+});
+function padding(){ map.setPadding({ top: Math.round(innerHeight * .3), bottom: 0, left: 0, right: 0 }); }
+padding(); addEventListener("resize", padding);
+
+/* ---------- personaggio (three.js nella mappa) ---------- */
+const scene = new THREE.Scene(), man = new THREE.Group(); scene.add(man);
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a4a40, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4); scene.add(sun);
+const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2; blob.position.y = .03; scene.add(blob);
+let model = null, rig = null, renderer = null;
+
+const layer = {
+  id: "gtv-man", type: "custom", renderingMode: "3d",
+  onAdd(m, gl){ renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); renderer.autoClear = false; renderer.outputColorSpace = THREE.SRGBColorSpace; },
+  render(gl, args){
+    if (!renderer) return;
+    const mm = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args;
+    const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();
+    const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+    cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    renderer.resetState(); renderer.render(scene, cam);
+  }
+};
+const cam = new THREE.Camera();
+
+// camminata e corsa disegnate sopra l'animazione di riposo del modello (che ha solo quella)
+function makeRig(model, clip){
+  const mixer = new THREE.AnimationMixer(model); if (clip) mixer.clipAction(clip).play();
+  const all = []; model.traverse(o => { if (o.isBone) all.push(o); });
+  const find = k => all.find(b => b.name.includes(k));
+  const J = {};
+  for (const s of ["L", "R"]) for (const [n, k] of [["thigh", "_Thigh_"], ["calf", "_Calf_"], ["foot", "_Foot_"], ["arm", "_Upperarm_"], ["fore", "_Forearm_"]]) J[s + n] = find("CC_Base_" + s + k);
+  J.spine = find("CC_Base_Spine01_"); J.chest = find("CC_Base_Spine02_"); J.hip = find("CC_Base_Hip_"); J.head = find("CC_Base_Head_");
+  const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qm = new THREE.Quaternion(), ax = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  // ruota l'osso attorno a un asse del personaggio (X = di lato, Y = in alto, Z = avanti)
+  const rot = (b, axis, a) => { if (!b || !a) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(qp); model.getWorldQuaternion(qm);
+    qp.premultiply(qm.invert()); ax.copy(axis).applyQuaternion(qp.invert()); qa.setFromAxisAngle(ax, a); b.quaternion.premultiply(qa); };
+  const footY = () => { let m = Infinity; for (const b of [J.Lfoot, J.Rfoot]) if (b){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
+  const R = { ph: 0, w: 0, run: 0, lift: 0 };
+  mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
+  R.update = (dt, v, air) => {
+    mixer.update(dt);
+    R.w += ((v > .15 ? 1 : 0) - R.w) * Math.min(1, dt * 8);
+    R.run += (Math.min(1, Math.max(0, (v - 2.3) / 2.8)) - R.run) * Math.min(1, dt * 6);
+    R.ph += dt * Math.max(v, .8 * R.w) / (1.45 + 1.9 * R.run) * Math.PI * 2;
+    const w = R.w, r = R.run, s = Math.sin(R.ph), c = Math.cos(R.ph);
+    if (w > .01){
+      const A = (.42 + .3 * r) * w, K = (.55 + 1.05 * r) * w, Bm = (.32 + .55 * r) * w, tl = -A * s, tr = A * s;
+      rot(J.Lthigh, X, tl); rot(J.Rthigh, X, tr);
+      const kl = K * (.15 + Math.max(0, c) * (1 + .4 * r)), kr = K * (.15 + Math.max(0, -c) * (1 + .4 * r));
+      rot(J.Lcalf, X, kl); rot(J.Rcalf, X, kr);
+      rot(J.Lfoot, X, -.35 * kl - .5 * tl); rot(J.Rfoot, X, -.35 * kr - .5 * tr);
+      rot(J.Larm, X, Bm * s); rot(J.Rarm, X, -Bm * s); rot(J.Larm, Z, -.12 * w); rot(J.Rarm, Z, .12 * w);
+      rot(J.Lfore, X, -(.35 + 1.05 * r) * w); rot(J.Rfore, X, -(.35 + 1.05 * r) * w);
+      rot(J.hip, Y, .1 * s * w); rot(J.spine, X, (.05 + .2 * r) * w); rot(J.chest, Y, -.18 * s * w); rot(J.head, X, -(.03 + .12 * r) * w);
+    }
+    if (air){ rot(J.Lthigh, X, -.5); rot(J.Lcalf, X, .9); rot(J.Rcalf, X, .4); rot(J.Larm, Z, -.5); rot(J.Rarm, Z, .5); }
+    model.updateMatrixWorld(true);
+    R.lift = rest - footY();   // i piedi restano appoggiati a terra
+  };
+  return R;
+}
+
+const bar = $("#bar i");
+new GLTFLoader().load("gtvenice/avatar.glb?v=1", g => {
+  model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
+  man.add(model); rig = makeRig(model, g.animations[0]);
+  bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
+  $("#go").style.display = "block";
+}, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
+() => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
+
+let playing = false;
+$("#go").onclick = () => { $("#load").style.display = "none"; playing = true; hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, a destra per girare la visuale" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); };
+
+/* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
+const GMT_Z = 14, GMT_S = 1536, GMT = new Map();
+const gmM = lat => ({ y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
+const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
+function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
+function bits(p){ const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
+  return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
+// 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
+function walkable(p){ const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
+function tilesBuild(){
+  const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
+  add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
+  const want = new Set([...need].filter(k => !GMT.has(k))); if (!want.size || !map.getSource("openmaptiles")) return;
+  const T = new Map(), get = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y;
+    if (z !== GMT_Z || x === undefined) return null; const k = x + "/" + y; if (!want.has(k)) return null; let t = T.get(k); if (!t){ t = { x, y, w: [], b: [], l: [] }; T.set(k, t); } return t; };
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const t = get(f); if (t) t.w.push(f.geometry); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }).forEach(f => { const t = get(f); if (t) t.b.push(f.geometry); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; if (bn !== "bridge" && bn !== "tunnel") return; const t = get(f); if (t) t.l.push([f.geometry, bn]); }); }catch(e){}
+  T.forEach((t, k) => {
+    if (!t.w.length && !t.b.length) return;
+    const c = document.createElement("canvas"); c.width = c.height = GMT_S; const g = c.getContext("2d", { willReadFrequently: true }), n = 1 << GMT_Z;
+    const px = lng => ((lng + 180) / 360 * n - t.x) * GMT_S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - t.y) * GMT_S; };
+    const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+      P.forEach(rings => { g.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la)))); g.fill("evenodd"); }); }); };
+    g.globalCompositeOperation = "lighter"; fill(t.w, "#ff0000"); fill(t.b, "#00ff00");
+    g.strokeStyle = "#0000ff"; g.lineCap = "round";
+    t.l.forEach(([geo, bn]) => { g.lineWidth = bn === "bridge" ? 3 : 2; const L = geo.type === "LineString" ? [geo.coordinates] : geo.type === "MultiLineString" ? geo.coordinates : [];
+      L.forEach(l => { g.beginPath(); l.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
+    const D = g.getImageData(0, 0, GMT_S, GMT_S).data, m = new Uint8Array(GMT_S * GMT_S);
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
+    GMT.set(k, m); c.width = c.height = 1;
+  });
+  if (GMT.size > 9){ const me = tileOf(S.lat, S.lng); [...GMT.keys()].map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
+    .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - 9).forEach(([k]) => GMT.delete(k)); }
+}
+setInterval(() => { if (styled) tilesBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); } }, 700);
+function unstick(){ for (let r = 1.5; r <= 80; r += 1.5) for (let a = 0; a < 360; a += Math.max(10, 90 / r)){ const q = gmOff(S, a, r); if (bits(q) !== null && walkable(q)){ S.lat = q.lat; S.lng = q.lng; return; } } }
+
+/* ---------- comandi ---------- */
+const pad = $("#pad"), stick = $("#stick"), knob = $("#stick i");
+const T = { move: null, look: null, pinch: null };
+const P = new Map();
+pad.addEventListener("pointerdown", e => {
+  pad.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (e.pointerType !== "mouse" && e.clientX < innerWidth * .45 && !T.move){ T.move = { id: e.pointerId, x: e.clientX, y: e.clientY }; stick.style.left = e.clientX + "px"; stick.style.top = e.clientY + "px"; stick.style.display = "block"; knob.style.transform = ""; }
+  else if (!T.look) T.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+pad.addEventListener("pointermove", e => {
+  const p = P.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY;
+  if (T.move && T.move.id === e.pointerId){
+    let dx = e.clientX - T.move.x, dy = e.clientY - T.move.y; const d = Math.hypot(dx, dy), R = 56;
+    if (d > R){ dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`; S.jx = dx / R; S.jy = -dy / R;
+  } else if (T.look && T.look.id === e.pointerId){
+    const k = e.pointerType === "mouse" ? .22 : .32;
+    S.yaw = (S.yaw + (e.clientX - T.look.x) * k + 360) % 360;
+    S.pitch = Math.max(52, Math.min(82, S.pitch - (e.clientY - T.look.y) * .12));
+    T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
+  }
+});
+const up = e => { P.delete(e.pointerId);
+  if (T.move && T.move.id === e.pointerId){ T.move = null; S.jx = S.jy = 0; stick.style.display = "none"; }
+  if (T.look && T.look.id === e.pointerId) T.look = null; };
+pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+pad.addEventListener("wheel", e => { e.preventDefault(); S.zoom = Math.max(20.5, Math.min(23.4, S.zoom - e.deltaY * .002)); }, { passive: false });
+pad.addEventListener("contextmenu", e => e.preventDefault());
+
+const bRun = $("#bRun");
+const runOn = on => { S.runBtn = on; bRun.classList.toggle("on", on); };
+bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerCapture(e.pointerId); runOn(true); });
+["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
+const jump = () => { if (S.y <= 0.001 && playing){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
+$("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
+$("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view", S.view); });
+$("#bInfo").addEventListener("click", () => { $("#info").style.display = "flex"; });
+$("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
+
+const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
+addEventListener("keydown", e => { if (KEYMAP[e.code]){ S.keys[KEYMAP[e.code]] = 1; e.preventDefault(); }
+  if (e.key === "Shift") S.keys.run = 1; if (e.code === "Space"){ jump(); e.preventDefault(); }
+  if (e.code === "KeyQ") S.yaw = (S.yaw - 6 + 360) % 360; if (e.code === "KeyE") S.yaw = (S.yaw + 6) % 360;
+  if (e.code === "KeyC") $("#cam").click(); });
+addEventListener("keyup", e => { if (KEYMAP[e.code]) S.keys[KEYMAP[e.code]] = 0; if (e.key === "Shift") S.keys.run = 0; });
+addEventListener("blur", () => { S.keys = {}; S.jx = S.jy = 0; runOn(false); });
+
+let hintT = 0;
+function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => h.style.opacity = 0, ms || 2500); }
+
+/* ---------- gioco ---------- */
+const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+let last = performance.now(), saveT = 0, bumpT = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!model) return;
+  // ingresso: levetta o tasti, relativo alla visuale
+  let ix = S.jx, iy = S.jy;
+  if (S.keys.f || S.keys.b || S.keys.l || S.keys.r){ ix = (S.keys.r ? 1 : 0) - (S.keys.l ? 1 : 0); iy = (S.keys.f ? 1 : 0) - (S.keys.b ? 1 : 0); const d = Math.hypot(ix, iy) || 1; ix /= d; iy /= d; }
+  const mag = playing ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
+  const want = mag < .12 ? 0 : (running ? RUN : WALK * Math.max(.45, mag));
+  S.v += (want - S.v) * Math.min(1, dt * (want > S.v ? 5 : 8));
+  if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360; S.hdg = (S.hdg + angDiff(S.hdg, dir) * Math.min(1, dt * 10) + 360) % 360; }
+  if (S.v > .05){
+    const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .35);
+    if (walkable(nx) && walkable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
+    else {   // scivola lungo il muro o la riva
+      let ok = false;
+      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (walkable(q) && walkable(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
+      if (!ok){ S.v *= .3; if (now - bumpT > 2500){ bumpT = now; const b = bits(nx); hint(b !== null && (b & 1) ? "Qui c'è l'acqua: cerca un ponte" : "Di qua non si passa"); } }
+    }
+    // la telecamera torna piano alle spalle quando corri e non la tocchi
+    if (now - S.camT > 1400 && mag >= .12 && Math.abs(ix) < .5) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * .9) + 360) % 360;
+  }
+  // salto
+  if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0) S.vy = 0; }
+  // personaggio
+  man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
+  rig.update(dt, S.y > 0 ? 0 : S.v, S.y > .05);
+  model.position.y = S.y + rig.lift;
+  blob.scale.setScalar(Math.max(.5, 1 - S.y * .3));
+  // telecamera
+  map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom });
+  map.triggerRepaint();
+  // indicatori
+  const kmh = Math.round(S.v * 3.6);
+  if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
+  if (now - saveT > 2000){ saveT = now; store.set("ln_gtv_pos", { lat: S.lat, lng: S.lng, hdg: Math.round(S.hdg) }); }
+}
+requestAnimationFrame(frame);
+window.GTV = { S, map, walkable, bits };   // per le prove
