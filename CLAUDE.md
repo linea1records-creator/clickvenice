@@ -86,3 +86,7 @@
 ## Velocità della mappa e dei 3D
 - Piante dei 3D salvate sul telefono (`sal3dSave`/`sal3dLoad`, localStorage `ln_3d_<zona>`, versione `SAL3D_V`, valide 45 giorni): dalla seconda volta ogni zona si costruisce subito da zoom 13,8 senza aspettare le tessere z14. Se cambia il formato dei pezzi, alzare `SAL3D_V`.
 - Pacchetto iniziale: 4 s dopo la prima apertura, anche senza Wi-Fi (non con risparmio dati), il service worker scarica una volta sola `STARTER` (centro storico z10-14, pochi MB; `ln_offstart`). La mappa completa della laguna resta automatica solo col Wi-Fi, una volta al mese (`AREE`, `ln_offmap`).
+
+## Altre zone in 3D (`ZONE_DEFS`, `zoneBuild` in app.js)
+- Piazzale Roma (`pzroma`, edifici > 1800 m² come autorimessa), Campo San Polo (`sanpolo`), Campo Santa Margherita (`smarg`, Carmini come chiesa), Erbaria e Pescheria (`mercato`: loggia neogotica e Fabbriche Nuove con portici), Stadio Penzo (`penzo`).
+- Ogni pezzo col baricentro nella zona si nasconde e si rifà: campanili (pezzi ≥ 25 m e < 130 m²) → `genCampanile`; facciate per vicinanza ai punti `anch` (chiesa, loggia, procN), altrimenti palazzo veneziano con intonaco a colori diversi (`M.palazzi`, scelto dalla posizione). Stadio: campo dallo strato landuse/landcover (classe pitch, `z.landuse` in `SAL_SITES`, salvato in `L`), `genPitch` con linee, porte e 4 tralicci; gli edifici entro ~45 m dal campo diventano tribune arancio-verde-nere.

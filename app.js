@@ -16420,11 +16420,144 @@ function brBuild(k, T, pieces, lines){
   return { group: G, hide: [], shapes: [[q(-a, -s), q(a, -s), q(a, s), q(-a, s), q(-a, -s)]] };
 }
 
+/* ---------- Altre zone in 3D (Piazzale Roma, Campo San Polo, Campo Santa Margherita, Erbaria e Pescheria, Stadio Penzo) ----------
+   Costruttore unico (`zoneBuild`): ogni pezzo OSM col baricentro nella zona si nasconde e si rifà con la facciata giusta
+   (vicinanza ai punti della zona, edifici grandi → stile "grande", altrimenti palazzo veneziano con intonaco di colori diversi);
+   i campanili (pezzi alti e stretti) diventano campanili veri; allo stadio si disegna il campo (strato landuse, classe pitch)
+   con le porte e i tralicci delle luci. */
+const ZONE_DEFS = {
+  pzroma:   { lat: 45.43820, lng: 12.31800, dx: 0.0040, dy: 0.0022, big: "garage", bigA: 1800, anch: [] },
+  sanpolo:  { lat: 45.43735, lng: 12.32930, dx: 0.0011, dy: 0.0008, anch: [["chiesa", 45.43722, 12.32995, 22]] },
+  smarg:    { lat: 45.43380, lng: 12.32370, dx: 0.0011, dy: 0.0010, anch: [["chiesa", 45.43345, 12.32225, 26]] },
+  mercato:  { lat: 45.43905, lng: 12.33430, dx: 0.0010, dy: 0.0007, anch: [["loggia", 45.43952, 12.33378, 20], ["procN", 45.43885, 12.33455, 38]] },
+  penzo:    { lat: 45.42770, lng: 12.36360, dx: 0.0013, dy: 0.0010, stadium: true, anch: [] },
+};
+const zoneBox = k => { const d = ZONE_DEFS[k]; return [d.lng - d.dx, d.lat - d.dy, d.lng + d.dx, d.lat + d.dy]; };
+function zoneTex(T, kind){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256; const x = c.getContext("2d"), DARK = "#2a2f33";
+  const arch = (cx, top, w, bottom, pointed) => { x.beginPath(); x.moveTo(cx - w / 2, bottom); x.lineTo(cx - w / 2, top + w / 2);
+    if (pointed){ x.quadraticCurveTo(cx - w / 2, top, cx, top - w * 0.3); x.quadraticCurveTo(cx + w / 2, top, cx + w / 2, top + w / 2); } else x.arc(cx, top + w / 2, w / 2, Math.PI, 0);
+    x.lineTo(cx + w / 2, bottom); x.closePath(); x.fill(); };
+  let full = false;
+  if (kind === "intonaco"){
+    // un piano e una campata di palazzo veneziano: intonaco chiaro (il colore lo dà il materiale), finestra ad arco con la cornice in pietra
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, 256, 256); x.fillStyle = "rgba(0,0,0,.04)"; for (let i = 0; i < 90; i++) x.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    x.fillStyle = "#f4f1ea"; x.fillRect(0, 238, 256, 18);
+    x.fillStyle = "#faf8f3"; arch(128, 50, 96, 214, true);
+    x.fillStyle = DARK; arch(128, 62, 76, 206, true);
+    x.fillStyle = "rgba(255,255,255,.5)"; x.fillRect(126, 70, 4, 136); x.fillRect(90, 140, 76, 4);
+    x.fillStyle = "#e9e3d6"; x.fillRect(80, 206, 96, 10);
+  } else if (kind === "chiesa"){
+    // facciata in mattoni con lesene in pietra e finestroni ad arco
+    full = true; x.fillStyle = "#b46a4e"; x.fillRect(0, 0, 256, 256);
+    x.strokeStyle = "rgba(80,30,20,.25)"; for (let y = 4; y < 256; y += 8){ x.beginPath(); x.moveTo(0, y); x.lineTo(256, y); x.stroke(); }
+    x.fillStyle = "#eee8dc"; x.fillRect(0, 0, 256, 14); x.fillRect(0, 0, 18, 256); x.fillRect(238, 0, 18, 256); x.fillRect(0, 236, 256, 20);
+    x.fillStyle = "#efe9de"; arch(128, 40, 92, 170, false); x.fillStyle = DARK; arch(128, 48, 76, 164, false);
+    x.fillStyle = "#e8e1d3"; x.beginPath(); x.arc(128, 206, 18, 0, Math.PI * 2); x.fill(); x.fillStyle = DARK; x.beginPath(); x.arc(128, 206, 12, 0, Math.PI * 2); x.fill();
+  } else if (kind === "loggia"){
+    // Pescheria: loggia neogotica aperta, archi acuti su colonne, fascia in alto
+    full = true; x.fillStyle = "#efe7d8"; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = "#b9704f"; x.fillRect(0, 0, 256, 40);
+    x.fillStyle = "#f6f1e8"; for (let k = 0; k < 8; k++) x.fillRect(k * 32 + 4, 8, 24, 24);
+    x.fillStyle = DARK; for (let k = 0; k < 2; k++) arch(64 + k * 128, 72, 104, 256, true);
+    x.fillStyle = "#e4dccb"; x.fillRect(0, 40, 256, 10); for (let k = 0; k <= 2; k++) x.fillRect(k * 128 - 7, 60, 14, 196);
+  } else if (kind === "garage"){
+    // autorimessa: fasce di cemento e piani aperti con i pilastri
+    x.fillStyle = "#c7c5bd"; x.fillRect(0, 0, 256, 256); x.fillStyle = "#1e2326"; x.fillRect(0, 120, 256, 116);
+    x.fillStyle = "#b5b2a9"; for (let k = 0; k < 256; k += 64) x.fillRect(k, 120, 12, 116);
+    x.fillStyle = "#d6d4cc"; x.fillRect(0, 236, 256, 20);
+  } else if (kind === "tribuna"){
+    // tribuna: gradoni con i seggiolini arancio, verdi e neri, tettoia in alto
+    full = true; x.fillStyle = "#9da3a6"; x.fillRect(0, 0, 256, 256); x.fillStyle = "#2b3134"; x.fillRect(0, 0, 256, 34);
+    const col = ["#f07c1a", "#1f8a4c", "#151515"]; for (let r = 0; r < 12; r++){ x.fillStyle = col[Math.floor(r / 4) % 3]; x.fillRect(0, 44 + r * 15, 256, 9); x.fillStyle = "#7d8386"; x.fillRect(0, 53 + r * 15, 256, 6); }
+    x.fillStyle = "#c9cdcf"; x.fillRect(0, 230, 256, 26);
+  }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return { t, full };
+}
+function zoneMats(T){
+  const M = smkMats(T), S = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o || {}));
+  const mk = (kind, o, color) => { const { t, full } = zoneTex(T, kind); const m = S(color || 0xffffff, { map: t }); m.userData = Object.assign({ full }, o || {}); return m; };
+  const into = zoneTex(T, "intonaco").t;
+  // intonaci veneziani: panna, rosa, salmone, ocra, cotto, bianco
+  M.palazzi = [0xf3dfc6, 0xecbfa6, 0xe6a98a, 0xe0c99a, 0xcf8467, 0xf2ebdf].map(c => { const m = S(c, { map: into }); m.userData = { fl: 3.6, bay: 3.6 }; return m; });
+  M.chiesa = mk("chiesa", { bay: 9 }); M.loggia = mk("loggia", { bay: 9, roof: M.lead }); M.garage = mk("garage", { fl: 3.2, bay: 8, roof: S(0x8f8f8a) });
+  M.tribuna = mk("tribuna", { bay: 6, roof: S(0x3a4044) });
+  M.erba = S(0x3f8f3a, { roughness: 1 }); M.bianco = S(0xffffff, { roughness: 0.6 });
+  return M;
+}
+// campanile veneziano generico: fusto in mattoni, cella campanaria con le bifore, cono (o piramide) in cima
+function genCampanile(T, M, h, s){
+  const G = new T.Group(), add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); G.add(m); return m; };
+  h = Math.max(20, Math.min(80, h)); s = Math.max(4, Math.min(10, s)); const hs = h * 0.7, hb = h * 0.13;
+  add(new T.BoxGeometry(s, hs, s), M.brick, 0, hs / 2, 0);
+  for (let f = 0; f < 4; f++){ const a = f * Math.PI / 2; for (const u of [-s * 0.3, s * 0.3]){ const m = add(new T.BoxGeometry(s * 0.08, hs * 0.9, 0.3), M.brick2, Math.sin(a) * (s / 2 + 0.1) + Math.cos(a) * u, hs * 0.48, Math.cos(a) * (s / 2 + 0.1) - Math.sin(a) * u); m.rotation.y = a; } }
+  add(new T.BoxGeometry(s + 0.3, 0.6, s + 0.3), M.stone2, 0, hs + 0.3, 0);
+  add(new T.BoxGeometry(s * 0.95, hb, s * 0.95), M.stone, 0, hs + 0.6 + hb / 2, 0);
+  for (let f = 0; f < 4; f++){ const a = f * Math.PI / 2; for (const u of [-s * 0.2, s * 0.2]){ const m = add(salArch(T, s * 0.28, hb * 0.75, 0.2), M.dark, Math.sin(a) * s * 0.48 + Math.cos(a) * u, hs + 0.6 + hb * 0.12, Math.cos(a) * s * 0.48 - Math.sin(a) * u); m.rotation.y = a; } }
+  add(new T.BoxGeometry(s + 0.3, 0.5, s + 0.3), M.stone2, 0, hs + 0.85 + hb, 0);
+  const top = hs + 1.1 + hb, ch = Math.max(2, h - top - 1.5);
+  const cone = add(new T.ConeGeometry(s * 0.45, ch, 8), M.brick2, 0, top + ch / 2, 0);
+  add(new T.SphereGeometry(0.3, 8, 6), M.gold, 0, top + ch + 0.3, 0); add(new T.BoxGeometry(0.1, 1.2, 0.1), M.gold, 0, top + ch + 1.0, 0);
+  return G;
+}
+// campo da calcio con strisce, linee, porte e quattro tralicci delle luci (asse lungo x, centro nell'origine)
+function genPitch(T, M, L, W){
+  const G = new T.Group(), c = document.createElement("canvas"); c.width = 512; c.height = 330; const x = c.getContext("2d");
+  for (let i = 0; i < 12; i++){ x.fillStyle = i % 2 ? "#3f9a3d" : "#4aa947"; x.fillRect(i * 512 / 12, 0, 512 / 12 + 1, 330); }
+  x.strokeStyle = "#fff"; x.lineWidth = 3; const m = 14; x.strokeRect(m, m, 512 - 2 * m, 330 - 2 * m);
+  x.beginPath(); x.moveTo(256, m); x.lineTo(256, 330 - m); x.stroke(); x.beginPath(); x.arc(256, 165, 40, 0, Math.PI * 2); x.stroke();
+  [[m, 1], [512 - m, -1]].forEach(([x0, s]) => { x.strokeRect(s > 0 ? x0 : x0 - 70, 165 - 95, 70, 190); x.strokeRect(s > 0 ? x0 : x0 - 24, 165 - 42, 24, 84); });
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  const f = new T.Mesh(new T.PlaneGeometry(L, W), new T.MeshStandardMaterial({ map: t, roughness: 1 })); f.rotation.x = -Math.PI / 2; f.position.y = 0.06; G.add(f);
+  const lm = L / 2 - L * m / 512;
+  [-1, 1].forEach(s => { const g = new T.Group(); g.position.set(s * lm, 0, 0); G.add(g);
+    [-3.66, 3.66].forEach(z => { const p = new T.Mesh(new T.BoxGeometry(0.15, 2.44, 0.15), M.bianco); p.position.set(0, 1.22, z); g.add(p); });
+    const b = new T.Mesh(new T.BoxGeometry(0.15, 0.15, 7.32), M.bianco); b.position.set(0, 2.44, 0); g.add(b); });
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => { const tw = new T.Group(); tw.position.set(i * (L / 2 + 10), 0, j * (W / 2 + 10)); G.add(tw);
+    const p = new T.Mesh(new T.CylinderGeometry(0.4, 0.7, 40, 8), M.steel); p.position.y = 20; tw.add(p);
+    const h = new T.Mesh(new T.BoxGeometry(5, 3, 0.6), M.steel); h.position.y = 40.5; h.lookAt(new T.Vector3(-i * 100, 30, -j * 100)); tw.add(h);
+    const lt = new T.Mesh(new T.BoxGeometry(4.6, 2.6, 0.1), new T.MeshStandardMaterial({ color: 0xffffee, emissive: 0xfff6c8, emissiveIntensity: 0.6 })); lt.position.y = 40.5; lt.lookAt(new T.Vector3(-i * 100, 30, -j * 100)); lt.translateZ(0.35); tw.add(lt); });
+  return G;
+}
+function zoneBuild(k, T, pieces, polys){
+  const def = ZONE_DEFS[k], O = SAL_O, M = zoneMats(T), G = new T.Group(), hide = [];
+  const B = zoneBox(k), [bx0, by0] = salEN(O, B[0], B[1]), [bx1, by1] = salEN(O, B[2], B[3]);
+  const P = pieces.map(p => ({ p, c: salCtrR(p.rings[0]), A: salAreaR(p.rings[0]) })).filter(q => q.c[0] > bx0 && q.c[0] < bx1 && q.c[1] > by0 && q.c[1] < by1);
+  const anch = def.anch.map(([s, la, lo, r]) => { const e = salEN(O, lo, la); return { s, x: e[0], y: e[1], r }; });
+  // stadio: il campo (pitch) più grande della zona, orientato con il suo asse lungo
+  let pitch = null;
+  if (def.stadium){
+    let best = null; (polys || []).forEach(r => { const A = salAreaR(r); if (A > 3000 && A < 15000 && (!best || A > best.A)) best = { r, A }; });
+    if (best){ const r = best.r, c = salCtrR(r); let xx = 0, yy = 0, xy = 0; r.forEach(v => { const dx = v[0] - c[0], dy = v[1] - c[1]; xx += dx * dx; yy += dy * dy; xy += dx * dy; });
+      const th = 0.5 * Math.atan2(2 * xy, xx - yy), ax = [Math.cos(th), Math.sin(th)], pr = [-ax[1], ax[0]]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      r.forEach(v => { const dx = v[0] - c[0], dy = v[1] - c[1], a = dx * ax[0] + dy * ax[1], b = dx * pr[0] + dy * pr[1]; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); });
+      pitch = { c: [c[0] + ax[0] * (a0 + a1) / 2 + pr[0] * (b0 + b1) / 2, c[1] + ax[1] * (a0 + a1) / 2 + pr[1] * (b0 + b1) / 2], L: Math.min(110, a1 - a0), W: Math.min(75, b1 - b0), th }; }
+    if (pitch){ const g = genPitch(T, M, pitch.L, pitch.W); g.position.set(pitch.c[0], 0, -pitch.c[1]); g.rotation.y = pitch.th; G.add(g); }
+  }
+  const onPitch = q => { if (!pitch) return false; const dx = q.c[0] - pitch.c[0], dy = q.c[1] - pitch.c[1], ca = Math.cos(pitch.th), sa = Math.sin(pitch.th);
+    return Math.abs(dx * ca + dy * sa) < pitch.L / 2 - 2 && Math.abs(-dx * sa + dy * ca) < pitch.W / 2 - 2; };
+  P.forEach(q => { if (onPitch(q)) return;   // sul campo non ci sono edifici
+    hide.push(salPole(q.p.rings));
+    // campanile: alto e stretto
+    if (q.p.rh >= 25 && q.A > 12 && q.A < 130){ const r = q.p.rings[0]; let Lm = 0, ang = 0; for (let i = 1; i < r.length; i++){ const dx = r[i][0] - r[i - 1][0], dy = r[i][1] - r[i - 1][1], l = Math.hypot(dx, dy); if (l > Lm){ Lm = l; ang = Math.atan2(dy, dx); } }
+      const cp = genCampanile(T, M, q.p.rh, Math.sqrt(q.A)); cp.position.set(q.c[0], 0, -q.c[1]); cp.rotation.y = ang; G.add(cp); return; }
+    let st = null, bd = 1; anch.forEach(a => { const d = Math.hypot(q.c[0] - a.x, q.c[1] - a.y) / a.r; if (d < bd){ bd = d; st = a.s; } });
+    if (!st && pitch && Math.hypot(q.c[0] - pitch.c[0], q.c[1] - pitch.c[1]) < Math.max(pitch.L, pitch.W) * 0.5 + 45) st = "tribuna";
+    if (!st && def.big && q.A > def.bigA && q.p.rh > 6 && q.p.rh < 35) st = def.big;
+    let mat = st ? M[st] : null;
+    if (!mat){ const h = Math.abs(Math.round(q.c[0] * 7 + q.c[1] * 13)) % M.palazzi.length; mat = M.palazzi[h]; }
+    const H = q.p.rh > 3 && q.p.rh < 45 ? q.p.rh : ({ chiesa: 18, loggia: 11, garage: 18, tribuna: 12, procN: 14 }[st] || 12);
+    salBlock(T, G, q.p.rings, H, "_z", Object.assign({}, M, { _z: mat })); });
+  SAL["dbg_" + k] = { pezzi: P.length, campo: !!pitch };
+  return { group: G, hide };
+}
+
 // zone con edifici rifatti in 3D: ognuna si costruisce una volta sola, quando è in vista e le tessere z14 sono arrivate
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
-].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })));   // ponti
+].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
+ .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })));   // altre zone
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
 const SAL3D_V = 1, SAL3D_TTL = 45 * 864e5;
 const sal3dKey = id => "ln_3d_" + id;
@@ -16471,6 +16604,12 @@ function salTryBuild(){
         ls.forEach(l => { if (l.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(l.map(q => salEN(O, q[0], q[1]))); }); });
       if (!lines.length && !pieces.length) return;
     } else if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
+    if (z.landuse){   // stadio: i campi (pitch) dagli strati landuse / landcover
+      lines = []; ["landuse", "landcover"].forEach(sl => { let UF = []; try{ UF = map.querySourceFeatures(src, { sourceLayer: sl }); }catch(e){}
+        UF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (!g || !/pitch|stadium/.test((pr.class || "") + " " + (pr.subclass || ""))) return;
+          const ps = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+          ps.forEach(pc => { const r0 = pc[0]; if (r0 && r0.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(r0.map(q => salEN(O, q[0], q[1]))); }); }); });
+    }
     let res; try{ res = z.build(SAL.T, pieces, lines); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
     salSiteDone(z, res, O); sal3dSave(z.id, pieces, lines);
     did = true; });
