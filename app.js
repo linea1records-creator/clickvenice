@@ -15868,7 +15868,7 @@ function mt3dLayer(){
    cupola piccola del presbiterio e due campanili) è costruita a parte e messa al centro della sua pianta vera.
    Gli edifici 3D della mappa di base in quella zona si nascondono (filtro "distance" sui punti interni). */
 var SAL = { T: null, loading: false, built: false, group: null, O: null, hide: null, tries: 0, at: 0 };
-const SAL_O = { lat: 45.43080, lng: 12.33485 };   // dove cercare la Salute (si corregge con la sua pianta vera)
+const SAL_O = { lat: 45.43080, lng: 12.33470 };   // dove cercare la Salute (si corregge con la sua pianta vera)
 const SAL_BOX = [12.3330, 45.4294, 12.3386, 45.4318];
 function salEN(O, lng, lat){ return [(lng - O.lng) * 111320 * Math.cos(O.lat * Math.PI / 180), (lat - O.lat) * 111320]; }
 function salLL(O, e, n){ return [O.lng + e / (111320 * Math.cos(O.lat * Math.PI / 180)), O.lat + n / 111320]; }
@@ -16047,13 +16047,24 @@ function salBuild(T, pieces){
   const nb1 = [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.414], [1, -1, 1.414]], nb2 = [[1, 0, 1], [0, 1, 1], [1, 1, 1.414], [-1, 1, 1.414]];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const k = j * N + i; if (!D[k]) continue; nb1.forEach(([di, dj, w]) => { const a = i + di, b = j + dj; D[k] = Math.min(D[k], a < 0 || b < 0 || a >= N ? w : D[b * N + a] + w); }); }
   for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--){ const k = j * N + i; if (!D[k]) continue; nb2.forEach(([di, dj, w]) => { const a = i + di, b = j + dj; D[k] = Math.min(D[k], a < 0 || b >= N || a >= N ? w : D[b * N + a] + w); }); }
-  let C = [0, 0], R = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const x = X0 + (i + 0.5) * S, y = X0 + (j + 0.5) * S; if (Math.hypot(x, y) > 55) continue; if (D[j * N + i] > R){ R = D[j * N + i]; C = [x, y]; } }
-  const ok = R >= 12 && R <= 30; if (!ok){ C = [0, 0]; R = 21; }
-  // abside: dove c'è più costruito oltre l'ottagono, verso sud (fra 140° e 220°)
-  let vx = 0, vy = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ if (!ins[j * N + i]) continue; const x = X0 + (i + 0.5) * S - C[0], y = X0 + (j + 0.5) * S - C[1], d = Math.hypot(x, y);
-    if (d < R * 1.15 || d > R * 2.3) continue; const b = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; if (b < 130 || b > 230) continue; vx += x / d; vy += y / d; }
-  let apse = vx || vy ? (Math.atan2(vx, vy) * 180 / Math.PI + 360) % 360 : 180; apse = Math.max(150, Math.min(210, apse));
+  // 1a) posto esatto: la cupola è il pezzo più alto della zona (OSM la disegna come parte a sé, alta ~60 m): il suo baricentro è il centro.
+  //     La cupola piccola del presbiterio è il pezzo alto e largo più vicino (18-55 m): da lì la direzione dell'abside.
+  const ctr = r => { let A = 0, x = 0, y = 0; for (let i = 1; i < r.length; i++){ const c = r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; A += c; x += (r[i - 1][0] + r[i][0]) * c; y += (r[i - 1][1] + r[i][1]) * c; }
+    if (Math.abs(A) < 1e-6) return [r[0][0], r[0][1]]; return [x / (3 * A), y / (3 * A)]; };
+  const area = r => { let A = 0; for (let i = 1; i < r.length; i++) A += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; return Math.abs(A / 2); };
+  let C = [0, 0], R = 0, apse = null, dome = null;
+  pieces.forEach(p => { const c = ctr(p.rings[0]); if (Math.hypot(c[0], c[1]) < 80 && p.rh >= 35 && area(p.rings[0]) > 150 && (!dome || p.rh > dome.rh)) dome = { rh: p.rh, c }; });
+  if (dome){ C = dome.c; const ci = Math.floor((C[0] - X0) / S), cj = Math.floor((C[1] - X0) / S); R = ci >= 0 && cj >= 0 && ci < N && cj < N ? D[cj * N + ci] : 0;
+    let pr = null; pieces.forEach(p => { const c = ctr(p.rings[0]), d = Math.hypot(c[0] - C[0], c[1] - C[1]); if (d > 18 && d < 55 && p.rh >= 18 && p.rh < dome.rh - 4 && area(p.rings[0]) > 80 && (!pr || p.rh > pr.rh)) pr = { rh: p.rh, c }; });
+    if (pr) apse = (Math.atan2(pr.c[0] - C[0], pr.c[1] - C[1]) * 180 / Math.PI + 360) % 360; }
+  else for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const x = X0 + (i + 0.5) * S, y = X0 + (j + 0.5) * S; if (Math.hypot(x, y) > 30) continue; if (D[j * N + i] > R){ R = D[j * N + i]; C = [x, y]; } }
+  const ok = R >= 12 && R <= 30; if (!ok){ R = 21; if (!dome) C = [0, 0]; }
+  if (apse === null){
+    // abside: dove c'è più costruito oltre l'ottagono, verso sud (fra 140° e 220°)
+    let vx = 0, vy = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ if (!ins[j * N + i]) continue; const x = X0 + (i + 0.5) * S - C[0], y = X0 + (j + 0.5) * S - C[1], d = Math.hypot(x, y);
+      if (d < R * 1.15 || d > R * 2.3) continue; const b = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; if (b < 130 || b > 230) continue; vx += x / d; vy += y / d; }
+    apse = vx || vy ? (Math.atan2(vx, vy) * 180 / Math.PI + 360) % 360 : 180; apse = Math.max(150, Math.min(210, apse)); }
+  SAL.dbg = { C, R, apse, dome: !!dome };
   const sal = salSalute(T, M), sc = ok ? Math.max(0.85, Math.min(1.2, R / 21)) : 1;
   sal.scale.setScalar(sc); sal.rotation.y = (180 - apse) * Math.PI / 180; sal.position.set(C[0], 0, -C[1]); G.add(sal);
   const ax = [Math.sin(apse * Math.PI / 180), Math.cos(apse * Math.PI / 180)];
@@ -16072,6 +16083,7 @@ function salBuild(T, pieces){
     let k = null;
     if (ns / n > 0.6) k = "salute";
     else if (M0[0] - C[0] > -R * 1.3 && M0[1] > -110 && M0[1] < 70) k = "punta";   // tutto quello a est del rio della Salute fino alla punta
+    else if (ns / n > 0.15) k = "via";   // tocca la chiesa: si toglie (mai due edifici uno dentro l'altro)
     if (k === "punta") p.rings[0].forEach(q => { if (!T0 || q[0] > T0[0]) T0 = q; });
     return { p, P, M0, k }; });
   cls.forEach(c => { if (!c.k) return; hide.push(c.P); if (c.k === "punta") tip.push(c); });
