@@ -16094,7 +16094,7 @@ function salTryBuild(){
     polys.forEach(pc => { const r0 = pc[0]; if (!r0 || !r0.some(q => q[0] > SAL_BOX[0] && q[0] < SAL_BOX[2] && q[1] > SAL_BOX[1] && q[1] < SAL_BOX[3])) return;
       const key = r0.map(q => q[0].toFixed(6) + "," + q[1].toFixed(6)).join(";"); if (seen.has(key)) return; seen.add(key);
       pieces.push({ rings: pc.map(r => r.map(q => salEN(O, q[0], q[1]))), rh: +((f.properties || {}).render_height) || 0 }); }); });
-  if (pieces.length < 3){ if (++SAL.tries > 40) SAL.built = "fail"; return; }
+  if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
   const T = SAL.T, res = salBuild(T, pieces);
   if (SAL.group){ SAL.scene.remove(SAL.group); }
   SAL.group = res.group; SAL.scene.add(res.group); SAL.built = true; SAL.O = O;
@@ -16134,7 +16134,9 @@ function salInit(){
   if (!map) return;
   const go = () => { try{ if (!map.getLayer("sal3d")) map.addLayer(salLayer()); }catch(e){} };
   if (SAL.T) go(); else if (!SAL.loading){ SAL.loading = true; mbThree().then(T => { SAL.T = T; go(); }).catch(() => { SAL.loading = false; }); }
-  if (!SAL.idleOn){ SAL.idleOn = true; map.on("idle", () => { try{ if (!SAL.built) salTryBuild(); }catch(e){} }); }
+  // la mappa dell'app non arriva quasi mai a "idle" (battelli, bussola e omino ridisegnano di continuo): si riprova a fine spostamento e ogni 1,5 s
+  if (!SAL.idleOn){ SAL.idleOn = true; const t = () => { try{ if (!SAL.built) salTryBuild(); }catch(e){} };
+    map.on("moveend", t); map.on("idle", t); setInterval(t, 1500); }
 }
 
 /* ---------- Tullio Abbate Ritmo Mare (la barca di tropss, foto dicembre 2026) e Mercury 90 2 tempi ---------- */
