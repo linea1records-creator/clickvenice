@@ -73,4 +73,4 @@
 
 ## Punta della Dogana in 3D (`SAL`, `salInit`, `salBuild` in app.js)
 - Livello three.js `sal3d` (aggiunto da `addLayers`). Le piante vere vengono dalla mappa di base (`querySourceFeatures`, strato `building`, con la zona in vista: si riprova a fine spostamento e ogni 1,5 s, perché la mappa dell'app non arriva quasi mai a `idle`): la Salute (`salSalute`) si mette al centro dell'ottagono trovato con la distanza dal bordo su griglia di 1 m, con l'abside verso il costruito a sud; Seminario e Dogana sono le piante vere alzate (`salBlock`, muri a finestre, cornicione, tetto in coppi); torre con la palla d'oro sulla punta (`salTower`).
-- Gli edifici 3D della mappa di base sostituiti si nascondono con un filtro `distance` sui loro punti interni (`salHideBase`). Si vede solo con il 3D acceso, fuori dal satellitare, da zoom 14,3.
+- Gli edifici 3D della mappa di base sostituiti si nascondono con un filtro `distance` sui loro punti interni (`salHideBase`). Si vede con il 3D acceso, fuori dal satellitare, da zoom 14,3, anche con «Acqua adesso» acceso (che spegne gli altri edifici 3D).

@@ -16082,8 +16082,8 @@ function salBuild(T, pieces){
 
 // ---- collegamento con la mappa ----
 function salBuildingLayers(){ return (BASE_LAYERS || []).filter(l => l.type === "fill-extrusion" && /building/i.test(l.id) && map.getLayer(l.id)); }
-function salVisible(){ if (!map || mapMode === "sat" || LY.d3 === false) return false;
-  const L = salBuildingLayers(); return L.some(l => map.getLayoutProperty(l.id, "visibility") !== "none"); }
+// si vede sempre con il 3D acceso e fuori dal satellitare, anche quando "Acqua adesso" spegne gli altri edifici 3D (è un monumento)
+function salVisible(){ return !!map && mapMode !== "sat" && LY.d3 !== false; }
 function salTryBuild(){
   if (!map || SAL.built || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14) return;
   const b = map.getBounds(); if (b.getEast() < SAL_BOX[0] || b.getWest() > SAL_BOX[2] || b.getNorth() < SAL_BOX[1] || b.getSouth() > SAL_BOX[3]) return;
