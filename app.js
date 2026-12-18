@@ -15915,14 +15915,15 @@ function salVoluteGeo(T){ const P = [];
   return new T.TubeGeometry(new T.CatmullRomCurve3(P.concat(top)), 80, 0.55, 8, false); }
 // un edificio della pianta vera: muri con le finestre, cornicione e tetto in coppi
 function salBlock(T, G, rings, H, kind, mats){
-  const pos = [], uv = [], idx = []; const fl = kind === "dogana" ? 4.6 : 3.6, bay = kind === "dogana" ? 4.2 : 3.4;
+  const pos = [], uv = [], idx = [], ud = (mats[kind] && mats[kind].userData) || {};
+  const fl = ud.fl || (kind === "dogana" ? 4.6 : 3.6), bay = ud.bay || (kind === "dogana" ? 4.2 : 3.4), vt = ud.full ? 1 : H / fl;   // full: una texture per tutta l'altezza
   rings.forEach((r, ri) => { let acc = 0;
     // senso dei muri: l'anello esterno antiorario, i cortili orari (così le facce guardano fuori)
     let A = 0; for (let i = 1; i < r.length; i++) A += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1];
     const rr = (ri === 0) === (A > 0) ? r : r.slice().reverse();
     for (let i = 1; i < rr.length; i++){ const a = rr[i - 1], b = rr[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
       const k = pos.length / 3; const u0 = acc / bay, u1 = (acc + L) / bay; acc += L;
-      pos.push(a[0], 0, -a[1], b[0], 0, -b[1], b[0], H, -b[1], a[0], H, -a[1]); uv.push(u0, 0, u1, 0, u1, H / fl, u0, H / fl);
+      pos.push(a[0], 0, -a[1], b[0], 0, -b[1], b[0], H, -b[1], a[0], H, -a[1]); uv.push(u0, 0, u1, 0, u1, vt, u0, vt);
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3); } });
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   G.add(new T.Mesh(g, mats[kind]));
@@ -15934,7 +15935,7 @@ function salBlock(T, G, rings, H, kind, mats){
   const cor = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 0.55, bevelEnabled: false }), mats.cornice);
   const f = 1 + 0.35 / rad; cor.geometry.translate(-cx, -cy, 0); cor.geometry.scale(f, f, 1); cor.geometry.translate(cx, cy, 0);
   cor.rotation.x = -Math.PI / 2; cor.position.y = H - 0.55; G.add(cor);
-  const roof = new T.Mesh(new T.ShapeGeometry(sh), mats.roof); roof.rotation.x = -Math.PI / 2; roof.position.y = H + 0.02; G.add(roof);
+  const roof = new T.Mesh(new T.ShapeGeometry(sh), ud.roof || mats.roof); roof.rotation.x = -Math.PI / 2; roof.position.y = H + 0.02; G.add(roof);
 }
 
 // Basilica di Santa Maria della Salute (misure in metri; ingresso verso -z = Canal Grande, abside verso +z)
@@ -16109,30 +16110,223 @@ function salBuild(T, pieces){
 function salBuildingLayers(){ return (BASE_LAYERS || []).filter(l => l.type === "fill-extrusion" && /building/i.test(l.id) && map.getLayer(l.id)); }
 // si vede sempre con il 3D acceso e fuori dal satellitare, anche quando "Acqua adesso" spegne gli altri edifici 3D (è un monumento)
 function salVisible(){ return !!map && mapMode !== "sat" && LY.d3 !== false; }
+/* ---------- Piazza San Marco in 3D: Campanile, Basilica (5 cupole), Torre dell'Orologio, Procuratie, Palazzo Ducale, Biblioteca ----------
+   Stessa tecnica della Punta della Dogana: piante vere della mappa (z14) alzate con la facciata di ogni edificio, modelli fatti a mano
+   per campanile, cupole e torre; gli edifici 3D della mappa nella zona si nascondono. */
+const SMK_BOX = [12.33680, 45.43280, 12.34120, 45.43500];
+// edifici riconosciuti per vicinanza (lat, lng, raggio in m) → facciata
+const SMK_ANCH = [
+  ["basilica", 45.43448, 12.33975, 48],
+  ["ducale", 45.43365, 12.34040, 55],
+  ["procV", 45.43463, 12.33880, 26], ["procV", 45.43463, 12.33810, 26], ["procV", 45.43463, 12.33745, 26],
+  ["procN", 45.43386, 12.33870, 24], ["procN", 45.43388, 12.33805, 24], ["procN", 45.43390, 12.33745, 24],
+  ["procN", 45.43428, 12.33712, 24],    // Ala Napoleonica
+  ["procN", 45.43345, 12.33920, 28],    // Biblioteca Marciana
+];
+const SMK_TORRE = [45.43472, 12.33902];
+function salCtrR(r){ let A = 0, x = 0, y = 0; for (let i = 1; i < r.length; i++){ const c = r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; A += c; x += (r[i - 1][0] + r[i][0]) * c; y += (r[i - 1][1] + r[i][1]) * c; }
+  if (Math.abs(A) < 1e-6) return [r[0][0], r[0][1]]; return [x / (3 * A), y / (3 * A)]; }
+function salAreaR(r){ let A = 0; for (let i = 1; i < r.length; i++) A += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; return Math.abs(A / 2); }
+
+// facciate a tutta altezza (la texture copre il muro dal suolo al cornicione; in alto nel disegno = in alto sul muro)
+function smkTex(T, kind){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256; const x = c.getContext("2d");
+  const arch = (cx, top, w, bottom, pointed) => { x.beginPath(); x.moveTo(cx - w / 2, bottom); x.lineTo(cx - w / 2, top + w / 2);
+    if (pointed){ x.quadraticCurveTo(cx - w / 2, top, cx, top - w * 0.25); x.quadraticCurveTo(cx + w / 2, top, cx + w / 2, top + w / 2); } else x.arc(cx, top + w / 2, w / 2, Math.PI, 0);
+    x.lineTo(cx + w / 2, bottom); x.closePath(); x.fill(); };
+  const DARK = "#2a2f33";
+  if (kind === "ducale"){
+    // merlatura bianca, muro a losanghe rosa e bianche con finestrone, loggia ad archi acuti, portico
+    x.fillStyle = "#ecc5b4"; x.fillRect(0, 0, 256, 150);
+    x.strokeStyle = "rgba(255,255,255,.55)"; x.lineWidth = 3;
+    for (let k = -256; k < 512; k += 22){ x.beginPath(); x.moveTo(k, 14); x.lineTo(k + 136, 150); x.stroke(); x.beginPath(); x.moveTo(k + 136, 14); x.lineTo(k, 150); x.stroke(); }
+    x.fillStyle = "#f4efe6"; x.fillRect(96, 48, 64, 84); x.fillStyle = DARK; arch(128, 56, 46, 126, true);
+    x.fillStyle = "#f4efe6"; x.fillRect(0, 0, 256, 14); for (let k = 0; k < 256; k += 32){ x.fillRect(k + 6, 0, 14, 4); }
+    x.fillStyle = "#f3eee4"; x.fillRect(0, 150, 256, 106);
+    x.fillStyle = DARK; for (let k = 0; k < 4; k++) arch(32 + k * 64, 166, 40, 204, true);
+    x.fillStyle = "#cfc6b6"; for (let k = 0; k < 4; k++){ x.beginPath(); x.arc(64 + k * 64, 162, 7, 0, Math.PI * 2); x.fill(); }
+    x.fillStyle = "#e2dacb"; x.fillRect(0, 204, 256, 4);
+    x.fillStyle = DARK; for (let k = 0; k < 2; k++) arch(64 + k * 128, 214, 84, 256, true);
+  } else if (kind === "procV"){
+    // Procuratie Vecchie: portico ad archi tondi, due piani con il doppio delle arcate, merli decorativi
+    x.fillStyle = "#f1ece2"; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = "#f8f5ef"; for (let k = 0; k < 256; k += 32) x.fillRect(k + 8, 0, 16, 10);
+    x.fillStyle = "#e3dccf"; x.fillRect(0, 12, 256, 6); x.fillRect(0, 92, 256, 6); x.fillRect(0, 168, 256, 6);
+    x.fillStyle = DARK; for (const top of [28, 104]) for (let k = 0; k < 4; k++) arch(32 + k * 64, top, 30, top + 56, false);
+    x.fillStyle = "#d9d1c2"; for (const top of [28, 104]) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 - 4, top + 6, 8, 54);
+    x.fillStyle = DARK; for (let k = 0; k < 2; k++) arch(64 + k * 128, 184, 92, 256, false);
+  } else if (kind === "procN"){
+    // Procuratie Nuove / Biblioteca: portico, due piani con colonne e timpanini, balaustra con statue
+    x.fillStyle = "#ebe4d5"; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = "#f6f2ea"; x.fillRect(0, 0, 256, 26); x.fillStyle = "#d6cdbb"; for (let k = 4; k < 256; k += 12) x.fillRect(k, 8, 5, 16);
+    x.fillStyle = "#cfc6b4"; for (let k = 0; k < 2; k++){ x.fillRect(k * 128 + 60, 0, 8, 10); }
+    x.fillStyle = "#ddd4c3"; x.fillRect(0, 26, 256, 8); x.fillRect(0, 102, 256, 8); x.fillRect(0, 178, 256, 8);
+    for (const top of [40, 116]) for (let k = 0; k < 2; k++){ const cx = 64 + k * 128;
+      x.fillStyle = "#f7f3ec"; x.beginPath(); x.moveTo(cx - 34, top + 8); x.lineTo(cx, top - 4); x.lineTo(cx + 34, top + 8); x.fill();
+      x.fillStyle = DARK; arch(cx, top + 10, 40, top + 56, false);
+      x.fillStyle = "#d8cfbe"; x.fillRect(cx - 62, top, 10, 60); x.fillRect(cx + 52, top, 10, 60); }
+    x.fillStyle = DARK; for (let k = 0; k < 2; k++) arch(64 + k * 128, 190, 84, 256, false);
+    x.fillStyle = "#d8cfbe"; for (let k = 0; k <= 2; k++) x.fillRect(k * 128 - 8, 186, 16, 70);
+  } else if (kind === "basilica"){
+    // Basilica: archi grandi con i mosaici d'oro nelle lunette, colonnine di marmo colorato, archi in alto con pinnacoli
+    x.fillStyle = "#e9dfcb"; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = "#c9b48c"; for (let i = 0; i < 160; i++) x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    x.fillStyle = "#d9c9a8"; x.beginPath(); x.moveTo(128, 0); x.lineTo(118, 30); x.lineTo(138, 30); x.fill();
+    x.fillStyle = "#3a3324"; arch(128, 22, 120, 118, false);
+    x.fillStyle = "#d8a93b"; x.beginPath(); x.arc(128, 82, 54, Math.PI, 0); x.fill();
+    x.fillStyle = "#e8ddc6"; x.fillRect(0, 118, 256, 10);
+    x.fillStyle = "#2a2520"; arch(128, 138, 150, 256, false);
+    x.fillStyle = "#d4a032"; x.beginPath(); x.arc(128, 213, 70, Math.PI, 0); x.fill();
+    x.fillStyle = "#2a2520"; x.fillRect(80, 200, 96, 56);
+    const col = ["#8c3b32", "#4f6b5a", "#7a6a5a", "#8c3b32"]; for (let k = 0; k < 4; k++){ x.fillStyle = col[k]; x.fillRect(22 + k * 6, 138, 4, 118); x.fillStyle = col[3 - k]; x.fillRect(212 + k * 6, 138, 4, 118); }
+  }
+  const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function smkMats(T){
+  const M = salMats(T), S = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o || {}));
+  const full = (kind, bay, roof) => { const m = S(0xffffff, { map: smkTex(T, kind) }); m.userData = { full: true, bay, roof }; return m; };
+  const lead = S(0x8b9196, { roughness: 0.6, metalness: 0.2 });
+  Object.assign(M, { ducale: full("ducale", 7.4, lead), procV: full("procV", 6.0), procN: full("procN", 7.2), basilica: full("basilica", 11, lead),
+    brick: S(0x9c4a35, { flatShading: true }), brick2: S(0xb25c45), verde: S(0x5e8f7c, { roughness: 0.5, metalness: 0.35, flatShading: true }),
+    blu: S(0x1f3d8a, { roughness: 0.5 }), domeLead: S(0x8e959a, { roughness: 0.55, metalness: 0.25 }) });
+  return M;
+}
+// Campanile di San Marco (lato s ≈ 12 m, alto 98,6 m con l'angelo)
+function smkCampanile(T, M, s){
+  const G = new T.Group(), add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); G.add(m); return m; };
+  const h = s / 2;
+  add(new T.BoxGeometry(s + 0.8, 1.6, s + 0.8), M.stone2, 0, 0.8, 0);
+  add(new T.BoxGeometry(s, 47, s), M.brick, 0, 1.6 + 23.5, 0);
+  // lesene: cinque per lato
+  for (let f = 0; f < 4; f++){ const a = f * Math.PI / 2; for (let k = 0; k < 5; k++){ const u = -h + s * (0.1 + k * 0.2);
+    const m = add(new T.BoxGeometry(s * 0.07, 43, 0.4), M.brick2, 0, 3 + 21.5, 0); m.position.set(Math.sin(a) * (h + 0.2) + Math.cos(a) * u, 24.5, Math.cos(a) * (h + 0.2) - Math.sin(a) * u); m.rotation.y = a; } }
+  // cella campanaria: pilastri d'angolo, quattro arcate per lato, balaustra
+  add(new T.BoxGeometry(s + 0.4, 1.0, s + 0.4), M.stone2, 0, 49.1, 0);
+  add(new T.BoxGeometry(s * 0.78, 7.4, s * 0.78), M.dark, 0, 53.3, 0);
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => add(new T.BoxGeometry(s * 0.16, 7.4, s * 0.16), M.stone, i * (h - s * 0.08), 53.3, j * (h - s * 0.08)));
+  for (let f = 0; f < 4; f++){ const a = f * Math.PI / 2; for (let k = 1; k <= 3; k++){ const u = -h + s * k / 4;
+    add(new T.CylinderGeometry(0.28, 0.32, 6.4, 8), M.stone2, Math.sin(a) * (h - 0.4) + Math.cos(a) * u, 52.8, Math.cos(a) * (h - 0.4) - Math.sin(a) * u); } }
+  add(new T.BoxGeometry(s + 0.2, 1.2, s + 0.2), M.stone2, 0, 57.6, 0);
+  // dado con i rilievi (leoni e Giustizia), cornicione, cuspide verde e angelo d'oro
+  add(new T.BoxGeometry(s * 0.96, 7.6, s * 0.96), M.stone, 0, 62.0, 0);
+  for (let f = 0; f < 4; f++){ const a = f * Math.PI / 2; const m = add(new T.BoxGeometry(s * 0.5, 4.2, 0.3), M.cornice, Math.sin(a) * s * 0.49, 62, Math.cos(a) * s * 0.49); m.rotation.y = a; }
+  add(new T.BoxGeometry(s + 0.5, 0.8, s + 0.5), M.stone2, 0, 66.2, 0);
+  const sp = add(new T.ConeGeometry(s * 0.47 * Math.SQRT2, 30, 4), M.verde, 0, 66.6 + 15, 0); sp.rotation.y = Math.PI / 4;
+  add(new T.CylinderGeometry(0.35, 0.5, 1.6, 8), M.gold, 0, 97.3, 0); add(new T.SphereGeometry(0.3, 8, 6), M.gold, 0, 98.3, 0);
+  const w = add(new T.BoxGeometry(2.2, 0.9, 0.08), M.gold, 0, 97.6, -0.25); w.rotation.z = 0.12;
+  return G;
+}
+// cupola della Basilica: tamburo, calotta alta in piombo, lanternino a cipolla con la croce d'oro
+function smkDome(T, M, r, base){
+  const G = new T.Group(), add = (geo, mat, y) => { const m = new T.Mesh(geo, mat); m.position.y = y; G.add(m); return m; };
+  add(new T.CylinderGeometry(r * 1.02, r * 1.05, 3, 32), M.stone, base + 1.5);
+  const d = add(new T.SphereGeometry(r, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.domeLead, base + 3); d.scale.y = 1.35;
+  const top = base + 3 + r * 1.35;
+  add(new T.CylinderGeometry(r * 0.16, r * 0.2, 2.2, 10), M.domeLead, top + 0.9);
+  const o = add(new T.SphereGeometry(r * 0.24, 14, 10), M.domeLead, top + 2.4); o.scale.y = 1.5;
+  add(new T.BoxGeometry(0.16, 2.0, 0.16), M.gold, top + 4.4); add(new T.BoxGeometry(1.0, 0.16, 0.16), M.gold, top + 4.8);
+  return G;
+}
+// Torre dell'Orologio: arco di passaggio, quadrante blu e oro, Madonna, leone su fondo stellato, i Mori e la campana (fronte verso +z)
+function smkTorre(T, M, w, d){
+  const G = new T.Group(), add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); G.add(m); return m; };
+  w = Math.max(7, Math.min(12, w || 8.5)); d = Math.max(6, Math.min(14, d || 9)); const z = d / 2 + 0.05;
+  add(new T.BoxGeometry(w, 24, d), M.stone, 0, 12, 0);
+  add(salArch(T, 3.8, 7.4, 0.3), M.dark, 0, 0, z - 0.25);
+  const face = add(new T.CircleGeometry(3.0, 40), M.blu, 0, 11.6, z + 0.02);
+  const ring = add(new T.TorusGeometry(3.05, 0.2, 8, 40), M.gold, 0, 11.6, z + 0.05);
+  add(new T.CircleGeometry(0.7, 20), M.gold, 0, 11.6, z + 0.06); const hand = add(new T.BoxGeometry(0.18, 2.4, 0.05), M.gold, 0.5, 12.4, z + 0.08); hand.rotation.z = -0.6;
+  add(new T.BoxGeometry(w * 0.8, 0.5, 0.6), M.stone2, 0, 15.0, z + 0.2);
+  add(new T.BoxGeometry(1.8, 2.4, 0.2), M.gold, 0, 16.8, z + 0.05);
+  add(new T.BoxGeometry(w * 0.66, 3.2, 0.15), M.blu, 0, 20.2, z + 0.03); add(new T.BoxGeometry(2.8, 1.4, 0.2), M.gold, 0, 20.1, z + 0.1);
+  add(new T.BoxGeometry(w + 0.4, 0.6, d + 0.4), M.stone2, 0, 24.3, 0);
+  [-1, 1].forEach(s => { add(new T.CylinderGeometry(0.1, 0.1, 3.2, 6), M.bronze, s * 1.4, 26.2, 0); });
+  add(new T.BoxGeometry(3.0, 0.15, 0.15), M.bronze, 0, 27.8, 0);
+  const bell = add(new T.SphereGeometry(1.3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.bronze, 0, 26.4, 0); bell.scale.y = 1.1;
+  [-1, 1].forEach(s => { add(new T.CylinderGeometry(0.32, 0.42, 2.2, 8), M.bronze, s * 2.4, 25.7, 0); add(new T.SphereGeometry(0.3, 8, 6), M.bronze, s * 2.4, 27.1, 0); });
+  return G;
+}
+function smkBuild(T, pieces){
+  const M = smkMats(T), G = new T.Group(), O = SAL_O, hide = [];
+  const B = SMK_BOX, [bx0, by0] = salEN(O, B[0], B[1]), [bx1, by1] = salEN(O, B[2], B[3]);
+  const P = pieces.map(p => { const c = salCtrR(p.rings[0]); return { p, c, A: salAreaR(p.rings[0]) }; })
+    .filter(q => q.c[0] > bx0 && q.c[0] < bx1 && q.c[1] > by0 && q.c[1] < by1);
+  // campanile: il pezzo più alto (OSM ~98 m)
+  let cam = null; P.forEach(q => { if (q.p.rh >= 60 && q.A > 40 && q.A < 400 && (!cam || q.p.rh > cam.p.rh)) cam = q; });
+  if (cam){ const r = cam.p.rings[0]; let L = 0, ang = 0; for (let i = 1; i < r.length; i++){ const dx = r[i][0] - r[i - 1][0], dy = r[i][1] - r[i - 1][1], l = Math.hypot(dx, dy); if (l > L){ L = l; ang = Math.atan2(dy, dx); } }
+    const s = Math.max(10, Math.min(14, Math.sqrt(cam.A))), C = smkCampanile(T, M, s); C.position.set(cam.c[0], 0, -cam.c[1]); C.rotation.y = ang; G.add(C); }
+  // Torre dell'Orologio: il pezzo alto più vicino al punto noto, con il fronte verso la piazza (verso il campanile)
+  const tp = salEN(O, SMK_TORRE[1], SMK_TORRE[0]); let tor = null;
+  P.forEach(q => { if (q === cam) return; const d = Math.hypot(q.c[0] - tp[0], q.c[1] - tp[1]); if (d < 25 && q.p.rh >= 18 && q.A < 400 && (!tor || q.p.rh > tor.p.rh)) tor = q; });
+  if (tor){ const r = tor.p.rings[0], to = cam ? [cam.c[0] - tor.c[0], cam.c[1] - tor.c[1]] : [0, -1]; let best = -2, nb = 180, w = 8.5;
+    let A2 = 0; for (let i = 1; i < r.length; i++) A2 += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; const ccw = A2 > 0;
+    for (let i = 1; i < r.length; i++){ const dx = r[i][0] - r[i - 1][0], dy = r[i][1] - r[i - 1][1], l = Math.hypot(dx, dy); if (l < 3) continue;
+      const nx = ccw ? dy / l : -dy / l, ny = ccw ? -dx / l : dx / l, tl = Math.hypot(to[0], to[1]) || 1, dot = (nx * to[0] + ny * to[1]) / tl;
+      if (dot > best){ best = dot; nb = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360; w = l; } }
+    const tw = smkTorre(T, M, w, Math.max(6, tor.A / w)); tw.position.set(tor.c[0], 0, -tor.c[1]); tw.rotation.y = (180 - nb) * Math.PI / 180; G.add(tw); }
+  // gli altri: facciata secondo l'edificio più vicino
+  const anch = SMK_ANCH.map(([k, la, lo, r]) => { const e = salEN(O, lo, la); return { k, x: e[0], y: e[1], r }; });
+  const bas = [];
+  P.forEach(q => { hide.push(salPole(q.p.rings)); if (q === cam || q === tor) return;
+    if (cam && Math.hypot(q.c[0] - cam.c[0], q.c[1] - cam.c[1]) < 9) return;   // pezzi del campanile
+    let k = "seminario", bd = 1; anch.forEach(a => { const d = Math.hypot(q.c[0] - a.x, q.c[1] - a.y) / a.r; if (d < bd){ bd = d; k = a.k; } });
+    if (k === "basilica"){ bas.push(q); return; }
+    const def = { ducale: 25, procV: 17, procN: 20, seminario: 15 }[k];
+    const H = q.p.rh > 4 && q.p.rh < 45 ? q.p.rh : def; salBlock(T, G, q.p.rings, H, k, M); });
+  // Basilica: corpo con le arcate e i mosaici, e cinque cupole (dove OSM ha le parti alte e tonde, altrimenti a croce greca)
+  const isDome = q => { const r = q.p.rings[0]; let mx = 0; r.forEach(v => mx = Math.max(mx, Math.hypot(v[0] - q.c[0], v[1] - q.c[1]))); return q.p.rh >= 26 && q.A > 50 && q.A < 700 && q.A / (Math.PI * mx * mx) > 0.5; };
+  const domes = bas.filter(isDome).sort((a, b) => b.A - a.A).slice(0, 5);
+  bas.forEach(q => { if (domes.length >= 3 && domes.includes(q)) return; salBlock(T, G, q.p.rings, Math.min(q.p.rh > 4 ? q.p.rh : 22, 24), "basilica", M); });
+  if (domes.length >= 3) domes.forEach(q => { const r = Math.max(4.5, Math.min(8, Math.sqrt(q.A / Math.PI))), base = q.p.rmin > 15 && q.p.rmin < 32 ? q.p.rmin : 27;
+    const D = smkDome(T, M, r, base); D.position.set(q.c[0], 0, -q.c[1]); G.add(D); });
+  else if (bas.length){
+    // croce greca: baricentro e asse lungo (verso est) della pianta
+    let sx = 0, sy = 0, sa = 0; bas.forEach(q => { sx += q.c[0] * q.A; sy += q.c[1] * q.A; sa += q.A; }); const cx = sx / sa, cy = sy / sa;
+    let xx = 0, yy = 0, xy = 0; bas.forEach(q => q.p.rings[0].forEach(v => { const dx = v[0] - cx, dy = v[1] - cy; xx += dx * dx; yy += dy * dy; xy += dx * dy; }));
+    let th = 0.5 * Math.atan2(2 * xy, xx - yy); let ax = [Math.cos(th), Math.sin(th)]; if (ax[0] < 0) ax = [-ax[0], -ax[1]];
+    if (Math.abs(ax[1]) > 0.5) ax = [1, 0];   // la Basilica è orientata est-ovest
+    const pr = [-ax[1], ax[0]], at = (a, s) => [cx + ax[0] * a + pr[0] * s, cy + ax[1] * a + pr[1] * s];
+    [[at(2, 0), 7.2], [at(-22, 0), 6.4], [at(26, 0), 6.4], [at(2, 21), 6.2], [at(2, -21), 6.2]].forEach(([p, r]) => { const D = smkDome(T, M, r, 27); D.position.set(p[0], 0, -p[1]); G.add(D); });
+  }
+  SAL.dbgSmk = { campanile: !!cam, torre: !!tor, basilica: bas.length, cupole: domes.length, pezzi: P.length };
+  return { group: G, hide };
+}
+
+// zone con edifici rifatti in 3D: ognuna si costruisce una volta sola, quando è in vista e le tessere z14 sono arrivate
+const SAL_SITES = [
+  { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
+  { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
+];
 function salTryBuild(){
-  if (!map || SAL.built || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14) return;
-  const b = map.getBounds(); if (b.getEast() < SAL_BOX[0] || b.getWest() > SAL_BOX[2] || b.getNorth() < SAL_BOX[1] || b.getSouth() > SAL_BOX[3]) return;
+  if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14.6) return;
+  if (!SAL.site) SAL.site = {};
+  const b = map.getBounds(), todo = SAL_SITES.filter(z => !SAL.site[z.id] && !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3]));
+  if (!todo.length) return;
   const src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles";
   // solo con le tessere al massimo dettaglio (z14) già arrivate: quelle di z13 hanno edifici fusi in blocchi e senza altezze,
   // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
-  if (map.getZoom() < 14.6) return; try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
+  try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
   let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
-  const O = SAL_O, seen = new Set(), pieces = [];
-  F.forEach(f => { const g = f.geometry; if (!g) return; const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-    polys.forEach(pc => { const r0 = pc[0]; if (!r0 || !r0.some(q => q[0] > SAL_BOX[0] && q[0] < SAL_BOX[2] && q[1] > SAL_BOX[1] && q[1] < SAL_BOX[3])) return;
-      const key = r0.map(q => q[0].toFixed(6) + "," + q[1].toFixed(6)).join(";"); if (seen.has(key)) return; seen.add(key);
-      pieces.push({ rings: pc.map(r => r.map(q => salEN(O, q[0], q[1]))), rh: +((f.properties || {}).render_height) || 0 }); }); });
-  if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
-  const T = SAL.T, res = salBuild(T, pieces);
-  if (SAL.group){ SAL.scene.remove(SAL.group); }
-  SAL.group = res.group; SAL.scene.add(res.group); SAL.built = true; SAL.O = O;
-  SAL.hide = { type: "MultiPoint", coordinates: res.hide.map(p => salLL(O, p[0], p[1])) };
-  SAL.shapes = (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] }));
-  salHideBase(); map.triggerRepaint();
+  const O = SAL_O; SAL.O = O; let did = false;
+  todo.forEach(z => {
+    const seen = new Set(), pieces = [], B = z.box;
+    F.forEach(f => { const g = f.geometry; if (!g) return; const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+      polys.forEach(pc => { const r0 = pc[0]; if (!r0 || !r0.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) return;
+        const key = r0.map(q => q[0].toFixed(6) + "," + q[1].toFixed(6)).join(";"); if (seen.has(key)) return; seen.add(key);
+        const pr = f.properties || {};
+        pieces.push({ rings: pc.map(r => r.map(q => salEN(O, q[0], q[1]))), rh: +pr.render_height || 0, rmin: +pr.render_min_height || 0 }); }); });
+    if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
+    let res; try{ res = z.build(SAL.T, pieces); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
+    SAL.scene.add(res.group);
+    SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
+      shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
+    did = true; });
+  if (did){ SAL.any = true; SAL.built = SAL_SITES.every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
 }
 function salHideBase(){
-  if (!SAL.hide || !SAL.hide.coordinates.length) return;
-  const cond = ["all", ["!", ["<", ["distance", SAL.hide], 0.5]]].concat((SAL.shapes || []).map(g => ["!", ["<", ["distance", g], 0.5]]));
+  const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []));
+  if (!pts.length) return;
+  const cond = ["all", ["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]].concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]]));
   // i filtri vecchio stile (es. ["==", "$type", "Polygon"]) non si possono unire alle espressioni: in quel caso basta il nostro
   const legacy = f => Array.isArray(f) && (JSON.stringify(f).includes("$type") || (typeof f[1] === "string" && /^(==|!=|<|>|<=|>=|in|!in|has|!has)$/.test(f[0])) || (/^(all|any|none)$/.test(f[0]) && f.slice(1).some(legacy)));
   if (!SAL.f0) SAL.f0 = {};
@@ -16144,14 +16338,14 @@ function salHideBase(){
 function salLayer(){
   const T = SAL.T;
   return { id: "sal3d", type: "custom", renderingMode: "3d",
-    onAdd(m, gl){ SAL.cam = new T.Camera(); SAL.scene = new T.Scene(); SAL.group = null; SAL.built = false; SAL.tries = 0; SAL.f0 = null;
+    onAdd(m, gl){ SAL.cam = new T.Camera(); SAL.scene = new T.Scene(); SAL.site = {}; SAL.any = false; SAL.built = false; SAL.f0 = null;
       SAL.hemi = new T.HemisphereLight(0xffffff, 0x8a8070, 2.0); SAL.scene.add(SAL.hemi);
       SAL.sun = new T.DirectionalLight(0xfff4e0, 2.4); SAL.sun.position.set(-40, 80, 60); SAL.scene.add(SAL.sun);
       const s2 = new T.DirectionalLight(0xdfe8ff, 0.8); s2.position.set(50, 50, -40); SAL.scene.add(s2);
       SAL.r = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); SAL.r.autoClear = false; SAL.r.outputColorSpace = T.SRGBColorSpace;
       SAL.r.toneMapping = T.ACESFilmicToneMapping; setTimeout(salTryBuild, 300); },
     render(gl, matrix){
-      if (!SAL.group || map.getZoom() < 14.3 || !salVisible()) return;
+      if (!SAL.any || map.getZoom() < 14.3 || !salVisible()) return;
       SAL.r.toneMappingExposure = NIGHT ? 0.5 : 0.95;
       const mc = maplibregl.MercatorCoordinate.fromLngLat([SAL.O.lng, SAL.O.lat], 0), k = mc.meterInMercatorCoordinateUnits();
       const l = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(k, -k, k)).multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
