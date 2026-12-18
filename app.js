@@ -12690,12 +12690,21 @@ async function offStart(manuale){
   if (manuale) toast("Scarico la mappa di Venezia e della laguna sul telefono…");
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { const d = e.data || {};
+  if (d.t === "precache" && d.starter){ if (d.fine) store.set("ln_offstart", Date.now()); return; }
   if (d.t === "precache"){
     if (d.errore){ OFF.attivo = false; offPaint(); return; }
     OFF.fatte = d.fatte; OFF.tot = d.tot; if (d.fine){ OFF.attivo = false; store.set("ln_offmap", Date.now()); }
     offPaint(); const sb = $("#offBar"); if (sb) sb.style.width = (d.tot ? d.fatte / d.tot * 100 : 0) + "%";
     const st = $("#offTxt"); if (st) st.textContent = d.fine ? "Fatto ✓ La mappa di Venezia e della laguna è sul telefono." : `Scarico… ${d.fatte} di ${d.tot}`; }
   if (d.t === "svuotato"){ store.set("ln_offmap", 0); offPaint(); toast("Mappa e dati salvati cancellati"); } });
+// pacchetto iniziale (pochi MB, anche senza Wi-Fi, una volta sola): mappa del centro storico fino al dettaglio massimo,
+// dove ci sono i 3D, così la prima apertura dopo l'installazione è già veloce
+setTimeout(async () => { try{
+  if (store.get("ln_offstart", 0) || store.get("ln_offmap", 0) || !("serviceWorker" in navigator)) return;
+  const c = navigator.connection; if (c && c.saveData) return;
+  const reg = await navigator.serviceWorker.ready; if (!reg.active) return;
+  reg.active.postMessage({ t: "precache", style: STYLE_VECTOR, starter: true });
+}catch(e){} }, 4000);
 // in automatico solo col Wi-Fi (per non consumare i giga), una volta al mese
 setTimeout(() => { const c = navigator.connection, wifi = c && (c.type === "wifi" || c.type === "ethernet") && !c.saveData;
   try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
@@ -16416,18 +16425,38 @@ const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
 ].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })));   // ponti
+// piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
+const SAL3D_V = 1, SAL3D_TTL = 45 * 864e5;
+const sal3dKey = id => "ln_3d_" + id;
+function sal3dLoad(id){ try{ const d = JSON.parse(localStorage.getItem(sal3dKey(id)) || "null"); if (d && d.v === SAL3D_V && Date.now() - d.t < SAL3D_TTL) return d; }catch(e){} return null; }
+function sal3dSave(id, pieces, lines){ try{
+  const r = a => a.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+  localStorage.setItem(sal3dKey(id), JSON.stringify({ v: SAL3D_V, t: Date.now(), P: pieces.map(p => ({ r: p.rings.map(r), h: p.rh, m: p.rmin })), L: (lines || null) && lines.map(r) }));
+}catch(e){} }
+function salSiteDone(z, res, O){
+  SAL.scene.add(res.group);
+  SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
+    shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
+}
 function salTryBuild(){
-  if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14.6) return;
+  if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 13.8) return;
   if (!SAL.site) SAL.site = {};
   const b = map.getBounds(), todo = SAL_SITES.filter(z => !SAL.site[z.id] && !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3]));
   if (!todo.length) return;
+  // prima le zone già salvate sul telefono
+  const O0 = SAL_O; SAL.O = O0; let fast = false;
+  todo.forEach(z => { const d = sal3dLoad(z.id); if (!d) return;
+    try{ const res = z.build(SAL.T, d.P.map(p => ({ rings: p.r, rh: p.h || 0, rmin: p.m || 0 })), d.L || (z.lines ? [] : null)); salSiteDone(z, res, O0); fast = true; }
+    catch(e){ SAL.site[z.id] = { fail: true }; } });
+  if (fast){ SAL.any = true; SAL.built = SAL_SITES.every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
+  if (map.getZoom() < 14.6 || todo.every(z => SAL.site[z.id])) return;
   const src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles";
   // solo con le tessere al massimo dettaglio (z14) già arrivate: quelle di z13 hanno edifici fusi in blocchi e senza altezze,
   // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
   try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
   let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
   const O = SAL_O; SAL.O = O; let did = false;
-  todo.forEach(z => {
+  todo.forEach(z => { if (SAL.site[z.id]) return;
     const seen = new Set(), pieces = [], B = z.box;
     F.forEach(f => { const g = f.geometry; if (!g) return; const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
       polys.forEach(pc => { const r0 = pc[0]; if (!r0 || !r0.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) return;
@@ -16443,9 +16472,7 @@ function salTryBuild(){
       if (!lines.length && !pieces.length) return;
     } else if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
     let res; try{ res = z.build(SAL.T, pieces, lines); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
-    SAL.scene.add(res.group);
-    SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
-      shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
+    salSiteDone(z, res, O); sal3dSave(z.id, pieces, lines);
     did = true; });
   if (did){ SAL.any = true; SAL.built = SAL_SITES.every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
 }

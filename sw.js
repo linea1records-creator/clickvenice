@@ -3,7 +3,7 @@
 // - libreria della mappa e mappa di base (OpenFreeMap): dalla memoria, scaricate una volta sola
 // - dati lenti (canali, ponti, fondali, pontili, bricole, locali, negozi, civici): subito dalla memoria, aggiornati in sottofondo
 // - tutto il resto (tabelloni, marea, voli, posizioni, ordini): sempre dalla rete
-const C = "unclick-v387", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
+const C = "unclick-v388", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
 const SHELL = ["index.html", "servizi.html", "food.html", "barketplace.html", "manutenzione.html", "officina.js", "installa.html", "officina.webmanifest", "officina-192.png", "officina-512.png", "officina-apple.png", "app.js", "vendor/three.module.min.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json", "dati/velocita-laguna.png"];
 const KEEP = [C, LIB, MAP, DATA];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
@@ -55,10 +55,15 @@ const AREE = [
   { z: [14, 14], b: [12.15, 45.18, 12.62, 45.56] },
   { z: [15, 16], b: [12.28, 45.395, 12.45, 45.50] }  // centro storico, Giudecca, Lido nord, Murano, San Michele
 ];
+// pacchetto iniziale: solo il centro storico (dove ci sono i 3D), pochi MB
+const STARTER = [
+  { z: [10, 13], b: [12.29, 45.42, 12.37, 45.45] },
+  { z: [14, 14], b: [12.30, 45.425, 12.36, 45.448] }
+];
 let PRE = null;
 async function tell(msg){ (await self.clients.matchAll({ includeUncontrolled: true })).forEach(c => c.postMessage(msg)); }
-async function precacheMap(style){
-  if (PRE) return; PRE = { fatte: 0, tot: 0 };
+async function precacheMap(style, starter){
+  if (PRE) return; PRE = { fatte: 0, tot: 0 }; const tell2 = m => tell(starter ? Object.assign(m, { starter: true }) : m);
   try{
     const c = await caches.open(MAP), urls = new Set([style]);
     const st = await (await cacheFirst(MAP, new Request(style))).clone().json();
@@ -68,21 +73,21 @@ async function precacheMap(style){
     for (const s of Object.values(st.sources || {})) {
       let tiles = s.tiles; if (!tiles && s.url) { const tj = await (await cacheFirst(MAP, new Request(s.url))).clone().json(); tiles = tj.tiles; urls.add(s.url); }
       if (!tiles || !tiles[0]) continue; const t = tiles[0], maxz = s.maxzoom || 14;
-      AREE.forEach(a => { for (let z = a.z[0]; z <= Math.min(a.z[1], maxz); z++) {
+      (starter ? STARTER : AREE).forEach(a => { for (let z = a.z[0]; z <= Math.min(a.z[1], maxz); z++) {
         for (let x = lon2x(a.b[0], z); x <= lon2x(a.b[2], z); x++) for (let y = lat2y(a.b[3], z); y <= lat2y(a.b[1], z); y++) urls.add(t.replace("{z}", z).replace("{x}", x).replace("{y}", y)); } });
     }
     const L = [...urls]; PRE.tot = L.length; let i = 0, ultimo = 0;
     const lavora = async () => { while (i < L.length) { const u = L[i++];
       try { if (!(await c.match(u))) { const r = await fetch(u); if (r.ok) await c.put(u, r); } } catch (_) {}
-      PRE.fatte++; if (Date.now() - ultimo > 1500) { ultimo = Date.now(); tell({ t: "precache", fatte: PRE.fatte, tot: PRE.tot }); } } };
+      PRE.fatte++; if (Date.now() - ultimo > 1500) { ultimo = Date.now(); tell2({ t: "precache", fatte: PRE.fatte, tot: PRE.tot }); } } };
     await Promise.all(Array.from({ length: 6 }, lavora));
-    tell({ t: "precache", fatte: PRE.tot, tot: PRE.tot, fine: true });
-  } catch (err) { tell({ t: "precache", errore: String(err) }); }
+    tell2({ t: "precache", fatte: PRE.tot, tot: PRE.tot, fine: true });
+  } catch (err) { tell2({ t: "precache", errore: String(err) }); }
   PRE = null;
 }
 self.addEventListener("message", e => {
   const d = e.data || {};
-  if (d.t === "precache" && d.style) e.waitUntil(precacheMap(d.style));
+  if (d.t === "precache" && d.style) e.waitUntil(precacheMap(d.style, !!d.starter));
   if (d.t === "precache-data" && Array.isArray(d.urls)) e.waitUntil(caches.open(DATA).then(c => Promise.all(d.urls.map(u => c.match(u).then(h => h || fetch(u).then(r => r.ok && c.put(u, r))).catch(() => {})))));
   if (d.t === "svuota") e.waitUntil(Promise.all([LIB, MAP, DATA].map(n => caches.delete(n))).then(() => tell({ t: "svuotato" })));
 });

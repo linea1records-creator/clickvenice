@@ -82,3 +82,7 @@
 ## Ponti in 3D (`BR_DEFS`, `brBuild` in app.js; zone in `SAL_SITES` con `lines: true`)
 - Rialto (`brRialto`: arco in pietra, due file di botteghe con tetti di piombo, portico centrale col timpano), Accademia (`brAccademia`: arco in legno con travi e montanti), Costituzione/Calatrava (`brCalatrava`: archi rossi, gradini pietra/vetro, parapetti di vetro), Scalzi (`brScalzi`: arco in pietra d'Istria con balaustra).
 - Posizione: linee dello strato `transportation` con `brunnel = bridge` entro 45 m dal punto noto → asse principale, estremi e direzione (`brAxis`); se non le trova usa lunghezza e direzione di `BR_DEFS`. `SAL.dbg_<ponte>` dice se le ha trovate. Gli edifici della mappa che toccano la sagoma del ponte (42% della lunghezza per lato, 45% della larghezza) si nascondono (`shapes`).
+
+## Velocità della mappa e dei 3D
+- Piante dei 3D salvate sul telefono (`sal3dSave`/`sal3dLoad`, localStorage `ln_3d_<zona>`, versione `SAL3D_V`, valide 45 giorni): dalla seconda volta ogni zona si costruisce subito da zoom 13,8 senza aspettare le tessere z14. Se cambia il formato dei pezzi, alzare `SAL3D_V`.
+- Pacchetto iniziale: 4 s dopo la prima apertura, anche senza Wi-Fi (non con risparmio dati), il service worker scarica una volta sola `STARTER` (centro storico z10-14, pochi MB; `ln_offstart`). La mappa completa della laguna resta automatica solo col Wi-Fi, una volta al mese (`AREE`, `ln_offmap`).
