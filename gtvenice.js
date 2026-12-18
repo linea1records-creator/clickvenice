@@ -11,35 +11,36 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.43405, lng: 12.33879 };   // Piazza San Marco
 const WALK = 1.7, RUN = 6.4, JUMP = 4.3, GRAV = 9.8;   // m/s
-const VIEWS = [{ z: 22.25, p: 74 }, { z: 21.4, p: 70 }, { z: 22.9, p: 78 }];   // vicina, lontana, alle spalle
+const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
+const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
 const SV = store.get("ln_gtv_pos", null);
-const S = { lat: SV ? SV.lat : START.lat, lng: SV ? SV.lng : START.lng, hdg: SV ? SV.hdg || 0 : 0, yaw: SV ? SV.hdg || 0 : 0, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view", 0) % VIEWS.length,
+const S = { lat: SV ? SV.lat : START.lat, lng: SV ? SV.lng : START.lng, hdg: SV ? SV.hdg || 0 : 0, yaw: SV ? SV.hdg || 0 : 0, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
   v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, placed: !!SV };
 S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
 
 /* ---------- mappa ---------- */
 if (!window.maplibregl){ $("#lt").textContent = "Controlla la connessione internet e ricarica la pagina."; throw new Error("maplibre"); }
 const map = new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw,
-  maxBounds: [[11.95, 45.12], [12.80, 45.68]], minZoom: 12, maxZoom: 23.5, maxPitch: 85, interactive: false, attributionControl: { compact: true }, fadeDuration: 0, antialias: true });
+  maxBounds: [[11.95, 45.12], [12.80, 45.68]], minZoom: 12, maxZoom: 21.5, maxPitch: 85, interactive: false, attributionControl: { compact: true }, fadeDuration: 0, antialias: true });
 let styled = false;
 const fallback = setTimeout(() => { if (!styled) map.setStyle(STYLE_RASTER); }, 9000);
 map.on("error", e => { if (!styled && e && e.error && /style|json/i.test(String(e.error.message || ""))){ clearTimeout(fallback); map.setStyle(STYLE_RASTER); } });
 map.on("style.load", () => {
   styled = true; clearTimeout(fallback);
-  try{ map.setSky({ "sky-color": "#7fbfee", "horizon-color": "#e6eef3", "sky-horizon-blend": .6, "horizon-fog-blend": .8, "fog-color": "#dfe8ee", "fog-ground-blend": .85 }); }catch(e){}
+  try{ map.setSky({ "sky-color": "#6fb4ea", "horizon-color": "#d8e8f4", "sky-horizon-blend": .5, "horizon-fog-blend": .1, "fog-color": "#d8e8f4", "fog-ground-blend": 0 }); }catch(e){}
   if (!map.getLayer("gtv-man")) map.addLayer(layer);
 });
 function padding(){ map.setPadding({ top: Math.round(innerHeight * .3), bottom: 0, left: 0, right: 0 }); }
 padding(); addEventListener("resize", padding);
 
 /* ---------- personaggio (three.js nella mappa) ---------- */
-const scene = new THREE.Scene(), man = new THREE.Group(); scene.add(man);
+const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
 scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a4a40, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4); scene.add(sun);
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
-blob.rotation.x = -Math.PI / 2; blob.position.y = .03; scene.add(blob);
+blob.rotation.x = -Math.PI / 2; blob.position.y = .03; blob.scale.setScalar(MAN_K); scene.add(blob);
 let model = null, rig = null, renderer = null;
 
 const layer = {
@@ -171,7 +172,7 @@ const up = e => { P.delete(e.pointerId);
   if (T.move && T.move.id === e.pointerId){ T.move = null; S.jx = S.jy = 0; stick.style.display = "none"; }
   if (T.look && T.look.id === e.pointerId) T.look = null; };
 pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
-pad.addEventListener("wheel", e => { e.preventDefault(); S.zoom = Math.max(20.5, Math.min(23.4, S.zoom - e.deltaY * .002)); }, { passive: false });
+pad.addEventListener("wheel", e => { e.preventDefault(); S.zoom = Math.max(19.5, Math.min(21.5, S.zoom - e.deltaY * .002)); }, { passive: false });
 pad.addEventListener("contextmenu", e => e.preventDefault());
 
 const bRun = $("#bRun");
@@ -180,7 +181,7 @@ bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerC
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
 const jump = () => { if (S.y <= 0.001 && playing){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
-$("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view", S.view); });
+$("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view2", S.view); });
 $("#bInfo").addEventListener("click", () => { $("#info").style.display = "flex"; });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
@@ -210,7 +211,7 @@ function frame(now){
   S.v += (want - S.v) * Math.min(1, dt * (want > S.v ? 5 : 8));
   if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360; S.hdg = (S.hdg + angDiff(S.hdg, dir) * Math.min(1, dt * 10) + 360) % 360; }
   if (S.v > .05){
-    const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .35);
+    const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
     if (walkable(nx) && walkable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
     else {   // scivola lungo il muro o la riva
       let ok = false;
@@ -226,7 +227,7 @@ function frame(now){
   man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   rig.update(dt, S.y > 0 ? 0 : S.v, S.y > .05);
   model.position.y = S.y + rig.lift;
-  blob.scale.setScalar(Math.max(.5, 1 - S.y * .3));
+  blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom });
   map.triggerRepaint();
