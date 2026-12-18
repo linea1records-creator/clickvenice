@@ -16059,19 +16059,25 @@ function salBuild(T, pieces){
   const ax = [Math.sin(apse * Math.PI / 180), Math.cos(apse * Math.PI / 180)];
   // 2) gli altri edifici della punta: Seminario e Dogana
   const hide = [], tip = []; let T0 = null;
-  const cls = pieces.map(p => { const P = salPole(p.rings), dx = P[0] - C[0], dy = P[1] - C[1], d = Math.hypot(dx, dy);
-    const along = dx * ax[0] + dy * ax[1], side = Math.abs(dx * ax[1] - dy * ax[0]);
-    // quanto si allunga il pezzo dal centro della chiesa: il Seminario attaccato dietro la Salute non va preso per il presbiterio
-    let far = 0; p.rings[0].forEach(q => { far = Math.max(far, Math.hypot(q[0] - C[0], q[1] - C[1])); });
+  // ogni pezzo si giudica da dove sta la sua superficie (non da un punto solo): Seminario e Dogana sono anelli attorno ai cortili
+  // e possono toccare la chiesa, ma la loro superficie è quasi tutta fuori dalla zona della Salute
+  const inSal = (x, y) => { const dx = x - C[0], dy = y - C[1], d = Math.hypot(dx, dy), along = dx * ax[0] + dy * ax[1], side = Math.abs(dx * ax[1] - dy * ax[0]);
+    return d < R * 1.3 || (along > 0 && along < R * 2.9 && side < R * 0.95); };
+  const cls = pieces.map(p => { const P = salPole(p.rings);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; p.rings[0].forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+    const st = Math.max(0.5, Math.max(x1 - x0, y1 - y0) / 30); let n = 0, ns = 0, sx = 0, sy = 0;
+    for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st){ if (!salInPoly(p.rings, x, y)) continue; n++; sx += x; sy += y; if (inSal(x, y)) ns++; }
+    if (!n){ n = 1; sx = P[0]; sy = P[1]; ns = inSal(P[0], P[1]) ? 1 : 0; }
+    const M0 = [sx / n, sy / n];   // baricentro della superficie
     let k = null;
-    if (d < R * 1.25 || (along > 0 && along < R * 2.9 && side < R * 0.9 && far < R * 3.2)) k = "salute";
-    else if (dx > -R * 1.3 && P[1] > -90 && P[1] < 60) k = "punta";   // tutto quello a est del rio della Salute fino alla punta
+    if (ns / n > 0.6) k = "salute";
+    else if (M0[0] - C[0] > -R * 1.3 && M0[1] > -110 && M0[1] < 70) k = "punta";   // tutto quello a est del rio della Salute fino alla punta
     if (k === "punta") p.rings[0].forEach(q => { if (!T0 || q[0] > T0[0]) T0 = q; });
-    return { p, P, k }; });
+    return { p, P, M0, k }; });
   cls.forEach(c => { if (!c.k) return; hide.push(c.P); if (c.k === "punta") tip.push(c); });
   if (T0){
     const span = T0[0] - C[0];
-    tip.forEach(c => { const dog = c.P[0] - C[0] > span * 0.55; const kind = dog ? "dogana" : "seminario";
+    tip.forEach(c => { const dog = c.M0[0] - C[0] > span * 0.55; const kind = dog ? "dogana" : "seminario";
       const h = c.p.rh > 4 && c.p.rh < 40 ? c.p.rh : (dog ? 10.5 : 18); salBlock(T, G, c.p.rings, h, kind, M); });
     // torre sulla punta, un po' indietro lungo la bisettrice
     const tw = salTower(T, M); let bx = 0, by = 0, n = 0;
