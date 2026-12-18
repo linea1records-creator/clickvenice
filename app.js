@@ -2442,7 +2442,7 @@ function initMap(){
   map.on("dragstart", e => { if (e.originalEvent && !view3d) setFollow(false); if (e.originalEvent && TRK){ TRK.touched = true; if (TRK.follow){ TRK.follow = false; paintTrkBtn(); } } });
   map.on("pitch", rotMe); map.on("zoom", rotMe);
   map.on("zoomend", e => { if (!view3d || !e.originalEvent) return; const z = map.getZoom();
-    if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); } });   // la distanza scelta col pizzico resta
+    if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); try{ fpZoomPaint(); }catch(er){} } });   // la distanza scelta col pizzico resta
   map.on("click", e => {
     if (typeof DRAW !== "undefined" && DRAW) return;
     if (LIMED){ if (!($("#sheet") && !$("#sheet").classList.contains("hidden"))) (LIMCUT ? limCutTap(e) : limTap(e)); return; }   // tropss sta correggendo i limiti   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
@@ -3397,6 +3397,17 @@ function setFirstPerson(on){
   if (on) map.easeTo({ center: lastPos ? [lastPos.lng, lastPos.lat] : map.getCenter(), zoom: fpZoom, pitch: d3 ? 72 : 0, bearing: heading, padding: { top: h / 3, bottom: 0, left: 0, right: 0 }, duration: 900 });
   else map.easeTo({ pitch: d3 ? 50 : 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
 }
+// prima persona: barra + / − a destra. Zoom attorno all'avatar, la distanza scelta resta (come col pizzico)
+const FPZ_MIN = 14.5, FPZ_MAX = 21;
+function fpZoomPaint(){ const a = $("#fpZin"), b = $("#fpZout"); if (a) a.disabled = fpZoom >= FPZ_MAX - 0.01; if (b) b.disabled = fpZoom <= FPZ_MIN + 0.01; }
+function fpZoomStep(d){
+  if (!map || !view3d) return;
+  fpZoom = Math.max(FPZ_MIN, Math.min(FPZ_MAX, Math.round((map.getZoom() + d) * 2) / 2)); store.set("ln_fpzoom", fpZoom);
+  map.easeTo({ zoom: fpZoom, around: map.getCenter(), duration: 250, essential: true }); fpZoomPaint(); buzz && buzz([10]);
+}
+(() => { const bind = (id, d) => { const b = $(id); if (!b) return;
+    b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); fpZoomStep(d); }); };
+  bind("#fpZin", 1); bind("#fpZout", -1); setTimeout(() => { try{ fpZoomPaint(); }catch(e){} }, 0); })();
 $("#fabVoice").onclick = () => { voiceOn = !voiceOn; store.set("ln_voice", voiceOn); paintVoice(); if (voiceOn) say("Voce attiva"); };
 function paintVoice(){ $("#fabVoice").textContent = voiceOn ? "🔊 Voce attiva" : "🔈 Voce spenta"; }
 paintVoice();

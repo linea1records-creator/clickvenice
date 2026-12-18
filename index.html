@@ -57,7 +57,7 @@
 <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script crossorigin="anonymous" src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if(!window.maplibregl){document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"><\/script>');}</script>
-<link rel="stylesheet" href="app.css?v=6.40">
+<link rel="stylesheet" href="app.css?v=6.41">
 <style id="camBtn">
   #fabGps svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -337,6 +337,13 @@
         <div class="speed"><div class="v" id="spd">–</div><div class="u">km/h · <span id="kn">– nodi</span></div></div>
         <div id="limitSign" class="hidden"><span id="limitVal">5</span></div>
       </div>
+    </div>
+
+    <!-- prima persona: barra dello zoom a destra -->
+    <div id="fpZoomBar" aria-label="Zoom">
+      <button id="fpZin" title="Avvicina" aria-label="Avvicina"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <i></i>
+      <button id="fpZout" title="Allontana" aria-label="Allontana"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     </div>
 
     <div class="fabs">
@@ -698,7 +705,7 @@
     <div class="scroll">
       <div class="backbar" data-back="1">‹ meClick</div>
       <h2>Info</h2>
-      <p class="sub">clickVenice · versione 6.40</p>
+      <p class="sub">clickVenice · versione 6.41</p>
       <div class="card">
         <h4>📲 App sul telefono</h4>
         <button class="btn" id="instBtn">📲 Installa clickVenice</button>
@@ -776,7 +783,7 @@
 
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
-<script src="officina.js?v=6.40"></script>
-<script src="app.js?v=6.40"></script>
+<script src="officina.js?v=6.41"></script>
+<script src="app.js?v=6.41"></script>
 </body>
 </html>

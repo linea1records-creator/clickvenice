@@ -2946,3 +2946,14 @@ body.dark .mpMis,html.dark .mpMis{color:#e5e7eb;border-color:#444}
 .offSrc{font-size:11.5px;color:#80858c;margin:14px 0 8px;line-height:1.4}
 .ofcDash{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:11px 14px;border-radius:14px;text-decoration:none;color:#1a1400;font-size:14px;
   background:linear-gradient(#ffd84a,#e0a800);box-shadow:0 3px 0 #6b5200}.ofcDash b{flex:1}.ofcDash span{font-size:20px;font-weight:800}
+
+/* prima persona: barra dello zoom + / − sulla destra (solo in prima persona) */
+#fpZoomBar{position:absolute;z-index:18;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;align-items:center;
+  width:42px;border-radius:21px;background:var(--cream,#fff);box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden}
+body.fp #fpZoomBar{display:flex}
+#fpZoomBar button{width:42px;height:46px;border:0;background:none;color:#050706;display:flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#fpZoomBar button:active{background:rgba(0,0,0,.08)}
+#fpZoomBar button:disabled{opacity:.3}
+#fpZoomBar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#fpZoomBar i{display:block;width:24px;height:1px;background:rgba(0,0,0,.15)}
+body.zen #v-map > #fpZoomBar{transform:translate(14px,-50%)}
