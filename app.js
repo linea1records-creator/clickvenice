@@ -16292,11 +16292,130 @@ function smkBuild(T, pieces){
   return { group: G, hide };
 }
 
+/* ---------- Ponti in 3D: Rialto, Accademia, Costituzione (Calatrava), Scalzi ----------
+   I ponti nella mappa sono strade (strato "transportation", brunnel = bridge): dalle loro linee vicino al ponte si ricavano
+   le due rive (estremi) e la direzione; il modello fatto a mano si stende fra quei due punti. Gli edifici della mappa che
+   toccano la sagoma del ponte (es. le botteghe di Rialto) si nascondono. */
+const BR_DEFS = {
+  rialto:    { lat: 45.43799, lng: 12.33591, L: 48, W: 22, b: 60 },
+  accademia: { lat: 45.43159, lng: 12.32892, L: 48, W: 8.5, b: 345 },
+  calatrava: { lat: 45.43902, lng: 12.32098, L: 94, W: 7.5, b: 25 },
+  scalzi:    { lat: 45.44108, lng: 12.32237, L: 46, W: 9, b: 345 },
+};
+const brBox = k => { const d = BR_DEFS[k]; return [d.lng - 0.0012, d.lat - 0.0009, d.lng + 0.0012, d.lat + 0.0009]; };
+// asse del ponte dalle linee "bridge" entro 45 m dal punto noto: estremi = proiezioni minima e massima sull'asse principale
+function brAxis(def, lines, O){
+  const a = salEN(O, def.lng, def.lat), pts = [];
+  const dseg = (p, u, v) => { const dx = v[0] - u[0], dy = v[1] - u[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dy) / L)); return Math.hypot(p[0] - u[0] - t * dx, p[1] - u[1] - t * dy); };
+  lines.forEach(l => { let near = false; for (let i = 1; i < l.length; i++) if (dseg(a, l[i - 1], l[i]) < 45){ near = true; break; } if (near) l.forEach(p => pts.push(p)); });
+  if (pts.length >= 2){
+    let cx = 0, cy = 0; pts.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= pts.length; cy /= pts.length;
+    let xx = 0, yy = 0, xy = 0; pts.forEach(p => { const dx = p[0] - cx, dy = p[1] - cy; xx += dx * dx; yy += dy * dy; xy += dx * dy; });
+    const th = 0.5 * Math.atan2(2 * xy, xx - yy), ax = [Math.cos(th), Math.sin(th)]; let lo = 1e9, hi = -1e9;
+    pts.forEach(p => { const t = (p[0] - cx) * ax[0] + (p[1] - cy) * ax[1]; lo = Math.min(lo, t); hi = Math.max(hi, t); });
+    const L = hi - lo; if (L > def.L * 0.55 && L < def.L * 1.8){ const m = (lo + hi) / 2;
+      return { c: [cx + ax[0] * m, cy + ax[1] * m], L, b: (Math.atan2(ax[0], ax[1]) * 180 / Math.PI + 360) % 360, found: true }; }
+  }
+  return { c: a, L: def.L, b: def.b, found: false };
+}
+// corpo del ponte: profilo laterale (sopra la curva del piano, sotto l'arco) estruso per tutta la larghezza; asse lungo x
+function brBody(T, mat, L, W, top, bot, n){
+  n = n || 40; const sh = new T.Shape(); sh.moveTo(-L / 2, bot(-L / 2));
+  for (let i = 0; i <= n; i++){ const x = -L / 2 + L * i / n; sh.lineTo(x, top(x)); }
+  for (let i = n; i >= 0; i--){ const x = -L / 2 + L * i / n; sh.lineTo(x, bot(x)); }
+  const g = new T.ExtrudeGeometry(sh, { depth: W, bevelEnabled: false, curveSegments: 4 }); g.translate(0, 0, -W / 2); return new T.Mesh(g, mat);
+}
+// fascia lungo il bordo che segue la curva del piano (parapetto, balaustra, corrimano)
+function brRail(T, mat, L, top, z, h, t, dy){
+  const P = []; for (let i = 0; i <= 30; i++){ const x = -L / 2 + L * i / 30; P.push([x, top(x) + (dy || 0)]); }
+  const sh = new T.Shape(); P.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])); for (let i = P.length - 1; i >= 0; i--) sh.lineTo(P[i][0], P[i][1] + h);
+  const g = new T.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.translate(0, 0, z - t / 2); return new T.Mesh(g, mat);
+}
+function brMats(T){
+  const S = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o || {}));
+  const c = document.createElement("canvas"); c.width = 128; c.height = 32; const x = c.getContext("2d");
+  x.fillStyle = "#f1ece2"; x.fillRect(0, 0, 128, 32); x.fillStyle = "#3b4146"; for (let k = 0; k < 8; k++){ x.beginPath(); x.ellipse(8 + k * 16, 17, 4.5, 9, 0, 0, Math.PI * 2); x.fill(); }
+  x.fillStyle = "#f1ece2"; for (let k = 0; k < 8; k++){ x.fillRect(5 + k * 16, 15, 6, 6); } x.fillStyle = "#e6dfd2"; x.fillRect(0, 0, 128, 5); x.fillRect(0, 28, 128, 4);
+  const bal = new T.CanvasTexture(c); bal.wrapS = T.RepeatWrapping; bal.colorSpace = T.SRGBColorSpace;
+  return { stone: S(0xeee9df, { flatShading: true }), stone2: S(0xf7f4ee), dark: S(0x2c3438, { roughness: 0.6 }), lead: S(0x8b9196, { roughness: 0.6, metalness: 0.2 }),
+    wood: S(0x7a5636, { roughness: 0.9 }), wood2: S(0x5f4229, { roughness: 0.9 }), red: S(0xb3262b, { roughness: 0.45, metalness: 0.4 }),
+    glass: S(0xcfe6ee, { transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1, depthWrite: false }), steel: S(0xb9bec2, { roughness: 0.35, metalness: 0.7 }),
+    bal: S(0xffffff, { map: bal, transparent: false }), shop: S(0xe9e1d0, { flatShading: true }) };
+}
+// Rialto: un arco di pietra con le due file di botteghe sotto i tetti di piombo e il portico centrale con il timpano
+function brRialto(T, M, L, W){
+  const G = new T.Group(), S = L * 0.6, top = x => 1.6 + 6.0 * (1 - Math.pow(2 * x / L, 2)), bot = x => Math.abs(x) < S / 2 ? 6.2 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * x / S, 2))) : 0;
+  G.add(brBody(T, M.stone, L, W, top, bot));
+  // botteghe: due file per lato del portico centrale, a gradini, con archetti scuri verso la scalinata e tetti in piombo
+  const rowZ = W / 2 - 4.2, half = L / 2 - 4, bay = 3.0;
+  [-1, 1].forEach(sz => [-1, 1].forEach(sx => { for (let x0 = 3.6; x0 < half; x0 += bay){ const xm = sx * (x0 + bay / 2), y = top(xm);
+    const b = new T.Mesh(new T.BoxGeometry(bay - 0.08, 4.2, 5.6), M.shop); b.position.set(xm, y + 2.1, sz * rowZ); G.add(b);
+    const a = new T.Mesh(salArch(T, 1.7, 2.8, 0.1), M.dark); a.position.set(xm, y + 0.05, sz * (rowZ - 2.82)); a.rotation.y = sz > 0 ? Math.PI : 0; G.add(a);
+    const r = new T.Mesh(new T.BoxGeometry(bay + 0.04, 0.35, 6.4), M.lead); r.position.set(xm, y + 4.4, sz * rowZ); r.rotation.x = sz * 0.12; G.add(r); } }));
+  // portico centrale: blocco con il grande arco sui due lati del canale e il timpano
+  const yc = top(0); const p = new T.Mesh(new T.BoxGeometry(7, 6.4, W), M.stone2); p.position.set(0, yc + 3.2, 0); G.add(p);
+  [-1, 1].forEach(sz => { const a = new T.Mesh(salArch(T, 3.4, 5.2, 0.2), M.dark); a.position.set(0, yc, sz * (W / 2 + 0.01)); a.rotation.y = sz > 0 ? 0 : Math.PI; G.add(a);
+    const tp = new T.Shape([new T.Vector2(-3.8, 0), new T.Vector2(3.8, 0), new T.Vector2(0, 2.2)]); const t = new T.Mesh(new T.ExtrudeGeometry(tp, { depth: 0.8, bevelEnabled: false }), M.stone2);
+    t.position.set(0, yc + 6.4, sz > 0 ? W / 2 - 0.8 : -W / 2); G.add(t); });
+  const pr = new T.Mesh(new T.BoxGeometry(7.4, 0.4, W - 1), M.lead); pr.position.set(0, yc + 6.6, 0); G.add(pr);
+  // balaustre esterne
+  [-1, 1].forEach(sz => G.add(brRail(T, M.bal, L, top, sz * (W / 2 - 0.2), 1.1, 0.35)));
+  return G;
+}
+// Accademia: ponte ad arco in legno, travi ad arco sotto, montanti, piano a gradini e parapetti in legno
+function brAccademia(T, M, L, W){
+  const G = new T.Group(), top = x => 1.2 + 5.6 * (1 - Math.pow(2 * x / L, 2)), arc = x => 0.2 + 4.6 * (1 - Math.pow(2 * x / (L * 0.98), 2));
+  G.add(brBody(T, M.wood, L, W, top, x => top(x) - 0.55));
+  [-1, 0, 1].forEach(k => { const z = k * (W / 2 - 0.6), P = []; for (let i = 0; i <= 30; i++){ const x = -L * 0.49 + L * 0.98 * i / 30; P.push(new T.Vector3(x, arc(x), z)); }
+    G.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(P), 60, 0.32, 6, false), M.wood2));
+    for (let x = -L / 2 + 3; x < L / 2 - 2; x += 2.2){ const h = top(x) - 0.55 - arc(x); if (h < 0.3) continue; const m = new T.Mesh(new T.BoxGeometry(0.2, h, 0.2), M.wood2); m.position.set(x, arc(x) + h / 2, z); G.add(m); } });
+  [-1, 1].forEach(sz => { G.add(brRail(T, M.wood2, L, top, sz * (W / 2 - 0.1), 0.12, 0.14, 1.0));
+    for (let x = -L / 2 + 0.5; x < L / 2; x += 1.6){ const m = new T.Mesh(new T.BoxGeometry(0.12, 1.0, 0.12), M.wood2); m.position.set(x, top(x) + 0.5, sz * (W / 2 - 0.1)); G.add(m); } });
+  [-1, 1].forEach(s => { const a = new T.Mesh(new T.BoxGeometry(3, 1.6, W + 1), M.stone); a.position.set(s * (L / 2 - 1), 0.8, 0); G.add(a); });
+  return G;
+}
+// Costituzione (Calatrava): arco ribassato in acciaio rosso con le costole, gradini in pietra e vetro, parapetti di vetro
+function brCalatrava(T, M, L, W){
+  const G = new T.Group(), top = x => 1.0 + 8.2 * (1 - Math.pow(2 * x / L, 2)), wAt = x => W * (0.75 + 0.25 * (1 - Math.pow(2 * x / L, 2)));
+  // piano: fasce alterne pietra / vetro
+  const n = 46; for (let i = 0; i < n; i++){ const x0 = -L / 2 + L * i / n, x1 = x0 + L / n, xm = (x0 + x1) / 2, w = wAt(xm);
+    const m = new T.Mesh(new T.BoxGeometry(L / n + 0.02, 0.35, w), i % 3 === 1 ? M.glass : M.stone2); m.position.set(xm, top(xm) - 0.17, 0); m.rotation.z = Math.atan2(top(x1) - top(x0), x1 - x0); G.add(m); }
+  // arco centrale e due archi laterali (tubi rossi) e costole trasversali
+  const arch = (z, r, dy) => { const P = []; for (let i = 0; i <= 40; i++){ const x = -L / 2 + L * i / 40; P.push(new T.Vector3(x, top(x) - dy, z)); } G.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(P), 80, r, 10, false), M.red)); };
+  arch(0, 0.9, 1.4); arch(W * 0.38, 0.35, 0.7); arch(-W * 0.38, 0.35, 0.7);
+  for (let x = -L / 2 + 3; x < L / 2 - 2; x += 3.2){ const w = wAt(x), m = new T.Mesh(new T.BoxGeometry(0.35, 0.5, w * 0.95), M.red); m.position.set(x, top(x) - 0.7, 0); G.add(m); }
+  // parapetti di vetro con il corrimano
+  for (let i = 0; i < n; i++){ const x0 = -L / 2 + L * i / n, x1 = x0 + L / n, xm = (x0 + x1) / 2, w = wAt(xm), rz = Math.atan2(top(x1) - top(x0), x1 - x0);
+    [-1, 1].forEach(sz => { const g = new T.Mesh(new T.BoxGeometry(L / n + 0.02, 1.1, 0.05), M.glass); g.position.set(xm, top(xm) + 0.55, sz * w / 2); g.rotation.z = rz; G.add(g); }); }
+  [-1, 1].forEach(sz => { const P = []; for (let i = 0; i <= 40; i++){ const x = -L / 2 + L * i / 40; P.push(new T.Vector3(x, top(x) + 1.12, sz * wAt(x) / 2)); } G.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(P), 80, 0.06, 6, false), M.steel)); });
+  return G;
+}
+// Scalzi: un solo arco in pietra d'Istria, con la balaustra a colonnine
+function brScalzi(T, M, L, W){
+  const G = new T.Group(), S = L * 0.86, top = x => 1.5 + 5.7 * (1 - Math.pow(2 * x / L, 2)), bot = x => Math.abs(x) < S / 2 ? 5.6 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * x / S, 2))) : 0;
+  G.add(brBody(T, M.stone, L, W, top, bot));
+  [-1, 1].forEach(sz => { const r = brRail(T, M.bal, L, top, sz * (W / 2 - 0.25), 1.05, 0.5); G.add(r); G.add(brRail(T, M.stone2, L, top, sz * (W / 2 - 0.25), 0.18, 0.62, 1.05)); });
+  // cornice sotto il parapetto
+  [-1, 1].forEach(sz => G.add(brRail(T, M.stone2, L, top, sz * (W / 2 + 0.05), 0.3, 0.2, -0.3)));
+  return G;
+}
+const BR_MAKE = { rialto: brRialto, accademia: brAccademia, calatrava: brCalatrava, scalzi: brScalzi };
+function brBuild(k, T, pieces, lines){
+  const def = BR_DEFS[k], O = SAL_O, M = brMats(T), ax = brAxis(def, lines || [], O);
+  const L = ax.L * 1.02, W = def.W, G = new T.Group(), B = BR_MAKE[k](T, M, L, W);
+  B.position.set(ax.c[0], 0, -ax.c[1]); B.rotation.y = (90 - ax.b) * Math.PI / 180; G.add(B);
+  // sagoma del ponte (un po' più stretta, per non togliere le case sulle rive): ogni edificio della mappa che la tocca sparisce
+  const u = [Math.sin(ax.b * Math.PI / 180), Math.cos(ax.b * Math.PI / 180)], v = [u[1], -u[0]];
+  const q = (a, s) => [ax.c[0] + u[0] * a + v[0] * s, ax.c[1] + u[1] * a + v[1] * s], a = L * 0.42, s = W * 0.45;
+  SAL["dbg_" + k] = { found: ax.found, L: Math.round(ax.L), b: Math.round(ax.b) };
+  return { group: G, hide: [], shapes: [[q(-a, -s), q(a, -s), q(a, s), q(-a, s), q(-a, -s)]] };
+}
+
 // zone con edifici rifatti in 3D: ognuna si costruisce una volta sola, quando è in vista e le tessere z14 sono arrivate
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
-];
+].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })));   // ponti
 function salTryBuild(){
   if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14.6) return;
   if (!SAL.site) SAL.site = {};
@@ -16315,8 +16434,15 @@ function salTryBuild(){
         const key = r0.map(q => q[0].toFixed(6) + "," + q[1].toFixed(6)).join(";"); if (seen.has(key)) return; seen.add(key);
         const pr = f.properties || {};
         pieces.push({ rings: pc.map(r => r.map(q => salEN(O, q[0], q[1]))), rh: +pr.render_height || 0, rmin: +pr.render_min_height || 0 }); }); });
-    if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
-    let res; try{ res = z.build(SAL.T, pieces); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
+    let lines = null;
+    if (z.lines){   // ponti: le linee "bridge" dello strato delle strade
+      lines = []; let LF = []; try{ LF = map.querySourceFeatures(src, { sourceLayer: "transportation" }); }catch(e){}
+      LF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (pr.brunnel !== "bridge" || !g) return;
+        const ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+        ls.forEach(l => { if (l.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(l.map(q => salEN(O, q[0], q[1]))); }); });
+      if (!lines.length && !pieces.length) return;
+    } else if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
+    let res; try{ res = z.build(SAL.T, pieces, lines); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
     SAL.scene.add(res.group);
     SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
       shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
@@ -16325,8 +16451,8 @@ function salTryBuild(){
 }
 function salHideBase(){
   const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []));
-  if (!pts.length) return;
-  const cond = ["all", ["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]].concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]]));
+  if (!pts.length && !shp.length) return;
+  const cond = ["all"].concat(pts.length ? [["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]] : []).concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]]));
   // i filtri vecchio stile (es. ["==", "$type", "Polygon"]) non si possono unire alle espressioni: in quel caso basta il nostro
   const legacy = f => Array.isArray(f) && (JSON.stringify(f).includes("$type") || (typeof f[1] === "string" && /^(==|!=|<|>|<=|>=|in|!in|has|!has)$/.test(f[0])) || (/^(all|any|none)$/.test(f[0]) && f.slice(1).some(legacy)));
   if (!SAL.f0) SAL.f0 = {};
