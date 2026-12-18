@@ -16097,7 +16097,12 @@ function salBuild(T, pieces){
     const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl; if (!n){ bx = -1; by = 0; }
     tw.position.set(T0[0] + bx * 5.5, 0, -(T0[1] + by * 5.5)); tw.rotation.y = Math.atan2(bx, by); G.add(tw);
   }
-  return { group: G, hide, center: C, R, apse };
+  // sagome della chiesa (ottagono + presbiterio/campanili): ogni edificio della mappa che le tocca sparisce
+  const rr = R * (ok ? Math.max(0.85, Math.min(1.2, R / 21)) : 1) / 21 * 22.5, ring = [];
+  for (let k = 0; k <= 16; k++){ const a = k / 16 * Math.PI * 2; ring.push([C[0] + Math.sin(a) * rr, C[1] + Math.cos(a) * rr]); }
+  const sc2 = rr / 22.5, px = [ax[1], -ax[0]], q = (al, sd) => [C[0] + ax[0] * al * sc2 + px[0] * sd * sc2, C[1] + ax[1] * al * sc2 + px[1] * sd * sc2];
+  const box = [q(18, -14), q(48, -14), q(48, 14), q(18, 14), q(18, -14)];
+  return { group: G, hide, center: C, R, apse, shapes: [ring, box] };
 }
 
 // ---- collegamento con la mappa ----
@@ -16108,6 +16113,9 @@ function salTryBuild(){
   if (!map || SAL.built || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 14) return;
   const b = map.getBounds(); if (b.getEast() < SAL_BOX[0] || b.getWest() > SAL_BOX[2] || b.getNorth() < SAL_BOX[1] || b.getSouth() > SAL_BOX[3]) return;
   const src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles";
+  // solo con le tessere al massimo dettaglio (z14) già arrivate: quelle di z13 hanno edifici fusi in blocchi e senza altezze,
+  // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
+  if (map.getZoom() < 14.6) return; try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
   let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
   const O = SAL_O, seen = new Set(), pieces = [];
   F.forEach(f => { const g = f.geometry; if (!g) return; const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
@@ -16119,11 +16127,12 @@ function salTryBuild(){
   if (SAL.group){ SAL.scene.remove(SAL.group); }
   SAL.group = res.group; SAL.scene.add(res.group); SAL.built = true; SAL.O = O;
   SAL.hide = { type: "MultiPoint", coordinates: res.hide.map(p => salLL(O, p[0], p[1])) };
+  SAL.shapes = (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] }));
   salHideBase(); map.triggerRepaint();
 }
 function salHideBase(){
   if (!SAL.hide || !SAL.hide.coordinates.length) return;
-  const cond = ["!", ["<", ["distance", SAL.hide], 0.5]];
+  const cond = ["all", ["!", ["<", ["distance", SAL.hide], 0.5]]].concat((SAL.shapes || []).map(g => ["!", ["<", ["distance", g], 0.5]]));
   // i filtri vecchio stile (es. ["==", "$type", "Polygon"]) non si possono unire alle espressioni: in quel caso basta il nostro
   const legacy = f => Array.isArray(f) && (JSON.stringify(f).includes("$type") || (typeof f[1] === "string" && /^(==|!=|<|>|<=|>=|in|!in|has|!has)$/.test(f[0])) || (/^(all|any|none)$/.test(f[0]) && f.slice(1).some(legacy)));
   if (!SAL.f0) SAL.f0 = {};
