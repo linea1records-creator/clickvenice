@@ -16061,9 +16061,11 @@ function salBuild(T, pieces){
   const hide = [], tip = []; let T0 = null;
   const cls = pieces.map(p => { const P = salPole(p.rings), dx = P[0] - C[0], dy = P[1] - C[1], d = Math.hypot(dx, dy);
     const along = dx * ax[0] + dy * ax[1], side = Math.abs(dx * ax[1] - dy * ax[0]);
+    // quanto si allunga il pezzo dal centro della chiesa: il Seminario attaccato dietro la Salute non va preso per il presbiterio
+    let far = 0; p.rings[0].forEach(q => { far = Math.max(far, Math.hypot(q[0] - C[0], q[1] - C[1])); });
     let k = null;
-    if (d < R * 1.2 || (along > 0 && along < R * 2.9 && side < R * 0.9)) k = "salute";
-    else if (dx > R * 0.9 && P[1] > -45 && P[1] < 60) k = "punta";
+    if (d < R * 1.25 || (along > 0 && along < R * 2.9 && side < R * 0.9 && far < R * 3.2)) k = "salute";
+    else if (dx > -R * 1.3 && P[1] > -90 && P[1] < 60) k = "punta";   // tutto quello a est del rio della Salute fino alla punta
     if (k === "punta") p.rings[0].forEach(q => { if (!T0 || q[0] > T0[0]) T0 = q; });
     return { p, P, k }; });
   cls.forEach(c => { if (!c.k) return; hide.push(c.P); if (c.k === "punta") tip.push(c); });
