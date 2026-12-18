@@ -7107,7 +7107,7 @@ function applyMapMode(){
   layerVis();
   if (dep){ loadTide(); drawChart(); }
   BASE_LAYERS.forEach(l => { if (!map.getLayer(l.id)) return;
-    const show = sat ? (l.type === "symbol" && /place/i.test(l.id)) : keepSimple(l) && !((INST.water || flat) && l.type === "fill-extrusion");
+    const show = sat ? (l.type === "symbol" && /place/i.test(l.id)) : keepSimple(l) && !(flat && l.type === "fill-extrusion");   // gli edifici 3D restano anche con «Acqua adesso»: si spengono solo in 2D
     map.setLayoutProperty(l.id, "visibility", show ? "visible" : "none"); });
   fadeVis("sat", sat);
   $("#fabSat").textContent = sat ? "🛰" : "🗺️";
