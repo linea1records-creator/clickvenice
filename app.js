@@ -16552,12 +16552,159 @@ function zoneBuild(k, T, pieces, polys){
   return { group: G, hide };
 }
 
+/* ---------- Caserme, commissariati, basi militari e aeroporto Nicelli in 3D ----------
+   Caserme e commissariati: punti di interesse "police" della mappa (strato poi) → l'edificio che li contiene si rifà con
+   la bandiera italiana e l'insegna (Carabinieri, Polizia di Stato, Polizia Locale, Guardia di Finanza). Basi militari: aree
+   "military" (strato landuse) → gli edifici dentro diventano caserme color sabbia con la bandiera sul più grande.
+   Le zone trovate si ricordano sul telefono (`ln_3d_dyn`) e si costruiscono come le altre zone (`SAL_DYN`). */
+const SAL_DYN = [];
+const NIC = { lat: 45.4290, lng: 12.3870, dx: 0.0045, dy: 0.0030 };   // aeroporto Giovanni Nicelli (Lido, San Nicolò)
+function polKind(name){ const n = (name || "").toLowerCase();
+  if (/carabinier/.test(n)) return "carabinieri"; if (/finanza/.test(n)) return "finanza";
+  if (/locale|municipale|vigili/.test(n)) return "locale"; return "stato"; }
+const POL_SIGN = {
+  carabinieri: { t: "CARABINIERI", bg: "#14213d", fg: "#ffffff", band: "#c8102e" },
+  stato: { t: "POLIZIA", bg: "#1b3f8f", fg: "#ffffff", band: "#ffffff" },
+  locale: { t: "POLIZIA LOCALE", bg: "#ffffff", fg: "#1b3f8f", band: "#2e8b57" },
+  finanza: { t: "GUARDIA DI FINANZA", bg: "#2f4f2f", fg: "#f3d34a", band: "#f3d34a" },
+  militare: { t: "", bg: "#556b2f", fg: "#fff", band: "#fff" },
+};
+function polSignTex(T, k){
+  const s = POL_SIGN[k], c = document.createElement("canvas"); c.width = 512; c.height = 128; const x = c.getContext("2d");
+  x.fillStyle = s.bg; x.fillRect(0, 0, 512, 128); x.fillStyle = s.band; x.fillRect(0, 104, 512, 24);
+  x.fillStyle = s.fg; x.font = "bold " + (s.t.length > 12 ? 50 : 66) + "px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(s.t, 256, 54);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function flagTex(T){ const c = document.createElement("canvas"); c.width = 96; c.height = 64; const x = c.getContext("2d");
+  x.fillStyle = "#009246"; x.fillRect(0, 0, 32, 64); x.fillStyle = "#ffffff"; x.fillRect(32, 0, 32, 64); x.fillStyle = "#ce2b37"; x.fillRect(64, 0, 32, 64);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+// bandiera italiana sull'asta (in metri, base a terra o sul tetto)
+function polFlag(T, M, x, y, z, h){
+  const G = new T.Group(); G.position.set(x, y, z); h = h || 7;
+  const p = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, h, 8), M.steel); p.position.y = h / 2; G.add(p);
+  if (!SAL.flagMat) SAL.flagMat = new T.MeshStandardMaterial({ map: flagTex(T), side: T.DoubleSide, roughness: 0.8 });
+  const f = new T.Mesh(new T.PlaneGeometry(1.8, 1.2, 6, 1), SAL.flagMat); f.position.set(0.95, h - 0.7, 0);
+  const a = f.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 2.2) * 0.12); a.needsUpdate = true; f.geometry.computeVertexNormals(); G.add(f);
+  const b = new T.Mesh(new T.SphereGeometry(0.1, 8, 6), M.gold); b.position.y = h + 0.05; G.add(b);
+  return G;
+}
+// insegna sul tetto, leggibile dai due lati, sopra il lato più lungo dell'edificio
+function polSign(T, k, ring, H){
+  let L = 0, a = [0, 0], b = [0, 0]; for (let i = 1; i < ring.length; i++){ const l = Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]); if (l > L){ L = l; a = ring[i - 1]; b = ring[i]; } }
+  const w = Math.max(4, Math.min(12, L * 0.6)), m = new T.MeshStandardMaterial({ map: polSignTex(T, k), roughness: 0.6, emissive: 0x111111 });
+  const pl = new T.Group(), c = salCtrR(ring), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  [0, Math.PI].forEach(r => { const f = new T.Mesh(new T.PlaneGeometry(w, w / 4), m); f.rotation.y = r; f.position.z = r ? -0.03 : 0.03; pl.add(f); });   // due facce, la scritta si legge dai due lati
+  const back = new T.Mesh(new T.BoxGeometry(w + 0.2, w / 4 + 0.2, 0.05), new T.MeshStandardMaterial({ color: 0x2a2f33 })); pl.add(back);
+  const px = mx + (c[0] - mx) * 0.15, py = my + (c[1] - my) * 0.15;   // poco dentro il bordo
+  pl.position.set(px, H + w / 8 + 0.4, -py); pl.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0]); return pl;
+}
+function polMats(T){ const M = zoneMats(T), S = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o || {}));
+  const into = M.palazzi[0].map;
+  const mk = (c) => { const m = S(c, { map: into }); m.userData = { fl: 3.6, bay: 3.6 }; return m; };
+  M.cas = { carabinieri: mk(0xe9c9a3), stato: mk(0xeee6d8), locale: mk(0xf0dfc8), finanza: mk(0xe6d6b0), militare: mk(0xcfc39a) };
+  return M; }
+// caserma o commissariato: l'edificio che contiene il punto (o il più vicino entro 20 m)
+function polBuild(d, T, pieces){
+  const O = SAL_O, M = polMats(T), G = new T.Group(), p0 = salEN(O, d.lng, d.lat);
+  let best = null, bd = 20; pieces.forEach(p => { if (salInPoly(p.rings, p0[0], p0[1])){ best = p; bd = -1; return; } if (bd < 0) return;
+    const c = salCtrR(p.rings[0]), dd = Math.hypot(c[0] - p0[0], c[1] - p0[1]); if (dd < bd){ bd = dd; best = p; } });
+  if (!best) return { group: G, hide: [] };
+  const H = best.rh > 3 && best.rh < 45 ? best.rh : 12, inZone = d.decor;
+  if (!inZone) salBlock(T, G, best.rings, H, "_c", Object.assign({}, M, { _c: M.cas[d.k] }));
+  G.add(polSign(T, d.k, best.rings[0], H));
+  const r = best.rings[0], c = salCtrR(r), v = r[0], fx = v[0] + (c[0] - v[0]) * 0.12, fy = v[1] + (c[1] - v[1]) * 0.12;
+  G.add(polFlag(T, M, fx, H, -fy, 6));
+  return { group: G, hide: inZone ? [] : [salPole(best.rings)] };
+}
+// base militare: tutti gli edifici dentro l'area
+function milBuild(d, T, pieces){
+  const O = SAL_O, M = polMats(T), G = new T.Group(), hide = [], poly = d.poly.map(q => salEN(O, q[0], q[1]));
+  let big = null;
+  pieces.forEach(p => { const c = salCtrR(p.rings[0]); if (!salInPoly([poly], c[0], c[1])) return;
+    const H = p.rh > 3 && p.rh < 45 ? p.rh : 10; salBlock(T, G, p.rings, H, "_m", Object.assign({}, M, { _m: M.cas.militare })); hide.push(salPole(p.rings));
+    const A = salAreaR(p.rings[0]); if (!big || A > big.A) big = { p, A, H, c }; });
+  if (big){ const r = big.p.rings[0], v = r[0]; G.add(polFlag(T, M, v[0] + (big.c[0] - v[0]) * 0.1, big.H, -(v[1] + (big.c[1] - v[1]) * 0.1), 8)); }
+  return { group: G, hide };
+}
+// aeroporto Nicelli: pista in erba con i segni bianchi e i numeri, aerostazione razionalista bianca con la torre, hangar, manica a vento
+function nicTex(T, kind){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256; const x = c.getContext("2d");
+  if (kind === "aero"){ x.fillStyle = "#f6f4ee"; x.fillRect(0, 0, 256, 256); x.fillStyle = "#2d3a44"; x.fillRect(0, 70, 256, 60); x.fillStyle = "#e6e2d8"; for (let k = 0; k < 256; k += 64) x.fillRect(k, 70, 6, 60); x.fillStyle = "#dedad0"; x.fillRect(0, 236, 256, 20); }
+  else { x.fillStyle = "#a9b0b4"; x.fillRect(0, 0, 256, 256); x.fillStyle = "#959ca0"; for (let k = 0; k < 256; k += 8) x.fillRect(k, 0, 3, 256); x.fillStyle = "#3a4146"; x.fillRect(40, 120, 176, 136); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t; }
+function nicBuild(T, pieces, lines){
+  const O = SAL_O, M = zoneMats(T), G = new T.Group(), hide = [], S = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o || {}));
+  const aero = S(0xffffff, { map: nicTex(T, "aero") }); aero.userData = { fl: 4, bay: 6 };
+  const hang = S(0xffffff, { map: nicTex(T, "hangar") }); hang.userData = { full: true, bay: 14, roof: S(0x9aa1a5, { metalness: 0.4, roughness: 0.5 }) };
+  const B = [NIC.lng - NIC.dx, NIC.lat - NIC.dy, NIC.lng + NIC.dx, NIC.lat + NIC.dy], [bx0, by0] = salEN(O, B[0], B[1]), [bx1, by1] = salEN(O, B[2], B[3]);
+  // pista: la linea/area "runway" più lunga
+  let rw = null; (lines || []).forEach(l => { let xx = 0, yy = 0, xy = 0, cx = 0, cy = 0; l.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= l.length; cy /= l.length;
+    l.forEach(p => { const dx = p[0] - cx, dy = p[1] - cy; xx += dx * dx; yy += dy * dy; xy += dx * dy; });
+    const th = 0.5 * Math.atan2(2 * xy, xx - yy), ax = [Math.cos(th), Math.sin(th)], pr = [-ax[1], ax[0]]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    l.forEach(p => { const dx = p[0] - cx, dy = p[1] - cy, a = dx * ax[0] + dy * ax[1], b = dx * pr[0] + dy * pr[1]; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); });
+    const L = a1 - a0; if (L > 300 && (!rw || L > rw.L)) rw = { c: [cx + ax[0] * (a0 + a1) / 2 + pr[0] * (b0 + b1) / 2, cy + ax[1] * (a0 + a1) / 2 + pr[1] * (b0 + b1) / 2], L, W: Math.max(30, Math.min(60, b1 - b0)), th }; });
+  if (!rw){ const c = salEN(O, 12.3878, 45.4296); rw = { c, L: 994, W: 40, th: (90 - 40) * Math.PI / 180 }; }   // 05/23, ~1 km in erba
+  const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 64; const x = cv.getContext("2d");
+  x.fillStyle = "#5f9e4a"; x.fillRect(0, 0, 1024, 64); x.fillStyle = "#6aab52"; for (let k = 0; k < 1024; k += 64) x.fillRect(k, 0, 32, 64);
+  x.fillStyle = "#ffffff"; for (let k = 0; k < 1024; k += 40){ x.fillRect(k, 0, 12, 3); x.fillRect(k, 61, 12, 3); }
+  x.font = "bold 40px sans-serif"; x.textBaseline = "middle"; x.save(); x.translate(40, 32); x.rotate(Math.PI / 2); x.textAlign = "center"; x.fillText("05", 0, 0); x.restore();
+  x.save(); x.translate(984, 32); x.rotate(-Math.PI / 2); x.textAlign = "center"; x.fillText("23", 0, 0); x.restore();
+  for (let k = 0; k < 6; k++){ x.fillRect(70, 6 + k * 10, 26, 5); x.fillRect(928, 6 + k * 10, 26, 5); }
+  const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
+  const strip = new T.Mesh(new T.PlaneGeometry(rw.L, rw.W), new T.MeshStandardMaterial({ map: tx, roughness: 1 })); strip.rotation.x = -Math.PI / 2; strip.position.y = 0.05;
+  const RG = new T.Group(); RG.position.set(rw.c[0], 0, -rw.c[1]); RG.rotation.y = rw.th; RG.add(strip); G.add(RG);
+  const ws = new T.Group(); ws.position.set(rw.L / 2 - 60, 0, rw.W / 2 + 25); RG.add(ws);
+  const wp = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 6, 8), M.steel); wp.position.y = 3; ws.add(wp);
+  const sk = new T.Mesh(new T.CylinderGeometry(0.45, 0.2, 3, 12, 1, true), S(0xff6a13, { side: T.DoubleSide })); sk.rotation.z = Math.PI / 2 - 0.2; sk.position.set(1.5, 5.6, 0); ws.add(sk);
+  // edifici: grandi = hangar, il più vicino alla pista fra gli altri = aerostazione con la torre
+  const P = pieces.map(p => ({ p, c: salCtrR(p.rings[0]), A: salAreaR(p.rings[0]) })).filter(q => q.c[0] > bx0 && q.c[0] < bx1 && q.c[1] > by0 && q.c[1] < by1);
+  const dRw = q => { const dx = q.c[0] - rw.c[0], dy = q.c[1] - rw.c[1]; return Math.abs(-dx * Math.sin(rw.th) + dy * Math.cos(rw.th)); };
+  const near = P.filter(q => dRw(q) < 220 && Math.hypot(q.c[0] - rw.c[0], q.c[1] - rw.c[1]) < rw.L * 0.7);
+  let term = null; near.forEach(q => { if (q.A > 120 && q.A < 900 && (!term || dRw(q) < dRw(term))) term = q; });
+  near.forEach(q => { const H = q.p.rh > 3 && q.p.rh < 25 ? q.p.rh : (q.A > 600 ? 9 : 7); hide.push(salPole(q.p.rings));
+    salBlock(T, G, q.p.rings, H, "_a", Object.assign({}, M, { _a: q.A > 600 && q !== term ? hang : aero })); if (q === term) q.H = H; });
+  if (term){ const tw = new T.Group(); tw.position.set(term.c[0], term.H, -term.c[1]); G.add(tw);
+    const b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 4, 16), S(0xf6f4ee)); b.position.y = 2; tw.add(b);
+    const gl = new T.Mesh(new T.CylinderGeometry(2.3, 2.0, 2.2, 16), S(0x3b5566, { roughness: 0.2, metalness: 0.3 })); gl.position.y = 5.1; tw.add(gl);
+    const r = new T.Mesh(new T.CylinderGeometry(2.7, 2.7, 0.3, 16), S(0xf6f4ee)); r.position.y = 6.35; tw.add(r);
+    tw.add(polFlag(T, M, 0, 6.5, 0, 5)); }
+  SAL.dbg_nicelli = { pista: rw.L > 0 && (lines || []).length > 0, edifici: near.length, aerostazione: !!term };
+  return { group: G, hide };
+}
+// scoperta: punti "police" e aree "military" nelle tessere caricate → nuove zone dinamiche (ricordate sul telefono)
+function salDiscover(src, O){
+  let known = {}; try{ known = JSON.parse(localStorage.getItem("ln_3d_dyn") || "{}"); }catch(e){}
+  let ch = false;
+  try{ map.querySourceFeatures(src, { sourceLayer: "poi" }).forEach(f => { const pr = f.properties || {}, g = f.geometry;
+    if (pr.class !== "police" || !g || g.type !== "Point") return; const [lng, lat] = g.coordinates, id = "pol_" + lat.toFixed(4) + "_" + lng.toFixed(4);
+    if (known[id]) return; known[id] = { t: "pol", lat, lng, k: polKind(pr.name || pr["name:it"] || pr.name_int) }; ch = true; }); }catch(e){}
+  try{ map.querySourceFeatures(src, { sourceLayer: "landuse" }).forEach(f => { const pr = f.properties || {}, g = f.geometry;
+    if (pr.class !== "military" || !g) return; const ps = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    ps.forEach(pc => { const r = pc[0]; if (!r || r.length < 4) return; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; r.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      if (x1 - x0 > 0.03 || y1 - y0 > 0.02) return;   // aree enormi no
+      const id = "mil_" + ((y0 + y1) / 2).toFixed(4) + "_" + ((x0 + x1) / 2).toFixed(4);
+      if (known[id]) return; known[id] = { t: "mil", poly: r.map(q => [+q[0].toFixed(6), +q[1].toFixed(6)]), box: [x0, y0, x1, y1] }; ch = true; }); }); }catch(e){}
+  if (ch) try{ localStorage.setItem("ln_3d_dyn", JSON.stringify(known)); }catch(e){}
+  salDynSync(known);
+}
+function salDynSync(known){
+  if (!known){ try{ known = JSON.parse(localStorage.getItem("ln_3d_dyn") || "{}"); }catch(e){ known = {}; } }
+  const fixed = SAL_SITES.filter(z => !z.lines || z.landuse);
+  Object.entries(known).forEach(([id, d]) => { if (SAL_DYN.some(z => z.id === id)) return;
+    if (d.t === "pol"){ const box = [d.lng - 0.0004, d.lat - 0.0003, d.lng + 0.0004, d.lat + 0.0003];
+      d.decor = fixed.some(z => d.lng > z.box[0] && d.lng < z.box[2] && d.lat > z.box[1] && d.lat < z.box[3]);   // dentro una zona già rifatta: solo bandiera e insegna
+      SAL_DYN.push({ id, box, min: 1, build: (T, P) => polBuild(d, T, P) }); }
+    else if (d.t === "mil") SAL_DYN.push({ id, box: d.box, min: 1, build: (T, P) => milBuild(d, T, P) }); });
+}
+
 // zone con edifici rifatti in 3D: ognuna si costruisce una volta sola, quando è in vista e le tessere z14 sono arrivate
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
 ].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
- .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })));   // altre zone
+ .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })))   // altre zone
+ .concat([{ id: "nicelli", box: [NIC.lng - NIC.dx, NIC.lat - NIC.dy, NIC.lng + NIC.dx, NIC.lat + NIC.dy], aeroway: true, min: 1, build: (T, P, Ls) => nicBuild(T, P, Ls) }]);   // aeroporto Nicelli
+const salAll = () => SAL_SITES.concat(SAL_DYN);
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
 const SAL3D_V = 1, SAL3D_TTL = 45 * 864e5;
 const sal3dKey = id => "ln_3d_" + id;
@@ -16574,19 +16721,25 @@ function salSiteDone(z, res, O){
 function salTryBuild(){
   if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 13.8) return;
   if (!SAL.site) SAL.site = {};
-  const b = map.getBounds(), todo = SAL_SITES.filter(z => !SAL.site[z.id] && !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3]));
-  if (!todo.length) return;
+  if (!SAL.dynInit){ SAL.dynInit = true; try{ salDynSync(); }catch(e){} }
+  const b = map.getBounds(), todo = salAll().filter(z => !SAL.site[z.id] && !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3]));
+  if (!todo.length && map.getZoom() < 14.6) return;
   // prima le zone già salvate sul telefono
   const O0 = SAL_O; SAL.O = O0; let fast = false;
   todo.forEach(z => { const d = sal3dLoad(z.id); if (!d) return;
     try{ const res = z.build(SAL.T, d.P.map(p => ({ rings: p.r, rh: p.h || 0, rmin: p.m || 0 })), d.L || (z.lines ? [] : null)); salSiteDone(z, res, O0); fast = true; }
     catch(e){ SAL.site[z.id] = { fail: true }; } });
-  if (fast){ SAL.any = true; SAL.built = SAL_SITES.every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
-  if (map.getZoom() < 14.6 || todo.every(z => SAL.site[z.id])) return;
+  if (fast){ SAL.any = true; SAL.built = salAll().every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
+  if (map.getZoom() < 14.6) return;
   const src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles";
   // solo con le tessere al massimo dettaglio (z14) già arrivate: quelle di z13 hanno edifici fusi in blocchi e senza altezze,
   // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
   try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
+  // caserme, commissariati e basi militari nelle tessere arrivate (al massimo ogni 5 s)
+  if (!SAL.discAt || Date.now() - SAL.discAt > 5000){ SAL.discAt = Date.now(); try{ salDiscover(src, SAL_O); }catch(e){}
+    const b2 = map.getBounds(); salAll().forEach(z => { if (!SAL.site[z.id] && !todo.includes(z) && !(b2.getEast() < z.box[0] || b2.getWest() > z.box[2] || b2.getNorth() < z.box[1] || b2.getSouth() > z.box[3])) todo.push(z); }); }
+  for (let i = todo.length - 1; i >= 0; i--) if (SAL.site[todo[i].id]) todo.splice(i, 1);
+  if (!todo.length) return;
   let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
   const O = SAL_O; SAL.O = O; let did = false;
   todo.forEach(z => { if (SAL.site[z.id]) return;
@@ -16603,7 +16756,13 @@ function salTryBuild(){
         const ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
         ls.forEach(l => { if (l.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(l.map(q => salEN(O, q[0], q[1]))); }); });
       if (!lines.length && !pieces.length) return;
-    } else if (pieces.length < 3) return;   // tessere non ancora arrivate: si riprova
+    } else if (pieces.length < (z.min || 3)) return;   // tessere non ancora arrivate: si riprova
+    if (z.aeroway){   // aeroporto: piste (linee o aree "runway") dallo strato aeroway
+      lines = []; let AF = []; try{ AF = map.querySourceFeatures(src, { sourceLayer: "aeroway" }); }catch(e){}
+      AF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (!g || pr.class !== "runway") return;
+        const rs = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : [];
+        rs.forEach(r => { if (r.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(r.map(q => salEN(O, q[0], q[1]))); }); });
+    }
     if (z.landuse){   // stadio: i campi (pitch) dagli strati landuse / landcover
       lines = []; ["landuse", "landcover"].forEach(sl => { let UF = []; try{ UF = map.querySourceFeatures(src, { sourceLayer: sl }); }catch(e){}
         UF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (!g || !/pitch|stadium/.test((pr.class || "") + " " + (pr.subclass || ""))) return;
@@ -16613,7 +16772,7 @@ function salTryBuild(){
     let res; try{ res = z.build(SAL.T, pieces, lines); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
     salSiteDone(z, res, O); sal3dSave(z.id, pieces, lines);
     did = true; });
-  if (did){ SAL.any = true; SAL.built = SAL_SITES.every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
+  if (did){ SAL.any = true; SAL.built = salAll().every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
 }
 function salHideBase(){
   const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []));
