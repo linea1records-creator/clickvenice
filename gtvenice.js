@@ -44,6 +44,11 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
+    border-radius:99px;border:3px solid #fff;background:#12A361;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
+  #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
+  #bBoard svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  #bBoard.off{background:#c0392b}
   #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
     display:none;pointer-events:none}
@@ -80,7 +85,7 @@ const UI_CSS = `
   #rbar{display:none;position:absolute;z-index:4;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 14px 14px;background:linear-gradient(rgba(0,0,0,.65),transparent);align-items:center;gap:10px}
   #radar.big #rbar{display:flex}
   #rbar p{margin:0;flex:1;font-weight:700;font-size:14px}
-  #wpbox{position:fixed;z-index:4;left:calc(16px + var(--safe-l));bottom:calc(156px + var(--safe-b));display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
+  #wpbox{position:fixed;z-index:4;left:calc(12px + var(--safe-l));top:calc(142px + var(--safe-t));display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
   #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
   #rwpx{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.18);font-size:16px;line-height:1}
   .maplibregl-ctrl-attrib{font-size:10px}
@@ -106,6 +111,7 @@ const UI_HTML = `
 <div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
 
 
+<button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="ab sm" id="bPunch">Pugno</button>
@@ -350,7 +356,12 @@ function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r =
 function bits(p){ const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
-function walkable(p){ const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
+function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
+// passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
+const PIERS = [];
+function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
+  for (const P of PIERS){ const e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
+    if (Math.abs(u) <= P.hl && Math.abs(w) <= P.hw) return P; } return null; }
 function tilesBuild(){ const _t0 = performance.now(); try{ return tilesBuild_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:tilesBuild", ms); } }
 function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
@@ -421,7 +432,7 @@ const bRun = $("#bRun");
 const runOn = on => { S.runBtn = on; bRun.classList.toggle("on", on); };
 bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerCapture(e.pointerId); runOn(true); });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
-const jump = () => { if (S.y <= 0.001 && playing){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
+const jump = () => { if (S.y <= 0.001 && playing && !S.boat){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
 const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
@@ -472,7 +483,7 @@ function step(now){
   // ingresso: levetta o tasti, relativo alla visuale
   let ix = S.jx, iy = S.jy;
   if (S.keys.f || S.keys.b || S.keys.l || S.keys.r){ ix = (S.keys.r ? 1 : 0) - (S.keys.l ? 1 : 0); iy = (S.keys.f ? 1 : 0) - (S.keys.b ? 1 : 0); const d = Math.hypot(ix, iy) || 1; ix /= d; iy /= d; }
-  const mag = playing ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
+  const mag = playing && !S.boat ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
@@ -503,6 +514,7 @@ function step(now){
   model.rotation.z = S.lean;
   rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD);
   model.position.y = S.y + rig.lift;
+  { const gy = S.boat ? S.boat.deck + (S.boat.bob || 0) : onPier(S) ? .1 : 0; man.position.y = gy; blob.position.y = .03 + gy; blob.visible = !S.boat; }
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -511,7 +523,7 @@ function step(now){
   S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
   camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
   map.triggerRepaint();
-  boatsTick(now / 1000); waterTick();
+  boatsTick(now / 1000); waterTick(); boardTick();
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
     beam.visible = d > 6; beam.position.set(e, 0, -n);
@@ -643,7 +655,34 @@ const FLEET = [
   { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
-const boats = [];   // { g, lat, lng, h, ph }
+const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck }
+const DOCK = { g: null, lat: 0, lng: 0 };
+const WOOD = [0x7a5a3a, 0x6e5034, 0x86643f, 0x5f452c], wm = c => new THREE.MeshStandardMaterial({ color: c });
+// passerella di legno: tavole di traverso, due travi ai lati, pali sotto e bitte ogni 2,5 m (tutto si fonde poi in un pezzo)
+function darsenaPier([x, z], out, len, w){
+  const g = new THREE.Group(), r = out * Math.PI / 180, top = .1;
+  g.position.set(x, 0, z); g.rotation.y = -r;   // lunghezza lungo -z locale = verso il largo
+  const pl = .2 * MAN_K, n = Math.floor(len / pl);
+  for (let i = 0; i < n; i++){ const b = new THREE.Mesh(new THREE.BoxGeometry(w, .05, pl * .86), wm(WOOD[(i * 7) % 4])); b.position.set(0, top - .025, len / 2 - (i + .5) * pl); g.add(b); }
+  [-1, 1].forEach(s => { const t = new THREE.Mesh(new THREE.BoxGeometry(.12 * MAN_K, .14, len), wm(0x4a3622)); t.position.set(s * (w / 2 - .06 * MAN_K), top - .1, 0); g.add(t); });
+  for (let d = -len / 2 + .3; d <= len / 2; d += 2.5) [-1, 1].forEach(s => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(.09 * MAN_K, .1 * MAN_K, 1.6, 8), wm(0x3d2c1c)); p.position.set(s * (w / 2 - .02), top - .6 - .2, d); g.add(p);
+    if (d > -len / 2 + 2){ const bt = new THREE.Mesh(new THREE.CylinderGeometry(.07 * MAN_K, .09 * MAN_K, .25 * MAN_K, 8), wm(0x2e2a26)); bt.position.set(s * (w / 2 - .06 * MAN_K), top + .12 * MAN_K, d); g.add(bt); } });
+  return g;
+}
+// bricola veneziana: tre pali di rovere legati in cima con la fascia di ferro, la punta a diamante
+function darsenaBricola([x, z], seed){
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = seed * 1.3;
+  const H = 3.4 * MAN_K, R = .15 * MAN_K;
+  for (let i = 0; i < 3; i++){ const a = i / 3 * Math.PI * 2, d = R * 1.15, p = new THREE.Group();
+    const h = H * (1 - i * .06), pole = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.1, h + 1.5, 10), wm(WOOD[(seed + i) % 4]));
+    pole.position.y = (h + 1.5) / 2 - 1.5; p.add(pole);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(R, R * 1.4, 4), wm(0x5a4330)); tip.position.y = h + R * .7; tip.rotation.y = Math.PI / 4; p.add(tip);
+    const wet = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.12, .55, 10), wm(0x2f3a2a)); wet.position.y = .2; p.add(wet);   // alghe sul pelo dell'acqua
+    p.position.set(Math.cos(a) * d * 1.25, 0, Math.sin(a) * d * 1.25); p.rotation.set(-Math.sin(a) * .035, 0, Math.cos(a) * .035); g.add(p); }
+  [H * .82, H * .35].forEach(y => { const band = new THREE.Mesh(new THREE.TorusGeometry(R * 2.3, R * .22, 6, 16), wm(0x1f1f22)); band.rotation.x = Math.PI / 2; band.position.y = y; g.add(band); });
+  return g;
+}
 function boatModel(b){
   if (typeof mbModel !== "function") return null;
   const keep = (typeof MB !== "undefined") ? MB.env : null;
@@ -652,7 +691,7 @@ function boatModel(b){
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
     m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
       if (x.metalness > .5){ x.metalness = .5; x.roughness = Math.max(x.roughness, .3); } x.needsUpdate = true; }); });
-    const box = new THREE.Box3().setFromObject(m), out = bake(m); out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z;
+    const box = new THREE.Box3().setFromObject(m), out = bake(m); out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z; out.userData.hy = Math.max(.35, box.min.y + (box.max.y - box.min.y) * .5);
     return out;
   }catch(e){ console.warn("barca", b.name, e); return null; }
   finally{ if (typeof MB !== "undefined") MB.env = keep; }
@@ -699,18 +738,37 @@ function moorBoats_(){
   S.hdg = S.yaw = best.a;   // si parte guardando l'acqua e le barche
   const out = best.a, along = (best.a + 90) % 360;
   const models = FLEET.map(boatModel).filter(Boolean); if (!models.length) return true;
-  // come in darsena: una a fianco all'altra, perpendicolari alla fondamenta, prua verso la riva
-  const gap = .7 * MAN_K, total = models.reduce((s, m) => s + m.userData.beam * MAN_K + gap, 0) - gap;
+  // come in darsena: un posto per barca, ognuno con la sua passerella di legno a fianco e due bricole verso il largo;
+  // barche perpendicolari alla fondamenta, prua verso la riva
+  const PW = 1.1 * MAN_K, SP = .45 * MAN_K;   // larghezza della passerella, spazio tra barca e passerella/bricole
+  const slotW = m => PW + SP + m.userData.beam * MAN_K + SP;
+  const total = models.reduce((s, m) => s + slotW(m), 0) + PW;
   let x = -total / 2;
+  const D = new THREE.Group(), A = { lat: S.lat, lng: S.lng }, ka = gmM(A.lat);
+  const loc = q => [(q.lng - A.lng) * ka.x, -(q.lat - A.lat) * ka.y];   // metri rispetto all'ancora della darsena (x est, z sud)
+  const riva = base => { for (let r = 0; r <= 40; r += .5){ const b = bits(gmOff(base, out, r)); if (b !== null && (b & 1) && !(b & 4)) return r; } return best.r; };
+  const pier = (xc, len0) => {   // passerella: da 0,6 m dentro la fondamenta fino a len0 m verso il largo
+    const base = gmOff(S, along, xc), r0 = riva(base), a = r0 - .6, b = Math.max(r0 + 3, len0), c = gmOff(base, out, (a + b) / 2);
+    PIERS.push({ lat: c.lat, lng: c.lng, out, hl: (b - a) / 2, hw: PW / 2 });
+    D.add(darsenaPier(loc(c), out, b - a, PW));
+    return { r0, c };
+  };
   models.forEach((m, i) => {
-    const L = m.userData.len * MAN_K, Bw = m.userData.beam * MAN_K; x += Bw / 2;
-    let c = gmOff(gmOff(S, out, best.r + L / 2 + .8), along, x);
+    const L = m.userData.len * MAN_K, Bw = m.userData.beam * MAN_K;
+    const xp = x + PW / 2, xb = x + PW + SP + Bw / 2; x += slotW(m);
+    const base = gmOff(S, along, xb), r0 = riva(base);
+    let c = gmOff(base, out, r0 + L / 2 + .8);
     // se la barca toccherebbe terra, la si allontana dalla riva
-    for (let t = 0; t < 15; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, out, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); }
+    let push = 0; for (let t = 0; t < 15; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, out, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); push++; }
+    const far = r0 + .8 + push + L;   // fine della barca verso il largo
+    const p = pier(xp, far - .3);
+    // due bricole oltre la fine della barca, una per lato
+    [-1, 1].forEach(sd => { const q = gmOff(gmOff(S, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0))); });
     const g = new THREE.Group(); m.scale.setScalar(MAN_K); g.add(m); scene.add(g);
-    boats.push({ g, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7 });
-    x += Bw / 2 + gap;
+    boats.push({ g, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * MAN_K });
   });
+  pier(x + PW / 2, models.reduce((s, m) => Math.max(s, m.userData.len * MAN_K), 0) * .5 + best.r);   // l'ultima passerella chiude la fila
+  const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng;
   return true;
 }
 const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }) };
@@ -741,12 +799,40 @@ function waterTick(){
   if (WATER.g) WATER.g.position.set((WATER.lng - S.lng) * k.x, .04, -(WATER.lat - S.lat) * k.y);
 }
 setInterval(() => { WATER.tried = false; }, 3000);   // tessere arrivate dopo: si riprova
+/* ---------- salire e scendere dalla barca (la guida della barca arriva dopo: per ora si sta a bordo) ---------- */
+const BB = $("#bBoard");
+function boatDist(B){ const k = gmM(S.lat), e = (S.lng - B.lng) * k.x, n = (S.lat - B.lat) * k.y, r = B.h * Math.PI / 180,
+  u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
+  return Math.hypot(Math.max(0, Math.abs(u) - B.L / 2), Math.max(0, Math.abs(w) - B.Bw / 2)); }
+let boardNear = null, boardShown = "";
+function boardTick(){
+  if (S.boat){ const B = S.boat; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.v = 0;
+    if (boardShown !== "off"){ boardShown = "off"; BB.classList.add("off"); BB.querySelector("span").textContent = "Scendi a terra"; BB.style.display = "flex"; } return; }
+  boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
+  if (playing) boats.forEach(B => { const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  const want = boardNear ? "on:" + boats.indexOf(boardNear) : "";
+  if (want === boardShown) return; boardShown = want;
+  BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
+}
+function boardToggle(){
+  if (S.boat){ const B = S.boat; S.boat = null; S.lat = B.pier.lat; S.lng = B.pier.lng; S.hdg = S.yaw = (B.h + 180) % 360; S.y = S.vy = 0;
+    if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+    hint("Sei sceso dalla barca"); boardShown = ""; boardTick(); return; }
+  if (!boardNear) return;
+  S.boat = boardNear; S.y = S.vy = 0; S.v = 0; S.hdg = S.yaw = S.boat.h;
+  if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
+  if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
+  hint("A bordo della " + (S.boat.name || "barca") + ": la guida in barca arriva presto", 3500); boardShown = ""; boardTick();
+}
+BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
+addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
+  if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
     B.g.visible = d < 400; if (!B.g.visible) return;
-    B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05, -n);   // dondolano sull'acqua
+    B.bob = Math.sin(t * 1.1 + B.ph) * .05; B.g.position.set(e, B.bob, -n);   // dondolano sull'acqua
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025, "YXZ"); });
 }
 
