@@ -11,6 +11,7 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.44525, lng: 12.33516, hdg: 0 };   // darsena della Misericordia (Sacca della Misericordia): si parte sulla fondamenta più vicina, girati verso le barche
+const SWIM_V = 1.9, SWIM_FAST = 3.1, SWIM_Y = .02;   // nuoto: m/s di gioco e quanto si scende in acqua
 const JUMP = 4.6, GRAV = 11, SPD = 1.25;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 76 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
@@ -288,12 +289,13 @@ function makeRig(model, idleClip, A){
   const LOC = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"].map(n => ({ a: act(n, 0), c: A[n] })).filter(x => x.a);
   LOC.forEach(x => { x.v = x.c.s * MAN_K / x.c.d; x.st = x.c.s * MAN_K; });   // velocità e passo naturali (m/s, m per ciclo)
   const air = act("Jump_Loop", 1), land = act("Jump_Land", 1), punch = act("Punch_Cross", 1), dance = act("Dance_Loop", 1);
+  const swF = act("Swim_Fwd_Loop", 1), swI = act("Swim_Idle_Loop", 1);
   const R = { ph: 0, lift: 0, air: 0, land: 0, landT: 9, punch: 0, punchT: 9, dance: 0, dancing: false, VW: LOC[0] ? LOC[0].v : 1.5, VJ: LOC[1] ? LOC[1].v : 4, VS: LOC[2] ? LOC[2].v : 5.3, sprintW: 0, jogW: 0 };
   const v3 = new THREE.Vector3(), feet = []; model.traverse(o => { if (o.isBone && /CC_Base_[LR]_Foot_/.test(o.name)) feet.push(o); });
   const footY = () => { let m = Infinity; for (const b of feet){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
   mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
   R.doPunch = () => { if (punch && R.punchT > .8){ R.punchT = 0; punch.reset(); punch.play(); } };
-  R.update = (dt, vg, inAir, spd = 1) => {
+  R.update = (dt, vg, inAir, spd = 1, swimming = false) => {
     const v = vg / spd;   // le soglie delle andature sono sulle velocità naturali; la cadenza segue la velocità vera
     // pesi della locomozione dalla velocità
     const w = LOC.map(() => 0); let wi = 0, stride = LOC[0].st, tt;
@@ -311,13 +313,19 @@ function makeRig(model, idleClip, A){
     R.punchT += dt; R.punch = R.punchT < 1 ? Math.min(1, R.punchT / .1) * Math.min(1, (1 - R.punchT) / .15) : 0;
     if (v > .3 || inAir) R.dancing = false; R.dance = ease(R.dance, R.dancing ? 1 : 0, 6);
     if (land && R.landT < .45) land.time = Math.min(land.getClip().duration, .35 + R.landT * 1.6);
+    // nuoto: sostituisce tutta la locomozione (bracciate più svelte quando vai veloce)
+    R.swim = ease(R.swim || 0, swimming && swF ? 1 : 0, 5); const fw = Math.min(1, vg / 1.4);
+    if (swF){ swF.setEffectiveWeight(R.swim * fw); swF.timeScale = .75 + Math.min(.7, vg * .22); }
+    if (swI) swI.setEffectiveWeight(R.swim * (1 - fw));
+    if (swimming){ R.air = 0; R.land = 0; R.punch = 0; R.dance = 0; }
     const ov = [[air, R.air], [land, R.land], [punch, R.punch], [dance, R.dance]].filter(o => o[0]);
-    let O = ov.reduce((a, o) => a + o[1], 0); const k = O > 1 ? 1 / O : 1; O = Math.min(1, O);
-    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k));
-    if (idle) idle.setEffectiveWeight(wi * (1 - O)); else if (LOC[0]) w[0] += wi;
-    LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O)));
+    let O = ov.reduce((a, o) => a + o[1], 0); const k = O > 1 ? 1 / O : 1; O = Math.min(1, O) * (1 - R.swim);
+    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k * (1 - R.swim)));
+    const ks = 1 - R.swim;
+    if (idle) idle.setEffectiveWeight(wi * (1 - O) * ks); else if (LOC[0]) w[0] += wi;
+    LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O) * ks));
     mixer.update(dt);
-    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air); }   // i piedi non vanno mai sotto terra
+    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air) * (1 - R.swim); }   // i piedi non vanno mai sotto terra
     R.lift += ((R.liftT || 0) - R.lift) * Math.min(1, dt * 20);
   };
   R.landed = () => { R.landT = 0; };
@@ -326,7 +334,7 @@ function makeRig(model, idleClip, A){
 // le animazioni salvate in JSON tornano clip di three.js
 async function loadAnims(){
   try{
-    const r = await fetch("gtvenice/animazioni.json?v=1"); const j = await r.json(), A = {};
+    const r = await fetch("gtvenice/animazioni.json?v=2"); const j = await r.json(), A = {};
     for (const c of j.clips) A[c.n] = { d: c.d, s: c.s, clip: new THREE.AnimationClip(c.n, c.d, c.t.map(t =>
       t.b.endsWith(".position") ? new THREE.VectorKeyframeTrack(t.b, t.k, t.v) : new THREE.QuaternionKeyframeTrack(t.b, t.k, t.v))) };
     return A;
@@ -357,6 +365,9 @@ function bits(p){ if (BASIN && inRect(BASIN, p)) return 1; const t = tileOf(p.la
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
+// si passa camminando o nuotando: bloccano solo le case e gli scafi delle barche
+function passable(p){ if (onPier(p)) return true; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return false; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 2) || !!(b & 1); }
+function inWater(p){ if (onPier(p)) return false; const b = bits(p); return b !== null && !!(b & 1) && !(b & 4); }
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
@@ -436,7 +447,7 @@ const bRun = $("#bRun");
 const runOn = on => { S.runBtn = on; bRun.classList.toggle("on", on); };
 bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerCapture(e.pointerId); runOn(true); });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
-const jump = () => { if (S.y <= 0.001 && playing && !S.boat){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
+const jump = () => { if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
 const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
@@ -492,6 +503,7 @@ function step(now){
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
   want *= SPD;
+  if (S.swim) want = mag < .12 ? 0 : running ? SWIM_FAST : SWIM_V * Math.max(.45, Math.min(1, mag / .8));   // a nuoto: levetta = bracciata, Corri = crawl veloce
   if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
   const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
   S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
@@ -501,24 +513,28 @@ function step(now){
   S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
   if (S.v > .05){
     const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
-    if (walkable(nx) && walkable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
+    if (passable(nx) && passable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
     else {   // scivola lungo il muro o la riva
       let ok = false;
-      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (walkable(q) && walkable(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
-      if (!ok){ S.v *= .3; if (now - bumpT > 2500){ bumpT = now; const b = bits(nx); hint(b !== null && (b & 1) ? "Qui c'è l'acqua: cerca un ponte" : "Di qua non si passa"); } }
+      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (passable(q) && passable(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
+      if (!ok){ S.v *= .3; if (now - bumpT > 2500){ bumpT = now; const b = bits(nx); hint("Di qua non si passa"); } }
     }
   }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
   if (!T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
+  // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
+  { const was = S.swim; S.swim = !S.boat && S.y <= 0 && inWater(S);
+    if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
   // personaggio: si inclina in curva come in un gioco vero
   man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
   model.rotation.z = S.lean;
-  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD);
+  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD, S.swim);
   model.position.y = S.y + rig.lift;
-  { const gy = S.boat ? S.boat.deck + (S.boat.bob || 0) : onPier(S) ? .1 : 0; man.position.y = gy; blob.position.y = .03 + gy; blob.visible = !S.boat; }
+  S.swimY = (S.swimY || 0) + ((S.swim ? SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
+  { const gy = S.boat ? S.boat.deck + (S.boat.bob || 0) : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = gy; blob.position.y = .03 + Math.max(0, gy); blob.visible = !S.boat && !S.swim; }
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -537,7 +553,8 @@ function step(now){
   if (now - S.radT > 250){ S.radT = now; radarTick(); }
   // indicatori
   const kmh = Math.round(S.v * 3.6);
-  if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
+  if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; }
+  { const md = S.boat ? "A BORDO" : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
   // fotogrammi al secondo (per misurare la fluidità)
   S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
     $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
@@ -812,7 +829,8 @@ function waterTick(){
 setInterval(() => { WATER.tried = false; }, 3000);   // tessere arrivate dopo: si riprova
 /* ---------- salire e scendere dalla barca (la guida della barca arriva dopo: per ora si sta a bordo) ---------- */
 const BB = $("#bBoard");
-function boatDist(B){ const k = gmM(S.lat), e = (S.lng - B.lng) * k.x, n = (S.lat - B.lat) * k.y, r = B.h * Math.PI / 180,
+function boatDist(B){ return boatDistP(B, S); }
+function boatDistP(B, p){ const k = gmM(p.lat), e = (p.lng - B.lng) * k.x, n = (p.lat - B.lat) * k.y, r = B.h * Math.PI / 180,
   u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
   return Math.hypot(Math.max(0, Math.abs(u) - B.L / 2), Math.max(0, Math.abs(w) - B.Bw / 2)); }
 let boardNear = null, boardShown = "";
