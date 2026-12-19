@@ -3,7 +3,8 @@
 // Personaggio: gtvenice/avatar.glb (three.js dentro la mappa MapLibre come livello personalizzato).
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
-import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "./vendor/BufferGeometryUtils.js";
+import { MeshoptSimplifier } from "./vendor/meshopt_simplifier.js";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -451,6 +452,7 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
   if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; }
+    try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
     try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); }catch(e){ console.warn(e); } }
   // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
@@ -469,7 +471,7 @@ const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
 const gmM = lat => ({ y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
 const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
 function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
-function bits(p){ if (BASIN && inRect(BASIN, p)) return 1; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
+function bits(p){ if (BASIN && basinHas(p)) return 1; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
@@ -582,7 +584,7 @@ function sinkTick(now){
     if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
       boardShown = ""; boardTick(); hint("Sei in acqua: la barca torna in darsena", 2600); }
-    if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
+    if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; if (B.home.h != null) B.h = B.home.h; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
 }
 /* ---------- benzina: ogni barca ha la sua tanica (capacità e litri); consuma col gas (×4 rispetto al vero, così conta nel gioco),
    pesa (0,74 kg/l + la tanica): più benzina = barca più pesante = meno velocità e spunto. A secco il motore non tira. ---------- */
@@ -798,7 +800,7 @@ function occPos(){ if (!OCC.g) return; const k = gmM(S.lat); OCC.g.position.set(
 const NPC = { src: null, peds: [], boats: [], built: false, gunDrop: null };
 function npcBoatDefs(){ return (() => {
   const H = [["#b8182a", "#ffffff"], ["#ffffff", "#1d3f8a"], ["#2a7a3b", "#f2f2f2"], ["#f2c230", "#222222"], ["#111111", "#d23a2a"], ["#e8e1d0", "#2a6fa8"], ["#7a1f5c", "#ffffff"], ["#3fa7c9", "#ffffff"]];
-  const base = [FLEET[0], FLEET[1], FLEET[3], FLEET[4], FLEET[0], FLEET[1], FLEET[2], FLEET[3], FLEET[4], FLEET[2]];
+  const base = [FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[2], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[2]];
   return base.map((b, i) => Object.assign({}, b, { noAvatar: false, name: (b.name || "barca") + " NPC " + (i + 1), colorHull: H[i % H.length][0], colorStripe: H[i % H.length][1] }));
 })(); }
 function cloneSkinned(src){
@@ -1459,7 +1461,7 @@ function step(now){
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
-  if (model) climbPose(dt); craneTick(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
+  if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
     const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
@@ -1519,14 +1521,14 @@ function drawRadar_(){
   // conversione locale (piana) dei metri in pixel di tessera: niente log e tan per ogni campione
   const t0 = tileOf(S.lat, S.lng), n2 = 1 << GMT_Z, dfx = n2 / 360 / k.x, dfy = -n2 / 360 / k.x;
   let key = "", m = null;
-  const BB0 = BASIN ? { e: (BASIN.lng - S.lng) * k.x, n: (BASIN.lat - S.lat) * k.y, s: Math.sin(BASIN.out * Math.PI / 180), c: Math.cos(BASIN.out * Math.PI / 180) } : null;
+  const BB0 = BASIN ? { e: (S.lng - BASIN.lng) * BASIN.kx, n: (S.lat - BASIN.lat) * BASIN.ky } : null;
   for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++){
     const u = (i + .5) / RN * 2 - 1, v = 1 - (j + .5) / RN * 2;   // u a destra, v in avanti (verso dove guarda la telecamera)
     const e = (u * cy + v * sy) * RR, nn = (v * cy - u * sy) * RR;
     const fx = t0.fx + e * dfx, fy = t0.fy + nn * dfy, tx = Math.floor(fx), ty = Math.floor(fy), kk = tx + "/" + ty;
     if (kk !== key){ key = kk; m = GMT.get(kk) || null; }
     let b = m ? m[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))] : null;
-    if (BB0){ const de = e - BB0.e, dn = nn - BB0.n; if (Math.abs(de * BB0.s + dn * BB0.c) <= BASIN.hl && Math.abs(de * BB0.c - dn * BB0.s) <= BASIN.hw) b = 1; }
+    if (BB0){ const x = e + BB0.e, y = nn + BB0.n, bb = BASIN.bb; if (x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] && pip([BASIN.P], x, y)) b = 1; }
     const c = b === null ? RCOL.u : (b & 4) ? RCOL.p : (b & 1) ? RCOL.w : (b & 2) ? RCOL.b : RCOL.g, o = (j * RN + i) * 4;
     D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
   }
@@ -1618,13 +1620,16 @@ function cull3d(){
 if (EMB) setInterval(cull3d, 700);
 
 /* ---------- la darsena della Misericordia con le barche 3D di meBarca ---------- */
-const FLEET = [
+const FLEET_NPC = [
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
   { noAvatar: true, name: "Tullio Abbate Ritmo Mare", bbBrand: "Tullio Abbate", model: "Ritmo Mare", colorHull: "#1d3f8a", colorStripe: "#ffffff", engType: "Fuoribordo", engBrand: "Mercury", engModel: "90 2 tempi", hp: 90, parts: {} },
   { noAvatar: true, name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} },
   { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
+// darsena: solo Cofani MT 530 con Yamaha F40, di colori diversi
+const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#2a6a46", "#f2efe6"], ["#141516", "#d23a2a"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
+  ({ noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: h, colorStripe: s, colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }));
 /* Guida: velocità massima con la formula di Crouch per le carene plananti, V = C · √(CV / peso):
    C calibrato perché il Tullio Abbate Ritmo Mare con 60 CV faccia 70 km/h (C = 221 con 610 kg); i cofani e la patana hanno carene
    meno plananti (C più basso). Pesi in ordine di marcia con motore e pilota, valori stimati: si cambiano qui. */
@@ -1680,7 +1685,7 @@ function boatModel(b){
     let E = null; m.traverse(o => { if (!E && o.userData && o.userData.ob) E = o; });
     let piv = null;
     if (E && E.parent){ const par = E.parent; m.updateMatrixWorld(true); const M0 = E.matrix.clone(); par.remove(E);
-      piv = new THREE.Group(); piv.position.copy(E.position); piv.quaternion.copy(E.quaternion); E.position.set(0, 0, 0); E.quaternion.identity(); E.updateMatrixWorld(true);
+      piv = new THREE.Group(); piv.name = "engPiv"; piv.position.copy(E.position); piv.quaternion.copy(E.quaternion); E.position.set(0, 0, 0); E.quaternion.identity(); E.updateMatrixWorld(true);
       const eb = bake(E); piv.add(eb); piv.userData.grip = E.userData.grip ? E.userData.grip.clone() : null; }
     const out = bake(m); if (piv) out.add(piv);
     out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z; out.userData.hy = Math.max(.35, box.min.y + (box.max.y - box.min.y) * .5);
@@ -1723,57 +1728,102 @@ function bake(root){
 }
 // trova la riva vicino al personaggio e ormeggia le barche in fila nell'acqua, parallele alla fondamenta
 function moorBoats(){ const _t0 = performance.now(); try{ return moorBoats_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:moorBoats", ms); } }
+/* Darsena della Misericordia com'è davvero (foto e OpenStreetMap): tre pontili galleggianti paralleli (way 234555251, 234555248, 234555249)
+   che vanno dalla fondamenta verso nord-ovest, il pontile di bordo a est e a nord (way 234555253), il chiosco ottagonale sulla fondamenta.
+   Barche: solo Cofani MT 530 con Yamaha F40 di colori diversi, di poppa al pontile, ai due lati, con una fila di pali d'ormeggio oltre la prua.
+   Le barche lontane sono una sola copia leggera per colore (InstancedMesh, ~1/10 dei triangoli, meshoptimizer); vicino a te quella vera. */
+const DARS_FINGERS = [[[45.444647, 12.335718], [45.445203, 12.334607]], [[45.444872, 12.335926], [45.445418, 12.334823]], [[45.445287, 12.335895], [45.445685, 12.335089]]];
+const DARS_EDGE = [[45.444927, 12.336224], [45.445299, 12.336433], [45.445928, 12.335333], [45.445685, 12.335089], [45.445418, 12.334823], [45.445203, 12.334607], [45.445122, 12.334526], [45.445194, 12.334389]];
+const DARS_SHORE = [[45.444564, 12.335567], [45.444647, 12.335718], [45.444872, 12.335926], [45.444927, 12.336224]];
+const DARS_O = { lat: 45.4452, lng: 12.3354 }, DARS_K = gmM(45.4452);
+const dxy = ([la, lo]) => [(lo - DARS_O.lng) * DARS_K.x, (la - DARS_O.lat) * DARS_K.y];
+const LOD = { lists: [], g: null, geo: [], T: 0 };
+function basinHas(p){ if (!BASIN) return false; const x = (p.lng - BASIN.lng) * BASIN.kx, y = (p.lat - BASIN.lat) * BASIN.ky, b = BASIN.bb;
+  if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false; return pip([BASIN.P], x, y); }
+const bearOf = (a, b) => { const k = gmM(a.lat); return (Math.atan2((b.lng - a.lng) * k.x, (b.lat - a.lat) * k.y) * 180 / Math.PI + 360) % 360; };
+const distOf = (a, b) => { const k = gmM(a.lat); return Math.hypot((b.lng - a.lng) * k.x, (b.lat - a.lat) * k.y); };
+// copia leggera di un modello di barca: tutte le parti a tinta unita fuse e semplificate
+function lodGeo(tpl){
+  try{ if (!MeshoptSimplifier.supported) return null; tpl.updateMatrixWorld(true); const inv = tpl.matrixWorld.clone().invert(), parts = [];
+    tpl.traverse(o => { if (!o.isMesh || !o.geometry.attributes.color) return; const g = o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      Object.keys(g.attributes).forEach(a => { if (a !== "position" && a !== "color") g.deleteAttribute(a); }); parts.push(g.index ? g.toNonIndexed() : g); });
+    if (!parts.length) return null; let g = mergeGeometries(parts, false); g = mergeVertices(g, 1e-3);
+    const idx = new Uint32Array(g.index.array), pos = new Float32Array(g.attributes.position.array);
+    const tgt = Math.min(idx.length, 3 * Math.round(Math.max(450, idx.length * .045) / 3));
+    const [out] = MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, tgt, .06);
+    g.setIndex(new THREE.BufferAttribute(out, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  }catch(e){ console.warn("lod", e); return null; }
+}
+function darsenaKiosk(){   // chiosco ottagonale col tetto a punta, come quello sulla fondamenta della darsena
+  const g = new THREE.Group(), R = 2.1, W = wm(0xeae4d8), D = wm(0x4a3a2c), T = wm(0x5b4636);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(R + .25, R + .25, .25, 8), wm(0xb9b2a5)); base.position.y = .12; g.add(base);
+  for (let i = 0; i < 8; i++){ const a = i / 8 * Math.PI * 2 + Math.PI / 8, p = new THREE.Mesh(new THREE.BoxGeometry(.14, 2.3, .14), D); p.position.set(Math.cos(a) * R, 1.4, Math.sin(a) * R); g.add(p); }
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(R - .05, R - .05, 1.05, 8, 1, true), W); wall.position.y = .78; g.add(wall);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R - .08, R - .08, 1.1, 8, 1, true), wm(0x8fb3c0)); glass.position.y = 1.85; g.add(glass);
+  const eave = new THREE.Mesh(new THREE.CylinderGeometry(R + .45, R + .45, .16, 8), D); eave.position.y = 2.6; g.add(eave);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(R + .45, 1.5, 8), T); roof.position.y = 3.43; g.add(roof);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), wm(0xc9a646)); tip.position.y = 4.25; g.add(tip);
+  return g;
+}
 function moorBoats_(){
   if (boats.length || !EMB) return true;
-  const DA = DOCK_A; if (!DA) return false;   // la darsena sta sempre nello stesso punto (fondamenta vicina a START), anche se riprendi la partita altrove
-  const k = gmM(DA.lat); let best = null;
-  for (let a = 0; a < 360; a += 6) for (let r = 1; r <= 40; r += 1){ const q = gmOff(DA, a, r), b = bits(q); if (b === null) return false; if ((b & 1) && !(b & 4)){ if (!best || r < best.r) best = { a, r }; break; } }
-  if (!best) return true;
-  if (!SAVE0) S.hdg = S.yaw = best.a;   // partita nuova: si parte guardando l'acqua e le barche
-  const out = best.a, along = (best.a + 90) % 360;
-  const models = (PRE_BOATS || FLEET.map(boatModel)).filter(Boolean); PRE_BOATS = null; if (!models.length) return true;
-  // come in darsena: un posto per barca, ognuno con la sua passerella di legno a fianco e due bricole verso il largo;
-  // barche perpendicolari alla fondamenta, prua verso la riva
-  const PW = 1.1 * MAN_K, SP = .45 * MAN_K;   // larghezza della passerella, spazio tra barca e passerella/bricole
-  const slotW = m => PW + SP + m.userData.beam * BOAT_K + SP;
-  const total = models.reduce((s, m) => s + slotW(m), 0) + PW;
-  let x = -total / 2;
-  const D = new THREE.Group(), A = { lat: DA.lat, lng: DA.lng }, ka = gmM(A.lat);
-  const loc = q => [(q.lng - A.lng) * ka.x, -(q.lat - A.lat) * ka.y];   // metri rispetto all'ancora della darsena (x est, z sud)
-  const riva = base => { for (let r = 0; r <= 40; r += .5){ const b = bits(gmOff(base, out, r)); if (b !== null && (b & 1) && !(b & 4)) return r; } return best.r; };
-  const pier = (xc, len0) => {   // passerella: da 0,6 m dentro la fondamenta fino a len0 m verso il largo
-    const base = gmOff(DA, along, xc), r0 = riva(base), a = r0 - .6, b = Math.max(r0 + 3, len0), c = gmOff(base, out, (a + b) / 2);
-    PIERS.push({ lat: c.lat, lng: c.lng, out, hl: (b - a) / 2, hw: PW / 2 });
-    D.add(darsenaPier(loc(c), out, b - a, PW));
-    return { r0, c };
-  };
-  let rqMin = 1e9, farMax = 0;
-  models.forEach((m, i) => {
-    const L = m.userData.len * BOAT_K, Bw = m.userData.beam * BOAT_K;
-    const xp = x + PW / 2, xb = x + PW + SP + Bw / 2; x += slotW(m);
-    const base = gmOff(DA, along, xb), r0 = riva(base);
-    let c = gmOff(base, out, r0 + L / 2 + .8);
-    // se la barca toccherebbe terra, la si allontana dalla riva
-    let push = 0; for (let t = 0; t < 15; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, out, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); push++; }
-    const far = r0 + .8 + push + L;   // fine della barca verso il largo
-    rqMin = Math.min(rqMin, r0); farMax = Math.max(farMax, far);
-    const p = pier(xp, far - .3);
-    // due bricole oltre la fine della barca, una per lato
-    [-1, 1].forEach(sd => { const q = gmOff(gmOff(DA, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0)));
-      SLABS.push({ lat: q.lat, lng: q.lng, out, hl: .5, hw: .5, bot: -2, top: BRIC_H, climb: "pole" }); });
-    const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); scene.add(g);
-    const dv = m.userData.drive || { kg: 700, C: 170, hp: 40, trim: 6 };
-    boats.push({ g, m, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * BOAT_K,
-      helm: m.userData.helm, eng: m.userData.eng, home: { lat: c.lat, lng: c.lng }, spec: FLEET[i], dv: Object.assign({}, dv), vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,   // m/s
-      v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0 });
-  });
-  pier(x + PW / 2, models.reduce((s, m) => Math.max(s, m.userData.len * BOAT_K), 0) * .5 + best.r);   // l'ultima passerella chiude la fila
-  const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng; DARS = { lat: DA.lat, lng: DA.lng, out };
-  // acqua sotto tutta la darsena, dalla riva fino a 8 m oltre le bricole e 5 m oltre i lati
-  { const a = Math.max(0, rqMin - .2), b = farMax + .7 * MAN_K + 8, c = gmOff(DA, out, (a + b) / 2);
-    BASIN = { lat: c.lat, lng: c.lng, out, hl: (b - a) / 2, hw: total / 2 + 5 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null; }
+  const tpls = (PRE_BOATS || FLEET.map(boatModel)); PRE_BOATS = null; if (!tpls.some(Boolean)) return true;
+  // acqua forzata: dentro il pontile di bordo e fino alla fondamenta (allargata di 6 m verso il largo)
+  { const pts = DARS_SHORE.map(dxy).concat(DARS_EDGE.slice(1).map(dxy)); const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const P = pts.map((p, i) => { if (i < DARS_SHORE.length) return p; const dx = p[0] - cx, dy = p[1] - cy, d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * 6, p[1] + dy / d * 6]; });
+    const bb = [1e9, 1e9, -1e9, -1e9]; P.forEach(([x, y]) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); });
+    BASIN = { lat: DARS_O.lat, lng: DARS_O.lng, kx: DARS_K.x, ky: DARS_K.y, P, bb }; WATER.lat = 1e3; WATER.tried = false; RLAST = null; }
+  const D = new THREE.Group(), A = DARS_O, loc = q => [(q.lng - A.lng) * DARS_K.x, -(q.lat - A.lat) * DARS_K.y];
+  const pierSeg = (a, b, w) => { const pa = { lat: a[0], lng: a[1] }, pb = { lat: b[0], lng: b[1] }, len = distOf(pa, pb), out = bearOf(pa, pb), c = gmOff(pa, out, len / 2);
+    PIERS.push({ lat: c.lat, lng: c.lng, out, hl: len / 2 + .3, hw: w / 2 }); D.add(darsenaPier(loc(c), out, len + .6, w)); return { pa, pb, len, out }; };
+  // pontile di bordo (più largo) e i tre pontili delle barche
+  for (let i = 0; i + 1 < DARS_EDGE.length; i++) pierSeg(DARS_EDGE[i], DARS_EDGE[i + 1], 2.4);
+  const fingers = DARS_FINGERS.map(([a, b]) => pierSeg(a, b, 2));
+  // chiosco sulla fondamenta, accanto all'inizio del pontile di bordo
+  { const q = gmOff({ lat: DARS_EDGE[0][0], lng: DARS_EDGE[0][1] }, 230, 4); const kz = darsenaKiosk(); const [x, z] = loc(q); kz.position.set(x, 0, z); D.add(kz); }
+  const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng;
+  // posti barca: ogni 2,6 m sui due lati, di poppa al pontile; pali d'ormeggio oltre la prua tra un posto e l'altro
+  const TL = tpls.find(Boolean), L = TL.userData.len * BOAT_K, Bw = TL.userData.beam * BOAT_K, PITCH = Math.max(2.6, Bw + .9);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const poles = [];
+  fingers.forEach((F, fi) => {
+    for (let s = 5; s <= F.len - 4; s += PITCH) for (const side of [-1, 1]){
+      const ax = gmOff(F.pa, F.out, s), h = (F.out + 90 * side + 360) % 360, gap = 1 + .45;
+      if (s + PITCH <= F.len - 4) poles.push(gmOff(gmOff(F.pa, F.out, s + PITCH / 2), h, gap + L + .7));
+      if (rnd() > .66) continue;
+      const v = Math.floor(rnd() * tpls.length) % tpls.length, tpl = tpls[v] || TL, c = gmOff(ax, h, gap + L / 2);
+      const m = tpl.clone(true); m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; scene.add(g);
+      const eng = m.getObjectByName("engPiv"); if (eng && tpl.userData.eng && tpl.userData.eng.userData.grip) eng.userData.grip = tpl.userData.eng.userData.grip.clone();
+      const dv = Object.assign({}, tpl.userData.drive || { kg: 700, C: 159, hp: 40, trim: 6 });
+      boats.push({ g, m, lat: c.lat, lng: c.lng, h, ph: rnd() * 6, L, Bw, name: "Cofano MT 530", pier: ax, deck: (tpl.userData.hy || .5) * BOAT_K,
+        helm: tpl.userData.helm, eng, home: { lat: c.lat, lng: c.lng, h }, spec: FLEET[v], dv, vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,
+        v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, lodV: v, full: false });
+    } });
+  // pali d'ormeggio (un solo disegno)
+  { const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.09, .11, 4.4, 6), wm(0x3a2d22), poles.length), M = new THREE.Matrix4();
+    poles.forEach((q, i) => { const [x, z] = loc(q); M.makeTranslation(x, .9, z); pm.setMatrixAt(i, M); }); pm.frustumCulled = false; dk.add(pm); }
+  // copie leggere per colore
+  LOD.g = new THREE.Group(); scene.add(LOD.g); LOD.lists = tpls.map(() => []);
+  boats.forEach(B => LOD.lists[B.lodV].push(B));
+  LOD.im = tpls.map((tpl, v) => { const geo = LOD.geo[v] || (tpl && lodGeo(tpl)); const n = LOD.lists[v].length; if (!geo || !n) return null;
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n); im.frustumCulled = false; LOD.g.add(im); LOD.lists[v].forEach((B, i) => { B.lodI = i; }); return im; });
+  DARS = { lat: DARS_SHORE[2][0], lng: DARS_SHORE[2][1], out: fingers[1].out };
+  // partita nuova: si parte sul pontile centrale, guardando lungo il pontile
+  if (!SAVE0){ const F = fingers[1], p = gmOff(F.pa, F.out, 14); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = F.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
   return true;
 }
+// barche vere vicino a te (al massimo 12 entro 26 m, più quella che guidi), le altre copie leggere ferme al loro posto
+function lodTick(now){
+  if (!LOD.im || now - LOD.T < 300) return; LOD.T = now; const k = gmM(S.lat);
+  const near = boats.map(B => [Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x), B]).filter(([d]) => d < 26).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), P = new THREE.Vector3();
+  boats.forEach(B => { B.full = B === S.boat || !!B.sink || near.includes(B) || B.lodI == null || !LOD.im[B.lodV];
+    if (B.lodI == null || !LOD.im[B.lodV]) return;
+    const kk = DARS_K, x = (B.lng - DARS_O.lng) * kk.x, y = (B.lat - DARS_O.lat) * kk.y;
+    q.setFromAxisAngle(up, (90 - B.h) * Math.PI / 180); P.set(x, .02, -y); M.compose(P, q, B.full ? z0 : sc); LOD.im[B.lodV].setMatrixAt(B.lodI, M); });
+  LOD.im.forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
+}
+function lodPos(){ if (!LOD.g) return; const k = gmM(S.lat); LOD.g.position.set((DARS_O.lng - S.lng) * k.x, 0, -(DARS_O.lat - S.lat) * k.y); }
 const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }) };
 WATER.mat.polygonOffset = true; WATER.mat.polygonOffsetFactor = -1;
 function waterBuild(){ const _t0 = performance.now(); try{ return waterBuild_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:waterBuild", ms); } }
@@ -2183,14 +2233,14 @@ let NOSAVE = false;
 function saveGame(){
   if (!S.moored || NOSAVE) return;
   const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat ? boats.indexOf(S.boat) : -1,
-    boats: boats.map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank, eng: B.engBuy || null })), my: S.myBoat ?? -1, wp: S.wp || null };
+    v: 2, boats: boats.map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank, eng: B.engBuy || null })), my: S.myBoat ?? -1, wp: S.wp || null };
   store.set("ln_gtv_save", sv);
   const el = $("#saved"); el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1600);
 }
 function loadGame(){
   const sv = store.get("ln_gtv_save", null); if (!sv || !isFinite(sv.lat)) return false;
   ownedRestore();
-  (sv.boats || []).forEach((b, i) => { const B = boats[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
+  (sv.v === 2 ? sv.boats || [] : []).forEach((b, i) => { const B = boats[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
     if (b.eng){ const m = MERC.find(x => x.name === b.eng); if (m) try{ installEngine(B, m); }catch(e){} }
     if (b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
   if (sv.my != null) S.myBoat = sv.my;
@@ -2204,13 +2254,13 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
-    B.g.visible = d < 400; if (!B.g.visible) return;
+    B.g.visible = d < 400 && B.full !== false; if (!B.g.visible) return;
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
     const sk = B.sink ? Math.min(1, (performance.now() - B.sink.t0) / 6000) : 0;
     B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + (B.lift || 0) - sk * 2.6; B.g.position.set(e, B.bob, -n); if (sk) B.roll = sk * .5;   // dondolano sull'acqua
