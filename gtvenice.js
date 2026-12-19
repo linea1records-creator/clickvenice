@@ -1817,7 +1817,7 @@ const misSpecs = () => {
     drive: { kg: 330, C: 150, hp: 20, trim: 5, snd: { t: 2, cyl: 2, idle: 950, max: 6000, rough: .7, dark: .25 } } });   // il 9.9 sbloccato: va come un 20
   const pat = Object.assign({}, FLEET_NPC[3], { noAvatar: false, name: "Patana della rimozione", colorHull: "#c9c9c4", colorStripe: "#d0302a" });
   const cof = { noAvatar: true, name: "Cofano MT 530 (mio)", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#1f4fbf", colorDeck: "#c89b62",
-    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale", drive: Object.assign({}, DRIVE["Cofano MT 530|40"]) };
+    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40/70", hp: 70, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale", drive: Object.assign({}, DRIVE["Cofano MT 530|70"]) };   // il 40 sbloccato: va come un 70
   return { bar, pat, cof }; };
 function misUI(t, sub){ const el = $("#mis"); if (!t){ el.style.display = "none"; return; } el.style.display = "block"; el.innerHTML = `<b>${t}</b>${sub ? `<small>${sub}</small>` : ""}`; }
 function misOffer(){ if (MIS.done.rimozione || MIS.on || MIS.offered) return; MIS.offered = true; $("#misCard").style.display = "flex"; }
@@ -1860,7 +1860,7 @@ function misSetup(){
   MIS.path = misPath(R); if (!MIS.path || MIS.path.len < 200){ misFail("Percorso per il Tronchetto non trovato"); return; }
   MIS.v = 0;
   const mk = spec => { const m = boatModel(spec); const g = new THREE.Group(); if (m){ m.scale.setScalar(BOAT_K); g.add(m); } scene.add(g); return { g, m, L: m ? m.userData.len * BOAT_K : 5 }; };
-  MIS.pat = mk(SP.pat); MIS.cof = mk(SP.cof); MIS.cofSpec = SP.cof;
+  MIS.pat = mk(SP.pat); MIS.cof = mk(SP.cof); MIS.cofSpec = SP.cof; MIS.patSpec = SP.pat;
   MIS.s = MIS.pat.L / 2 + MIS_ROPE + MIS.cof.L + .5;   // il Cofano parte proprio davanti al Tortuga, la patana poco avanti
   MIS.rope = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1, 6), new THREE.MeshLambertMaterial({ color: 0xf2c21b })); scene.add(MIS.rope);
   MIS.beam = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .35, depthWrite: false })); scene.add(MIS.beam);
@@ -1871,6 +1871,8 @@ function misSetup(){
 }
 function misFail(why){ hint(why ? "Missione fallita: " + why : "Missione fallita", 3800); misEnd(false); }
 function misEnd(ok){
+  if (MIS.pat && MIS.patAt){ Object.assign(MIS.pat, { lat: MIS.patAt.lat, lng: MIS.patAt.lng, h: MIS.patAt.h, v: MIS.v }); npcAdopt(MIS.pat, MIS.patSpec); MIS.pat = null; }   // la patana continua a girare come NPC
+  (MIS.cops || []).forEach(C => npcAdopt(C, C.spec)); MIS.cops = null; sirenOn(false);
   for (const o of [MIS.pat && MIS.pat.g, MIS.cof && !ok && MIS.cof.g, MIS.rope, MIS.beam, MIS.sign]) if (o){ scene.remove(o); }
   if (MIS.bar && !ok && S.boat !== MIS.bar){ scene.remove(MIS.bar.g); const i = boats.indexOf(MIS.bar); if (i >= 0) boats.splice(i, 1); }
   MIS.on = false; MIS.st = ""; MIS.pat = MIS.rope = MIS.beam = MIS.sign = null; if (!ok) MIS.cof = null; MIS.offered = ok; misUI(null);
@@ -1903,7 +1905,7 @@ function misTick(dt, now){
   if (!MIS.cut){ const el = now - MIS.tStart, tgt = el < 4000 ? 0 : el < 15000 ? 3.2 : MIS_V; MIS.v += (tgt - MIS.v) * Math.min(1, dt * .6); MIS.s += MIS.v * dt;
     if (MIS.s >= MIS.path.len - 8){ misFail("la patana è arrivata al Tronchetto"); return; } }
   else { MIS.s += MIS.v * dt; MIS.v = Math.max(0, MIS.v - dt * 1.2); }
-  const P = misAt(MIS.path, MIS.s), Lp = MIS.pat.L, Lc = MIS.cof.L;
+  const P = misAt(MIS.path, MIS.s), Lp = MIS.pat.L, Lc = MIS.cof.L; MIS.patAt = P;
   if (!MIS.cut) MIS.cofAt = misAt(MIS.path, MIS.s - Lp / 2 - MIS_ROPE - Lc / 2);
   else { MIS.cofV = Math.max(0, (MIS.cofV ?? 3) - dt * .8); MIS.cofAt = Object.assign({}, gmOff(MIS.cofAt, MIS.cofAt.h, MIS.cofV * dt), { h: MIS.cofAt.h }); }
   const bob = Math.sin(now / 900) * .04;
@@ -1919,7 +1921,9 @@ function misTick(dt, now){
   // colonna rossa sopra la patana e segnaposto sul radar
   misPlace(MIS.beam, P.lat, P.lng, null, 20); MIS.beam.visible = !MIS.cut && MIS.st === "chase" && Math.hypot(...loc(P)) > 25;
   const tgt = MIS.st === "steal" ? MIS.bar : P; if (tgt && (!S.wp || S.wp.mis) && now - (MIS.wpT || 0) > 500){ MIS.wpT = now; S.wp = { lat: tgt.lat, lng: tgt.lng, taxi: true, mis: true }; try{ radarWp(); }catch(e){} }
-  if (MIS.st === "steal" && S.boat === MIS.bar){ MIS.st = "chase"; misUI("La rimozione", "Raggiungi la patana e passa sopra la corda del traino!"); hint("Barchetta rubata: il 9.9 è fatto 20, vai!", 2600); }
+  if (MIS.st === "chase" && !MIS.cops && now - MIS.stoleT > 15000) copsSpawn();
+  copsTick(dt, now); if (!MIS.on) return;
+  if (MIS.st === "steal" && S.boat === MIS.bar){ MIS.st = "chase"; MIS.stoleT = now; misUI("La rimozione", "Raggiungi la patana e passa sopra la corda del traino!"); hint("Barchetta rubata: il 9.9 è fatto 20, vai!", 2600); }
   if (MIS.st === "chase" && S.boat && !MIS.cut){
     const B = S.boat, cur = loc(B), prev = MIS.prevB || cur; MIS.prevB = cur;
     const d = Math.hypot(...loc(P)); if (now - (MIS.distT || 0) > 1000){ MIS.distT = now; misUI("La rimozione", d > 40 ? "La patana è a " + (d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1) + " km") + " · passa sopra la corda!" : "Passa sopra la corda tra la patana e il Cofano!"); }
@@ -1990,6 +1994,65 @@ function rescTick(dt, now){
   if (r.d < 45 || (stuck && r.d < 250)){ B.v = 0; const d = RESC.dest; rescRelease(); rescLand(B); hint("Sei arrivato" + (r.d < 45 ? (d.name ? " a " + d.name : "") : ": più vicino di così in barca non si arriva"), 3000); S.wp = null; try{ radarWp(); }catch(e){} return; }
   if (stuck && now - (RESC.lostT || 0) > 20000){ RESC.lostT = now; hint("Il barcaiolo cerca la strada… puoi saltare il tragitto", 2600); }
 }
+/* pattuglie della Polizia Locale nella missione: arrivano 15 s dopo che hai rubato la barchetta, ti inseguono a 50-70 km/h
+   (lampeggianti blu, sirena), sbattono contro le rive e lì perdono velocità; se una ti sperona la barchetta affonda e la missione fallisce.
+   A missione finita (vinta o persa) diventano barche NPC normali. */
+const COP_SPEC = () => Object.assign({}, (SELVA_BOATS.find(s => /Pilotin|Cruiser|Sun Deck/.test(s.spec.bbCat + " " + s.name)) || SELVA_BOATS[SELVA_BOATS.length - 1]).spec,
+  { noAvatar: false, name: "Polizia Locale", colorHull: "#1c2b55", colorStripe: "#f4f4f4", engBrand: "Yamaha", engModel: "F200", hp: 200 });
+function copMake(i){
+  const m = boatModel(COP_SPEC()); if (!m) return null; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); scene.add(g);
+  const L = m.userData.len * BOAT_K, Bw = m.userData.beam * BOAT_K, top = (m.userData.hy || .6) * BOAT_K * 2.2;
+  const bar = new THREE.Group(), red = new THREE.MeshBasicMaterial({ color: 0x0a2cff }), red2 = new THREE.MeshBasicMaterial({ color: 0x0a2cff });
+  const a = new THREE.Mesh(new THREE.BoxGeometry(.22, .14, .5), red), b = new THREE.Mesh(new THREE.BoxGeometry(.22, .14, .5), red2); a.position.z = -.28; b.position.z = .28; bar.add(a, b);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(.3, .06, 1.2), new THREE.MeshLambertMaterial({ color: 0x222222 })); base.position.y = -.08; bar.add(base);
+  bar.position.set(-L * .1, top, 0); g.add(bar);
+  // scritta POLIZIA LOCALE sulle fiancate
+  const c = document.createElement("canvas"); c.width = 512; c.height = 96; const x = c.getContext("2d"); x.fillStyle = "#1c2b55"; x.fillRect(0, 0, 512, 96); x.fillStyle = "#fff"; x.font = "900 58px system-ui"; x.textAlign = "center"; x.fillText("POLIZIA LOCALE", 256, 68);
+  const tx = new THREE.CanvasTexture(c), mat = new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide });
+  [-1, 1].forEach(s => { const p = new THREE.Mesh(new THREE.PlaneGeometry(L * .45, L * .085), mat); p.position.set(0, top * .38, s * (Bw / 2 + .02)); if (s < 0) p.rotation.y = Math.PI; g.add(p); });
+  return { g, m, L, Bw, lights: [red, red2], lat: 0, lng: 0, h: 0, v: 0, vmax: (50 + Math.random() * 20) / 3.6, i, spec: COP_SPEC(), placed: false };
+}
+function copsSpawn(){
+  const k = gmM(S.lat); MIS.cops = [];
+  for (let i = 0; i < 2; i++){ const C = copMake(i); if (!C) continue;
+    for (let t = 0; t < 60 && !C.placed; t++){ const a = (S.boat ? S.boat.h + 180 : 0) + (Math.random() - .5) * 140, r = 180 + Math.random() * 140, p = gmOff(S, a, r);
+      if (waterOk(p) && [0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ C.lat = p.lat; C.lng = p.lng; C.h = (Math.atan2((S.lng - p.lng) * k.x, (S.lat - p.lat) * k.y) * 180 / Math.PI + 360) % 360; C.placed = true; } }
+    if (!C.placed){ const p = gmOff(S.boat || S, ((S.boat ? S.boat.h : 0) + 180 + i * 20) % 360, 120); C.lat = p.lat; C.lng = p.lng; C.h = S.boat ? S.boat.h : 0; C.placed = true; }
+    MIS.cops.push(C); }
+  hint("Arriva la Polizia Locale! Scappa e non farti speronare", 3200); if (navigator.vibrate) try{ navigator.vibrate([40, 80, 40]); }catch(e){}
+  sirenOn(true);
+}
+const SIREN = { o: null, g: null };
+function sirenOn(on){ const c = SND.ensure(); if (!c) return;
+  if (on && !SIREN.o){ const o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(), f = c.createBiquadFilter(); o.type = "square"; o.frequency.value = 760; l.frequency.value = .9; lg.gain.value = 170;
+    l.connect(lg); lg.connect(o.frequency); f.type = "bandpass"; f.frequency.value = 900; f.Q.value = .8; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(stepFx() || c.destination); o.start(); l.start(); SIREN.o = o; SIREN.l = l; SIREN.g = g; }
+  if (!on && SIREN.o){ try{ SIREN.o.stop(); SIREN.l.stop(); }catch(e){} SIREN.o = SIREN.l = SIREN.g = null; } }
+function copsTick(dt, now){
+  const L = MIS.cops; if (!L || !L.length) return; const k = gmM(S.lat), me = S.boat || S; let near = 1e9;
+  for (const C of L){
+    // mira davanti alla tua barca (anticipo), sceglie la direzione libera più vicina, gira come un motoscafo
+    const lead = S.boat ? Math.min(25, Math.abs(S.boat.v) * 1.2) : 0, tgt = gmOff(me, S.boat ? S.boat.h : 0, lead);
+    const r = rescSteer(C, tgt, dt), d = Math.hypot((me.lat - C.lat) * k.y, (me.lng - C.lng) * k.x); near = Math.min(near, d);
+    const turnMax = (75 - 40 * Math.min(1, C.v / C.vmax)) * dt, tr = Math.max(-turnMax, Math.min(turnMax, r.want)); C.h = (C.h + tr + 360) % 360;
+    const vt = Math.abs(r.want) > 70 ? C.vmax * .35 : C.vmax; C.v += Math.max(-8 * dt, Math.min(4.5 * dt, vt - C.v));
+    const nx = gmOff(C, C.h, C.v * dt), tip = gmOff(nx, C.h, C.L / 2);
+    if (waterOk(tip)){ C.lat = nx.lat; C.lng = nx.lng; } else { C.v *= .25; C.h = (C.h + (r.want >= 0 ? 25 : -25) + 360) % 360; }
+    // incastrata (o fuori dall'acqua) per 6 s: ricompare in acqua 150-250 m dietro di te
+    if (C.v > 1.5 && waterOk(C)) C.okT = now; else if (now - (C.okT || (C.okT = now)) > 6000){ C.okT = now;
+      for (let t = 0; t < 40; t++){ const p = gmOff(me, (S.boat ? S.boat.h + 180 : 0) + (Math.random() - .5) * 160, 150 + Math.random() * 100); if (waterOk(p) && [0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ C.lat = p.lat; C.lng = p.lng; C.v = C.vmax * .5; break; } } }
+    // sperona la barchetta
+    if (S.boat && !S.boat.sink && d < Math.max(2.6, (C.L + S.boat.L) * .32) && !MIS.cut){
+      S.boat.sink = { t0: performance.now() }; S.boat.v = 0; try{ hurt(.3); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
+      misFail("la Polizia ti ha speronato e la barchetta affonda"); return; }
+    const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, pl = Math.min(1, C.v / 8);
+    C.g.position.set(e, Math.sin(now / 700 + C.i) * .04 + pl * .14, -n); C.g.rotation.set(0, (90 - C.h) * Math.PI / 180, pl * .06, "YXZ"); C.g.visible = Math.hypot(e, n) < 450;
+    const ph = Math.floor(now / 160 + C.i) % 2; C.lights[0].color.setHex(ph ? 0x0a2cff : 0x0a0a30); C.lights[1].color.setHex(ph ? 0x0a0a30 : 0x2a6bff);
+  }
+  if (SIREN.g) SIREN.g.gain.setTargetAtTime(SND.on ? Math.max(0, .09 * (1 - near / 300)) : 0, SND.ensure().currentTime, .2);
+}
+// a missione finita patana e pattuglie restano in giro come barche NPC normali
+function npcAdopt(o, spec){ if (!o || !o.g) return; NPC.boats.push({ spec: Object.assign({}, spec), g: o.g, m: o.m, L: o.L, Bw: o.Bw || (o.m ? o.m.userData.beam * BOAT_K : 2), lat: o.lat, lng: o.lng, h: o.h, v: Math.min(o.v || 0, 6), vt: 4,
+  cruise: 4 + Math.random() * 3, ph: Math.random() * 6, placed: true, dec: 0, want: 0, npc: true, adopted: true }); }
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
