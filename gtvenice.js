@@ -232,9 +232,14 @@ function lite(){
     const src = l.source || (l.serialize ? (l.serialize() || {}).source : null);
     const off = l.type === "symbol" || l.type === "circle" || l.type === "heatmap" || l.type === "custom" || (src && src !== "openmaptiles");
     if (off && map.getLayoutProperty(id, "visibility") !== "none") try{ map.setLayoutProperty(id, "visibility", "none"); }catch(e){}
+    // l'acqua della mappa con lo stesso colore di quella disegnata dal gioco: niente linea dove finisce l'acqua del gioco, anche lontano in barca
+    if (!off){ const sl = l.sourceLayer || l["source-layer"];
+      try{ if (sl === "water" && l.type === "fill" && map.getPaintProperty(id, "fill-color") !== WATER_HEX){ map.setPaintProperty(id, "fill-color", WATER_HEX); map.setPaintProperty(id, "fill-opacity", 1); } }catch(e){}
+      try{ if (sl === "waterway" && l.type === "line" && map.getPaintProperty(id, "line-color") !== WATER_HEX) map.setPaintProperty(id, "line-color", WATER_HEX); }catch(e){} }
   });
 }
-if (EMB) setInterval(lite, 4000);
+const WATER_HEX = "#378288";   // il colore con cui si vede l'acqua del gioco (verde laguna illuminato)
+if (EMB){ setInterval(lite, 4000); EMB.pos = S; }
 
 /* ---------- personaggio (three.js nella mappa) ---------- */
 const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
@@ -367,6 +372,8 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   const A = await ANIMS;
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
   man.add(model); rig = makeRig(model, g.animations[0], A);
+  // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
+  if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   $("#go").style.display = "block";
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
@@ -396,35 +403,71 @@ function inRect(P, p){ const k = gmM(p.lat), e = (p.lng - P.lng) * k.x, n = (p.l
 function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
   for (const P of PIERS){ const e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
     if (Math.abs(u) <= P.hl && Math.abs(w) <= P.hw) return P; } return null; }
+/* Lavoratore che disegna le tessere delle collisioni (OffscreenCanvas) e archivio delle tessere fatte sul telefono (IndexedDB, compresse, 30 giorni) */
+const TW = (() => {
+  const code = `onmessage = e => { const { k, x, y, S, Z, w, b, l } = e.data, n = 1 << Z;
+    const c = new OffscreenCanvas(S, S), g = c.getContext("2d", { willReadFrequently: true });
+    const px = lng => ((lng + 180) / 360 * n - x) * S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - y) * S; };
+    const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+      P.forEach(rings => { g.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la)))); g.fill("evenodd"); }); }); };
+    g.globalCompositeOperation = "lighter"; fill(w, "#ff0000"); fill(b, "#00ff00"); g.strokeStyle = "#0000ff"; g.lineCap = "round";
+    l.forEach(([geo, bn]) => { g.lineWidth = bn === "bridge" ? 3 : 2; const L = geo.type === "LineString" ? [geo.coordinates] : geo.type === "MultiLineString" ? geo.coordinates : [];
+      L.forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
+    const D = g.getImageData(0, 0, S, S).data, m = new Uint8Array(S * S);
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
+    postMessage({ k, m }, [m.buffer]); };`;
+  let W = null; try{ if (typeof OffscreenCanvas !== "undefined") W = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); }catch(e){ W = null; }
+  if (W) W.onmessage = e => { const { k, m } = e.data; GMT.set(k, m); GMISS.delete(k); TC.put(k, m); RLAST = null; };
+  const geoOf = f => ({ type: f.geometry.type, coordinates: f.geometry.coordinates });
+  return { send(k, t){
+    const msg = { k, x: t.x, y: t.y, S: GMT_S, Z: GMT_Z, w: t.w, b: t.b, l: t.l };
+    if (W) try{ W.postMessage(msg); return; }catch(e){}
+    // senza lavoratore (browser vecchi): si disegna qui come prima
+    const c = document.createElement("canvas"); c.width = c.height = GMT_S; const g = c.getContext("2d", { willReadFrequently: true }), n = 1 << GMT_Z;
+    const px = lng => ((lng + 180) / 360 * n - t.x) * GMT_S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - t.y) * GMT_S; };
+    const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
+      P.forEach(rings => { g.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la)))); g.fill("evenodd"); }); }); };
+    g.globalCompositeOperation = "lighter"; fill(t.w, "#ff0000"); fill(t.b, "#00ff00"); g.strokeStyle = "#0000ff"; g.lineCap = "round";
+    t.l.forEach(([geo, bn]) => { g.lineWidth = bn === "bridge" ? 3 : 2; const L = geo.type === "LineString" ? [geo.coordinates] : geo.type === "MultiLineString" ? geo.coordinates : [];
+      L.forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
+    const D = g.getImageData(0, 0, GMT_S, GMT_S).data, m = new Uint8Array(GMT_S * GMT_S);
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
+    GMT.set(k, m); GMISS.delete(k); TC.put(k, m); c.width = c.height = 1; }, geoOf };
+})();
+const TC = (() => {
+  const V = "v1", MAXAGE = 30 * 864e5; let dbp = null; const checked = new Set();
+  const db = () => dbp || (dbp = new Promise(ok => { try{ const r = indexedDB.open("gtv-tessere", 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }catch(e){ ok(null); } }));
+  const gz = async u => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  const gunz = async u => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  return { checked,
+    async get(k){ try{ const d = await db(); if (!d) return null; const v = await new Promise(ok => { const q = d.transaction("t").objectStore("t").get(k + "@" + V); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); });
+      if (!v || Date.now() - v.t > MAXAGE) return null; const m = await gunz(v.z); return m.length === GMT_S * GMT_S ? m : null; }catch(e){ return null; } },
+    async put(k, m){ try{ const d = await db(); if (!d) return; const z = await gz(m); d.transaction("t", "readwrite").objectStore("t").put({ t: Date.now(), z }, k + "@" + V); }catch(e){} } };
+})();
 function tilesBuild(){ const _t0 = performance.now(); try{ return tilesBuild_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:tilesBuild", ms); } }
 function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
   add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
   const now = performance.now();
-  const want = new Set([...need].filter(k => !GMT.has(k) && !(GMISS.get(k)?.t > now))); if (!want.size || !map.getSource("openmaptiles")) return;
+  // in barca si prepara più lontano (600 m davanti e ai lati)
+  if (S.boat) [0, 45, 90, 135, 180, 225, 270, 315].forEach(a => add(gmOff(S, (S.hdg + a) % 360, 600)));
+  let want = new Set([...need].filter(k => !GMT.has(k) && !(GMISS.get(k)?.t > now)));
+  // prima si guarda se la tessera è già salvata sul telefono
+  want.forEach(k => { if (TC.checked.has(k)) return; TC.checked.add(k); GMISS.set(k, { n: 0, t: now + 5000 }); TC.get(k).then(m => { if (m) { GMT.set(k, m); GMISS.delete(k); } else GMISS.delete(k); }); });
+  want = new Set([...want].filter(k => !(GMISS.get(k)?.t > now)));
+  if (!want.size || !map.getSource("openmaptiles")) return;
   const T = new Map(), get = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y;
     if (z !== GMT_Z || x === undefined) return null; const k = x + "/" + y; if (!want.has(k)) return null; let t = T.get(k); if (!t){ t = { x, y, w: [], b: [], l: [] }; T.set(k, t); } return t; };
-  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const t = get(f); if (t) t.w.push(f.geometry); }); }catch(e){}
-  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }).forEach(f => { const t = get(f); if (t) t.b.push(f.geometry); }); }catch(e){}
-  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; if (bn !== "bridge" && bn !== "tunnel") return; const t = get(f); if (t) t.l.push([f.geometry, bn]); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const t = get(f); if (t) t.w.push(TW.geoOf(f)); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }).forEach(f => { const t = get(f); if (t) t.b.push(TW.geoOf(f)); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; if (bn !== "bridge" && bn !== "tunnel") return; const t = get(f); if (t) t.l.push([TW.geoOf(f), bn]); }); }catch(e){}
   // tessere non trovate (non ancora caricate o tutta laguna): si riprova con attesa crescente, non ogni 0,7 s
   want.forEach(k => { const t = T.get(k); if (t && (t.w.length || t.b.length)) return; const o = GMISS.get(k) || { n: 0 }; o.n++; o.t = now + Math.min(30000, 1500 * 2 ** o.n); GMISS.set(k, o); });
   let done = 0;
   T.forEach((t, k) => {
     if (!t.w.length && !t.b.length) return;
-    if (done++){ GMISS.set(k, { n: 0, t: now + 600 }); return; }   // una tessera per volta: le altre al giro dopo
-    GMISS.delete(k);
-    const c = document.createElement("canvas"); c.width = c.height = GMT_S; const g = c.getContext("2d", { willReadFrequently: true }), n = 1 << GMT_Z;
-    const px = lng => ((lng + 180) / 360 * n - t.x) * GMT_S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - t.y) * GMT_S; };
-    const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
-      P.forEach(rings => { g.beginPath(); rings.forEach(R => R.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la)))); g.fill("evenodd"); }); }); };
-    g.globalCompositeOperation = "lighter"; fill(t.w, "#ff0000"); fill(t.b, "#00ff00");
-    g.strokeStyle = "#0000ff"; g.lineCap = "round";
-    t.l.forEach(([geo, bn]) => { g.lineWidth = bn === "bridge" ? 3 : 2; const L = geo.type === "LineString" ? [geo.coordinates] : geo.type === "MultiLineString" ? geo.coordinates : [];
-      L.forEach(l => { g.beginPath(); l.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
-    const D = g.getImageData(0, 0, GMT_S, GMT_S).data, m = new Uint8Array(GMT_S * GMT_S);
-    for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
-    GMT.set(k, m); c.width = c.height = 1;
+    // il disegno della tessera (1536 × 1536) lo fa un lavoratore a parte: il gioco non si ferma
+    GMISS.set(k, { n: 0, t: now + 8000 }); TW.send(k, t);
   });
   if (GMT.size > 9){ const me = tileOf(S.lat, S.lng); [...GMT.keys()].map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
     .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - 9).forEach(([k]) => GMT.delete(k)); }
@@ -712,6 +755,7 @@ const DRIVE = {
 };
 const driveOf = b => DRIVE[b.name + "|" + (b.hp || "")] || { kg: 700, C: 170, hp: +b.hp || 40, trim: 6 };
 const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck, helm, eng, vmax, ... }
+let PRE_BOATS = null;
 const DOCK = { g: null, lat: 0, lng: 0 };
 const WOOD = [0x7a5a3a, 0x6e5034, 0x86643f, 0x5f452c], wm = c => new THREE.MeshStandardMaterial({ color: c });
 // passerella di legno: tavole di traverso, due travi ai lati, pali sotto e bitte ogni 2,5 m (tutto si fonde poi in un pezzo)
@@ -802,7 +846,7 @@ function moorBoats_(){
   if (!best) return true;
   S.hdg = S.yaw = best.a;   // si parte guardando l'acqua e le barche
   const out = best.a, along = (best.a + 90) % 360;
-  const models = FLEET.map(boatModel).filter(Boolean); if (!models.length) return true;
+  const models = (PRE_BOATS || FLEET.map(boatModel)).filter(Boolean); PRE_BOATS = null; if (!models.length) return true;
   // come in darsena: un posto per barca, ognuno con la sua passerella di legno a fianco e due bricole verso il largo;
   // barche perpendicolari alla fondamenta, prua verso la riva
   const PW = 1.1 * MAN_K, SP = .45 * MAN_K;   // larghezza della passerella, spazio tra barca e passerella/bricole

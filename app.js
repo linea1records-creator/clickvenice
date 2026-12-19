@@ -3440,7 +3440,7 @@ function onOrient(ev){
 /* Android (Chrome): sensore di orientamento assoluto (magnetometro + giroscopio), letture regolari anche da fermo.
    Il quaternione porta gli assi dello schermo in Est-Nord-Su: la direzione e' dove punta la parte alta
    del telefono se e' sdraiato, o il retro (fotocamera) se e' tenuto in piedi. */
-function startOrientSensor(){
+function startOrientSensor(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!("AbsoluteOrientationSensor" in window)){ CMPD.sens = "non disponibile in questo browser"; return; }
   if (startOrientSensor.s) return;
   try{
@@ -7269,7 +7269,7 @@ function fuelImg(txt, k, terra){
   map.addImage(id, g.getImageData(0, 0, w * R, h * R), { pixelRatio: R }); return id;
 }
 let FUEL_ALL = [];
-function drawFuel(){
+function drawFuel(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!map || !map.getSource("benzinai")) return; const k = fuelKind();
   // quelli aggiunti da tropss (senza prezzo del Ministero), se non c'è già un distributore a meno di 60 m
   const ex = (typeof EXTRA !== "undefined" ? EXTRA : []).filter(x => x.t === "benzinaio" || x.t === "benzinaio_terra")
@@ -7345,7 +7345,7 @@ function openCantiere(c){
   $("#cantGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: c.n, lat: c.lat, lng: c.lng }); };
 }
 function bricTop(col){ return /red|ross/i.test(col) ? "#d32f2f" : /green|verd/i.test(col) ? "#2e7d32" : /yellow|giall/i.test(col) ? "#f2992e" : WOOD_TOP; }
-function drawBricole(){
+function drawBricole(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!map || !map.getSource("bricole")) return;
   map.getSource("bricole").setData({ type: "FeatureCollection", features: BRIC.map(b => ({ type: "Feature", properties: { c: b.col ? bricTop(b.col) : WOOD, hk: "b" + (+b.lat).toFixed(6) + "," + (+b.lng).toFixed(6), n: "Bricola" },
     geometry: { type: "Point", coordinates: [b.lng, b.lat] } })) });
@@ -8113,7 +8113,7 @@ async function loadStrikes(){
 const strikesSoon = days => { const t = romeYmd(), lim = romeYmd(new Date(Date.now() + days * 864e5)); return (STRIKES || []).filter(x => x.giorno >= t && x.giorno <= lim); };
 const strikeToday = () => (STRIKES || []).find(x => x.giorno === romeYmd());
 let VXBAN = null;   // messaggio dei velox: occupa il banner degli scioperi finché c'è
-function paintStrikes(){
+function paintStrikes(){ if (CV_GTV) return; /* in GTVenice non serve */
   const b = $("#strikeBar"); if (!b) return;
   b.classList.remove("vx", "lento", "veloce", "giusto", "fuori", "dentro");
   if (VXBAN){ b.classList.remove("hidden", "oggi"); b.classList.add("vx", VXBAN.st); return bannerText(b, VXBAN.t); }
@@ -8184,7 +8184,7 @@ async function calLoad(force){
   }catch(e){}
   calPaint(); paintStrikes();
 }
-function calPaint(){
+function calPaint(){ if (CV_GTV) return; /* in GTVenice non serve */
   const box = $("#calList"); if (!box) return;
   if (!PROFILE){ box.innerHTML = `<div class="card soonbox"><div class="big">📅</div><h3>Il tuo calendario</h3><p class="muted" style="line-height:1.45">Per salvare i tuoi eventi serve l'account di meClick: così li ritrovi su ogni telefono.</p></div>`; return; }
   const n = Date.now(), L = (CAL || []).filter(e => calT(e) > n - 864e5).sort((a, b) => calT(a) - calT(b));
@@ -10399,7 +10399,7 @@ function hudPaint(){
   requestAnimationFrame(() => document.documentElement.style.setProperty("--hudw", (on ? h.offsetWidth + 18 : 10) + "px"));
 }
 function scheiSet(j){ if (!j || j.errore) return; ["saldo", "pending", "metri", "mie_pending"].forEach(k => { if (j[k] !== undefined) SCHEI[k] = j[k]; }); store.set("ln_schei", SCHEI); hudPaint(); }
-async function scheiLoad(){ if (!PROFILE || !PROFILE.clickname) return hudPaint(); try{ scheiSet(await rpc("schei_me", {})); }catch(e){ hudPaint(); } }
+async function scheiLoad(){ if (CV_GTV) return; /* in GTVenice non serve */ if (!PROFILE || !PROFILE.clickname) return hudPaint(); try{ scheiSet(await rpc("schei_me", {})); }catch(e){ hudPaint(); } }
 // "+N" che vola fuori dalla monetina
 function scheiPlus(n){
   try{
@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=25").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=27").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -14946,7 +14946,7 @@ function ospDist(lat, lng){
   return best;
 }
 const ospLetter = c => c[0];
-function ospCheck(){
+function ospCheck(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!OSP || !map) return;
   const dest = (NAV && NAV.dest) || (PLAN && PLAN.to) || null;
   const c = map.getCenter();
@@ -15049,7 +15049,7 @@ function railStatic(){
     lbl.push({ type: "Feature", properties: { r, k }, geometry: { type: "Point", coordinates: rll(x, y) } }); }));
   return { bed, steel, plat, lbl };
 }
-function railLayers(){
+function railLayers(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (map.getSource("railBed")) return;
   const S = railStatic(), fc = f => ({ type: "FeatureCollection", features: f });
   map.addSource("railBed", { type: "geojson", data: fc(S.bed) }); map.addSource("railSteel", { type: "geojson", data: fc(S.steel) });
@@ -15098,7 +15098,7 @@ function railKind(cat, italo){
 }
 const RAIL_STOP = 8, RAIL_V = 22, RAIL_A = 0.3;   // fermo a 8 m dal respingente; 80 km/h sul ponte; frenata/accelerazione dolce
 const railDist = tau => { const t0 = RAIL_V / RAIL_A, d0 = 0.5 * RAIL_A * t0 * t0; return tau <= 0 ? 0 : tau <= t0 ? 0.5 * RAIL_A * tau * tau : d0 + RAIL_V * (tau - t0); };
-function railFrame(){
+function railFrame(){ if (CV_GTV) return; /* in GTVenice non serve */
   const now = Date.now(), F = [], byBin = {}; RAIL_SND = [];
   Object.values(RAIL_EV).forEach(e => (byBin[e.bin] = byBin[e.bin] || []).push(e));
   Object.entries(byBin).forEach(([bin, L]) => {
@@ -15130,7 +15130,7 @@ function railFrame(){
   });
   const src = map.getSource("railTrain"); if (src) src.setData({ type: "FeatureCollection", features: F });
 }
-async function railCheck(){
+async function railCheck(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!map || !map.isStyleLoaded || !map.isStyleLoaded()) return;
   const z = map.getZoom(), c = map.getCenter(), near = z >= 14.5 && hav(c.lat, c.lng, 45.4445, 12.3130) < 4500;
   if (!near){ if (RAIL_ON){ RAIL_ON = false; RAIL_SND = []; const s = map.getSource("railTrain"); if (s) s.setData({ type: "FeatureCollection", features: [] }); } return; }
@@ -16748,7 +16748,13 @@ function salTryBuild(){
   if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 13.8) return;
   if (!SAL.site) SAL.site = {};
   if (!SAL.dynInit){ SAL.dynInit = true; try{ salDynSync(); }catch(e){} }
-  const b = map.getBounds(), todo = salAll().filter(z => !SAL.site[z.id] && !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3]));
+  // GTVenice: al massimo ogni 2 s, solo le zone entro ~700 m dal personaggio (la visuale inclinata arriva all'orizzonte) e quelle che non si
+  // riescono a fare (tessere non arrivate) si riprovano con attesa crescente: prima ogni tentativo rileggeva tutti gli edifici (50-500 ms)
+  const GP = CV_GTV && window.CV_GTV && window.CV_GTV.pos, now = Date.now();
+  if (GP){ if (now - (SAL.gtvT || 0) < 2000) return; SAL.gtvT = now; }
+  if (!SAL.retry) SAL.retry = {};
+  const near = z => { if (!GP) return true; const k = Math.cos(GP.lat * Math.PI / 180), dx = Math.max(z.box[0] - GP.lng, 0, GP.lng - z.box[2]) * 111320 * k, dy = Math.max(z.box[1] - GP.lat, 0, GP.lat - z.box[3]) * 111320; return Math.hypot(dx, dy) < 700; };
+  const b = map.getBounds(), todo = salAll().filter(z => !SAL.site[z.id] && !(GP && SAL.retry[z.id] && SAL.retry[z.id].t > now) && near(z) && (GP || !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3])));
   if (!todo.length && map.getZoom() < 14.6) return;
   // prima le zone già salvate sul telefono
   const O0 = SAL_O; SAL.O = O0; let fast = false;
@@ -16764,7 +16770,7 @@ function salTryBuild(){
   try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
   // caserme, commissariati e basi militari nelle tessere arrivate (al massimo ogni 5 s)
   if (!SAL.discAt || Date.now() - SAL.discAt > (CV_GTV ? 30000 : 5000)){   // in GTVenice la ricerca di caserme e basi è rara: costava ~0,5 s SAL.discAt = Date.now(); try{ salDiscover(src, SAL_O); }catch(e){}
-    const b2 = map.getBounds(); salAll().forEach(z => { if (!SAL.site[z.id] && !todo.includes(z) && !(b2.getEast() < z.box[0] || b2.getWest() > z.box[2] || b2.getNorth() < z.box[1] || b2.getSouth() > z.box[3])) todo.push(z); }); }
+    const b2 = map.getBounds(); salAll().forEach(z => { if (!SAL.site[z.id] && !todo.includes(z) && near(z) && (GP || !(b2.getEast() < z.box[0] || b2.getWest() > z.box[2] || b2.getNorth() < z.box[1] || b2.getSouth() > z.box[3]))) todo.push(z); }); }
   for (let i = todo.length - 1; i >= 0; i--) if (SAL.site[todo[i].id]) todo.splice(i, 1);
   if (!todo.length) return;
   let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
@@ -16799,6 +16805,7 @@ function salTryBuild(){
     let res; try{ res = z.build(SAL.T, pieces, lines); }catch(e){ console.warn("3D " + z.id, e); SAL.site[z.id] = { fail: true }; return; }
     salSiteDone(z, res, O); sal3dSave(z.id, pieces, lines);
     did = true; });
+  if (GP) todo.forEach(z => { if (SAL.site[z.id]) return; const r = SAL.retry[z.id] || { n: 0 }; r.n++; r.t = now + Math.min(60000, 3000 * 2 ** r.n); SAL.retry[z.id] = r; });
   if (did){ SAL.any = true; SAL.built = salAll().every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
 }
 function salHideBase(){
