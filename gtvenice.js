@@ -393,6 +393,23 @@ addEventListener("blur", () => { S.keys = {}; S.jx = S.jy = 0; runOn(false); });
 let hintT = 0;
 function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => h.style.opacity = 0, ms || 2500); }
 
+/* ---------- telecamera "silenziosa" ----------
+   map.jumpTo avvisa a ogni chiamata tutti gli ascoltatori di movestart/move/moveend (in Naviga una decina: 3D, zone, ricerche…)
+   e a 60 fotogrammi al secondo teneva il processore sempre pieno, anche da fermi. Qui si sposta la telecamera senza eventi
+   e solo ogni 1,5 s (se ci si è mossi) si fa un jumpTo vero, così Naviga costruisce lo stesso i 3D dove arrivi. */
+let camEvT = 0, camEvAt = null;
+function camSet(o, now){
+  const tr = map.transform;
+  try{
+    tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
+    map._update();
+  }catch(e){ map.jumpTo(o); return; }
+  if (now - camEvT > 1500){
+    const moved = !camEvAt || Math.abs(camEvAt[0] - o.center[0]) + Math.abs(camEvAt[1] - o.center[1]) > 4e-5;
+    if (moved){ camEvT = now; camEvAt = o.center.slice(); map.jumpTo(o); }
+  }
+}
+
 /* ---------- gioco ---------- */
 const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
 let last = performance.now(), saveT = 0, bumpT = 0;
@@ -440,7 +457,7 @@ function frame(now){
   if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
   const kc = Math.min(1, dt * 9); S.cam.lat += (S.lat - S.cam.lat) * kc; S.cam.lng += (S.lng - S.cam.lng) * kc;
   S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
-  map.jumpTo({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z });
+  camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
   map.triggerRepaint();
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
