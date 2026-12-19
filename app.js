@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=49").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=50").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16809,7 +16809,7 @@ function salTryBuild(){
   if (did){ SAL.any = true; SAL.built = salAll().every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
 }
 function salHideBase(){
-  const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []));
+  const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []), window.GTV_HIDE || []);   // GTV_HIDE: sagome dei 3D del gioco (Cantiere Selva)
   const occ = window.GTV_OCC || null;   // GTVenice: edifici tra la telecamera e il personaggio, nascosti (il gioco li ridisegna trasparenti)
   if (!pts.length && !shp.length && !occ && !SAL.occWas) return; SAL.occWas = !!occ;
   const cond = ["all"].concat(pts.length ? [["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]] : []).concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]])).concat(occ ? [occ] : []);
