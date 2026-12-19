@@ -842,7 +842,8 @@ function buyCofano(sh, c, col){
 }
 function buyBoatAt(sh, spec){ const spot = waterSpot(sh, 5); if (!spot) return null; return buyHull(sh, spec, spot); }
 function ownedRestore(){ if (ownedRestore.done) return; ownedRestore.done = true; try{ invMigrate(); }catch(e){ console.warn(e); }
-  let i = 0; INV.hulls.forEach(H => { if (!H.at) return; try{ const at = INV.lv >= 2 ? Object.assign(homeSlot(i++), { h: HOME.cb }) : H.at; if (INV.lv >= 2){ H.at = at; H.pier = homeShore(at); } hullBoat(H, at); }catch(e){ console.warn(e); } }); invSave(); }
+  misCofanoEnsure();
+  let i = 0; INV.hulls.forEach(H => { if (!H.at) return; try{ const at = Object.assign(homeSlot(i++), { h: HOME.cb }); H.at = at; H.pier = homeShore(at); hullBoat(H, at); }catch(e){ console.warn(e); } }); invSave(); }
 const homeShore = p => gmOff(p, (HOME.cb + 270) % 360, 3.5);   // la fondamenta accanto al posto barca (verso ovest)
 // la tua barca affonda: le cose comprate vanno in magazzino
 function sinkMine(B){
@@ -857,16 +858,16 @@ function hullLaunch(H){ const used = boats.filter(B => B.hullId).length, at = Ob
   const B = hullBoat(H, at); if (B){ S.myKey = "h:" + H.id; saveGame(); } return B; }
 // magazzino (dalla mappa grande)
 function magOpen(){
-  const box = $("#shop"), body = $("#shopB"); $("#shopT").textContent = "Magazzino"; $("#shopS").textContent = "Livello " + INV.lv + (INV.lv >= 2 ? " · casa: " + HOME.via + ", " + HOME.civ : " · compra una barca e un motore per il livello 2");
+  const box = $("#shop"), body = $("#shopB"); $("#shopT").textContent = "Magazzino"; $("#shopS").textContent = "Livello " + INV.lv + " · casa: " + HOME.via + ", " + HOME.civ;
   $("#shopTabs").innerHTML = "";
   const paint = () => { const B = myBoat(), where = E => { if (!E.on) return "in magazzino"; const b = boatByKey(E.on); if (!b) return "in magazzino"; return E.on[0] === "h" ? "sulla tua " + (b.name || "barca").replace(" (mio)", "") : "sulla barca rubata (" + (b.name || "barca") + ")"; };
-    body.innerHTML = `<p class="shNote">Quello che compri non si perde mai: se affondi torna qui. ${INV.lv >= 2 ? "Le barche rimesse in acqua le trovi nel rio davanti a casa." : ""}</p>` +
+    body.innerHTML = `<p class="shNote">Quello che compri non si perde mai: se affondi torna qui. Le barche rimesse in acqua le trovi nel rio davanti a casa.</p>` +
       `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = B && E.on !== boatKey(B) && S.boat !== B;
         return `<div class="shRow"><div class="shN"><b>${esc2((E.brand || "").replace(" / Mariner", "") + " " + E.name)}</b><small>${E.hp} CV · ${E.kg} kg · ${where(E)}</small></div>
         <button class="shBuy" data-e="${i}" ${can ? "" : "disabled"}>Monta</button></div>`; }).join("") : `<p class="shNote">Nessun motore: comprali da Donà (Mercury) o da Selva.</p>`) +
       `<h4 class="shH">BARCHE (${INV.hulls.length})</h4>` + (INV.hulls.length ? INV.hulls.map((H, i) => { const E = INV.engs.find(e => e.on === "h:" + H.id);
         return `<div class="shRow"><div class="shN"><b>${esc2((H.spec.name || "barca").replace(" (mio)", ""))}</b><small>scafo ${H.kg} kg · ${E ? E.name + " " + E.hp + " CV" : "senza motore"} · ${H.at ? (INV.lv >= 2 ? "in acqua" : "in acqua") : "in magazzino"}</small></div>
-        ${H.at ? "" : `<button class="shBuy" data-h="${i}" ${INV.lv >= 2 ? "" : "disabled"}>In acqua</button>`}</div>`; }).join("") : `<p class="shNote">Nessuna barca: i cofani MT da Mardegan, tutte le Selva al Cantiere Selva.</p>`) +
+        ${H.at ? "" : `<button class="shBuy" data-h="${i}">In acqua</button>`}</div>`; }).join("") : `<p class="shNote">Nessuna barca: i cofani MT da Mardegan, tutte le Selva al Cantiere Selva.</p>`) +
       (B ? `<p class="shNote">«Monta» mette il motore sulla barca che stai usando: <b>${esc2(B.name || "barca")}</b> (scendi a terra prima di montarlo).</p>` : "");
     body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!B2 || S.boat === B2) return; mountEngine(B2, E); hint("Montato il " + E.name + " su " + (B2.name || "barca"), 2600); paint(); });
     body.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { const H = INV.hulls[+b.dataset.h]; if (hullLaunch(H)) hint("La tua barca è nel rio davanti a casa (" + HOME.civ + ")", 3000); paint(); });
@@ -891,7 +892,7 @@ function homeTick(){
   if (!HOMEM.fixed && d < 300 && bits(HOME) !== null){ HOMEM.fixed = true;
     boats.forEach(B => { if (!B.hullId) return; for (let s = 0; s < 14 && !waterOk(B); s++){ const p = gmOff(B, (HOME.cb + 90) % 360, 1); B.lat = p.lat; B.lng = p.lng; } B.home = { lat: B.lat, lng: B.lng, h: B.h }; }); }
 }
-function homeStart(){ if (INV.lv < 2) return false; S.lat = HOME.lat; S.lng = HOME.lng; S.fl = 0; S.y = S.vy = 0; S.cl = null; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+function homeStart(){ S.lat = HOME.lat; S.lng = HOME.lng; S.fl = 0; S.y = S.vy = 0; S.cl = null; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
   hint("Sei a casa: " + HOME.via + ", " + HOME.civ + ". Le tue barche sono nel rio qui davanti", 3600); return true; }
 /* ---------- Casa: interni di una casa popolare veneziana (Sant'Elena), grande per camminarci ----------
@@ -1879,11 +1880,22 @@ function misEnd(ok){
   if (S.wp && S.wp.mis){ S.wp = null; try{ radarWp(); }catch(e){} }
   if (!ok) setTimeout(() => { if (!MIS.done.rimozione){ MIS.offered = false; misOffer(); } }, 4000);
 }
+// chi ha già completato la rimozione ha il suo Cofano MT (F40/70) ormeggiato sotto casa: se manca nel magazzino lo si aggiunge
+function misCofanoEnsure(){
+  if (!MIS.done.rimozione) return; let H = INV.hulls.find(h => h.mis) || INV.hulls.find(h => /Cofano MT 530/.test((h.spec && h.spec.name) || "") && (h.spec.colorStripe || "") === "#1f4fbf");
+  const SP = misSpecs().cof;
+  if (!H){ const dr = driveOf(SP); H = { id: invId(), spec: Object.assign({}, SP), kg: hullKgOf(SP, dr), drive: { C: dr.C, trim: dr.trim }, at: { lat: HOME.dock.lat, lng: HOME.dock.lng, h: HOME.cb }, pier: homeShore(HOME.dock), tank: 22, fuel: 22, mis: true };
+    const E = engItem(engOf(SP, dr)); E.on = "h:" + H.id; INV.hulls.push(H); INV.engs.push(E); }
+  H.mis = true; if (!H.at) H.at = { lat: HOME.dock.lat, lng: HOME.dock.lng, h: HOME.cb };
+  // il motore della missione è il 40 sbloccato a 70
+  const E = INV.engs.find(e => e.on === "h:" + H.id); if (E && /^F40$/.test(E.name)){ E.name = "F40/70"; E.hp = 70; H.spec.engModel = "F40/70"; H.spec.hp = 70; H.spec.drive = Object.assign({}, DRIVE["Cofano MT 530|70"]); }
+  invLevel(); invSave();
+}
 function misWin(){
   MIS.done.rimozione = true; store.set("ln_gtv_mis", MIS.done);
   const C = MIS.cof, at = { lat: MIS.cofAt.lat, lng: MIS.cofAt.lng }, h = MIS.cofAt.h;
   if (C){ scene.remove(C.g); MIS.cof = null; }
-  try{ const sh = { lat: at.lat, lng: at.lng, water: h }; const B = buyHull(sh, MIS.cofSpec, at); if (B){ B.h = h; } }catch(e){ console.warn(e); }
+  try{ const sh = { lat: at.lat, lng: at.lng, water: h }; const B = buyHull(sh, MIS.cofSpec, at); if (B){ B.h = h; const H = INV.hulls.find(x => x.id === B.hullId); if (H){ H.mis = true; invSave(); } } }catch(e){ console.warn(e); }
   addSchei(100); misUI("Missione completata", "Hai tagliato la corda: il tuo Cofano MT è di nuovo tuo");
   hint("Corda tagliata! Il Cofano MT è tuo: salta a bordo", 4200); if (navigator.vibrate) try{ navigator.vibrate([30, 60, 30, 60, 60]); }catch(e){}
   const keep = MIS.bar; MIS.bar = null; if (keep){ keep.mis = false; keep.noSave = true; }   // la barchetta resta in acqua (non si salva)
@@ -2352,7 +2364,7 @@ setInterval(() => { if (styled) tilesBuild();
   if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && (BRI.n !== BRIC.length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
   if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); }
-    if (S.moored){ try{ ownedRestore(); }catch(e){ console.warn(e); } let ld = false; try{ ld = loadGame(); }catch(e){ console.warn(e); } if (!ld && INV.lv >= 2) homeStart(); invLevel(); lvShow(); if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
+    if (S.moored){ try{ ownedRestore(); }catch(e){ console.warn(e); } let ld = false; try{ ld = loadGame(); }catch(e){ console.warn(e); } if (!ld){ let dars = false; try{ dars = sessionStorage.getItem("gtv_dars") === "1"; sessionStorage.removeItem("gtv_dars"); }catch(_){} if (!dars) homeStart(); } invLevel(); lvShow(); if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
 function unstick(){ for (let r = 1.5; r <= 80; r += 1.5) for (let a = 0; a < 360; a += Math.max(10, 90 / r)){ const q = gmOff(S, a, r); if (bits(q) !== null && walkable(q)){ S.lat = q.lat; S.lng = q.lng; return; } } }
 
 /* ---------- comandi ---------- */
@@ -2413,7 +2425,7 @@ $("#rescPunch").addEventListener("pointerdown", e => { e.preventDefault(); e.sto
 $("#rescSkip").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); rescSkip(); });
 $("#misGo").addEventListener("click", e => { e.stopPropagation(); misStart(); });
 $("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; hint("La missione è nella mappa grande: MISSIONE", 2400); });
-$("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); NOSAVE = true; location.reload(); });
+$("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); try{ sessionStorage.setItem("gtv_dars", "1"); }catch(_){} NOSAVE = true; location.reload(); });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
 const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
@@ -3404,7 +3416,7 @@ function loadGame(){
     if (b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
   INV.engs.forEach(E => { if (E.on && E.on[0] === "d"){ const B = boatByKey(E.on); if (B) try{ rebuildBoat(B); }catch(e){} else E.on = null; } });
   if (sv.my != null) S.myBoat = sv.my; if (sv.myKey) S.myKey = sv.myKey;
-  if (INV.lv >= 2){ homeStart(); return true; }
+  homeStart(); return true;   // tutti hanno la casa: ogni partita comincia da casa
   S.lat = sv.lat; S.lng = sv.lng; S.fl = sv.fl || 0; S.cl = null; S.hdg = S.yaw = sv.hdg || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   if (sv.boat >= 0 && boats[sv.boat]){ boardNear = boats[sv.boat]; boardToggle(); }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null;
