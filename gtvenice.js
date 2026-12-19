@@ -67,6 +67,13 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #mis{position:fixed;z-index:4;left:50%;top:calc(178px + var(--safe-t));transform:translateX(-50%);display:none;max-width:min(88vw,420px);padding:8px 14px;border-radius:12px;background:rgba(10,10,12,.72);color:#fff;text-align:center;pointer-events:none;border-left:4px solid #ffc400}
+  #mis b{display:block;font:italic 900 14px/1.2 system-ui;letter-spacing:.06em;text-transform:uppercase;color:#ffc400} #mis small{display:block;font:600 13px/1.3 system-ui;margin-top:3px}
+  #misCard{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+  #misCard>div{width:min(88vw,380px);padding:20px;border-radius:18px;background:#141518;color:#fff;border:2px solid #ffc400;font:500 14px/1.4 system-ui}
+  #misCard em{font:italic 900 12px/1 system-ui;letter-spacing:.12em;color:#ffc400} #misCard b{display:block;font:italic 900 26px/1.1 system-ui;margin:6px 0 8px;text-transform:uppercase}
+  #misCard .mb{display:flex;gap:10px;margin-top:14px} #misCard button{flex:1;min-height:46px;border-radius:12px;border:0;font:italic 900 15px/1 system-ui;text-transform:uppercase}
+  #misGo{background:#ffc400;color:#111} #misNo{background:#2a2c31;color:#fff}
   #bShoot{display:none;background:rgba(160,20,20,.6)} html.gtvFP #bShoot{display:grid} html.gtvFP #bJump{display:none}
   #xhair{position:fixed;z-index:3;left:50%;top:42%;width:34px;height:34px;margin:-17px 0 0 -17px;display:none;pointer-events:none}
   #xhair i{position:absolute;background:#fff;box-shadow:0 0 2px #000,0 0 1px #000}
@@ -215,6 +222,7 @@ const UI_HTML = `
   <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
   <button class="rb txt" id="bAud" aria-label="Suoni">AUDIO</button>
   <button class="rb txt" id="bMag" aria-label="Magazzino">MAGAZZINO</button>
+  <button class="rb txt" id="bMis" aria-label="Missione">MISSIONE</button>
   <button class="rb txt" id="bNew" aria-label="Nuova partita dalla darsena">DARSENA</button>
   <a class="rb txt" id="bExit" href="./" aria-label="Esci dal gioco">ESCI</a>
   <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
@@ -232,6 +240,9 @@ const UI_HTML = `
 <button id="radio" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 9h16v11H4zM7 9l10-5"/><circle cx="9" cy="14.5" r="2.4"/><path d="M14 13h4M14 16h4"/></svg></i><span><b>RADIO</b><small></small></span></button><div id="radioBig"><b></b><small></small></div>
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
 <div id="assetto">In assetto</div>
+<div id="mis"></div>
+<div id="misCard"><div><em>NUOVA MISSIONE</em><b>La rimozione</b><p>Esci dal Tortuga in Campo dei Gesuiti: una patana si sta portando via il tuo Cofano MT a rimorchio verso il Tronchetto. Ruba una barchetta, raggiungila e passa sopra la corda del traino.</p>
+<div class="mb"><button id="misGo">Inizia</button><button id="misNo">Dopo</button></div></div></div>
 <div id="xhair"><i></i><i></i><i></i><i></i><b></b></div>
 <div id="fpGun"><svg viewBox="0 0 200 170"><defs><linearGradient id="fpg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4a4d52"/><stop offset="1" stop-color="#15171a"/></linearGradient>
 <linearGradient id="fps" x1="0" x2="1"><stop offset="0" stop-color="#c79a76"/><stop offset="1" stop-color="#8e6246"/></linearGradient></defs>
@@ -1784,6 +1795,128 @@ function caseTick(){
   const set = new Set(); if (OCC.key && OCC.key.split("@")[1] === (CASE.O.lat).toFixed(5)) OCC.key.split("@")[0].split(",").forEach(s => { if (s !== "") set.add(+s); });
   caseHide(set);
 }
+/* ---------- Missione «La rimozione» (una volta sola) ----------
+   Esci dal bar pizzeria Tortuga (Salizada dei Spechieri, vicino a Campo dei Gesuiti): una patana della rimozione si è appena portata via
+   il tuo Cofano MT a rimorchio e corre verso il Tronchetto. Ruba la barchetta col 9.9 «fatto 20» ormeggiata nel rio più vicino,
+   raggiungi la patana e passa sopra la corda del traino: la corda si spezza, il Cofano è di nuovo tuo (scafo + motore nel magazzino, livello 2).
+   Se la patana arriva al Tronchetto la missione fallisce e si può riprovare. Fatta una volta, non si ripete (`ln_gtv_mis`, segue l'account). */
+const MIS = { on: false, st: "", done: Object.assign({}, store.get("ln_gtv_mis", {}) || {}) };
+const MIS_BAR = { lat: 45.4437636, lng: 12.3387949, name: "Tortuga" };   // bar pizzeria Tortuga, Salizada dei Spechieri 4888 (Google Maps)
+const MIS_TRONCHETTO = { lat: 45.4405, lng: 12.3080 };
+const MIS_V = 7.2;   // patana col cofano a rimorchio: ~26 km/h (la barchetta col 20 CV fa ~37 km/h)
+const MIS_ROPE = 7;   // metri di corda tra la poppa della patana e la prua del cofano
+const misSpecs = () => {
+  const small = SELVA_BOATS.filter(s => s.glass).sort((a, b) => a.L - b.L)[0];
+  const bar = Object.assign({}, small ? small.spec : FLEET_NPC[4], { noAvatar: true, name: "Barchetta 9.9/20", engBrand: "Yamaha", engModel: "9.9/20", hp: 20, colorHull: "#efe9dc", colorStripe: "#2a5d8f",
+    drive: { kg: 330, C: 150, hp: 20, trim: 5, snd: { t: 2, cyl: 2, idle: 950, max: 6000, rough: .7, dark: .25 } } });   // il 9.9 sbloccato: va come un 20
+  const pat = Object.assign({}, FLEET_NPC[3], { noAvatar: false, name: "Patana della rimozione", colorHull: "#c9c9c4", colorStripe: "#d0302a" });
+  const cof = { noAvatar: true, name: "Cofano MT 530 (mio)", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#1f4fbf", colorDeck: "#c89b62",
+    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale", drive: Object.assign({}, DRIVE["Cofano MT 530|40"]) };
+  return { bar, pat, cof }; };
+function misUI(t, sub){ const el = $("#mis"); if (!t){ el.style.display = "none"; return; } el.style.display = "block"; el.innerHTML = `<b>${t}</b>${sub ? `<small>${sub}</small>` : ""}`; }
+function misOffer(){ if (MIS.done.rimozione || MIS.on || MIS.offered) return; MIS.offered = true; $("#misCard").style.display = "flex"; }
+function misStart(){
+  $("#misCard").style.display = "none"; if (MIS.done.rimozione || MIS.on) return;
+  if (S.boat){ hint("Scendi dalla barca per iniziare la missione", 2400); return; }
+  if (HOUSE.in) houseExit();
+  if (typeof taxiCancel === "function") try{ taxiCancel(); }catch(e){}
+  MIS.on = true; MIS.st = "load"; MIS.t0 = performance.now(); S.cl = null; S.swim = false; S.fl = 0; S.y = S.vy = 0; S.cruise = null;
+  S.lat = MIS_BAR.lat; S.lng = MIS_BAR.lng; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+  misUI("La rimozione", "Caricamento…");
+}
+function misNearWater(p){ for (let r = 3; r <= 160; r += 2) for (let a = 0; a < 360; a += Math.max(8, 120 / r)){ const q = gmOff(p, a, r); if (waterOk(q) && [0, 90, 180, 270].every(b => waterOk(gmOff(q, b, 2.2)))) return q; } return null; }
+function misNearLand(p){ for (let r = 1; r <= 30; r += 1) for (let a = 0; a < 360; a += 15){ const q = gmOff(p, a, r); if (landOk(q)) return q; } return null; }
+function misPath(R){ const P = (R && R.pts || []).map(q => Array.isArray(q) ? { lat: q[0], lng: q[1] } : q).filter(q => isFinite(q.lat)); if (P.length < 2) return null;
+  const cum = [0]; for (let i = 1; i < P.length; i++){ const k = gmM(P[i].lat); cum.push(cum[i - 1] + Math.hypot((P[i].lat - P[i - 1].lat) * k.y, (P[i].lng - P[i - 1].lng) * k.x)); } return { P, cum, len: cum[cum.length - 1] }; }
+function misAt(path, s){ const { P, cum } = path; s = Math.max(0, Math.min(path.len, s)); let i = 1; while (i < P.length - 1 && cum[i] < s) i++;
+  const a = P[i - 1], b = P[i], t = (s - cum[i - 1]) / Math.max(.01, cum[i] - cum[i - 1]), k = gmM(a.lat);
+  const h = (Math.atan2((b.lng - a.lng) * k.x, (b.lat - a.lat) * k.y) * 180 / Math.PI + 360) % 360; return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t, h }; }
+function misSign(){ const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#1b1b1b"; x.fillRect(0, 0, 512, 160);
+  x.strokeStyle = "#e0b24a"; x.lineWidth = 8; x.strokeRect(8, 8, 496, 144); x.fillStyle = "#e0b24a"; x.font = "900 72px serif"; x.textAlign = "center"; x.fillText("TORTUGA", 256, 92);
+  x.font = "600 26px system-ui"; x.fillStyle = "#f3efe4"; x.fillText("BAR · PIZZERIA", 256, 134);
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, .56), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide })); m.position.y = 2.9; g.add(m);
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 2.9, 6), new THREE.MeshLambertMaterial({ color: 0x222222 })); p.position.y = 1.45; g.add(p); g.scale.setScalar(MAN_K / .8); return g; }
+function misPlace(o, lat, lng, h, y){ const k = gmM(S.lat), e = (lng - S.lng) * k.x, n = (lat - S.lat) * k.y; o.position.set(e, y || 0, -n); if (h != null) o.rotation.y = (90 - h) * Math.PI / 180; o.visible = Math.hypot(e, n) < 450; }
+function misSetup(){
+  // all'uscita del bar: punto calpestabile più vicino, poi la barchetta nel rio più vicino e il percorso della patana fino al Tronchetto
+  unstick(); const exit = { lat: S.lat, lng: S.lng };
+  const spot = misNearWater(exit); if (!spot){ misFail("Non trovo il rio vicino al bar"); return; }
+  const SP = misSpecs(), pier = misNearLand(spot) || exit, k = gmM(spot.lat);
+  const toShore = (Math.atan2((pier.lng - spot.lng) * k.x, (pier.lat - spot.lat) * k.y) * 180 / Math.PI + 360) % 360;
+  MIS.bar = addBoat(SP.bar, spot, (toShore + 90) % 360, pier, { mis: true, noSave: true });
+  if (!MIS.bar){ misFail("Barchetta non pronta"); return; }
+  MIS.bar.fuel = 12; MIS.bar.tank = 12;
+  let R = null; try{ R = computeRoute(spot, MIS_TRONCHETTO); }catch(e){}
+  MIS.path = misPath(R); if (!MIS.path || MIS.path.len < 200){ misFail("Percorso per il Tronchetto non trovato"); return; }
+  MIS.s = Math.min(70, MIS.path.len * .05); MIS.v = 2;
+  const mk = spec => { const m = boatModel(spec); const g = new THREE.Group(); if (m){ m.scale.setScalar(BOAT_K); g.add(m); } scene.add(g); return { g, m, L: m ? m.userData.len * BOAT_K : 5 }; };
+  MIS.pat = mk(SP.pat); MIS.cof = mk(SP.cof); MIS.cofSpec = SP.cof;
+  MIS.rope = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1, 6), new THREE.MeshLambertMaterial({ color: 0xf2c21b })); scene.add(MIS.rope);
+  MIS.beam = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .35, depthWrite: false })); scene.add(MIS.beam);
+  MIS.sign = misSign(); MIS.signAt = gmOff(exit, (toShore + 180) % 360, 1.2); scene.add(MIS.sign);
+  S.hdg = S.yaw = toShore; MIS.st = "steal"; MIS.cut = false; MIS.tStart = performance.now();
+  misUI("La rimozione", "La patana si porta via il tuo Cofano MT verso il Tronchetto! Ruba la barchetta nel rio");
+  hint("Esci dal Tortuga: la rimozione si è presa il tuo Cofano MT!", 3600); if (navigator.vibrate) try{ navigator.vibrate([20, 60, 20]); }catch(e){}
+}
+function misFail(why){ hint(why ? "Missione fallita: " + why : "Missione fallita", 3800); misEnd(false); }
+function misEnd(ok){
+  for (const o of [MIS.pat && MIS.pat.g, MIS.cof && !ok && MIS.cof.g, MIS.rope, MIS.beam, MIS.sign]) if (o){ scene.remove(o); }
+  if (MIS.bar && !ok && S.boat !== MIS.bar){ scene.remove(MIS.bar.g); const i = boats.indexOf(MIS.bar); if (i >= 0) boats.splice(i, 1); }
+  MIS.on = false; MIS.st = ""; MIS.pat = MIS.rope = MIS.beam = MIS.sign = null; if (!ok) MIS.cof = null; MIS.offered = ok; misUI(null);
+  if (S.wp && S.wp.mis){ S.wp = null; try{ radarWp(); }catch(e){} }
+  if (!ok) setTimeout(() => { if (!MIS.done.rimozione){ MIS.offered = false; misOffer(); } }, 4000);
+}
+function misWin(){
+  MIS.done.rimozione = true; store.set("ln_gtv_mis", MIS.done);
+  const C = MIS.cof, at = { lat: MIS.cofAt.lat, lng: MIS.cofAt.lng }, h = MIS.cofAt.h;
+  if (C){ scene.remove(C.g); MIS.cof = null; }
+  try{ const sh = { lat: at.lat, lng: at.lng, water: h }; const B = buyHull(sh, MIS.cofSpec, at); if (B){ B.h = h; } }catch(e){ console.warn(e); }
+  addSchei(100); misUI("Missione completata", "Hai tagliato la corda: il tuo Cofano MT è di nuovo tuo");
+  hint("Corda tagliata! Il Cofano MT è tuo: salta a bordo", 4200); if (navigator.vibrate) try{ navigator.vibrate([30, 60, 30, 60, 60]); }catch(e){}
+  const keep = MIS.bar; MIS.bar = null; if (keep){ keep.mis = false; keep.noSave = true; }   // la barchetta resta in acqua (non si salva)
+  setTimeout(() => misUI(null), 6000); misEnd(true); saveGame();
+}
+// la barca passa sopra la corda: segmento percorso dalla barca contro la corda (metri locali), o la barca a meno di mezzo baglio dalla corda
+function segX(a, b, c, d){ const r = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(r) < 1e-9) return false;
+  const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / r, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / r; return t >= 0 && t <= 1 && u >= 0 && u <= 1; }
+function segD(p, a, b){ const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function misTick(dt, now){
+  if (!MIS.on){ if (playing && !MIS.offered && !MIS.done.rimozione && now - (MIS.bootT || (MIS.bootT = now)) > 6000 && !S.boat) misOffer(); return; }
+  if (MIS.st === "load"){
+    if (now - MIS.t0 > 25000){ misFail("la zona non si è caricata"); return; }
+    if (bits(S) === null || typeof computeRoute !== "function") return;
+    if (typeof G !== "undefined" && G && !G.done && typeof loadGraph === "function"){ if (!MIS.gl){ MIS.gl = true; loadGraph().catch(() => {}); } return; }
+    if (now - MIS.t0 < 1500) return; misSetup(); return;
+  }
+  // patana: piano all'inizio, poi a tutta; segue la rete dei canali fino al Tronchetto
+  if (!MIS.cut){ const tgt = now - MIS.tStart < 12000 ? 3.2 : MIS_V; MIS.v += (tgt - MIS.v) * Math.min(1, dt * .6); MIS.s += MIS.v * dt;
+    if (MIS.s >= MIS.path.len - 8){ misFail("la patana è arrivata al Tronchetto"); return; } }
+  else { MIS.s += MIS.v * dt; MIS.v = Math.max(0, MIS.v - dt * 1.2); }
+  const P = misAt(MIS.path, MIS.s), Lp = MIS.pat.L, Lc = MIS.cof.L;
+  if (!MIS.cut) MIS.cofAt = misAt(MIS.path, MIS.s - Lp / 2 - MIS_ROPE - Lc / 2);
+  else { MIS.cofV = Math.max(0, (MIS.cofV ?? 3) - dt * .8); MIS.cofAt = Object.assign({}, gmOff(MIS.cofAt, MIS.cofAt.h, MIS.cofV * dt), { h: MIS.cofAt.h }); }
+  const bob = Math.sin(now / 900) * .04;
+  misPlace(MIS.pat.g, P.lat, P.lng, P.h, bob); misPlace(MIS.cof.g, MIS.cofAt.lat, MIS.cofAt.lng, MIS.cofAt.h, bob * .8);
+  if (MIS.sign) misPlace(MIS.sign, MIS.signAt.lat, MIS.signAt.lng, null);
+  // corda: dalla poppa della patana alla prua del cofano
+  const k = gmM(S.lat), loc = q => [(q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y];
+  const st = gmOff(P, (P.h + 180) % 360, Lp / 2 - .2), bw = gmOff(MIS.cofAt, MIS.cofAt.h, Lc / 2 - .2), A = loc(st), Bp = loc(bw);
+  if (!MIS.cut){ const mx = (A[0] + Bp[0]) / 2, my = (A[1] + Bp[1]) / 2, L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+    MIS.rope.visible = true; MIS.rope.position.set(mx, .35, -my); MIS.rope.scale.set(1, L, 1);
+    MIS.rope.rotation.set(0, 0, 0); MIS.rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Bp[0] - A[0], 0, -(Bp[1] - A[1])).normalize()); }
+  else MIS.rope.visible = false;
+  // colonna rossa sopra la patana e segnaposto sul radar
+  misPlace(MIS.beam, P.lat, P.lng, null, 20); MIS.beam.visible = !MIS.cut && MIS.st === "chase" && Math.hypot(...loc(P)) > 25;
+  const tgt = MIS.st === "steal" ? MIS.bar : P; if (tgt && (!S.wp || S.wp.mis) && now - (MIS.wpT || 0) > 500){ MIS.wpT = now; S.wp = { lat: tgt.lat, lng: tgt.lng, taxi: true, mis: true }; try{ radarWp(); }catch(e){} }
+  if (MIS.st === "steal" && S.boat === MIS.bar){ MIS.st = "chase"; misUI("La rimozione", "Raggiungi la patana e passa sopra la corda del traino!"); hint("Barchetta rubata: il 9.9 è fatto 20, vai!", 2600); }
+  if (MIS.st === "chase" && S.boat && !MIS.cut){
+    const B = S.boat, cur = loc(B), prev = MIS.prevB || cur; MIS.prevB = cur;
+    const d = Math.hypot(...loc(P)); if (now - (MIS.distT || 0) > 1000){ MIS.distT = now; misUI("La rimozione", d > 40 ? "La patana è a " + (d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1) + " km") + " · passa sopra la corda!" : "Passa sopra la corda tra la patana e il Cofano!"); }
+    if (segX(prev, cur, A, Bp) || segD(cur, A, Bp) < Math.max(.6, (B.Bw || 1.6) * .4)){
+      MIS.cut = true; MIS.cofV = Math.max(1.5, MIS.v * .7); MIS.v *= .9;
+      try{ hurt(.08); }catch(e){} misWin(); }
+  }
+}
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
@@ -2139,6 +2272,9 @@ const audLab = () => { $("#bAud").textContent = SND.on ? "AUDIO SÌ" : "AUDIO NO
 $("#bAud").addEventListener("click", e => { e.stopPropagation(); SND.on = !SND.on; store.set("ln_gtv_audio", SND.on); SND.mute(!SND.on); audLab(); });
 setTimeout(audLab, 0);
 $("#bMag").addEventListener("click", e => { e.stopPropagation(); try{ closeBig(); }catch(_){} magOpen(); });
+$("#bMis").addEventListener("click", e => { e.stopPropagation(); try{ closeBig(); }catch(_){} if (MIS.done.rimozione) hint("Missione «La rimozione» già completata", 2200); else if (MIS.on) hint("Missione in corso", 1600); else { MIS.offered = false; misOffer(); } });
+$("#misGo").addEventListener("click", e => { e.stopPropagation(); misStart(); });
+$("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; hint("La missione è nella mappa grande: MISSIONE", 2400); });
 $("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); NOSAVE = true; location.reload(); });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
@@ -2311,7 +2447,7 @@ function step(now){
   blob.visible = !FP.on && !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
   if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
-    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt); caseTick();
+    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt); caseTick(); misTick(dt, now);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -3108,9 +3244,9 @@ function routeMeshBuild(){
 /* ---------- salvataggio: ogni 30 s e quando esci (posizione, barche spostate, a bordo, trim, destinazione) ---------- */
 let NOSAVE = false;
 function saveGame(){
-  if (!S.moored || NOSAVE) return;
-  const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat ? boats.indexOf(S.boat) : -1,
-    v: 3, boats: boats.filter(B => !B.hullId).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
+  if (!S.moored || NOSAVE || MIS.on) return;
+  const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat && !S.boat.noSave ? boats.indexOf(S.boat) : -1,
+    v: 3, boats: boats.filter(B => !B.hullId && !B.noSave).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
   store.set("ln_gtv_save", sv);
   // le barche comprate: posizione, benzina e tanica nel magazzino
   boats.forEach(B => { if (!B.hullId || B.sink) return; const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = { lat: B.lat, lng: B.lng, h: B.h }; H.fuel = B.fuel; H.tank = B.tank; } }); invSave();
@@ -3119,7 +3255,7 @@ function saveGame(){
 function loadGame(){
   const sv = store.get("ln_gtv_save", null); if (!sv || !isFinite(sv.lat)) return false;
   ownedRestore();
-  const dars = boats.filter(B => !B.hullId);
+  const dars = boats.filter(B => !B.hullId && !B.noSave);
   (sv.v >= 2 ? sv.boats || [] : []).forEach((b, i) => { const B = dars[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
     // salvataggi vecchi: il motore comprato diventa un motore del magazzino, montato su questa barca
     if (typeof b.eng === "string" && !INV.engs.some(e => e.on === "d:" + i)){ const m = MERC.find(x => x.name === b.eng) || SELVA_ENG.find(x => x.name === b.eng);
@@ -3138,7 +3274,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
