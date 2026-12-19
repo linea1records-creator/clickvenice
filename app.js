@@ -9103,7 +9103,7 @@ function sosForm(kind){
             }catch(e){ $("#wzSosGo").disabled = false; toast("SOS non mandato: manca la rete. Chiama il 1530 o il 112."); } }; } }
     ] });
 }
-async function sosPoll(){
+async function sosPoll(){ if (CV_GTV) return; /* in GTVenice non serve */
   const ref = lastPos || refPoint();
   try{ const j = await rpc("sos_list", { p_lat: ref.lat, p_lng: ref.lng }); if (j) SOS = { altri: j.altri || [], mio: j.mio || null }; }catch(e){ return; }
   if (SOS.mio && lastPos) rpc("sos_update", { p_lat: lastPos.lat, p_lng: lastPos.lng }).catch(() => {});
@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=34").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=36").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 

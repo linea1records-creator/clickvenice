@@ -470,8 +470,13 @@ function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
   add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
   const now = performance.now();
-  // in barca si prepara più lontano (600 m davanti e ai lati)
-  if (S.boat) [0, 45, 90, 135, 180, 225, 270, 315].forEach(a => add(gmOff(S, (S.hdg + a) % 360, 600)));
+  // in barca si prepara più lontano davanti
+  if (S.boat) [0, 40, -40].forEach(a => add(gmOff(S, (S.hdg + a + 360) % 360, 600)));   // in barca solo davanti (a piedi bastano 300 m)
+  // memoria: si tengono tutte le tessere che servono adesso (a piedi ~4, in barca fino a ~12) più qualcuna; mai scartare una che serve,
+  // se no si ricostruisce subito e si entra in un giro continuo (era il rallentamento a 2 fps in barca)
+  if (GMT.size > Math.max(10, need.size + 3)){ const me = tileOf(S.lat, S.lng);
+    [...GMT.keys()].filter(k => !need.has(k)).map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
+      .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - Math.max(10, need.size + 3)).forEach(([k]) => { GMT.delete(k); TC.checked.delete(k); }); }
   let want = new Set([...need].filter(k => !GMT.has(k) && !(GMISS.get(k)?.t > now)));
   // prima si guarda se la tessera è già salvata sul telefono
   want.forEach(k => { if (TC.checked.has(k)) return; TC.checked.add(k); GMISS.set(k, { n: 0, t: now + 5000 }); TC.get(k).then(m => { if (m) { GMT.set(k, m); GMISS.delete(k); } else GMISS.delete(k); }); });
@@ -490,8 +495,7 @@ function tilesBuild_(){
     // il disegno della tessera (1536 × 1536) lo fa un lavoratore a parte: il gioco non si ferma
     GMISS.set(k, { n: 0, t: now + 8000 }); TW.send(k, t);
   });
-  if (GMT.size > 9){ const me = tileOf(S.lat, S.lng); [...GMT.keys()].map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
-    .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - 9).forEach(([k]) => GMT.delete(k)); }
+
 }
 setInterval(() => { if (styled) tilesBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
@@ -1139,7 +1143,10 @@ function routeTick(now){
   const R = S.route; let best = S.routeI || 0, bd = 1e9;
   for (let i = Math.max(0, best - 2); i < Math.min(R.length, best + 40); i++){ const d = distTo(R[i]); if (d < bd){ bd = d; best = i; } }
   S.routeI = best;
-  if ((bd > 35 || GS.mode !== (S.boat ? "barca" : "piedi")) && now - (GS.rt || 0) > 6000) routeTo();
+  // fuori strada: si ricalcola, ma se il percorso nuovo non si aggancia si riprova sempre più di rado (6 s → 60 s)
+  const off = bd > 35 || GS.mode !== (S.boat ? "barca" : "piedi");
+  if (!off) GS.fail = 0;
+  else if (now - (GS.rt || 0) > Math.min(60000, 6000 * 2 ** (GS.fail || 0))){ GS.fail = (GS.fail || 0) + 1; routeTo(); }
   if (now - (ROUTE.t || 0) > 250){ ROUTE.t = now; routeMeshBuild(); }
 }
 // la strada da seguire disegnata per terra (o sull'acqua): nastro viola semitrasparente per i prossimi 220 m
