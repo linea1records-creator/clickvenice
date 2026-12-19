@@ -493,7 +493,7 @@ function bits(p){ if (BASIN && basinHas(p)) return 1; const t = tileOf(p.lat, p.
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
 // si passa camminando o nuotando: bloccano solo le case e gli scafi delle barche
 function passable(p){ if (onPier(p)) return true; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return false; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 2) || !!(b & 1); }
-function inWater(p){ if (onPier(p)) return false; const b = bits(p); return b !== null && !!(b & 1) && !(b & 4); }
+function inWater(p){ if (HOUSE.in) return false; if (onPier(p)) return false; const b = bits(p); return b !== null && !!(b & 1) && !(b & 4); }
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
@@ -660,8 +660,8 @@ function shopTick(dt, now){
       N.root.rotation.y = Math.PI - face * Math.PI / 180; npcW(N, { idle: 1 }, dt); N.mixer.update(dt); } }
     if (d < 3 && !S.boat && !S.cl) near = sh; }
   const sv = selvaTick(dt); if (!near && sv) near = SELVA;
-  const pm = pumpTick(now); if (!near && pm) near = pm; homeTick();
-  const lab = near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const pm = pumpTick(now); if (!near && pm) near = pm; homeTick(); const hs = houseTick(); if (HOUSE.in) near = hs; else if (!near && hs) near = hs;
+  const lab = near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
@@ -842,7 +842,7 @@ function homeModel(){ const g = new THREE.Group(), cm = c => new THREE.MeshLambe
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a })); lamp.position.set(0, 2.75, .2); g.add(lamp);
   return bake(g); }
 function homeTick(){
-  if (INV.lv < 2) return; const k = gmM(S.lat), e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y, d = Math.hypot(e, n);
+  const k = gmM(S.lat), e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y, d = Math.hypot(e, n);
   if (!HOMEM.g && d < 400){ HOMEM.g = homeModel(); scene.add(HOMEM.g); HOMEM.g.rotation.y = (90 - HOME.out) * Math.PI / 180 - Math.PI / 2; }
   if (HOMEM.g){ HOMEM.g.visible = d < 450; HOMEM.g.position.set(e, 0, -n); }
   // le barche davanti a casa: se il posto calcolato cade sulla riva, si spostano verso il centro del rio
@@ -852,6 +852,146 @@ function homeTick(){
 function homeStart(){ if (INV.lv < 2) return false; S.lat = HOME.lat; S.lng = HOME.lng; S.fl = 0; S.y = S.vy = 0; S.cl = null; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
   hint("Sei a casa: " + HOME.via + ", " + HOME.civ + ". Le tue barche sono nel rio qui davanti", 3600); return true; }
+/* ---------- Casa: interni di una casa popolare veneziana (Sant'Elena), grande per camminarci ----------
+   Si entra a piedi dalla porta (`HOME`): «Entra in casa». Dentro: ingresso e corridoio al centro, cucina-tinello e camera matrimoniale a sinistra,
+   soggiorno, bagno e cameretta a destra; pavimenti in terrazzo veneziano (seminato), parquet nelle camere, piastrelle in bagno,
+   finestre con gli scuri verdi, lampadari di Murano. Coordinate locali: origine alla porta, +z verso l'interno (a ovest, rotta HOME.out+180), +x a destra.
+   Dentro valgono solo i muri e i mobili di `HOUSE` (non le case della mappa); visuale dall'alto come una casa delle bambole; «Esci di casa» dalla porta. */
+const HOUSE = { in: false, g: null, W: 7, D: 10, H: 2.7,
+  walls: [[-7, 0, -.55, 0], [.55, 0, 7, 0], [-7, 10, 7, 10], [-7, 0, -7, 10], [7, 0, 7, 10],
+    [-1.2, 0, -1.2, 2], [-1.2, 3, -1.2, 7], [-1.2, 8, -1.2, 10], [1.2, 0, 1.2, 2.2], [1.2, 3.2, 1.2, 7.2], [1.2, 8.2, 1.2, 10],
+    [-7, 5, -1.2, 5], [1.2, 5.5, 5, 5.5], [6, 5.5, 7, 5.5], [4, 5.5, 4, 10]],
+  solid: [] };
+const houseBi = () => (HOME.out + 180) % 360;
+function houseLocal(p){ const k = gmM(HOME.lat), e = (p.lng - HOME.lng) * k.x, n = (p.lat - HOME.lat) * k.y, bi = houseBi() * Math.PI / 180, bx = bi - Math.PI / 2;
+  return { x: e * Math.sin(bx) + n * Math.cos(bx), z: e * Math.sin(bi) + n * Math.cos(bi) }; }
+const houseWorld = (x, z) => gmOff(gmOff(HOME, houseBi(), z), (houseBi() + 270) % 360, x);
+function houseBlocked(p){ const { x, z } = houseLocal(p), r = .26;
+  if (x < -HOUSE.W + r || x > HOUSE.W - r || z < r || z > HOUSE.D - r) return true;
+  for (const [x0, z0, x1, z1] of HOUSE.walls){ const dx = x1 - x0, dz = z1 - z0, L = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L));
+    if (Math.hypot(x - (x0 + t * dx), z - (z0 + t * dz)) < r + .08) return true; }
+  for (const [a, b, c, d] of HOUSE.solid) if (x > a - .18 && x < c + .18 && z > b - .18 && z < d + .18) return true;
+  return false; }
+function houseTex(kind){
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); let s = kind.length * 7919 + 13; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "terrazzo"){ x.fillStyle = "#c9a98a"; x.fillRect(0, 0, 256, 256);   // seminato veneziano: graniglia di marmi su fondo rosato
+    for (let i = 0; i < 2600; i++){ const p = r(), col = p < .3 ? "#f1e9dc" : p < .5 ? "#8e3b2c" : p < .65 ? "#3d3a36" : p < .8 ? "#d9c3a0" : "#b77a5a";
+      x.fillStyle = col; x.beginPath(); x.ellipse(r() * 256, r() * 256, 1 + r() * 3.5, 1 + r() * 2.5, r() * 3, 0, 7); x.fill(); }
+    x.strokeStyle = "rgba(90,60,40,.35)"; x.lineWidth = 2; x.strokeRect(1, 1, 254, 254); }
+  else if (kind === "parquet"){ for (let y = 0; y < 256; y += 32) for (let i = -1; i < 3; i++){ const xx = i * 128 + (y / 32 % 2) * 64; x.fillStyle = `hsl(${26 + r() * 8} ${45 + r() * 15}% ${38 + r() * 10}%)`; x.fillRect(xx, y, 127, 31);
+      x.strokeStyle = "rgba(40,20,10,.25)"; for (let j = 0; j < 4; j++){ x.beginPath(); x.moveTo(xx, y + 6 + j * 7 + r() * 3); x.lineTo(xx + 127, y + 6 + j * 7 + r() * 3); x.stroke(); } } }
+  else if (kind === "piastrelle"){ x.fillStyle = "#cfd8dc"; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++){ x.fillStyle = (i + j) % 2 ? "#f4f6f7" : "#e3ecef"; x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); } }
+  else if (kind === "muro"){ x.fillStyle = "#efe3c8"; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 700; i++){ const v = 225 + r() * 25; x.fillStyle = `rgba(${v},${v - 12},${v - 40},.3)`; x.fillRect(r() * 256, r() * 256, 4 + r() * 12, 4 + r() * 12); } }
+  else if (kind === "tovaglia"){ for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++){ x.fillStyle = (i + j) % 2 ? "#c62828" : "#fafafa"; x.fillRect(i * 32, j * 32, 32, 32); } }
+  else if (kind === "tappeto"){ x.fillStyle = "#7b1f1f"; x.fillRect(0, 0, 256, 256); x.strokeStyle = "#d9b26b"; x.lineWidth = 10; x.strokeRect(14, 14, 228, 228); x.lineWidth = 4; x.strokeRect(36, 36, 184, 184);
+    x.fillStyle = "#1f3b5c"; x.beginPath(); x.ellipse(128, 128, 60, 40, 0, 0, 7); x.fill(); x.fillStyle = "#d9b26b"; x.beginPath(); x.ellipse(128, 128, 22, 14, 0, 0, 7); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
+function houseModel(){
+  const G = new THREE.Group(), cm = c => new THREE.MeshLambertMaterial({ color: c }), H = HOUSE.H, solid = HOUSE.solid; solid.length = 0;
+  const T = { terrazzo: houseTex("terrazzo"), parquet: houseTex("parquet"), piastrelle: houseTex("piastrelle"), muro: houseTex("muro"), tovaglia: houseTex("tovaglia"), tappeto: houseTex("tappeto") };
+  const M = k => new THREE.MeshLambertMaterial({ map: T[k] });
+  // pavimento a riquadri di 1,2 m (terrazzo), parquet e piastrelle (60 cm)
+  const floor = (x0, z0, x1, z1, k, tile, y = .03) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / tile, uv.getY(i) * (z1 - z0) / tile);
+    const m = new THREE.Mesh(g, M(k)); m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); G.add(m); };
+  floor(-7, 0, 7, 10, "terrazzo", 1.2); floor(-7, 5, -1.2, 10, "parquet", 1.6, .04); floor(4, 5.5, 7, 10, "parquet", 1.6, .04); floor(1.2, 5.5, 4, 10, "piastrelle", .6, .04);
+  // muri: intonaco color crema, zoccolo scuro, battiscopa
+  const wallM = M("muro"), zoc = cm(0x8a6a4a);
+  HOUSE.walls.forEach(([x0, z0, x1, z1]) => { const L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0);
+    const g = new THREE.BoxGeometry(L + .16, H, .16), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L / 2.5, uv.getY(i) * H / 2.5);
+    const m = new THREE.Mesh(g, wallM); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.rotation.y = -a; G.add(m);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(L + .16, .1, .2), zoc); b.position.set((x0 + x1) / 2, .05, (z0 + z1) / 2); b.rotation.y = -a; G.add(b);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(L + .16, .04, .18), cm(0xd8cdb4)); top.position.set((x0 + x1) / 2, H + .02, (z0 + z1) / 2); top.rotation.y = -a; G.add(top); });
+  // piastrelle alle pareti: cucina (dietro i fornelli) e bagno fino a 1,6 m
+  const tileWall = (x0, z0, x1, z1, h) => { const L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), g = new THREE.BoxGeometry(L, h, .02), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L / .6, uv.getY(i) * h / .6); const m = new THREE.Mesh(g, M("piastrelle")); m.position.set((x0 + x1) / 2, h / 2 + .1, (z0 + z1) / 2); m.rotation.y = -a; G.add(m); };
+  tileWall(-6.9, .1, -6.9, 4.9, 1.5); tileWall(1.3, 9.9, 3.9, 9.9, 1.6); tileWall(3.9, 5.6, 3.9, 9.9, 1.6); tileWall(1.3, 5.6, 1.3, 9.9, 1.6);
+  // porte aperte (anta di legno contro il muro) e telaio
+  const wood = cm(0x6b4226), woodL = cm(0x9a6a3e), white = cm(0xf4f1ea);
+  const door = (x, z, ax, w) => { const leaf = new THREE.Mesh(new THREE.BoxGeometry(ax ? .05 : w, 2.1, ax ? w : .05), woodL); leaf.position.set(x + (ax ? .1 : w / 2 + .05), 1.06, z + (ax ? w / 2 + .05 : .1)); G.add(leaf);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(ax ? .2 : w + .1, .12, ax ? w + .1 : .2), white); top.position.set(x, 2.16, z); G.add(top); };
+  door(-1.2, 2.5, true, 1); door(1.2, 2.7, true, 1); door(-1.2, 7.5, true, 1); door(1.2, 7.7, true, 1); door(5.5, 5.5, false, 1);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(1.1, .12, .2), white); front.position.set(0, 2.16, 0); G.add(front);
+  // finestre: vetro, telaio bianco, scuri verdi aperti (anche fuori)
+  const glass = new THREE.MeshLambertMaterial({ color: 0x8fb6c9, transparent: true, opacity: .55 }), scuri = cm(0x2f5a3a);
+  const win = (x, z, ax, w) => { const g = new THREE.Mesh(new THREE.BoxGeometry(ax ? .2 : w, 1.4, ax ? w : .2), glass); g.position.set(x, 1.55, z); G.add(g);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(ax ? .22 : w + .14, .08, ax ? w + .14 : .22), white); fr.position.set(x, .86, z); G.add(fr); const fr2 = fr.clone(); fr2.position.y = 2.26; G.add(fr2);
+    [-1, 1].forEach(sd => { const s = new THREE.Mesh(new THREE.BoxGeometry(ax ? .04 : w / 2, 1.45, ax ? w / 2 : .04), scuri);
+      if (ax) s.position.set(x + (x < 0 ? -.13 : .13), 1.55, z + sd * (w * .75)); else s.position.set(x + sd * (w * .75), 1.55, z + (z < 1 ? -.13 : .13)); G.add(s); }); };
+  win(-4.2, 0, false, 1.2); win(4.2, 0, false, 1.2); win(-4, 10, false, 1.2); win(2.6, 10, false, .7); win(5.5, 10, false, 1); win(-7, 2.5, true, 1.1); win(-7, 7.5, true, 1.1); win(7, 2.5, true, 1.1); win(7, 7.8, true, 1);
+  // mobili (box + parti), i solidi bloccano il passaggio
+  const box = (x0, z0, x1, z1, y0, h, mat, isSolid) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), typeof mat === "number" ? cm(mat) : mat); m.position.set((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2); G.add(m); if (isSolid) solid.push([x0, z0, x1, z1]); return m; };
+  const cyl = (x, z, r, y0, h, col, seg = 12) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), cm(col)); m.position.set(x, y0 + h / 2, z); G.add(m); return m; };
+  // --- cucina e tinello
+  box(-6.95, .4, -6.35, 4.1, 0, .86, 0xf2efe8, true); box(-6.97, .38, -6.33, 4.12, .86, .04, 0x7a5a3a);   // mobili bassi e piano di lavoro
+  for (let z = .6; z < 4; z += .6){ box(-6.36, z + .02, -6.34, z + .56, .1, .7, 0xdcd6ca); cyl(-6.33, z + .29, .015, .5, .1, 0x888888, 6); }
+  box(-6.9, 1.2, -6.4, 1.8, .9, .03, 0x222222); [1.35, 1.65].forEach(z => [-6.8, -6.5].forEach(x => cyl(x, z, .09, .93, .02, 0x444444)));   // fornelli
+  box(-6.9, 2.6, -6.45, 3.3, .82, .08, 0xc9cfd3); cyl(-6.85, 2.95, .02, .9, .35, 0xb0b0b0, 6);   // lavello e rubinetto
+  box(-6.95, 4.2, -6.3, 4.85, 0, 1.85, 0xf7f7f7, true); box(-6.31, 4.3, -6.29, 4.4, 1.1, .5, 0x9e9e9e);   // frigorifero
+  box(-6.97, .5, -6.62, 3.9, 1.5, .7, 0xf2efe8);   // pensili
+  box(-4.8, 2.2, -3.2, 3.2, .74, .04, new THREE.MeshLambertMaterial({ map: T.tovaglia }), false); solid.push([-4.8, 2.2, -3.2, 3.2]);
+  [[-4.7, 2.3], [-3.3, 2.3], [-4.7, 3.1], [-3.3, 3.1]].forEach(([x, z]) => box(x - .03, z - .03, x + .03, z + .03, 0, .74, 0x6b4226));
+  [[-4.4, 1.8], [-3.6, 1.8], [-4.4, 3.6], [-3.6, 3.6]].forEach(([x, z]) => { box(x - .22, z - .22, x + .22, z + .22, .44, .05, 0x8b5a2b); box(x - .22, z + (z > 2.7 ? .18 : -.22), x + .22, z + (z > 2.7 ? .22 : -.18), .44, .5, 0x8b5a2b); [[-.18, -.18], [.18, -.18], [-.18, .18], [.18, .18]].forEach(([a, b]) => box(x + a - .02, z + b - .02, x + a + .02, z + b + .02, 0, .44, 0x6b4226)); });
+  box(-5.2, 4.5, -3, 4.95, 0, 1.05, 0x7a4b2a, true); box(-5.1, 4.52, -3.1, 4.54, .2, .7, 0x8f5d36); box(-5.15, 4.6, -3.05, 4.95, 1.05, .9, 0x7a4b2a); box(-5.05, 4.58, -3.15, 4.6, 1.15, .7, glass);   // credenza
+  [[-4.6, .07], [-4.2, .07], [-3.8, .07]].forEach(([x]) => cyl(x, 4.75, .06, 1.2, .14, 0xe8e2d0, 10));   // piatti in vetrina
+  // --- soggiorno
+  box(6.05, 1.2, 6.95, 3.9, 0, .45, 0x2e6b4f, true); box(6.65, 1.2, 6.95, 3.9, .45, .45, 0x2e6b4f); box(6.05, 1.1, 6.95, 1.3, .45, .25, 0x2e6b4f); box(6.05, 3.8, 6.95, 4.0, .45, .25, 0x2e6b4f);   // divano di velluto
+  [[6.4, 1.7], [6.4, 2.55], [6.4, 3.4]].forEach(([x, z]) => box(x - .3, z - .4, x + .3, z + .4, .45, .1, 0x3c8060));
+  box(3.9, 3.9, 4.7, 4.7, 0, .42, 0x8c2f2f, true); box(3.9, 4.55, 4.7, 4.7, .42, .5, 0x8c2f2f); box(3.9, 3.9, 4.02, 4.7, .42, .25, 0x8c2f2f); box(4.58, 3.9, 4.7, 4.7, .42, .25, 0x8c2f2f);   // poltrona
+  { const t = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), new THREE.MeshLambertMaterial({ map: T.tappeto })); t.rotation.x = -Math.PI / 2; t.position.set(4.5, .045, 2.6); G.add(t); }
+  box(4.1, 2.25, 5.1, 2.95, .38, .04, 0x5a3a20, true); [[4.15, 2.3], [5.05, 2.3], [4.15, 2.9], [5.05, 2.9]].forEach(([x, z]) => box(x - .02, z - .02, x + .02, z + .02, 0, .38, 0x5a3a20));   // tavolino
+  box(1.3, 1.6, 1.75, 3.6, 0, .55, 0x5a3a20, true); box(1.4, 2.0, 1.48, 3.2, .55, .7, 0x111111); box(1.48, 2.05, 1.49, 3.15, .6, .6, 0x1b2a3a);   // mobile e televisore
+  box(1.6, 5.0, 3.6, 5.42, 0, 2.1, 0x6b4226, true); for (let y = .45; y < 2.1; y += .42) box(1.62, 5.0, 3.58, 5.02, y, .03, 0x4a2e16);   // libreria
+  for (let i = 0; i < 30; i++){ const x = 1.7 + (i % 15) * .125, y = .5 + Math.floor(i / 15) * .84; box(x, 5.05, x + .1, 5.3, y, .3, [0x8b1e1e, 0x1e4b8b, 0x2e6b3a, 0xc9a227, 0x5a3a7a][i % 5]); }
+  // --- camera matrimoniale
+  box(-6.95, 6.5, -4.9, 8.7, 0, .5, 0xf4efe6, true); box(-6.95, 6.5, -6.85, 8.7, .5, .7, 0x6b4226); box(-6.6, 6.6, -6.1, 8.6, .5, .12, 0xffffff);   // letto
+  box(-6.0, 6.45, -4.85, 8.75, .5, .06, 0x2c4f7c);   // coperta
+  [[6.1, 6.45], [8.75, 9.1]].forEach(([a, b]) => box(-6.95, a, -6.5, b, 0, .55, 0x6b4226, true));   // comodini
+  cyl(-6.75, 6.3, .1, .55, .3, 0xf3d9a0, 10);
+  box(-3.6, 9.35, -1.35, 9.95, 0, 2.25, 0x5e3a1f, true); box(-2.5, 9.33, -2.46, 9.35, .2, 1.9, 0x3e2412);   // armadio
+  box(-4.1, 5.1, -2.6, 5.6, 0, .9, 0x6b4226, true); box(-3.85, 5.12, -2.85, 5.14, 1.0, .8, 0xc9d6dc);   // comò e specchio
+  // --- bagno
+  box(1.25, 9.15, 3.95, 9.95, 0, .55, 0xf7f7f7, true); box(1.35, 9.25, 3.85, 9.85, .5, .06, 0x8fc4d8);   // vasca
+  box(3.45, 6.0, 3.95, 6.6, 0, .42, 0xffffff, true); box(3.75, 6.05, 3.95, 6.55, .42, .4, 0xffffff);   // WC
+  box(3.5, 6.9, 3.95, 7.4, 0, .4, 0xffffff, true);   // bidet
+  box(3.5, 7.6, 3.95, 8.3, .8, .12, 0xffffff, true); box(3.55, 7.65, 3.95, 8.25, 0, .8, 0xeeeeee); box(3.93, 7.7, 3.95, 8.2, 1.15, .7, 0xc9d6dc);   // lavandino e specchio
+  // --- cameretta
+  box(6.05, 7.5, 6.95, 9.95, 0, .45, 0xf4efe6, true); box(6.05, 7.6, 6.95, 9.9, .45, .07, 0xe07b2a); box(6.85, 9.85, 6.95, 9.95, .45, .6, 0x6b4226);   // letto singolo arancione
+  box(4.05, 8.4, 4.7, 9.7, .74, .04, 0xe8dcc0, true); [[4.1, 8.45], [4.65, 8.45], [4.1, 9.65], [4.65, 9.65]].forEach(([x, z]) => box(x - .02, z - .02, x + .02, z + .02, 0, .74, 0x888888));   // scrivania
+  box(4.8, 8.8, 5.2, 9.2, 0, .45, 0x2a62b8, true);
+  box(4.05, 5.6, 4.65, 6.7, 0, 2.0, 0x8b5a2b, true);   // armadio piccolo
+  { const c = document.createElement("canvas"); c.width = 128; c.height = 192; const x = c.getContext("2d"); ["#e8721c", "#1d1d1d", "#14804a"].forEach((col, i) => { x.fillStyle = col; x.fillRect(0, i * 64, 128, 64); });   // bandiera arancioneroverde
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(.7, 1), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); p.position.set(6.92, 1.7, 6.2); p.rotation.y = -Math.PI / 2; G.add(p); }
+  // --- ingresso e corridoio
+  box(-1.15, .7, -.85, 1.8, 0, .8, 0x6b4226, true); box(-1.12, .9, -1.1, 1.6, 1.1, .8, 0xc9d6dc);   // consolle e specchio
+  box(.9, .3, 1.15, .55, 0, .5, 0x2f5a3a, true);   // portaombrelli
+  { const t = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .7), cm(0x8a3324)); t.rotation.x = -Math.PI / 2; t.position.set(0, .045, .6); G.add(t); }   // zerbino
+  { const c = document.createElement("canvas"); c.width = 256; c.height = 192; const x = c.getContext("2d"); x.fillStyle = "#a3161a"; x.fillRect(0, 0, 256, 192); x.fillStyle = "#e2b23a"; x.beginPath(); x.arc(128, 90, 52, 0, 7); x.fill();
+    x.fillStyle = "#a3161a"; x.font = "900 54px serif"; x.textAlign = "center"; x.fillText("S M", 128, 108); x.fillStyle = "#e2b23a"; for (let i = 0; i < 6; i++) x.fillRect(16 + i * 40, 160, 24, 32);   // bandiera di San Marco stilizzata
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(1, .75), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); p.position.set(1.11, 1.7, 5); p.rotation.y = -Math.PI / 2; G.add(p); }
+  // lampadari di Murano (vetro colorato) e luce calda
+  const lamp = (x, z) => { cyl(x, z, .01, 2.2, .5, 0x777777, 4); const cols = [0xff5a7a, 0x56c1ff, 0xffd35a, 0x7ee07e, 0xffffff];
+    for (let i = 0; i < 6; i++){ const a = i / 6 * Math.PI * 2, m = new THREE.Mesh(new THREE.ConeGeometry(.08, .3, 8), new THREE.MeshBasicMaterial({ color: cols[i % 5] })); m.position.set(x + Math.cos(a) * .32, 2.05, z + Math.sin(a) * .32); m.rotation.z = Math.PI; G.add(m); }
+    const s = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c4 })); s.position.set(x, 2.1, z); G.add(s); };
+  lamp(-4, 2.7); lamp(4.5, 2.6); lamp(-4.3, 7.5); lamp(0, 5);
+  // tetto visto da fuori? no: si vede dall'alto come una casa delle bambole. Pavimento esterno coperto sotto i muri
+  return bake(G);
+}
+function houseTick(){
+  const k = gmM(S.lat), e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y;
+  if (HOUSE.in){ if (!HOUSE.g){ HOUSE.g = houseModel(); scene.add(HOUSE.g); } HOUSE.g.visible = true; HOUSE.g.position.set(e, .01, -n); HOUSE.g.rotation.y = (90 - (houseBi() + 270) % 360) * Math.PI / 180;
+    const { x, z } = houseLocal(S); return Math.abs(x) < .8 && z < 1.3 && !S.boat ? (HOUSE.outObj = HOUSE.outObj || { house: "out" }) : null; }
+  if (HOUSE.g) HOUSE.g.visible = false;
+  const o = gmOff(HOME, HOME.out, .8), d = Math.hypot((o.lat - S.lat) * k.y, (o.lng - S.lng) * k.x);
+  return d < 2.4 && !S.boat && !S.cl && !S.swim ? (HOUSE.inObj = HOUSE.inObj || { house: "in" }) : null;
+}
+function houseHide(on){ GTVH.home = on ? [{ type: "Polygon", coordinates: [[[-7.3, -.3], [7.3, -.3], [7.3, 10.3], [-7.3, 10.3], [-7.3, -.3]].map(([x, z]) => { const q = houseWorld(x, z); return [q.lng, q.lat]; })] }] : null; hideApply(); }
+function houseEnter(){ HOUSE.in = true; HOUSE.v0 = { z: S.zoom, p: S.pitch }; S.zoom = 21; S.pitch = 38; const p = houseWorld(0, 1.6); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.cruise = null;
+  S.hdg = S.yaw = houseBi(); if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } houseHide(true); hint("Sei a casa: " + HOME.via + ", " + HOME.civ, 2600); }
+function houseExit(){ HOUSE.in = false; if (HOUSE.v0){ S.zoom = HOUSE.v0.z; S.pitch = HOUSE.v0.p; } const p = gmOff(HOME, HOME.out, 1.6); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } houseHide(false); saveGame(); }
+// sagome nascoste nella mappa (cantiere Selva, casa quando sei dentro): un solo elenco per salHideBase di app.js
+const GTVH = {};
+function hideApply(){ window.GTV_HIDE = [].concat(...Object.values(GTVH).filter(Boolean)); try{ if (typeof salHideBase === "function") salHideBase(); }catch(e){} }
 /* ---------- Cantiere Selva (Cannaregio, sulla laguna nord tra la Sacca della Misericordia e la fermata Orto, sotto il campanile della Madonna dell'Orto):
    fila di capannoni in mattoni col tetto di coppi, porte verdi, pontile di legno su pali e la piccola gru del rimessaggio sulla porta scura.
    Si entra solo ormeggiandosi sotto la gru (barca ferma entro 4,5 m dal gancio): «Entra nel Cantiere Selva» → scendi sul pontile e si apre lo store.
@@ -929,7 +1069,7 @@ function radioEl(){
   if (RADIO.a) return RADIO.a; const a = new Audio(); a.crossOrigin = "anonymous"; a.preload = "auto";
   a.onended = () => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(); };
   a.onerror = () => { if (++RADIO.err < 4) setTimeout(() => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(1); }, 1200); };
-  const c = SND.ensure(); try{ if (!c) throw 0; const src = c.createMediaElementSource(a); RADIO.g = c.createGain(); RADIO.g.gain.value = .5; src.connect(RADIO.g); RADIO.g.connect(c.destination); }catch(e){ a.volume = .5; }
+  const c = SND.ensure(); try{ if (!c) throw 0; const src = c.createMediaElementSource(a); RADIO.g = c.createGain(); RADIO.g.gain.value = .32; src.connect(RADIO.g); RADIO.g.connect(c.destination); }catch(e){ a.volume = .32; }
   return RADIO.a = a;
 }
 function radioNow(st, skip){
@@ -1131,7 +1271,7 @@ function selvaBuild(){
   const c = gmOff(gmOff(SELVA.A, SELVA.out, (34 + 131) / 2 * SELVA.K), SELVA.water, 1.1); PIERS.push({ lat: c.lat, lng: c.lng, out: SELVA.out, hl: (131 - 34) / 2 * SELVA.K, hw: .9 });
   // gli edifici della mappa sotto i capannoni si nascondono (la striscia lungo la riva, 0-14 m verso terra)
   const P = SELVA_FP.concat([SELVA_FP[0]]).map(([la, lo]) => [lo, la]);   // il cantiere della mappa si nasconde tutto: lo ridisegna il gioco
-  window.GTV_HIDE = [{ type: "Polygon", coordinates: [P] }]; try{ if (typeof salHideBase === "function") salHideBase(); }catch(e){}
+  GTVH.selva = [{ type: "Polygon", coordinates: [P] }]; hideApply();
   if (NPC.src) try{ SELVA.npc = npcMake("ped", 7); SELVA.npc.root.visible = true; }catch(e){}
   SELVA.ready = true;
 }
@@ -1224,7 +1364,7 @@ function occTick(now){ if (/[?&]noocc=1/.test(location.search)) return;
   if (now - OCC.chk < 180 || !BLD.O || typeof salHideBase !== "function") return; OCC.chk = now;
   let cam = null; try{ cam = map.transform.getCameraPosition(); }catch(e){}
   const hits = new Map();
-  if (cam && cam.lngLat){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
+  if (cam && cam.lngLat && !HOUSE.in){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
     const Ha = feetZ() + 1.7 * MAN_K, alt = cam.altitude || 60;
     for (let d = .8; d < Lh; d += 1){ const p = { lat: S.lat + cn * d / Lh / k.y, lng: S.lng + ce * d / Lh / k.x }, b = bldFind(p); if (!b || hits.has(b)) continue;
       if (b.h > Ha + (alt - Ha) * d / Lh) hits.set(b, [p.lng, p.lat]); } }
@@ -1462,12 +1602,13 @@ function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = b
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
-function floorAt(p, Z){ let f = 0; const b = bits(p);
+function floorAt(p, Z){ if (HOUSE.in) return 0; let f = 0; const b = bits(p);
   if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
   for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
   return f; }
 // qualcosa blocca il corpo a questa altezza?
 function blockedAt(p, Z){
+  if (HOUSE.in) return houseBlocked(p);
   if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; if (NPC.boats.some(B => B.placed && boatDistP(B, p) < .15)) return true; }
   for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
   const b = bits(p); if (b === null) return false;
@@ -1499,6 +1640,7 @@ function corniceFor(o, Z){ for (let c = FLOOR * Math.floor((Z + REACH + .4) / FL
 // attaccati al muro: posizione a DW dal muro, girato verso il muro
 function clAttach(o){ const p = gmOff(o.C, o.nb, DW); S.lat = p.lat; S.lng = p.lng; S.hdg = (o.nb + 180) % 360; S.v = 0; S.y = 0; S.vy = 0; }
 function tryGrab(fromWater){
+  if (HOUSE.in) return false;
   if (S.cl || S.boat) return false; const Z = feetZ(), o = obstacle(Z); if (!o) return false;
   const dh = o.top - Z;
   if (o.climb === "ladder" || o.climb === "pole"){ clStart("ladder", o, { Zb: Math.max(Z, o.slab.bot + .2) }); return true; }
@@ -2009,7 +2151,7 @@ function drawRadar_(){
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#d9822b"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
     RG.fillStyle = "#111"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
   // casa (livello 2): casetta bianca
-  if (INV.lv >= 2){ const e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const r = Math.hypot(u, v); if (r > .86){ u *= .86 / r; v *= .86 / r; }
+  { const e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const r = Math.hypot(u, v); if (r > .86){ u *= .86 / r; v *= .86 / r; }
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
   // io al centro: freccia bianca nella direzione del personaggio rispetto alla visuale
   RG.save(); RG.translate(s / 2, s / 2); RG.rotate((S.hdg - S.yaw) * Math.PI / 180); const a = s / 13;
@@ -2039,7 +2181,7 @@ function bigMap(){
   meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
   SHOPS.forEach(sh => { const el = document.createElement("div"); el.className = "shopMk"; el.innerHTML = "<b>C</b><span>" + sh.name + "</span>"; sh.mk = new maplibregl.Marker({ element: el }).setLngLat([sh.lng, sh.lat]).addTo(radar);
     el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: sh.lat, lng: sh.lng, name: sh.name }); setTimeout(closeBig, 350); }); });
-  if (INV.lv >= 2){ const el = document.createElement("div"); el.className = "shopMk homeMk"; el.innerHTML = "<b>⌂</b><span>Casa · " + HOME.civ + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([HOME.lng, HOME.lat]).addTo(radar);
+  { const el = document.createElement("div"); el.className = "shopMk homeMk"; el.innerHTML = "<b>⌂</b><span>Casa · " + HOME.civ + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([HOME.lng, HOME.lat]).addTo(radar);
     el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: HOME.lat, lng: HOME.lng, name: "Casa" }); setTimeout(closeBig, 350); }); }
   // distributori sulla mappa grande (tocco = navigatore fin lì)
   pumpList().forEach(P => { const el = document.createElement("div"); el.className = "shopMk pumpMk"; el.innerHTML = "<b>⛽</b><span>" + esc2(P.nome) + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([P.lng, P.lat]).addTo(radar);
@@ -2562,7 +2704,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop") shopClose(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
@@ -2743,7 +2885,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
