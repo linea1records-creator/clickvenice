@@ -12,9 +12,9 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.44525, lng: 12.33516, hdg: 0 };   // darsena della Misericordia (Sacca della Misericordia): si parte sulla fondamenta più vicina, girati verso le barche
 const SWIM_V = 1.9, SWIM_FAST = 3.1, SWIM_Y = .02;   // nuoto: m/s di gioco e quanto si scende in acqua
-const JUMP = 4.6, GRAV = 11, SPD = 1.25;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
+const JUMP = 4.6, GRAV = 11, SPD = 1.5;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 76 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
-const MAN_K = 1.6, BOAT_K = MAN_K * .5;   // barche: metà della grandezza di prima (il personaggio a bordo si rimpicciolisce con loro)
+const MAN_K = .8, BOAT_K = MAN_K, CK = MAN_K / 1.6, BRIC_H = 5.4;   // personaggio e barche alla stessa scala; CK = misure dell'arrampicata rispetto al corpo; bricole alte 5,4 m
 // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
@@ -66,6 +66,9 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #bGun{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;background:#1c2b55;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
+  #bGun i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center}
+  #bGun svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linejoin:round}
   #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
     border-radius:99px;border:3px solid #fff;background:#12A361;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
   #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
@@ -150,6 +153,7 @@ const UI_HTML = `
 <div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
 
 
+<button id="bGun" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 8h15l1 3h-6l-1 2h-3l-1 5H5l1-5H3z"/></svg></i><span>Prendi la pistola</span></button>
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
 <div id="trim" class="hud"><button class="tb" id="trimUp" aria-label="Trim su">+</button><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><button class="tb" id="trimDn" aria-label="Trim giù">−</button></div>
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
@@ -387,7 +391,7 @@ function makeRig(model, idleClip, A){
 // le animazioni salvate in JSON tornano clip di three.js
 async function loadAnims(){
   try{
-    const r = await fetch("gtvenice/animazioni.json?v=4"); const j = await r.json(), A = {};
+    const r = await fetch("gtvenice/animazioni.json?v=5"); const j = await r.json(), A = {};
     for (const c of j.clips) A[c.n] = { d: c.d, s: c.s, clip: new THREE.AnimationClip(c.n, c.d, c.t.map(t =>
       t.b.endsWith(".position") ? new THREE.VectorKeyframeTrack(t.b, t.k, t.v) : new THREE.QuaternionKeyframeTrack(t.b, t.k, t.v))) };
     return A;
@@ -402,7 +406,12 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
   man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
-  if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } }
+  if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; }
+    $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
+    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); }catch(e){ console.warn(e); } }
+  // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
+  try{ $("#lt").textContent = "Preparo le persone…"; const lo = await new Promise(ok => new GLTFLoader().load("gtvenice/npc.glb?v=1", ok, undefined, () => ok(null)));
+    NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; npcBuildAll(); }catch(e){ console.warn("npc", e); }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   $("#go").style.display = "block";
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
@@ -427,10 +436,261 @@ function inWater(p){ if (onPier(p)) return false; const b = bits(p); return b !=
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
 let BASIN = null, DARS = null;
+const TM = { n: 0, npc: 0, nb: 0, occ: 0 };
+/* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
+   sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
+const BRI = { g: null, mesh: null, cap: null, lat: 0, lng: 0, n: -1, MAX: 400 };
+function briRefresh(){
+  const L = (typeof BRIC !== "undefined" && Array.isArray(BRIC)) ? BRIC : null; if (!L || !L.length) return;
+  const k = gmM(S.lat), R = 320, near = [];
+  for (const b of L){ const e = (b.lng - S.lng) * k.x, n = (b.lat - S.lat) * k.y; if (Math.abs(e) < R && Math.abs(n) < R){ const d = e * e + n * n; if (d < R * R) near.push([d, b, e, n]); } }
+  near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, BRI.MAX);
+  if (!BRI.g){ const G = bake(darsenaBricola([0, 0], 0)); let geo = null, mat = null; G.traverse(o => { if (o.isMesh && !geo){ geo = o.geometry; mat = o.material; } }); if (!geo) return;
+    BRI.mesh = new THREE.InstancedMesh(geo, mat, BRI.MAX); BRI.mesh.frustumCulled = false;
+    BRI.cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .5, .45, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }), BRI.MAX); BRI.cap.frustumCulled = false;
+    BRI.g = new THREE.Group(); BRI.g.add(BRI.mesh, BRI.cap); scene.add(BRI.g); }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  near.forEach(([, b, e, n], i) => { const seed = Math.abs(Math.round(b.lat * 1e5) + Math.round(b.lng * 1e5));
+    q.setFromAxisAngle(up, seed % 628 / 100); m.compose(new THREE.Vector3(e, 0, -n), q, one); BRI.mesh.setMatrixAt(i, m);
+    const c = b.col && typeof bricTop === "function" ? bricTop(b.col) : null;
+    if (c){ m.compose(new THREE.Vector3(e, BRIC_H * .8, -n), q, one); col.set(c); BRI.cap.setColorAt(i, col); } else m.compose(new THREE.Vector3(e, 0, -n), q, zero);
+    BRI.cap.setMatrixAt(i, m); });
+  BRI.mesh.count = BRI.cap.count = near.length; BRI.mesh.instanceMatrix.needsUpdate = BRI.cap.instanceMatrix.needsUpdate = true; if (BRI.cap.instanceColor) BRI.cap.instanceColor.needsUpdate = true;
+  BRI.lat = S.lat; BRI.lng = S.lng; BRI.n = L.length;
+  for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].dyn) SLABS.splice(i, 1);
+  near.forEach(([, b]) => SLABS.push({ lat: b.lat, lng: b.lng, out: 0, hl: .5, hw: .5, bot: -2, top: BRIC_H, climb: "pole", dyn: 1 }));
+}
+function briTick(){ if (!BRI.g) return; const k = gmM(S.lat); BRI.g.position.set((BRI.lng - S.lng) * k.x, 0, -(BRI.lat - S.lat) * k.y); }
+/* ---------- danni: urti forti (barca, cadute dall'alto, muri presi di corsa) sporcano lo schermo di sangue in proporzione alla gravità ----------
+   macchie disegnate su un canvas sopra la mappa (gocce, schizzi, colature), che sbiadiscono piano; un lampo rosso ai bordi per ogni colpo */
+const BLOOD = { A: 0, t: 0, cv: null };
+function hurt(sev, why){
+  sev = Math.max(0, Math.min(1, sev)); if (sev < .04) return; const now = performance.now(); if (now - BLOOD.t < 350) return; BLOOD.t = now;
+  const cv = BLOOD.cv || (BLOOD.cv = $("#blood")); if (!cv) return; const dpr = Math.min(2, devicePixelRatio || 1);
+  if (cv.width !== Math.round(innerWidth * dpr)){ cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr); }
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height, R = Math.min(W, H);
+  const blob = (x, y, r) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(110,0,0,.95)"); gr.addColorStop(.6, "rgba(140,6,6,.85)"); gr.addColorStop(1, "rgba(150,10,10,0)");
+    c.fillStyle = gr; c.beginPath(); const n = 9 + (Math.random() * 6 | 0); for (let i = 0; i <= n; i++){ const a = i / n * Math.PI * 2, rr = r * (.7 + Math.random() * .35); i ? c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.fill(); };
+  const n = Math.round(2 + sev * 14);
+  for (let k = 0; k < n; k++){
+    // solo sui bordi dello schermo (sinistra, destra, sopra, sotto), mai in mezzo
+    const sd = Math.random() * 4 | 0, bw = .13, u = Math.random() * bw;
+    const x = sd === 0 ? u * W : sd === 1 ? (1 - u) * W : Math.random() * W, y = sd === 2 ? u * H : sd === 3 ? (1 - u) * H : Math.random() * H;
+    const r = R * (.025 + Math.random() * (.03 + .06 * sev)); blob(x, y, r);
+    for (let d = 0; d < 4 + sev * 10; d++){ const a = Math.random() * Math.PI * 2, dd = r * (1 + Math.random() * 2.2); blob(x + Math.cos(a) * dd, y + Math.sin(a) * dd, r * (.06 + Math.random() * .18)); }
+    if (Math.random() < .3 + sev * .5){ c.strokeStyle = "rgba(120,0,0,.8)"; c.lineCap = "round"; let yy = y, w = r * .25, xx = x;   // colatura
+      c.beginPath(); c.moveTo(xx, yy); const L = r * (1 + Math.random() * 4 * sev); for (let s = 0; s < 8; s++){ xx += (Math.random() - .5) * w * .3; yy += L / 8; c.lineWidth = w * (1 - s / 9); c.lineTo(xx, yy); c.stroke(); c.beginPath(); c.moveTo(xx, yy); }
+      blob(xx, yy, w * .7); }
+  }
+  // il centro resta pulito: si cancella con una sfumatura ovale
+  c.globalCompositeOperation = "destination-out"; const cg = c.createRadialGradient(0, 0, 0, 0, 0, 1); cg.addColorStop(0, "rgba(0,0,0,1)"); cg.addColorStop(.66, "rgba(0,0,0,1)"); cg.addColorStop(.9, "rgba(0,0,0,0)");
+  c.setTransform(W * .5, 0, 0, H * .5, W / 2, H / 2); c.fillStyle = cg; c.fillRect(-1, -1, 2, 2); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over";
+  BLOOD.A = Math.min(1, BLOOD.A + .35 + sev * .65); cv.style.opacity = BLOOD.A;
+  const f = $("#hurtF"); if (f){ f.style.transition = "none"; f.style.opacity = Math.min(1, .3 + sev); requestAnimationFrame(() => { f.style.transition = "opacity 1.2s"; f.style.opacity = 0; }); }
+  if (navigator.vibrate) try{ navigator.vibrate(Math.round(40 + sev * 160)); }catch(e){}
+  if (sev > .55) hint(why === "caduta" ? "Che volo! Sei ferito" : "Botta fortissima! Sei ferito", 2200);
+}
+function bloodTick(dt){ if (BLOOD.A <= 0) return; if (performance.now() - BLOOD.t < 2500) return;
+  BLOOD.A = Math.max(0, BLOOD.A - dt * .09); const cv = BLOOD.cv; if (!cv) return; cv.style.opacity = BLOOD.A; if (BLOOD.A === 0) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); }
+/* ---------- edifici che coprono la visuale: quelli tra la telecamera e il personaggio (più alti della linea dello sguardo)
+   si nascondono nella mappa (filtro `distance` di Naviga, window.GTV_OCC → salHideBase) e si ridisegnano qui trasparenti, così si vede dove vai.
+   Il filtro della mappa si cambia solo quando cambia l'insieme degli edifici (e al massimo ogni ~0,9 s): rifarlo costa. ---------- */
+const OCC = { key: "", pend: "", pendT: 0, t: 0, g: null, lat: 0, lng: 0, chk: 0 };
+const OCC_MAT = new THREE.MeshLambertMaterial({ color: 0xe8e0d2, transparent: true, opacity: .2, depthWrite: false });
+function occTick(now){ if (/[?&]noocc=1/.test(location.search)) return;
+  if (now - OCC.chk < 180 || !BLD.O || typeof salHideBase !== "function") return; OCC.chk = now;
+  let cam = null; try{ cam = map.transform.getCameraPosition(); }catch(e){}
+  const hits = new Map();
+  if (cam && cam.lngLat){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
+    const Ha = feetZ() + 1.7 * MAN_K, alt = cam.altitude || 60;
+    for (let d = .8; d < Lh; d += 1){ const p = { lat: S.lat + cn * d / Lh / k.y, lng: S.lng + ce * d / Lh / k.x }, b = bldFind(p); if (!b || hits.has(b)) continue;
+      if (b.h > Ha + (alt - Ha) * d / Lh) hits.set(b, [p.lng, p.lat]); } }
+  const key = [...hits.keys()].map(b => BLD.list.indexOf(b)).sort((a, b) => a - b).join(",") + "@" + (BLD.O.lat).toFixed(5);
+  if (key === OCC.key){ OCC.pend = ""; return; }
+  if (key !== OCC.pend){ OCC.pend = key; OCC.pendT = now; return; }
+  if (now - OCC.pendT < 250 || now - OCC.t < 900) return;
+  OCC.key = key; OCC.pend = ""; OCC.t = now;
+  const pts = [...hits.values()];
+  window.GTV_OCC = pts.length ? ["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], .3]] : null;
+  try{ salHideBase(); }catch(e){}
+  // fantasmi trasparenti degli edifici nascosti
+  if (OCC.g){ scene.remove(OCC.g); OCC.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); OCC.g = null; }
+  if (hits.size){ const G = new THREE.Group();
+    hits.forEach((pt, b) => { try{ const r0 = b.R[0], sh = new THREE.Shape(r0.map(([x, y]) => new THREE.Vector2(x, y)));
+      b.R.slice(1).forEach(r => sh.holes.push(new THREE.Path(r.map(([x, y]) => new THREE.Vector2(x, y)))));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: b.h, bevelEnabled: false }); geo.rotateX(-Math.PI / 2);   // y = nord → -z, altezza su y
+      const m = new THREE.Mesh(geo, OCC_MAT); m.renderOrder = 2; G.add(m); }catch(e){} });
+    scene.add(G); OCC.g = G; OCC.lat = BLD.O.lat; OCC.lng = BLD.O.lng; }
+}
+function occPos(){ if (!OCC.g) return; const k = gmM(S.lat); OCC.g.position.set((OCC.lng - S.lng) * k.x, 0, -(OCC.lat - S.lat) * k.y); }
+/* ---------- NPC: 10 barche (modelli di meBarca con colori diversi, col pilota), 10 persone a piedi, 5 vigili (Polizia Locale) con la pistola ----------
+   Persone e vigili sono copie del personaggio (scheletro clonato) con pantaloni e pelle di colori diversi; i vigili hanno berretto bianco,
+   giubbotto blu con la scritta e la pistola in mano. 3 pugni a un vigile → cade (Death01) e lascia la pistola: «Prendi la pistola». */
+const NPC = { src: null, peds: [], boats: [], built: false, gunDrop: null };
+function npcBoatDefs(){ return (() => {
+  const H = [["#b8182a", "#ffffff"], ["#ffffff", "#1d3f8a"], ["#2a7a3b", "#f2f2f2"], ["#f2c230", "#222222"], ["#111111", "#d23a2a"], ["#e8e1d0", "#2a6fa8"], ["#7a1f5c", "#ffffff"], ["#3fa7c9", "#ffffff"]];
+  const base = [FLEET[0], FLEET[1], FLEET[3], FLEET[4], FLEET[0], FLEET[1], FLEET[2], FLEET[3], FLEET[4], FLEET[2]];
+  return base.map((b, i) => Object.assign({}, b, { noAvatar: false, name: (b.name || "barca") + " NPC " + (i + 1), colorHull: H[i % H.length][0], colorStripe: H[i % H.length][1] }));
+})(); }
+function cloneSkinned(src){
+  const c = src.clone(true), cb = {}; c.traverse(o => { if (o.isBone) cb[o.name] = o; });
+  c.traverse(o => { if (o.isSkinnedMesh){ const s = o.skeleton; o.bind(new THREE.Skeleton(s.bones.map(b => cb[b.name] || b), s.boneInverses), o.bindMatrix); } });
+  return c;
+}
+const npcBone = (root, re) => { let b = null; root.traverse(o => { if (o.isBone && re.test(o.name)) b = o; }); return b; };
+function pistolMesh(){ const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x1b1b1d });
+  const sl = new THREE.Mesh(new THREE.BoxGeometry(.03, .035, .17), m); sl.position.set(0, .02, .05); g.add(sl);
+  const gr = new THREE.Mesh(new THREE.BoxGeometry(.028, .1, .045), m); gr.position.set(0, -.03, -.015); gr.rotation.x = -.25; g.add(gr); return g; }
+function vestTex(){ const c = document.createElement("canvas"); c.width = 256; c.height = 128; const x = c.getContext("2d");
+  x.fillStyle = "#1c2b55"; x.fillRect(0, 0, 256, 128); x.fillStyle = "#e8e23a"; x.fillRect(0, 84, 256, 14);
+  x.fillStyle = "#fff"; x.font = "bold 30px system-ui"; x.textAlign = "center"; x.fillText("POLIZIA", 128, 40); x.fillText("LOCALE", 128, 74); return new THREE.CanvasTexture(c); }
+function npcMake(kind, i){
+  const S0 = NPC.src, root = new THREE.Group(), body = cloneSkinned(S0.scene); root.add(body); root.scale.setScalar(MAN_K);
+  const tint = kind === "cop" ? 0x22305a : [0x2b2b2b, 0x6b4a2a, 0x3a5a8a, 0x8a8a80, 0x5a2a2a, 0x2f5a3a, 0xa08a60, 0x404a70, 0x1a1a1a, 0x7a6a9a][i % 10];
+  const skin = [0xffffff, 0xf3d6c0, 0xc79a76, 0x8e6246, 0xffe8d8][i % 5];
+  body.traverse(o => { if (!o.isMesh) return; const mn = (o.material && o.material.name) || "";
+    if (/eyelash|LACRIMAL|Eye1|MOUTH/i.test(mn)){ o.visible = false; return; }
+    // la geometria è condivisa con il personaggio: una sfera larga basta perché la scheda grafica salti chi è fuori dall'inquadratura
+    if (!o.geometry.userData.npcSphere){ o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.6); o.geometry.userData.npcSphere = true; }
+    o.frustumCulled = true; o.material = o.material.clone();
+    if (/Cloth/i.test(mn)) o.material.color.setHex(tint); else if (/Body|Head/i.test(mn)) o.material.color.setHex(skin);
+    if (kind === "cop" && /Body/i.test(mn)) o.material.color.setHex(0x22305a);   // maniche e busto coperti (divisa scura)
+  });
+  const mixer = new THREE.AnimationMixer(body), A = S0.A, act = n => { const c = n === "idle" ? S0.idle : A[n] && A[n].clip; if (!c) return null; const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); return a; };
+  const acts = { idle: act("idle"), walk: act("Walk_Loop"), run: act("Jog_Fwd_Loop"), hit: act("Hit_Chest"), death: act("Death01"), pidle: act("Pistol_Idle_Loop"), aim: act("Pistol_Aim_Neutral") };
+  [acts.hit, acts.death].forEach(a => { if (a){ a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } });
+  mixer.update(0); root.updateMatrixWorld(true);
+  const n = { kind, i, root, body, mixer, acts, w: {}, st: "walk", t: 0, hp: 3, lat: 0, lng: 0, hdg: Math.random() * 360, v: 0, alive: true, upd: 0 };
+  if (kind === "cop"){ const head = npcBone(body, /CC_Base_Head_?\d*$/), sp = npcBone(body, /CC_Base_Spine02_?\d*$/), hand = npcBone(body, /CC_Base_R_Hand_?\d*$/);
+    const box = new THREE.Box3().setFromObject(body), top = box.max.y / MAN_K, P = new THREE.Vector3();
+    const put = (obj, bone, x, y, z) => { obj.position.set(x, y, z); body.add(obj); body.updateMatrixWorld(true); if (bone) bone.attach(obj); };
+    // berretto bianco con fascia blu e visiera
+    if (head){ head.getWorldPosition(P); body.worldToLocal(P); const cap = new THREE.Group(), W = new THREE.MeshLambertMaterial({ color: 0xf6f6f6 });
+      const cr = new THREE.Mesh(new THREE.CylinderGeometry(.105, .1, .08, 16), W); cap.add(cr);
+      const bd = new THREE.Mesh(new THREE.CylinderGeometry(.102, .102, .03, 16), new THREE.MeshLambertMaterial({ color: 0x1c2b55 })); bd.position.y = -.035; cap.add(bd);
+      const vz = new THREE.Mesh(new THREE.BoxGeometry(.14, .012, .07), new THREE.MeshLambertMaterial({ color: 0x111111 })); vz.position.set(0, -.05, .1); cap.add(vz);
+      put(cap, head, P.x, top - .05, P.z + .01); }
+    // giubbotto blu con la scritta sulla schiena
+    if (sp){ sp.getWorldPosition(P); body.worldToLocal(P); const v = new THREE.Group(), tex = vestTex();
+      const vb = new THREE.Mesh(new THREE.BoxGeometry(.4, .42, .26), new THREE.MeshLambertMaterial({ color: 0x1c2b55 })); v.add(vb);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(.405, .04, .265), new THREE.MeshLambertMaterial({ color: 0xe8e23a })); band.position.y = -.1; v.add(band);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(.34, .17), new THREE.MeshBasicMaterial({ map: tex })); back.position.set(0, .05, -.135); back.rotation.y = Math.PI; v.add(back);
+      put(v, sp, P.x, P.y - .02, P.z); }
+    if (hand){ hand.getWorldPosition(P); body.worldToLocal(P); const gun = pistolMesh(); put(gun, hand, P.x - .02, P.y - .03, P.z + .06); n.gun = gun; }
+  }
+  scene.add(root); return n;
+}
+function npcBuildAll(){ if (NPC.built || !NPC.src || /[?&]nonpc=1/.test(location.search)) return; NPC.built = true;
+  for (let i = 0; i < 10; i++) NPC.peds.push(npcMake("ped", i));
+  for (let i = 0; i < 5; i++) NPC.peds.push(npcMake("cop", i));
+  NPC.peds.forEach(n => { n.root.visible = false; n.placed = false; });
+}
+const landOk = p => { const b = bits(p); return b !== null && (!!(b & 4) || !(b & 3)) && !onPier(p); };
+const waterOk = p => { const b = bits(p); return b !== null && !!(b & 1); };
+function npcSpawnPed(n){
+  for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = 18 + Math.random() * 100, p = gmOff(S, a, r);
+    if (landOk(p) && landOk(gmOff(p, n.hdg, 1.5))){ n.lat = p.lat; n.lng = p.lng; n.placed = true; n.alive = true; n.hp = 3; n.st = "walk"; n.t = 0; n.root.visible = true;
+      if (n.kind === "cop" && n.gun && !n.gun.parent){ /* pistola rubata: ne riceve un'altra */ const hand = npcBone(n.body, /CC_Base_R_Hand_?\d*$/); if (hand){ hand.add(n.gun); } }
+      Object.values(n.acts).forEach(a => { if (a){ a.stop(); a.play(); a.setEffectiveWeight(0); } }); return true; } }
+  return false;
+}
+function npcW(n, want, dt){ for (const k in n.acts){ const a = n.acts[k]; if (!a) continue; const w0 = n.w[k] || 0, w = w0 + ((want[k] || 0) - w0) * Math.min(1, dt * 8); n.w[k] = w; a.setEffectiveWeight(w); } }
+function npcTick(dt, now){
+  if (!NPC.built || !S.placed) return;
+  const k = gmM(S.lat), VW = (NPC.src.A.Walk_Loop ? NPC.src.A.Walk_Loop.s * MAN_K / NPC.src.A.Walk_Loop.d : 1.2);
+  for (const n of NPC.peds){
+    if (!n.placed){ if (now - (n.tryT || 0) > 1500){ n.tryT = now; npcSpawnPed(n); } continue; }
+    let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
+    if (d > 200 || (!n.alive && n.t > 40)){ n.placed = false; n.root.visible = false; continue; }
+    n.t += dt; const want = {};
+    if (!n.alive){ want.death = 1; }
+    else if (n.st === "hit"){ want.hit = 1; if (n.t > .45){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+    else if (n.st === "aim"){ want.aim = 1; n.hdg = (Math.atan2(-e, -nn) * 180 / Math.PI + 360) % 360; if (n.t > 10){ n.st = "walk"; n.t = 0; } }
+    else {
+      const flee = n.st === "flee"; if (flee && n.t > 6){ n.st = "walk"; n.t = 0; }
+      if (n.st === "idle"){ (n.kind === "cop" ? want.pidle = 1 : want.idle = 1); if (n.t > (n.idleT || 3)){ n.st = "walk"; n.t = 0; } }
+      else {
+        const v = flee ? VW * 2.6 : VW * (n.kind === "cop" ? .9 : 1); (flee ? want.run = 1 : want.walk = 1);
+        if (flee){ const away = (Math.atan2(e, nn) * 180 / Math.PI + 360) % 360; n.hdg += angDiff(n.hdg, away) * Math.min(1, dt * 3); }
+        else n.hdg += Math.sin(now / 1700 + n.i * 7) * 12 * dt;
+        const ahead = gmOff(n, n.hdg, 1.2);
+        if (!landOk(ahead) || !landOk(gmOff(n, n.hdg, 2.4))){ let best = null; for (const a of [35, -35, 70, -70, 110, -110, 180]){ const h = (n.hdg + a + 360) % 360; if (landOk(gmOff(n, h, 1.2)) && landOk(gmOff(n, h, 2.4))){ best = h; break; } } n.hdg = best ?? (n.hdg + 180) % 360; }
+        else { const q = gmOff(n, n.hdg, v * dt); n.lat = q.lat; n.lng = q.lng; }
+        n.hdg = (n.hdg + 360) % 360;
+        if (!flee && Math.random() < dt * .04){ n.st = "idle"; n.t = 0; n.idleT = 2 + Math.random() * 4; }
+        n.spd = v; } }
+    e = (n.lng - S.lng) * k.x; nn = (n.lat - S.lat) * k.y; d = Math.hypot(e, nn);
+    n.root.visible = d < 70; if (!n.root.visible) continue;
+    n.root.position.set(e, 0, -nn); n.root.rotation.y = Math.PI - n.hdg * Math.PI / 180;
+    npcW(n, want, dt);
+    // il passo segue la velocità; animazioni aggiornate meno spesso lontano
+    if (n.acts.walk) n.acts.walk.timeScale = (n.spd || VW) / VW; if (n.acts.run) n.acts.run.timeScale = 1.1;
+    n.upd += dt; if (d < 45 || n.upd > (d < 90 ? .05 : .1)){ n.mixer.update(n.upd); n.upd = 0; }
+  }
+  // pistola per terra: «Prendi la pistola»
+  const G = NPC.gunDrop; let near = false;
+  if (G){ const ge = (G.lng - S.lng) * k.x, gn = (G.lat - S.lat) * k.y; G.m.position.set(ge, .03, -gn); near = !S.gun && Math.hypot(ge, gn) < 1.6 && !S.boat; }
+  if (near !== NPC.gunShown){ NPC.gunShown = near; $("#bGun").style.display = near ? "flex" : "none"; }
+}
+function npcPunch(){
+  const k = gmM(S.lat); let best = null, bd = 1.15;
+  for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; const e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
+    const a = Math.atan2(e, nn) * 180 / Math.PI; if (d < bd && Math.abs(angDiff(S.hdg, a)) < 55){ bd = d; best = n; } }
+  if (!best) return; const n = best;
+  if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
+  if (n.kind === "cop"){ n.hp--; if (n.hp <= 0){ npcKill(n); return; } hint(n.hp === 2 ? "Hai colpito un vigile!" : "Ancora un pugno…", 1400); }
+  n.st = "hit"; n.t = 0; if (n.acts.hit){ n.acts.hit.reset(); n.acts.hit.play(); }
+}
+function npcKill(n){
+  n.alive = false; n.t = 0; n.st = "dead"; if (n.acts.death){ n.acts.death.reset(); n.acts.death.play(); }
+  hint("Il vigile è a terra: prendi la sua pistola", 2600);
+  if (n.gun && !NPC.gunDrop){ const m = n.gun; m.parent && m.parent.remove(m); const g = new THREE.Group(); m.position.set(0, 0, 0); m.rotation.set(Math.PI / 2, 0, Math.random() * 6); g.add(m); g.scale.setScalar(MAN_K); scene.add(g);
+    m.scale.set(1, 1, 1); const p = gmOff(n, (n.hdg + 70) % 360, .6); NPC.gunDrop = { lat: p.lat, lng: p.lng, m: g, gun: m, from: n }; }
+}
+function takeGun(){ const G = NPC.gunDrop; if (!G || S.gun) return; scene.remove(G.m); NPC.gunDrop = null; S.gun = true;
+  const hand = npcBone(model, /CC_Base_R_Hand_?\d*$/), m = G.gun; G.from.gun = pistolMesh();
+  if (hand){ man.updateMatrixWorld(true); const P = new THREE.Vector3(); hand.getWorldPosition(P); man.worldToLocal(P); m.position.set(P.x - .02, P.y - .03, P.z + .06); m.rotation.set(0, 0, 0); man.add(m); man.updateMatrixWorld(true); hand.attach(m); }
+  $("#bGun").style.display = "none"; NPC.gunShown = false; hint("Hai preso la pistola del vigile", 2200); if (navigator.vibrate) try{ navigator.vibrate([15, 40, 15]); }catch(e){}
+}
+/* barche NPC: girano da sole dove c'è acqua (sonde davanti a ventaglio), rallentano in curva, evitano rive, bricole e altre barche */
+function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search)) return; (NPC.preBoats || []).forEach((m, i) => { if (!m) return;
+  const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); g.visible = false; scene.add(g);
+  NPC.boats.push({ g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); }); }
+function npcBoatSpawn(B){
+  for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = 40 + Math.random() * 260, p = gmOff(S, a, r);
+    let ok = waterOk(p); for (let j = 0; ok && j < 8; j++) ok = waterOk(gmOff(p, j * 45, 6));
+    if (ok){ B.lat = p.lat; B.lng = p.lng; B.h = Math.random() * 360; B.v = 0; B.placed = true; B.g.visible = true; return; } }
+}
+function npcBoatTick(dt, now){
+  if (!NPC.boats.length || !S.placed) return;
+  const k = gmM(S.lat), t = now / 1000;
+  const others = B => boats.concat(NPC.boats).filter(o => o !== B && (o.placed !== false));
+  for (const B of NPC.boats){
+    if (!B.placed){ if (now - (B.tryT || 0) > 2000){ B.tryT = now; npcBoatSpawn(B); } continue; }
+    let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
+    if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; continue; }
+    // ogni 0,25 s: dove andare (prima dritto, poi a ventaglio sempre più largo)
+    B.dec -= dt; if (B.dec <= 0){ B.dec = .25;
+      const P = Math.max(10, Math.min(30, B.v * 2.5 + 8)), ray = h => [.33, .66, 1].every(f => waterOk(gmOff(B, h, P * f))) && [-1, 1].every(s => waterOk(gmOff(gmOff(B, h, P * .5), h + 90 * s, B.Bw)));
+      let pick = null; for (const a of [0, 15, -15, 35, -35, 60, -60, 90, -90, 140, -140, 180]){ const h = (B.h + a + Math.sin(t * .3 + B.ph) * 6 + 360) % 360; if (ray(h)){ pick = a; break; } }
+      B.want = pick ?? 180; B.vt = Math.abs(B.want) >= 60 ? 1.5 : B.cruise;
+      // barche davanti: rallenta e scansa
+      for (const o of others(B)){ const dd = boatDistP(o, gmOff(B, B.h, Math.min(14, 4 + B.v * 1.5))); if (dd < 3){ B.vt = Math.min(B.vt, 1); B.want = 40; break; } } }
+    const turn = Math.max(-1, Math.min(1, B.want / 30)) * (22 + 20 * Math.min(1, B.v / 3)) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
+    B.v += Math.max(-2.5 * dt, Math.min(1.4 * dt, B.vt - B.v));
+    const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
+    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || SLABS.some(s => s.climb === "pole" && inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
+    if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
+    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < 420; B.g.visible = vis; if (!vis) continue;
+    const pl = Math.min(1, Math.max(0, (B.v - 4) / 4));
+    B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .04 + pl * .1, -n);
+    B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 - Math.max(-1, Math.min(1, B.want / 60)) * .06 * Math.min(1, B.v / 4), (90 - B.h) * Math.PI / 180, pl * .05 + Math.sin(t * 1.3 + B.ph) * .02, "YXZ");
+  }
+}
 /* ---------- arrampicata: muri con i cornicioni, gru e bricole (automatica quando salti contro una superficie alla portata) ----------
    Altezze vere degli edifici (render_height della mappa, tessere z14) in BLD; oggetti 3D del gioco come "lastre" (SLABS: rettangoli con fondo e cima).
    S.fl = altezza del piano su cui stai (0 = terra/acqua), S.y = salto sopra il piano (unità del modello). S.cl = stato di arrampicata. */
-const STEP = .45, FLOOR = 3.2, REACH = 2.2 * MAN_K, HANG = 3.0, DW = .5, BODY = 2.6;   // metri (REACH = mani alzate dai piedi)
+const STEP = .4, FLOOR = 3.2, REACH = 2.9, HANG = 3.0 * CK, DW = .5 * CK, BODY = 2.6 * CK;   // metri (REACH = mani alzate dai piedi)
 const BLD = { O: null, k: null, list: [], grid: new Map(), t: 0 }, BG = 8;
 const SLABS = [];
 function bldScan(){ const t0 = performance.now();
@@ -482,7 +742,7 @@ function floorAt(p, Z){ let f = 0; const b = bits(p);
   return f; }
 // qualcosa blocca il corpo a questa altezza?
 function blockedAt(p, Z){
-  if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; }
+  if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; if (NPC.boats.some(B => B.placed && boatDistP(B, p) < .15)) return true; }
   for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
   const b = bits(p); if (b === null) return false;
   if ((b & 2) && !(b & 4)){ const h = bldH(p); return (h === undefined ? 10 : h) > Z + STEP; }
@@ -492,7 +752,7 @@ function blockedAt(p, Z){
 const feetZ = () => S.fl + S.y * MAN_K;
 // cosa c'è davanti: cima, tipo di arrampicata, muro (punto, direzione verso fuori), dove si arriva in cima
 function obstacle(Z){
-  for (const d of [.55, .85]){ const p = gmOff(S, S.hdg, d);
+  for (const d of [.55 * CK + .15, .85 * CK + .2]){ const p = gmOff(S, S.hdg, d);
     for (const s of SLABS){ if (!(s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p))) continue;
       const k = gmM(s.lat), e = (S.lng - s.lng) * k.x, n = (S.lat - s.lat) * k.y, r = s.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
       let nb, off; if (Math.abs(u) / s.hl > Math.abs(w) / s.hw){ nb = u > 0 ? s.out : (s.out + 180) % 360; off = { u: Math.sign(u) * s.hl, w: Math.max(-s.hw, Math.min(s.hw, w)) }; }
@@ -533,7 +793,6 @@ function clStart(st, o, x){
   if (st === "pull"){ S.cl.P0 = { lat: S.lat, lng: S.lng }; S.fl = S.cl.Z0; if (fresh) gripsReset(S.cl.Z0); }
   if (st === "ladder"){ S.fl = S.cl.Zb; if (fresh) gripsReset(S.cl.Zb); }
   if (st === "climb") S.fl = S.cl.Zb;
-  if (st !== "vault" && o.climb === "wall") cornBuild(o);
   if (!was && navigator.vibrate) try{ navigator.vibrate(18); }catch(e){}
   if ((st === "hang" || st === "ladder") && !clStart.hinted){ clStart.hinted = true; hint(st === "ladder" ? "Su e giù per salire e scendere · Salta per lasciarti andare" : "Su per arrampicarti · giù per scendere · di lato per spostarti · Salta per lasciarti andare", 4200); }
 }
@@ -558,7 +817,7 @@ function climbTick(dt, ix, iy){
     if (Math.abs(ix) > .45 && o.climb === "wall"){   // di lato lungo il muro, sotto il cornicione
       const side = (S.hdg + (ix > 0 ? 90 : 270)) % 360, C2 = gmOff(o.C, side, 1.1 * dt * Math.min(1, Math.abs(ix) * 1.4)), inner = gmOff(C2, S.hdg, .3), b = bits(inner);
       const h = bldH(inner), e = bldEdge(gmOff(C2, o.nb, DW), 1.5);
-      if (b !== null && (b & 2) && h !== undefined && h >= c.c + .5 && e){ o.C = e.C; o.nb = e.nb; o.land = gmOff(e.C, (e.nb + 180) % 360, .9); o.top = h; clAttach(o); c.side = ix; cornFollow(o); }
+      if (b !== null && (b & 2) && h !== undefined && h >= c.c + .5 && e){ o.C = e.C; o.nb = e.nb; o.land = gmOff(e.C, (e.nb + 180) % 360, .9); o.top = h; clAttach(o); c.side = ix; }
       else c.side = 0;
     } else c.side = 0;
     S.fl = c.Zb; return; }
@@ -595,55 +854,39 @@ function limbIK(L, T, pole, w){ const { u, f, h } = L; if (!u || !f || !h) retur
 }
 // appigli: altezza (m, assoluta) di ogni mano e piede; chi resta troppo in basso (o in alto, scendendo) si sposta più su con un arco
 const GR = { hL: { y: 0, m: 1, y0: 0 }, hR: { y: 0, m: 1, y0: 0 }, fL: { y: 0, m: 1, y0: 0 }, fR: { y: 0, m: 1, y0: 0 } };
-function gripsReset(Zb){ GR.hL.y = Zb + 2.9; GR.hR.y = Zb + 2.5; GR.fL.y = Zb + .5; GR.fR.y = Zb + .1; Object.values(GR).forEach(g => { g.m = 1; g.y0 = g.y; }); }
+function gripsReset(Zb){ GR.hL.y = Zb + 2.9 * CK; GR.hR.y = Zb + 2.5 * CK; GR.fL.y = Zb + .5 * CK; GR.fR.y = Zb + .1 * CK; Object.values(GR).forEach(g => { g.m = 1; g.y0 = g.y; }); }
 function gripMove(g, y){ g.y0 = g.y; g.to = y; g.m = 0; }
 function gripsTick(dt, Zb, mode, c){
   const rung = y => mode === "ladder" ? Math.round(y / .35) * .35 : y;
   Object.values(GR).forEach(g => { if (g.m < 1){ g.m = Math.min(1, g.m + dt / .2); g.y = g.y0 + (g.to - g.y0) * smooth(g.m); } });
   const busy = (a, b) => a.m < 1 || b.m < 1;
   if (mode === "hang"){   // mani sul cornicione, piedi puntati sul muro
-    [["hL", c], ["hR", c], ["fL", Zb + .55], ["fR", Zb + .15]].forEach(([k, y]) => { const g = GR[k]; if (g.m >= 1 && Math.abs(g.y - y) > .05 && !(k[0] === "h" ? busy(GR.hL, GR.hR) : busy(GR.fL, GR.fR))) gripMove(g, y); });
+    [["hL", c], ["hR", c], ["fL", Zb + .55 * CK], ["fR", Zb + .15 * CK]].forEach(([k, y]) => { const g = GR[k]; if (g.m >= 1 && Math.abs(g.y - y) > .05 && !(k[0] === "h" ? busy(GR.hL, GR.hR) : busy(GR.fL, GR.fR))) gripMove(g, y); });
     return; }
   const dir = S.cl && S.cl.dir || 0; if (!dir) return;
   const hs = [GR.hL, GR.hR], fs = [GR.fL, GR.fR];
   if (!busy(...hs)){ const g = dir > 0 ? (hs[0].y < hs[1].y ? hs[0] : hs[1]) : (hs[0].y > hs[1].y ? hs[0] : hs[1]);
-    if (dir > 0 && g.y < Zb + 2.25) gripMove(g, rung(Zb + 3.2)); if (dir < 0 && g.y > Zb + 3.2) gripMove(g, rung(Zb + 2.3)); }
+    if (dir > 0 && g.y < Zb + 2.25 * CK) gripMove(g, rung(Zb + 3.2 * CK)); if (dir < 0 && g.y > Zb + 3.2 * CK) gripMove(g, rung(Zb + 2.3 * CK)); }
   if (!busy(...fs)){ const g = dir > 0 ? (fs[0].y < fs[1].y ? fs[0] : fs[1]) : (fs[0].y > fs[1].y ? fs[0] : fs[1]);
-    if (dir > 0 && g.y < Zb - .05) gripMove(g, rung(Zb + .8)); if (dir < 0 && g.y > Zb + .9) gripMove(g, rung(Zb + .05)); }
+    if (dir > 0 && g.y < Zb - .05 * CK) gripMove(g, rung(Zb + .8 * CK)); if (dir < 0 && g.y > Zb + .9 * CK) gripMove(g, rung(Zb + .05 * CK)); }
 }
 function climbPose(dt){
   const c = S.cl, on = c && c.st !== "vault";
   LIMB.w += ((on ? 1 : 0) - LIMB.w) * Math.min(1, dt * (on ? 12 : 6)); if (LIMB.w < .01) return;
   if (c && on){ if (c.st === "hang") gripsTick(dt, c.Zb, "hang", c.c); else if (c.st === "climb") gripsTick(dt, c.Zb, "climb"); else if (c.st === "ladder") gripsTick(dt, c.Zb, "ladder");
-    else if (c.st === "pull"){ GR.hL.y = GR.hR.y = c.o.top + .02; const u = c.t / .7; GR.fL.y = c.Zb + .3 + .5 * Math.min(1, u); GR.fR.y = c.Zb + .1; } }
+    else if (c.st === "pull"){ GR.hL.y = GR.hR.y = c.o.top + .02; const u = c.t / .7; GR.fL.y = c.Zb + (.3 + .5 * Math.min(1, u)) * CK; GR.fR.y = c.Zb + .1 * CK; } }
   const L = limbs(); man.updateMatrixWorld(true);
   const f = S.hdg * Math.PI / 180, F = new THREE.Vector3(Math.sin(f), 0, -Math.cos(f)), Rt = new THREE.Vector3(Math.cos(f), 0, Math.sin(f));
-  let wall = DW; if (c && c.st === "pull" && c.t > .7) wall = DW - smooth((c.t - .7) / .45) * (DW + .9);   // in cima: mani e piedi restano sul bordo mentre il corpo va avanti
+  let wall = DW; if (c && c.st === "pull" && c.t > .7) wall = DW - smooth((c.t - .7) / .45) * (DW + .6);   // in cima: mani e piedi restano sul bordo mentre il corpo va avanti
   const pt = (side, fw, y) => F.clone().multiplyScalar(fw).add(Rt.clone().multiplyScalar(side)).setY(y);
-  const lift = k => { const g = GR[k]; return g.m < 1 ? Math.sin(g.m * Math.PI) * .18 : 0; };   // la mano o il piede si stacca un po' dal muro mentre si sposta
-  const yH = k => Math.min(GR[k].y, S.fl + 3.45), yF = k => Math.max(GR[k].y, S.fl - .2);
+  const lift = k => { const g = GR[k]; return g.m < 1 ? Math.sin(g.m * Math.PI) * .18 * CK : 0; };   // la mano o il piede si stacca un po' dal muro mentre si sposta
+  const yH = k => Math.min(GR[k].y, S.fl + 3.45 * CK), yF = k => Math.max(GR[k].y, S.fl - .2 * CK);
   const down = new THREE.Vector3(0, -1, 0);
-  limbIK(L.hL, pt(-.3, wall - .08 - lift("hL"), yH("hL")), down.clone().add(Rt.clone().multiplyScalar(-.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
-  limbIK(L.hR, pt(.3, wall - .08 - lift("hR"), yH("hR")), down.clone().add(Rt.clone().multiplyScalar(.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
-  limbIK(L.fL, pt(-.2, wall - .12 - lift("fL"), yF("fL")), F.clone().add(Rt.clone().multiplyScalar(-.35)), LIMB.w);
-  limbIK(L.fR, pt(.2, wall - .12 - lift("fR"), yF("fR")), F.clone().add(Rt.clone().multiplyScalar(.35)), LIMB.w);
+  limbIK(L.hL, pt(-.3 * CK, wall - .08 * CK - lift("hL"), yH("hL")), down.clone().add(Rt.clone().multiplyScalar(-.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
+  limbIK(L.hR, pt(.3 * CK, wall - .08 * CK - lift("hR"), yH("hR")), down.clone().add(Rt.clone().multiplyScalar(.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
+  limbIK(L.fL, pt(-.2 * CK, wall - .12 * CK - lift("fL"), yF("fL")), F.clone().add(Rt.clone().multiplyScalar(-.35)), LIMB.w);
+  limbIK(L.fR, pt(.2 * CK, wall - .12 * CK - lift("fR"), yF("fR")), F.clone().add(Rt.clone().multiplyScalar(.35)), LIMB.w);
 }
-/* ---------- cornicioni in pietra d'Istria sul muro dove ti arrampichi (12 m di muro attorno a te, uno per piano e uno sotto il tetto) ---------- */
-const CORN = { g: null, lat: 0, lng: 0 };
-const STONE = new THREE.MeshLambertMaterial({ color: 0xe6dfd0 }), STONE2 = new THREE.MeshLambertMaterial({ color: 0xc9c0ae });
-function cornBuild(o){
-  if (CORN.g){ scene.remove(CORN.g); CORN.g.traverse(x => { if (x.geometry) x.geometry.dispose(); }); CORN.g = null; }
-  const g = new THREE.Group(), r = (o.nb + 90) * Math.PI / 180, len = 12;
-  const lv = []; for (let y = FLOOR; y < o.top - .6; y += FLOOR) lv.push(y); lv.push(o.top);
-  lv.forEach((y, i) => { const top = i === lv.length - 1, d = top ? .42 : .3, h = top ? .3 : .2;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, d), top ? STONE2 : STONE); m.position.set(0, y - h / 2 + .02, d / 2 - .04); g.add(m);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(len, .07, d + .08), STONE2); lip.position.set(0, y - h, d / 2); g.add(lip); });
-  g.rotation.y = Math.atan2(Math.sin(o.nb * Math.PI / 180), -Math.cos(o.nb * Math.PI / 180));
-  const gg = new THREE.Group(); gg.add(g); scene.add(gg); CORN.g = gg; CORN.lat = o.C.lat; CORN.lng = o.C.lng; CORN.top = o.top; CORN.nb = o.nb;
-}
-function cornFollow(o){ if (!CORN.g) return; const k = gmM(o.C.lat), e = (o.C.lng - CORN.lng) * k.x, n = (o.C.lat - CORN.lat) * k.y; if (Math.hypot(e, n) > 4 || Math.abs(angDiff(CORN.nb, o.nb)) > 8 || Math.abs(CORN.top - o.top) > .3) cornBuild(o); }
-function cornTick(){ if (!CORN.g) return; const k = gmM(S.lat), e = (CORN.lng - S.lng) * k.x, n = (CORN.lat - S.lat) * k.y; CORN.g.position.set(e, 0, -n);
-  if (Math.hypot(e, n) > 60){ scene.remove(CORN.g); CORN.g = null; } }
 /* ---------- gru edile vicino alla darsena: base in cemento, torre a traliccio con la scala, braccio e controbraccio percorribili ---------- */
 const CRANE = { g: null, built: false };
 function craneModel(MH, JL, CJ){
@@ -826,7 +1069,7 @@ bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerC
 const jump = () => { if (S.cl){ if (S.cl.st === "hang" || S.cl.st === "ladder" || S.cl.st === "climb") clDrop(); return; }
   if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; S.grabT = performance.now() + 1100; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
-const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
+const punchNow = () => { if (playing && rig && S.y <= 0 && !S.cl){ rig.dancing = false; rig.doPunch(); setTimeout(npcPunch, 260); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
 addEventListener("keydown", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keyup", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
@@ -944,7 +1187,9 @@ function step(now){
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
-  if (model) climbPose(dt); cornTick(); craneTick(); briTick(); bloodTick(dt);
+  if (model) climbPose(dt); craneTick();
+  { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
+    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -1133,7 +1378,7 @@ function darsenaPier([x, z], out, len, w){
 // bricola veneziana: tre pali di rovere legati in cima con la fascia di ferro, la punta a diamante
 function darsenaBricola([x, z], seed){
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = seed * 1.3;
-  const H = 3.4 * MAN_K, R = .15 * MAN_K;
+  const H = BRIC_H, R = .24;
   for (let i = 0; i < 3; i++){ const a = i / 3 * Math.PI * 2, d = R * 1.15, p = new THREE.Group();
     const h = H * (1 - i * .06), pole = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.1, h + 1.5, 10), wm(WOOD[(seed + i) % 4]));
     pole.position.y = (h + 1.5) / 2 - 1.5; p.add(pole);
@@ -1236,7 +1481,7 @@ function moorBoats_(){
     const p = pier(xp, far - .3);
     // due bricole oltre la fine della barca, una per lato
     [-1, 1].forEach(sd => { const q = gmOff(gmOff(DA, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0)));
-      SLABS.push({ lat: q.lat, lng: q.lng, out, hl: .5, hw: .5, bot: -2, top: 3.4 * MAN_K, climb: "pole" }); });
+      SLABS.push({ lat: q.lat, lng: q.lng, out, hl: .5, hw: .5, bot: -2, top: BRIC_H, climb: "pole" }); });
     const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); scene.add(g);
     const dv = m.userData.drive || { kg: 700, C: 170, hp: 40, trim: 6 };
     boats.push({ g, m, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * BOAT_K,
@@ -1464,7 +1709,7 @@ function boatDrive(B, dt, ix, iy){
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
-    const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || SLABS.some(s => s.climb === "pole" && inRect(s, q));
+    const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && boatDistP(o, q) < .05) || SLABS.some(s => s.climb === "pole" && inRect(s, q));
     if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
     else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } if (B === S.boat) hurt((sv * 3.6 - 12) / 45, "barca"); B.v *= -.15; } }
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
@@ -1502,6 +1747,8 @@ function armIK(target){
   f.getWorldPosition(F); h.getWorldPosition(H); rot(f, H.clone().sub(F), T.clone().sub(F));
 }
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
+$("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
+addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
 $("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(1); });
 $("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
 addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" || e.key === "+" || e.code === "PageUp") trimStep(1); if (e.code === "KeyV" || e.key === "-" || e.code === "PageDown") trimStep(-1); });
@@ -1666,58 +1913,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
-/* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
-   sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
-const BRI = { g: null, mesh: null, cap: null, lat: 0, lng: 0, n: -1, MAX: 400 };
-function briRefresh(){
-  const L = (typeof BRIC !== "undefined" && Array.isArray(BRIC)) ? BRIC : null; if (!L || !L.length) return;
-  const k = gmM(S.lat), R = 320, near = [];
-  for (const b of L){ const e = (b.lng - S.lng) * k.x, n = (b.lat - S.lat) * k.y; if (Math.abs(e) < R && Math.abs(n) < R){ const d = e * e + n * n; if (d < R * R) near.push([d, b, e, n]); } }
-  near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, BRI.MAX);
-  if (!BRI.g){ const G = bake(darsenaBricola([0, 0], 0)); let geo = null, mat = null; G.traverse(o => { if (o.isMesh && !geo){ geo = o.geometry; mat = o.material; } }); if (!geo) return;
-    BRI.mesh = new THREE.InstancedMesh(geo, mat, BRI.MAX); BRI.mesh.frustumCulled = false;
-    BRI.cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .5, .45, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }), BRI.MAX); BRI.cap.frustumCulled = false;
-    BRI.g = new THREE.Group(); BRI.g.add(BRI.mesh, BRI.cap); scene.add(BRI.g); }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-  near.forEach(([, b, e, n], i) => { const seed = Math.abs(Math.round(b.lat * 1e5) + Math.round(b.lng * 1e5));
-    q.setFromAxisAngle(up, seed % 628 / 100); m.compose(new THREE.Vector3(e, 0, -n), q, one); BRI.mesh.setMatrixAt(i, m);
-    const c = b.col && typeof bricTop === "function" ? bricTop(b.col) : null;
-    if (c){ m.compose(new THREE.Vector3(e, 3.4 * MAN_K * .8, -n), q, one); col.set(c); BRI.cap.setColorAt(i, col); } else m.compose(new THREE.Vector3(e, 0, -n), q, zero);
-    BRI.cap.setMatrixAt(i, m); });
-  BRI.mesh.count = BRI.cap.count = near.length; BRI.mesh.instanceMatrix.needsUpdate = BRI.cap.instanceMatrix.needsUpdate = true; if (BRI.cap.instanceColor) BRI.cap.instanceColor.needsUpdate = true;
-  BRI.lat = S.lat; BRI.lng = S.lng; BRI.n = L.length;
-  for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].dyn) SLABS.splice(i, 1);
-  near.forEach(([, b]) => SLABS.push({ lat: b.lat, lng: b.lng, out: 0, hl: .5, hw: .5, bot: -2, top: 3.4 * MAN_K, climb: "pole", dyn: 1 }));
-}
-function briTick(){ if (!BRI.g) return; const k = gmM(S.lat); BRI.g.position.set((BRI.lng - S.lng) * k.x, 0, -(BRI.lat - S.lat) * k.y); }
-/* ---------- danni: urti forti (barca, cadute dall'alto, muri presi di corsa) sporcano lo schermo di sangue in proporzione alla gravità ----------
-   macchie disegnate su un canvas sopra la mappa (gocce, schizzi, colature), che sbiadiscono piano; un lampo rosso ai bordi per ogni colpo */
-const BLOOD = { A: 0, t: 0, cv: null };
-function hurt(sev, why){
-  sev = Math.max(0, Math.min(1, sev)); if (sev < .04) return; const now = performance.now(); if (now - BLOOD.t < 350) return; BLOOD.t = now;
-  const cv = BLOOD.cv || (BLOOD.cv = $("#blood")); if (!cv) return; const dpr = Math.min(2, devicePixelRatio || 1);
-  if (cv.width !== Math.round(innerWidth * dpr)){ cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr); }
-  const c = cv.getContext("2d"), W = cv.width, H = cv.height, R = Math.min(W, H);
-  const blob = (x, y, r) => { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(110,0,0,.95)"); gr.addColorStop(.6, "rgba(140,6,6,.85)"); gr.addColorStop(1, "rgba(150,10,10,0)");
-    c.fillStyle = gr; c.beginPath(); const n = 9 + (Math.random() * 6 | 0); for (let i = 0; i <= n; i++){ const a = i / n * Math.PI * 2, rr = r * (.7 + Math.random() * .35); i ? c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.fill(); };
-  const n = Math.round(2 + sev * 14);
-  for (let k = 0; k < n; k++){
-    // più verso i bordi dello schermo, come in un gioco
-    const edge = Math.random() < .75, x = edge ? (Math.random() < .5 ? Math.random() * .3 : 1 - Math.random() * .3) * W : Math.random() * W, y = Math.random() * H * (edge ? 1 : .8);
-    const r = R * (.03 + Math.random() * (.05 + .12 * sev)); blob(x, y, r);
-    for (let d = 0; d < 4 + sev * 10; d++){ const a = Math.random() * Math.PI * 2, dd = r * (1 + Math.random() * 2.2); blob(x + Math.cos(a) * dd, y + Math.sin(a) * dd, r * (.06 + Math.random() * .18)); }
-    if (Math.random() < .3 + sev * .5){ c.strokeStyle = "rgba(120,0,0,.8)"; c.lineCap = "round"; let yy = y, w = r * .25, xx = x;   // colatura
-      c.beginPath(); c.moveTo(xx, yy); const L = r * (1 + Math.random() * 4 * sev); for (let s = 0; s < 8; s++){ xx += (Math.random() - .5) * w * .3; yy += L / 8; c.lineWidth = w * (1 - s / 9); c.lineTo(xx, yy); c.stroke(); c.beginPath(); c.moveTo(xx, yy); }
-      blob(xx, yy, w * .7); }
-  }
-  BLOOD.A = Math.min(1, BLOOD.A + .35 + sev * .65); cv.style.opacity = BLOOD.A;
-  const f = $("#hurtF"); if (f){ f.style.transition = "none"; f.style.opacity = Math.min(1, .3 + sev); requestAnimationFrame(() => { f.style.transition = "opacity 1.2s"; f.style.opacity = 0; }); }
-  if (navigator.vibrate) try{ navigator.vibrate(Math.round(40 + sev * 160)); }catch(e){}
-  if (sev > .55) hint(why === "caduta" ? "Che volo! Sei ferito" : "Botta fortissima! Sei ferito", 2200);
-}
-function bloodTick(dt){ if (BLOOD.A <= 0) return; if (performance.now() - BLOOD.t < 2500) return;
-  BLOOD.A = Math.max(0, BLOOD.A - dt * .09); const cv = BLOOD.cv; if (!cv) return; cv.style.opacity = BLOOD.A; if (BLOOD.A === 0) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); }
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);

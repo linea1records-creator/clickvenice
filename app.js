@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=44").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=46").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16810,8 +16810,9 @@ function salTryBuild(){
 }
 function salHideBase(){
   const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []));
-  if (!pts.length && !shp.length) return;
-  const cond = ["all"].concat(pts.length ? [["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]] : []).concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]]));
+  const occ = window.GTV_OCC || null;   // GTVenice: edifici tra la telecamera e il personaggio, nascosti (il gioco li ridisegna trasparenti)
+  if (!pts.length && !shp.length && !occ && !SAL.occWas) return; SAL.occWas = !!occ;
+  const cond = ["all"].concat(pts.length ? [["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]] : []).concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]])).concat(occ ? [occ] : []);
   // i filtri vecchio stile (es. ["==", "$type", "Polygon"]) non si possono unire alle espressioni: in quel caso basta il nostro
   const legacy = f => Array.isArray(f) && (JSON.stringify(f).includes("$type") || (typeof f[1] === "string" && /^(==|!=|<|>|<=|>=|in|!in|has|!has)$/.test(f[0])) || (/^(all|any|none)$/.test(f[0]) && f.slice(1).some(legacy)));
   if (!SAL.f0) SAL.f0 = {};
