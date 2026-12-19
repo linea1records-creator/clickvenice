@@ -2284,7 +2284,7 @@ function moorBoats_(){
     poles.forEach((q, i) => { const [x, z] = loc(q); M.makeTranslation(x, .9, z); pm.setMatrixAt(i, M); }); pm.frustumCulled = false; dk.add(pm); }
   // copie leggere per colore
   LOD.g = new THREE.Group(); scene.add(LOD.g); LOD.lists = tpls.map(() => []);
-  boats.forEach(B => LOD.lists[B.lodV].push(B));
+  boats.forEach(B => { if (B.lodV != null) LOD.lists[B.lodV].push(B); });   // i taxi non hanno copie leggere
   LOD.im = tpls.map((tpl, v) => { const geo = LOD.geo[v] || (tpl && lodGeo(tpl)); const n = LOD.lists[v].length; if (!geo || !n) return null;
     const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n); im.frustumCulled = false; LOD.g.add(im); LOD.lists[v].forEach((B, i) => { B.lodI = i; }); return im; });
   DARS = { lat: DARS_SHORE[2][0], lng: DARS_SHORE[2][1], out: fingers[1].out };
