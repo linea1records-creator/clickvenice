@@ -333,7 +333,7 @@ let playing = false;
 $("#go").onclick = () => { $("#load").style.display = "none"; playing = true; hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, a destra per girare la visuale" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); };
 
 /* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
-const GMT_Z = 14, GMT_S = 1536, GMT = new Map();
+const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
 const gmM = lat => ({ y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
 const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
 function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
@@ -345,14 +345,20 @@ function tilesBuild(){ const _t0 = performance.now(); try{ return tilesBuild_();
 function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
   add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
-  const want = new Set([...need].filter(k => !GMT.has(k))); if (!want.size || !map.getSource("openmaptiles")) return;
+  const now = performance.now();
+  const want = new Set([...need].filter(k => !GMT.has(k) && !(GMISS.get(k)?.t > now))); if (!want.size || !map.getSource("openmaptiles")) return;
   const T = new Map(), get = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y;
     if (z !== GMT_Z || x === undefined) return null; const k = x + "/" + y; if (!want.has(k)) return null; let t = T.get(k); if (!t){ t = { x, y, w: [], b: [], l: [] }; T.set(k, t); } return t; };
   try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const t = get(f); if (t) t.w.push(f.geometry); }); }catch(e){}
   try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }).forEach(f => { const t = get(f); if (t) t.b.push(f.geometry); }); }catch(e){}
   try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; if (bn !== "bridge" && bn !== "tunnel") return; const t = get(f); if (t) t.l.push([f.geometry, bn]); }); }catch(e){}
+  // tessere non trovate (non ancora caricate o tutta laguna): si riprova con attesa crescente, non ogni 0,7 s
+  want.forEach(k => { const t = T.get(k); if (t && (t.w.length || t.b.length)) return; const o = GMISS.get(k) || { n: 0 }; o.n++; o.t = now + Math.min(30000, 1500 * 2 ** o.n); GMISS.set(k, o); });
+  let done = 0;
   T.forEach((t, k) => {
     if (!t.w.length && !t.b.length) return;
+    if (done++){ GMISS.set(k, { n: 0, t: now + 600 }); return; }   // una tessera per volta: le altre al giro dopo
+    GMISS.delete(k);
     const c = document.createElement("canvas"); c.width = c.height = GMT_S; const g = c.getContext("2d", { willReadFrequently: true }), n = 1 << GMT_Z;
     const px = lng => ((lng + 180) / 360 * n - t.x) * GMT_S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - t.y) * GMT_S; };
     const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
@@ -518,22 +524,31 @@ window.GTV = { S, map, walkable, bits };   // per le prove
 /* ---------- radar e mappa grande (come GTA) ----------
    Il radar piccolo è disegnato a mano su un canvas con le stesse tessere delle collisioni (acqua, case, ponti): costa quasi niente.
    La mappa grande (MapLibre) si crea solo la prima volta che la apri e quando è chiusa non disegna. */
-const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d"), RN = 72, RR = 130;   // 72×72 campioni, raggio 130 m
-const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN;
+const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d", { willReadFrequently: true }), RN = 72, RR = 130;   // 72×72 campioni, raggio 130 m
+const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN; const RTG = RTMP.getContext("2d", { willReadFrequently: true });
+let RLAST = null;
 const RCOL = { u: [44, 47, 52], g: [61, 65, 72], b: [108, 114, 124], w: [59, 111, 166], p: [154, 160, 168] };
 function drawRadar(){ const _t0 = performance.now(); try{ return drawRadar_(); }finally{ const ms = performance.now() - _t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = "gioco:drawRadar"; SLOW.ms = ms; SLOW.t = performance.now(); } } }
 function drawRadar_(){
   const W = RCV.clientWidth || 122, dpr = Math.min(2, devicePixelRatio || 1);
   if (RCV.width !== Math.round(W * dpr)){ RCV.width = RCV.height = Math.round(W * dpr); }
   const k = gmM(S.lat), yr = S.yaw * Math.PI / 180, cy = Math.cos(yr), sy = Math.sin(yr), D = RIMG.data;
+  // il fondo (acqua, case, ponti) si ricalcola solo se ti sei spostato di 2 m, hai girato la visuale di 2° o sono arrivate tessere nuove
+  const moved = !RLAST || Math.hypot((S.lat - RLAST.lat) * k.y, (S.lng - RLAST.lng) * k.x) > 2 || Math.abs(((S.yaw - RLAST.yaw) % 360 + 540) % 360 - 180) > 2 || RLAST.n !== GMT.size;
+  if (moved){ RLAST = { lat: S.lat, lng: S.lng, yaw: S.yaw, n: GMT.size };
+  // conversione locale (piana) dei metri in pixel di tessera: niente log e tan per ogni campione
+  const t0 = tileOf(S.lat, S.lng), n2 = 1 << GMT_Z, dfx = n2 / 360 / k.x, dfy = -n2 / 360 / k.x;
+  let key = "", m = null;
   for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++){
     const u = (i + .5) / RN * 2 - 1, v = 1 - (j + .5) / RN * 2;   // u a destra, v in avanti (verso dove guarda la telecamera)
     const e = (u * cy + v * sy) * RR, nn = (v * cy - u * sy) * RR;
-    const b = bits({ lat: S.lat + nn / k.y, lng: S.lng + e / k.x });
+    const fx = t0.fx + e * dfx, fy = t0.fy + nn * dfy, tx = Math.floor(fx), ty = Math.floor(fy), kk = tx + "/" + ty;
+    if (kk !== key){ key = kk; m = GMT.get(kk) || null; }
+    const b = m ? m[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))] : null;
     const c = b === null ? RCOL.u : (b & 4) ? RCOL.p : (b & 1) ? RCOL.w : (b & 2) ? RCOL.b : RCOL.g, o = (j * RN + i) * 4;
     D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
   }
-  RTMP.getContext("2d").putImageData(RIMG, 0, 0);
+  RTG.putImageData(RIMG, 0, 0); }
   const s = RCV.width; RG.imageSmoothingEnabled = true; RG.drawImage(RTMP, 0, 0, s, s);
   // destinazione: dentro il radar la bandierina, fuori una freccia sul bordo (come GTA)
   if (S.wp){ const e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y;
