@@ -108,6 +108,8 @@ const UI_CSS = `
   .shBuy:disabled{opacity:.35}
   .shCol{display:flex;gap:6px;margin-top:6px}.shCol i{width:20px;height:20px;border-radius:50%;border:3px solid;display:block}.shCol i.on{outline:2px solid #fff}
   .shopMk{display:flex;align-items:center;gap:4px;font:800 11px system-ui;color:#fff;text-shadow:0 1px 2px #000;cursor:pointer}
+  .homeMk b{background:#fff!important;font-size:14px}
+  #lvl{font:italic 900 10px/1 system-ui;margin-left:4px;padding:3px 6px;border-radius:99px;background:#111;color:#ffc400;letter-spacing:.04em}
   .pumpMk b{background:#d9822b!important;font-size:12px}
   .shopMk b{width:20px;height:20px;border-radius:5px;background:#ffc400;color:#111;display:grid;place-items:center;border:2px solid #111}
   #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
@@ -199,6 +201,7 @@ const UI_HTML = `
   <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
   <button class="rb txt" id="bAud" aria-label="Suoni">AUDIO</button>
+  <button class="rb txt" id="bMag" aria-label="Magazzino">MAGAZZINO</button>
   <button class="rb txt" id="bNew" aria-label="Nuova partita dalla darsena">DARSENA</button>
   <a class="rb txt" id="bExit" href="./" aria-label="Esci dal gioco">ESCI</a>
   <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
@@ -206,7 +209,7 @@ const UI_HTML = `
 
 
 <button id="bGun" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 8h15l1 3h-6l-1 2h-3l-1 5H5l1-5H3z"/></svg></i><span>Prendi la pistola</span></button>
-<div id="schei" class="hud" aria-label="Schei"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5c-.6-.8-1.6-1.2-2.6-1.2-1.6 0-2.9 1-2.9 2.3s1.2 1.8 2.9 2.2 3 1 3 2.4-1.4 2.4-3 2.4c-1.1 0-2.1-.5-2.7-1.3M12 5.8v1.5M12 16.6v1.6"/></svg><b id="scheiV">0</b><small>schei</small></div>
+<div id="schei" class="hud" aria-label="Schei"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5c-.6-.8-1.6-1.2-2.6-1.2-1.6 0-2.9 1-2.9 2.3s1.2 1.8 2.9 2.2 3 1 3 2.4-1.4 2.4-3 2.4c-1.1 0-2.1-.5-2.7-1.3M12 5.8v1.5M12 16.6v1.6"/></svg><b id="scheiV">0</b><small>schei</small><i id="lvl">LIV 1</i></div>
 <button id="bLoot" class="hud"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9 11l3-3 3 3"/></svg></i><span>Ruba i soldi</span></button>
 <div id="fuel" class="hud"><svg viewBox="0 0 24 24"><path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3M6 8h6"/></svg><span id="fuelG"><i id="fuelBar"></i></span><b id="fuelV">22 l</b></div>
 <button id="bTalk" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg></i><span>Parla con il dipendente</span></button>
@@ -577,11 +580,13 @@ function taxiTick(dt, now){
 }
 /* ---------- scontri tra barche: sopra ~18 km/h la barca più leggera affonda; chi ha la più pesante può rubarle i soldi (5-200 schei) ---------- */
 function boatCrash(B, o, rel){
-  const kp = B.kgNow || (B.dv && B.dv.kg) || 700, ko = ((o.m && o.m.userData.drive) || {}).kg || 700, amt = lootAmount();
-  if (ko <= kp){ o.sink = { t0: performance.now() }; o.v = 0; NPC.loot = { b: o, amt, until: performance.now() + 25000 };
+  // vince lo scafo più pesante (il motore non conta); stesso peso = nessuno affonda
+  const kp = Math.round(hullKg(B)), ko = Math.round(hullKgOf(o.spec, (o.m && o.m.userData.drive) || {})), amt = lootAmount();
+  if (kp === ko){ hint("Scafi dello stesso peso (" + kp + " kg): nessuno affonda", 2600); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} return; }
+  if (ko < kp){ o.sink = { t0: performance.now() }; o.v = 0; NPC.loot = { b: o, amt, until: performance.now() + 25000 };
     hint("Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
   else { const lost = -addSchei(-amt) || 0; B.sink = { t0: performance.now() };
-    hint("La tua barca è più leggera e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); }
+    hint("Il tuo scafo è più leggero (" + kp + " kg contro " + ko + ") e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
 }
 function lootTick(){
@@ -596,15 +601,17 @@ function sinkTick(now){
   for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000;
     if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-      boardShown = ""; boardTick(); hint("Sei in acqua: la barca torna in darsena", 2600); }
+      boardShown = ""; boardTick(); hint(B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca torna in darsena", 2600); }
+    if (t > 9 && S.boat !== B && B.toMag){ scene.remove(B.g); boats.splice(boats.indexOf(B), 1); continue; }
+    if (t > 9 && S.boat !== B && B.restore){ B.restore = false; try{ rebuildBoat(B); }catch(e){} }
     if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; if (B.home.h != null) B.h = B.home.h; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
 }
 /* ---------- benzina: ogni barca ha la sua tanica (capacità e litri); consuma col gas (×4 rispetto al vero, così conta nel gioco),
    pesa (0,74 kg/l + la tanica): più benzina = barca più pesante = meno velocità e spunto. A secco il motore non tira. ---------- */
 const TANKS = [{ l: 5, p: 12 }, { l: 12, p: 25 }, { l: 25, p: 45 }, { l: 50, p: 80 }, { l: 100, p: 140 }];
 const tankKg = cap => 1.5 + cap * .12;
-const ENG_KG0 = { "Yamaha|F70": 119, "Mercury|90 2 tempi": 136, "Yamaha|F40": 97 };
-function fuelInit(B){ if (B.tank == null){ B.tank = /taxi/i.test(B.name || "") ? 150 : 22; B.fuel = B.tank; } if (B.engKg == null) B.engKg = B.spec ? (ENG_KG0[B.spec.engBrand + "|" + B.spec.engModel] || 0) : 0; }
+const ENG_KG0 = { "Yamaha|F70": 119, "Mercury|90 2 tempi": 136, "Yamaha|F40": 97, "Selva Marine|Amberjack 25 E.F.I.": 72 };
+function fuelInit(B){ if (B.tank == null){ B.tank = /taxi/i.test(B.name || "") ? 150 : 22; B.fuel = B.tank; } if (B.engKg == null) B.engKg = engKgOf(B.spec); }
 function fuelTick(B, dt){ fuelInit(B); const D = B.dv;
   B.kgNow = D.kg + B.fuel * .74 + tankKg(B.tank); B.vmax = D.C * Math.sqrt(D.hp / B.kgNow) / 3.6;
   if (B.fuel > 0){ const thr = Math.abs(B.thr); B.fuel = Math.max(0, B.fuel - D.hp * (.02 + .28 * thr * thr) * 4 / 3600 * dt);
@@ -628,7 +635,6 @@ const SHOPS = [
   { id: "mardegan", name: "Cantiere Mardegan", sub: "Cofani MT · San Giuliano", lat: 45.4748, lng: 12.2782, sell: ["barche", "benzina"], who: "Gianni, Cantiere Mardegan" }];
 const COFANI = [{ eng: "F40", hp: 40, price: 650 }, { eng: "F70", hp: 70, price: 950 }];
 const COFANO_COL = [["Bianco", "#ffffff", "#1fb5a8"], ["Panna", "#f4efe6", "#8c2d19"], ["Blu", "#1d3f8a", "#ffffff"], ["Verde", "#2a6a46", "#f2efe6"], ["Nero", "#141516", "#d23a2a"]];
-function myBoat(){ return boats[S.myBoat ?? -1] || boats[0] || null; }
 function shopSign(sh){ const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d");
   x.fillStyle = sh.id === "dona" ? "#111" : "#0f3b5c"; x.fillRect(0, 0, 512, 160); x.fillStyle = "#fff"; x.font = "bold 54px system-ui"; x.textAlign = "center"; x.fillText(sh.name.toUpperCase(), 256, 70);
   x.font = "600 30px system-ui"; x.fillStyle = sh.id === "dona" ? "#c9d1d9" : "#ffd54a"; x.fillText(sh.id === "dona" ? "MOTORI MERCURY · BENZINA" : "COFANI MT · BENZINA", 256, 122);
@@ -654,7 +660,7 @@ function shopTick(dt, now){
       N.root.rotation.y = Math.PI - face * Math.PI / 180; npcW(N, { idle: 1 }, dt); N.mixer.update(dt); } }
     if (d < 3 && !S.boat && !S.cl) near = sh; }
   const sv = selvaTick(dt); if (!near && sv) near = SELVA;
-  const pm = pumpTick(now); if (!near && pm) near = pm;
+  const pm = pumpTick(now); if (!near && pm) near = pm; homeTick();
   const lab = near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
@@ -681,14 +687,14 @@ function shopOpen(sh){
           return hd + `<div class="shRow"><div class="shN"><b>${m.name}</b><small>${m.hp} CV · ${m.kg} kg · ${m.n > 1 ? "2 × " : ""}${m.snd.cyl} cil. · ${m.snd.t} tempi</small></div>
           <div class="shSp">${s ? `<span>0-40 km/h <b>${s.t40 ? s.t40.toFixed(1) + " s" : "—"}</b></span><span>max <b>${Math.round(s.vmax)} km/h</b></span>` : ""}</div>
           <button class="shBuy" data-i="${i}" ${inb || S.schei < m.price ? "disabled" : ""}>${m.price} schei</button></div>`; }).join("");
-      body.querySelectorAll(".shBuy").forEach(b => b.onclick = () => { const m = LIST[+b.dataset.i]; if (S.schei < m.price) return; addSchei(-m.price); installEngine(B, m); hint("Montato il " + BR + " " + m.name + " sulla tua barca", 3000); paint(); });
+      body.querySelectorAll(".shBuy").forEach(b => b.onclick = () => { const m = LIST[+b.dataset.i]; if (S.schei < m.price) return; if (S.boat){ hint("Scendi a terra per far montare il motore", 2400); return; } addSchei(-m.price); buyEngine(Object.assign({ brand: SEL ? "Selva Marine" : "Mercury / Mariner" }, m)); hint("Montato il " + BR + " " + m.name + (myBoat() && myBoat().hullId ? " sulla tua barca" : " sulla barca che stai usando (se affondi torna in magazzino)"), 3600); paint(); });
     } else if (tab === "selva_barche"){
       let line0 = "";
       body.innerHTML = `<p class="shNote">Tutte le barche Selva Marine, in vetroresina e pneumatiche, col fuoribordo Selva consigliato. Misure dal nome del modello; pesi e potenze stimati. La trovi ormeggiata qui davanti al cantiere e diventa la tua barca.</p>` +
         SELVA_BOATS.map((s, i) => { const D = s.spec.drive, v = D.C * Math.sqrt(D.hp / (D.kg + 22 * .74 + tankKg(22))), hd = s.line !== line0 ? `<h4 class="shH">${(s.glass ? "Vetroresina · " : "Pneumatiche · ") + (line0 = s.line)}</h4>` : "";
           return hd + `<div class="shRow"><div class="shN"><b>Selva ${s.name}</b><small>${s.L.toFixed(2)} × ${s.beam.toFixed(2)} m · ${s.kg} kg · ${s.eng.name} (${s.eng.hp} CV) · max ~${Math.round(v)} km/h</small></div>
           <button class="shBuy" data-i="${i}" ${S.schei < s.price ? "disabled" : ""}>${s.price} schei</button></div>`; }).join("");
-      body.querySelectorAll(".shBuy").forEach(b => b.onclick = () => { const s = SELVA_BOATS[+b.dataset.i]; if (S.schei < s.price) return; const nb = buyBoatAt(sh, JSON.parse(JSON.stringify(s.spec)), { engKg: s.eng.kg });
+      body.querySelectorAll(".shBuy").forEach(b => b.onclick = () => { const s = SELVA_BOATS[+b.dataset.i]; if (S.schei < s.price) return; const nb = buyBoatAt(sh, JSON.parse(JSON.stringify(s.spec)));
         if (!nb){ hint("Non trovo un posto in acqua qui davanti: riprova", 2400); return; } addSchei(-s.price); hint("La tua Selva " + s.name + " è ormeggiata davanti al cantiere", 3200); shopClose(); });
     } else if (tab === "barche"){
       body.innerHTML = `<p class="shNote">Cofano MT 530 nuovo, con il fuoribordo Yamaha. Lo trovi ormeggiato qui davanti al cantiere e diventa la tua barca.</p>` +
@@ -724,16 +730,128 @@ function addBoat(spec, at, h, pier, extra){
     helm: m.userData.helm, eng: m.userData.eng, home: { lat: at.lat, lng: at.lng }, dv, vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6, v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, spec, owned: true };
   Object.assign(B, extra || {}); fuelInit(B); boats.push(B); return B;
 }
-function buyCofano(sh, c, col){
-  // un posto in acqua davanti al cantiere
-  let spot = null; for (let r = 4; r <= 30 && !spot; r += 2) for (const a of [0, 25, -25, 50, -50]){ const p = gmOff(sh, sh.water + a, r); if ([0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ spot = p; break; } }
-  if (!spot) return false;
-  const spec = { name: "Cofano MT 530 (mio)", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: col[1], colorStripe: col[2], colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: c.eng, hp: c.hp, parts: { deck: true, pl: c.hp > 50, ws: false }, liftType: "Manuale", noAvatar: true };
-  const B = addBoat(spec, spot, (sh.water + 90) % 360, { lat: sh.lat, lng: sh.lng }); if (!B) return false;
-  S.myBoat = boats.indexOf(B); OWNED.push({ spec, lat: spot.lat, lng: spot.lng, h: B.h, pier: { lat: sh.lat, lng: sh.lng } }); store.set("ln_gtv_owned", OWNED); saveGame(); return true;
+/* ---------- Mercato, magazzino, livelli e casa ----------
+   Regole: tutto ciò che compri non si perde mai del tutto, va nel magazzino (`INV`, localStorage ln_gtv_inv, segue l'account).
+   - Motore comprato da solo: si monta sulla barca che stai usando (anche rubata in darsena). Se affondi, il motore torna in magazzino e la barca rubata torna in darsena col suo motore.
+   - Barca comprata (scafo + motore): se affonda, scafo e motore finiscono in magazzino; dal magazzino si rimettono in acqua davanti a casa.
+   - Quando possiedi sia una barca sia un motore passi al livello 2: ogni partita comincia da casa (HOME, Sant'Elena, davanti allo stadio Penzo)
+     e le barche comprate sono ormeggiate nel rio davanti a casa.
+   Scontri: vince lo scafo più pesante, il peso del motore non conta; stesso peso identico = nessuno affonda. */
+const HULL_KG = { "Cofano MT 530": 600, "Tullio Abbate Ritmo Mare": 500, "Taxi Vizianello": 2180, "Patana Studioplast": 550 };   // scafi senza motore (stimati)
+function engKgOf(spec){ if (!spec) return 0; if (/taxi|vizianello/i.test(spec.name || "")) return 420; const m = spec.engModel || "";
+  return ENG_KG0[(spec.engBrand || "") + "|" + m] || (SELVA_ENG.find(e => e.name === m) || MERC.find(e => e.name === m) || {}).kg || 0; }
+function hullKgOf(spec, drive){ const nm = (spec && (spec.model || spec.name)) || ""; const k = Object.keys(HULL_KG).find(x => nm.indexOf(x) === 0);
+  if (k) return HULL_KG[k]; return Math.round(((drive || {}).kg || 700) - engKgOf(spec)); }
+const hullKg = B => B.hullKg || (B.hullKg = hullKgOf(B.spec, B.dv));
+const INV = Object.assign({ lv: 1, n: 1, hulls: [], engs: [] }, store.get("ln_gtv_inv", {}) || {});
+const invSave = () => store.set("ln_gtv_inv", INV);
+const invId = () => "x" + (INV.n++);
+const HOME = { lat: 45.42755, lng: 12.36290, civ: "Castello 1330", via: "Viale Piave, Sant'Elena", out: 80, dock: { lat: 45.42742, lng: 12.36311 }, cb: 352 };   // casa sul Viale Piave, il rio di Sant'Elena e lo stadio davanti (a est)
+const homeSlot = i => gmOff(HOME.dock, HOME.cb, i * 7.5);
+function engItem(m){ return { id: invId(), name: m.name, brand: m.brand || "Mercury / Mariner", hp: m.hp, kg: m.kg, snd: m.snd, on: null }; }
+function engOf(spec, drive){ const m = (spec.engModel || ""), b = spec.engBrand || "";
+  return { name: m, brand: b, hp: +spec.hp || (drive || {}).hp || 0, kg: engKgOf(spec), snd: (drive || {}).snd || (SELVA_ENG.find(e => e.name === m) || MERC.find(e => e.name === m) || {}).snd }; }
+function invLevel(){ if (INV.lv < 2 && INV.hulls.length && INV.engs.length){ INV.lv = 2; invSave(); lvShow();
+  hint("LIVELLO 2! Da ora ogni partita comincia da casa tua (" + HOME.via + ", " + HOME.civ + ") e le barche comprate ti aspettano nel rio davanti", 6000); } }
+function lvShow(){ const el = $("#lvl"); if (el) el.textContent = "LIV " + INV.lv; }
+// vecchie barche comprate (ln_gtv_owned) → magazzino nuovo, una volta sola
+function invMigrate(){ const old = store.get("ln_gtv_owned", []) || []; if (!old.length || INV.hulls.length) return;
+  old.forEach(o => { try{ const dr = driveOf(o.spec), H = { id: invId(), spec: o.spec, kg: hullKgOf(o.spec, dr), drive: { C: dr.C, trim: dr.trim }, at: { lat: o.lat, lng: o.lng, h: o.h }, pier: o.pier || null, tank: 22, fuel: 22 };
+    const E = engItem(engOf(o.spec, dr)); E.on = "h:" + H.id; INV.hulls.push(H); INV.engs.push(E); }catch(e){} });
+  store.set("ln_gtv_owned", []); if (INV.hulls.length && INV.engs.length) INV.lv = 2; invSave(); }
+const OWNED = [];   // (vecchio elenco: ora è INV.hulls)
+function hullSpec(H){ const E = INV.engs.find(e => e.on === "h:" + H.id), sp = Object.assign({}, H.spec, { noAvatar: true });
+  if (E) Object.assign(sp, { engType: "Fuoribordo", engBrand: E.brand, engModel: E.name, hp: E.hp, drive: Object.assign({}, H.drive, { kg: H.kg + E.kg, hp: E.hp, snd: E.snd }) });
+  else sp.drive = Object.assign({}, H.drive, { kg: H.kg, hp: .01 });
+  return sp; }
+const boatKey = B => B.hullId ? "h:" + B.hullId : "d:" + boats.indexOf(B);
+const boatByKey = k => !k ? null : k[0] === "h" ? boats.find(B => B.hullId === k.slice(2)) || null : boats[+k.slice(2)] || null;
+function myBoat(){ return boatByKey(S.myKey) || boats[S.myBoat ?? -1] || boats[0] || null; }
+function hullBoat(H, at){ const sp = hullSpec(H), E = INV.engs.find(e => e.on === "h:" + H.id);
+  const B = addBoat(sp, at, at.h ?? 0, H.pier || { lat: at.lat, lng: at.lng }, { hullId: H.id, hullKg: H.kg, engKg: E ? E.kg : 0, noEng: !E, tank: H.tank || 22, fuel: H.fuel ?? H.tank ?? 22 });
+  return B; }
+// rifà la barca col motore giusto (comprato, originale della darsena o nessuno)
+function rebuildBoat(B){
+  let sp, ek = 0; const key = boatKey(B), E = INV.engs.find(e => e.on === key);
+  if (B.hullId){ const H = INV.hulls.find(h => h.id === B.hullId); if (!H) return; sp = hullSpec(H); ek = E ? E.kg : 0; B.noEng = !E; }
+  else if (E){ sp = Object.assign({}, B.spec0 || B.spec, { engType: "Fuoribordo", engBrand: E.brand, engModel: E.name, hp: E.hp, drive: Object.assign({}, B.dv0 || B.dv, { kg: hullKg(B) + E.kg, hp: E.hp, snd: E.snd }) }); ek = E.kg; }
+  else { sp = B.spec0 || B.spec; ek = engKgOf(sp); }
+  const nm = boatModel(sp); if (!nm) return; B.g.remove(B.m); nm.scale.setScalar(BOAT_K); B.g.add(nm); B.m = nm; B.eng = nm.userData.eng; B.helm = nm.userData.helm; B.spec = sp;
+  B.dv = Object.assign({}, sp.drive || driveOf(sp)); B.engKg = ek; B.engBuy = E ? E.id : null; B.engBrand = E ? E.brand : (sp.engBrand || "");
 }
-const OWNED = store.get("ln_gtv_owned", []) || [];
-function ownedRestore(){ if (ownedRestore.done) return; ownedRestore.done = true; OWNED.forEach(o => { try{ addBoat(o.spec, o, o.h, o.pier); }catch(e){} }); }
+function mountEngine(B, E){
+  const key = boatKey(B), was = E.on && E.on !== key ? boatByKey(E.on) : null;
+  INV.engs.forEach(x => { if (x !== E && x.on === key) x.on = null; });   // il motore comprato che c'era torna in magazzino
+  E.on = key; if (was) rebuildBoat(was); rebuildBoat(B); invSave(); saveGame();
+}
+function buyEngine(m){ const B = myBoat(); if (!B) return false; const E = engItem(m); INV.engs.push(E); mountEngine(B, E); invLevel(); invSave(); return true; }
+function waterSpot(sh, dist0){ let spot = null; for (let r = dist0 || 4; r <= 34 && !spot; r += 2) for (const a of [0, 25, -25, 50, -50]){ const p = gmOff(sh, sh.water + a, r); if ([0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ spot = p; break; } } return spot; }
+function buyHull(sh, spec, spot){
+  const dr = driveOf(spec), H = { id: invId(), spec: Object.assign({}, spec), kg: hullKgOf(spec, dr), drive: { C: dr.C, trim: dr.trim }, at: { lat: spot.lat, lng: spot.lng, h: (sh.water + 90) % 360 },
+    pier: { lat: sh.foot ? sh.foot.lat : sh.lat, lng: sh.foot ? sh.foot.lng : sh.lng }, tank: 22, fuel: 22 };
+  const E = engItem(engOf(spec, dr)); E.on = "h:" + H.id; INV.hulls.push(H); INV.engs.push(E); invSave();
+  const B = hullBoat(H, H.at); if (!B) return null; S.myKey = "h:" + H.id; invLevel(); saveGame(); return B;
+}
+function buyCofano(sh, c, col){
+  const spot = waterSpot(sh, 4); if (!spot) return false;
+  const spec = { name: "Cofano MT 530 (mio)", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: col[1], colorStripe: col[2], colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: c.eng, hp: c.hp, parts: { deck: true, pl: c.hp > 50, ws: false }, liftType: "Manuale", noAvatar: true };
+  spec.drive = Object.assign({}, DRIVE["Cofano MT 530|" + c.hp] || DRIVE["Cofano MT 530|40"]);
+  return !!buyHull(sh, spec, spot);
+}
+function buyBoatAt(sh, spec){ const spot = waterSpot(sh, 5); if (!spot) return null; return buyHull(sh, spec, spot); }
+function ownedRestore(){ if (ownedRestore.done) return; ownedRestore.done = true; try{ invMigrate(); }catch(e){ console.warn(e); }
+  let i = 0; INV.hulls.forEach(H => { if (!H.at) return; try{ const at = INV.lv >= 2 ? Object.assign(homeSlot(i++), { h: HOME.cb }) : H.at; if (INV.lv >= 2){ H.at = at; H.pier = homeShore(at); } hullBoat(H, at); }catch(e){ console.warn(e); } }); invSave(); }
+const homeShore = p => gmOff(p, (HOME.cb + 270) % 360, 3.5);   // la fondamenta accanto al posto barca (verso ovest)
+// la tua barca affonda: le cose comprate vanno in magazzino
+function sinkMine(B){
+  const key = boatKey(B);
+  if (B.hullId){ const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = null; H.fuel = H.tank; } B.toMag = true;
+    hint("La tua barca è affondata: scafo e motore sono nel magazzino. Li rimetti in acqua davanti a casa", 4200); }
+  else { const E = INV.engs.find(e => e.on === key); if (E){ E.on = null; B.restore = true; hint("Il motore che avevi comprato è salvo nel magazzino; la barca rubata affonda e torna in darsena", 4200); } }
+  if (S.myKey === key) S.myKey = null; invSave();
+}
+// gli scafi tornano in acqua dal magazzino (davanti a casa)
+function hullLaunch(H){ const used = boats.filter(B => B.hullId).length, at = Object.assign(homeSlot(used), { h: HOME.cb }); H.at = at; H.pier = homeShore(at); H.fuel = H.tank || 22; invSave();
+  const B = hullBoat(H, at); if (B){ S.myKey = "h:" + H.id; saveGame(); } return B; }
+// magazzino (dalla mappa grande)
+function magOpen(){
+  const box = $("#shop"), body = $("#shopB"); $("#shopT").textContent = "Magazzino"; $("#shopS").textContent = "Livello " + INV.lv + (INV.lv >= 2 ? " · casa: " + HOME.via + ", " + HOME.civ : " · compra una barca e un motore per il livello 2");
+  $("#shopTabs").innerHTML = "";
+  const paint = () => { const B = myBoat(), where = E => { if (!E.on) return "in magazzino"; const b = boatByKey(E.on); if (!b) return "in magazzino"; return E.on[0] === "h" ? "sulla tua " + (b.name || "barca").replace(" (mio)", "") : "sulla barca rubata (" + (b.name || "barca") + ")"; };
+    body.innerHTML = `<p class="shNote">Quello che compri non si perde mai: se affondi torna qui. ${INV.lv >= 2 ? "Le barche rimesse in acqua le trovi nel rio davanti a casa." : ""}</p>` +
+      `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = B && E.on !== boatKey(B) && S.boat !== B;
+        return `<div class="shRow"><div class="shN"><b>${esc2((E.brand || "").replace(" / Mariner", "") + " " + E.name)}</b><small>${E.hp} CV · ${E.kg} kg · ${where(E)}</small></div>
+        <button class="shBuy" data-e="${i}" ${can ? "" : "disabled"}>Monta</button></div>`; }).join("") : `<p class="shNote">Nessun motore: comprali da Donà (Mercury) o da Selva.</p>`) +
+      `<h4 class="shH">BARCHE (${INV.hulls.length})</h4>` + (INV.hulls.length ? INV.hulls.map((H, i) => { const E = INV.engs.find(e => e.on === "h:" + H.id);
+        return `<div class="shRow"><div class="shN"><b>${esc2((H.spec.name || "barca").replace(" (mio)", ""))}</b><small>scafo ${H.kg} kg · ${E ? E.name + " " + E.hp + " CV" : "senza motore"} · ${H.at ? (INV.lv >= 2 ? "in acqua" : "in acqua") : "in magazzino"}</small></div>
+        ${H.at ? "" : `<button class="shBuy" data-h="${i}" ${INV.lv >= 2 ? "" : "disabled"}>In acqua</button>`}</div>`; }).join("") : `<p class="shNote">Nessuna barca: i cofani MT da Mardegan, tutte le Selva al Cantiere Selva.</p>`) +
+      (B ? `<p class="shNote">«Monta» mette il motore sulla barca che stai usando: <b>${esc2(B.name || "barca")}</b> (scendi a terra prima di montarlo).</p>` : "");
+    body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!B2 || S.boat === B2) return; mountEngine(B2, E); hint("Montato il " + E.name + " su " + (B2.name || "barca"), 2600); paint(); });
+    body.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { const H = INV.hulls[+b.dataset.h]; if (hullLaunch(H)) hint("La tua barca è nel rio davanti a casa (" + HOME.civ + ")", 3000); paint(); });
+  };
+  paint(); box.style.display = "flex";
+}
+// casa: porta col numero civico, segnaposto su radar e mappa grande; al livello 2 si parte da qui
+const HOMEM = { g: null };
+function homeModel(){ const g = new THREE.Group(), cm = c => new THREE.MeshLambertMaterial({ color: c });
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, .12), cm(0x2f5a3a)); door.position.set(0, 1.15, 0); g.add(door);
+  const fr = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.55, .08), cm(0xe8e2d4)); fr.position.set(0, 1.27, -.03); g.add(fr);
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128; const x = c.getContext("2d"); x.fillStyle = "#f5f1e6"; x.fillRect(0, 0, 256, 128); x.strokeStyle = "#111"; x.lineWidth = 8; x.strokeRect(6, 6, 244, 116);
+  x.fillStyle = "#111"; x.font = "900 64px serif"; x.textAlign = "center"; x.fillText(HOME.civ.replace("Castello ", ""), 128, 88);
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(.55, .28), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); pl.position.set(1.05, 1.9, .05); g.add(pl);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a })); lamp.position.set(0, 2.75, .2); g.add(lamp);
+  return bake(g); }
+function homeTick(){
+  if (INV.lv < 2) return; const k = gmM(S.lat), e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y, d = Math.hypot(e, n);
+  if (!HOMEM.g && d < 400){ HOMEM.g = homeModel(); scene.add(HOMEM.g); HOMEM.g.rotation.y = (90 - HOME.out) * Math.PI / 180 - Math.PI / 2; }
+  if (HOMEM.g){ HOMEM.g.visible = d < 450; HOMEM.g.position.set(e, 0, -n); }
+  // le barche davanti a casa: se il posto calcolato cade sulla riva, si spostano verso il centro del rio
+  if (!HOMEM.fixed && d < 300 && bits(HOME) !== null){ HOMEM.fixed = true;
+    boats.forEach(B => { if (!B.hullId) return; for (let s = 0; s < 14 && !waterOk(B); s++){ const p = gmOff(B, (HOME.cb + 90) % 360, 1); B.lat = p.lat; B.lng = p.lng; } B.home = { lat: B.lat, lng: B.lng, h: B.h }; }); }
+}
+function homeStart(){ if (INV.lv < 2) return false; S.lat = HOME.lat; S.lng = HOME.lng; S.fl = 0; S.y = S.vy = 0; S.cl = null; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+  WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
+  hint("Sei a casa: " + HOME.via + ", " + HOME.civ + ". Le tue barche sono nel rio qui davanti", 3600); return true; }
 /* ---------- Cantiere Selva (Cannaregio, sulla laguna nord tra la Sacca della Misericordia e la fermata Orto, sotto il campanile della Madonna dell'Orto):
    fila di capannoni in mattoni col tetto di coppi, porte verdi, pontile di legno su pali e la piccola gru del rimessaggio sulla porta scura.
    Si entra solo ormeggiandosi sotto la gru (barca ferma entro 4,5 m dal gancio): «Entra nel Cantiere Selva» → scendi sul pontile e si apre lo store.
@@ -1036,12 +1154,6 @@ function selvaEnter(){
     hint("Ormeggiato sotto la gru del Cantiere Selva", 2600); }
   shopOpen(SELVA);
 }
-function buyBoatAt(sh, spec, extra){
-  let spot = null; for (let r = 5; r <= 34 && !spot; r += 2) for (const a of [0, 30, -30, 55, -55]){ const p = gmOff(sh, sh.water + a, r); if ([0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ spot = p; break; } }
-  if (!spot) return null;
-  const B = addBoat(spec, spot, (sh.water + 90) % 360, { lat: sh.foot ? sh.foot.lat : sh.lat, lng: sh.foot ? sh.foot.lng : sh.lng }, extra); if (!B) return null;
-  S.myBoat = boats.indexOf(B); OWNED.push({ spec, lat: spot.lat, lng: spot.lng, h: B.h, pier: B.pier }); store.set("ln_gtv_owned", OWNED); saveGame(); return B;
-}
 // motore Selva sui modelli di meBarca senza motore proprio: si disegna il fuoribordo Yamaha e lo si ridipinge col bianco Selva (via scritte e loghi)
 function selvaCowl(m){ m.traverse(o => { if (!o.userData || !o.userData.ob) return; let n = 0; const kill = [];
   o.traverse(x => { if (!x.isMesh || !x.material) return; const mt = Array.isArray(x.material) ? x.material[0] : x.material;
@@ -1266,7 +1378,7 @@ function takeGun(){ const G = NPC.gunDrop; if (!G || S.gun) return; scene.remove
 /* barche NPC: girano da sole dove c'è acqua (sonde davanti a ventaglio), rallentano in curva, evitano rive, bricole e altre barche */
 function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search)) return; (NPC.preBoats || []).forEach((m, i) => { if (!m) return;
   const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); g.visible = false; scene.add(g);
-  NPC.boats.push({ g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); }); }
+  NPC.boats.push({ spec: (NPC.defs || (NPC.defs = npcBoatDefs()))[i], g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); }); }
 function npcBoatSpawn(B){
   for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = 40 + Math.random() * 260, p = gmOff(S, a, r);
     let ok = waterOk(p); for (let j = 0; ok && j < 8; j++) ok = waterOk(gmOff(p, j * 45, 6));
@@ -1644,7 +1756,7 @@ setInterval(() => { if (styled) tilesBuild();
   if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && (BRI.n !== BRIC.length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
   if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); }
-    if (S.moored){ try{ ownedRestore(); }catch(e){ console.warn(e); } try{ loadGame(); }catch(e){ console.warn(e); } if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
+    if (S.moored){ try{ ownedRestore(); }catch(e){ console.warn(e); } let ld = false; try{ ld = loadGame(); }catch(e){ console.warn(e); } if (!ld && INV.lv >= 2) homeStart(); invLevel(); lvShow(); if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
 function unstick(){ for (let r = 1.5; r <= 80; r += 1.5) for (let a = 0; a < 360; a += Math.max(10, 90 / r)){ const q = gmOff(S, a, r); if (bits(q) !== null && walkable(q)){ S.lat = q.lat; S.lng = q.lng; return; } } }
 
 /* ---------- comandi ---------- */
@@ -1694,6 +1806,7 @@ $("#bExit").addEventListener("click", () => { try{ saveGame(); }catch(e){} });
 const audLab = () => { $("#bAud").textContent = SND.on ? "AUDIO SÌ" : "AUDIO NO"; };
 $("#bAud").addEventListener("click", e => { e.stopPropagation(); SND.on = !SND.on; store.set("ln_gtv_audio", SND.on); SND.mute(!SND.on); audLab(); });
 setTimeout(audLab, 0);
+$("#bMag").addEventListener("click", e => { e.stopPropagation(); try{ closeBig(); }catch(_){} magOpen(); });
 $("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); NOSAVE = true; location.reload(); });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
@@ -1895,6 +2008,9 @@ function drawRadar_(){
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const r = Math.hypot(u, v); if (r > .86){ u *= .86 / r; v *= .86 / r; }
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#d9822b"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
     RG.fillStyle = "#111"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
+  // casa (livello 2): casetta bianca
+  if (INV.lv >= 2){ const e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const r = Math.hypot(u, v); if (r > .86){ u *= .86 / r; v *= .86 / r; }
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
   // io al centro: freccia bianca nella direzione del personaggio rispetto alla visuale
   RG.save(); RG.translate(s / 2, s / 2); RG.rotate((S.hdg - S.yaw) * Math.PI / 180); const a = s / 13;
   RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(0, -a); RG.lineTo(a * .7, a * .8); RG.lineTo(0, a * .4); RG.lineTo(-a * .7, a * .8); RG.closePath(); RG.fill(); RG.stroke(); RG.restore();
@@ -1923,6 +2039,8 @@ function bigMap(){
   meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
   SHOPS.forEach(sh => { const el = document.createElement("div"); el.className = "shopMk"; el.innerHTML = "<b>C</b><span>" + sh.name + "</span>"; sh.mk = new maplibregl.Marker({ element: el }).setLngLat([sh.lng, sh.lat]).addTo(radar);
     el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: sh.lat, lng: sh.lng, name: sh.name }); setTimeout(closeBig, 350); }); });
+  if (INV.lv >= 2){ const el = document.createElement("div"); el.className = "shopMk homeMk"; el.innerHTML = "<b>⌂</b><span>Casa · " + HOME.civ + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([HOME.lng, HOME.lat]).addTo(radar);
+    el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: HOME.lat, lng: HOME.lng, name: "Casa" }); setTimeout(closeBig, 350); }); }
   // distributori sulla mappa grande (tocco = navigatore fin lì)
   pumpList().forEach(P => { const el = document.createElement("div"); el.className = "shopMk pumpMk"; el.innerHTML = "<b>⛽</b><span>" + esc2(P.nome) + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([P.lng, P.lat]).addTo(radar);
     el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: P.lat, lng: P.lng, name: P.nome }); setTimeout(closeBig, 350); }); });
@@ -1977,7 +2095,7 @@ const FLEET_NPC = [
 ];
 // darsena: solo Cofani MT 530 con Yamaha F40, di colori diversi
 const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#2a6a46", "#f2efe6"], ["#141516", "#d23a2a"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
-  ({ noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: h, colorStripe: s, colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }));
+  ({ noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: h, colorStripe: s, colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Selva Marine", engModel: "Amberjack 25 E.F.I.", hp: 25, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }));
 /* Guida: velocità massima con la formula di Crouch per le carene plananti, V = C · √(CV / peso):
    C calibrato perché il Tullio Abbate Ritmo Mare con 60 CV faccia 70 km/h (C = 221 con 610 kg); i cofani e la patana hanno carene
    meno plananti (C più basso). Pesi in ordine di marcia con motore e pilota, valori stimati: si cambiano qui. */
@@ -1986,7 +2104,8 @@ const DRIVE = {
   "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6, snd: { t: 2, cyl: 3, idle: 800, max: 6000, rough: .85, dark: .25 } }, // Mercury 90 2 tempi
   "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5, snd: { t: 4, cyl: 6, idle: 650, max: 6000, rough: .45, dark: .9 } },          // entrobordo diesel
   "Patana Studioplast|40": { kg: 650, C: 140, hp: 40, trim: 5, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } },      // Yamaha F40 4 tempi
-  "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } }
+  "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } },
+  "Cofano MT 530|25": { kg: 672, C: 159, hp: 25, trim: 6, snd: { t: 4, cyl: 2, idle: 750, max: 6000, rough: .25, dark: .5 } }          // Selva Amberjack 25 (darsena)
 };
 const driveOf = b => b.drive || DRIVE[b.name + "|" + (b.hp || "")] || { kg: 700, C: 170, hp: +b.hp || 40, trim: 6 };
 const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck, helm, eng, vmax, ... }
@@ -2024,7 +2143,7 @@ function boatModel(b){
   if (typeof mbModel !== "function") return null;
   const keep = (typeof MB !== "undefined") ? MB.env : null;
   try{ if (typeof MB !== "undefined") MB.env = null;
-    const gen = b.engBrand === "Selva Marine" && !/cofano mt|patana|ritmo|vizianello|taxi/i.test((b.model || "") + " " + (b.name || ""));
+    const gen = b.engBrand === "Selva Marine" && !/ritmo|vizianello|taxi/i.test((b.model || "") + " " + (b.name || ""));
     const bb = gen ? Object.assign({}, b, { engBrand: "Yamaha", engModel: "", hp: Math.max(30, Math.min(90, +b.hp || 40)) }) : b;
     const m = mbModel(THREE, Object.assign({ id: "gtv" + Math.random(), bb: 1 }, bb)); if (gen) selvaCowl(m);
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
@@ -2146,7 +2265,7 @@ function moorBoats_(){
       const eng = m.getObjectByName("engPiv"); if (eng && tpl.userData.eng && tpl.userData.eng.userData.grip) eng.userData.grip = tpl.userData.eng.userData.grip.clone();
       const dv = Object.assign({}, tpl.userData.drive || { kg: 700, C: 159, hp: 40, trim: 6 });
       boats.push({ g, m, lat: c.lat, lng: c.lng, h, ph: rnd() * 6, L, Bw, name: "Cofano MT 530", pier: ax, deck: (tpl.userData.hy || .5) * BOAT_K,
-        helm: tpl.userData.helm, eng, home: { lat: c.lat, lng: c.lng, h }, spec: FLEET[v], dv, vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,
+        helm: tpl.userData.helm, eng, home: { lat: c.lat, lng: c.lng, h }, spec: FLEET[v], spec0: FLEET[v], dv, dv0: Object.assign({}, dv), vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,
         v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, lodV: v, full: false });
     } });
   // pali d'ormeggio (un solo disegno)
@@ -2231,7 +2350,7 @@ function boardToggle(){ S.cruise = null;
     if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
     hint(inWater(S) ? "Ti sei tuffato dalla barca" : "Sei sceso dalla barca"); boardShown = ""; boardTick(); saveGame(); return; }
   if (!boardNear) return;
-  S.boat = boardNear; S.myBoat = boats.indexOf(boardNear); S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
+  S.boat = boardNear; S.myBoat = boats.indexOf(boardNear); S.myKey = boatKey(boardNear); if (boardNear.noEng) hint("Questa barca non ha motore: montane uno dal magazzino (mappa grande → MAGAZZINO)", 4000); S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
   seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow(); radioBoard(true);
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
@@ -2368,7 +2487,7 @@ function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent =
 function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Math.min(TRIM_MAX, B.trim + d)); if (t === B.trim) return; B.trim = t; trimShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
 function boatDrive(B, dt, ix, iy){
   if (B.sink){ ix = 0; iy = 0; }
-  fuelTick(B, dt); if (B.fuel <= 0) iy = 0;   // a secco il motore non tira
+  fuelTick(B, dt); if (B.fuel <= 0 || B.noEng) iy = 0;   // a secco (o senza motore) non tira
   const D = B.dv, vmax = B.vmax, opt = D.trim;
   // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
   const tf = B.trim <= opt ? .9 + .1 * B.trim / opt : 1 - .035 * (B.trim - opt);
@@ -2585,17 +2704,24 @@ let NOSAVE = false;
 function saveGame(){
   if (!S.moored || NOSAVE) return;
   const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat ? boats.indexOf(S.boat) : -1,
-    v: 2, boats: boats.map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank, eng: B.engBuy || null })), my: S.myBoat ?? -1, wp: S.wp || null };
+    v: 3, boats: boats.filter(B => !B.hullId).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
   store.set("ln_gtv_save", sv);
+  // le barche comprate: posizione, benzina e tanica nel magazzino
+  boats.forEach(B => { if (!B.hullId || B.sink) return; const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = { lat: B.lat, lng: B.lng, h: B.h }; H.fuel = B.fuel; H.tank = B.tank; } }); invSave();
   const el = $("#saved"); el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1600);
 }
 function loadGame(){
   const sv = store.get("ln_gtv_save", null); if (!sv || !isFinite(sv.lat)) return false;
   ownedRestore();
-  (sv.v === 2 ? sv.boats || [] : []).forEach((b, i) => { const B = boats[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
-    if (b.eng){ const m = MERC.find(x => x.name === b.eng) || SELVA_ENG.find(x => x.name === b.eng); if (m) try{ installEngine(B, m); }catch(e){} }
+  const dars = boats.filter(B => !B.hullId);
+  (sv.v >= 2 ? sv.boats || [] : []).forEach((b, i) => { const B = dars[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
+    // salvataggi vecchi: il motore comprato diventa un motore del magazzino, montato su questa barca
+    if (typeof b.eng === "string" && !INV.engs.some(e => e.on === "d:" + i)){ const m = MERC.find(x => x.name === b.eng) || SELVA_ENG.find(x => x.name === b.eng);
+      if (m){ const E = engItem(Object.assign({ brand: SELVA_ENG.includes(m) ? "Selva Marine" : "Mercury / Mariner" }, m)); E.on = "d:" + i; INV.engs.push(E); invSave(); } }
     if (b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
-  if (sv.my != null) S.myBoat = sv.my;
+  INV.engs.forEach(E => { if (E.on && E.on[0] === "d"){ const B = boatByKey(E.on); if (B) try{ rebuildBoat(B); }catch(e){} else E.on = null; } });
+  if (sv.my != null) S.myBoat = sv.my; if (sv.myKey) S.myKey = sv.myKey;
+  if (INV.lv >= 2){ homeStart(); return true; }
   S.lat = sv.lat; S.lng = sv.lng; S.fl = sv.fl || 0; S.cl = null; S.hdg = S.yaw = sv.hdg || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   if (sv.boat >= 0 && boats[sv.boat]){ boardNear = boats[sv.boat]; boardToggle(); }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null;
@@ -2606,7 +2732,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
