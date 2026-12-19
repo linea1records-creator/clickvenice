@@ -2510,7 +2510,7 @@ function addManLayer(){
 /* amici che condividono la posizione: omino 3D (o puntino da lontano) e il loro clickname */
 let FR_LOC = [], FR_MK = [], frPush = 0, FR_GAME = [];
 // amici che giocano: si aggiornano spesso, così il loro personaggio si muove quasi dal vivo
-async function loadFriendsGame(){
+async function loadFriendsGame(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (typeof PROFILE === "undefined" || !PROFILE || document.hidden || appMode !== "nautica") return;
   let r; try{ r = await rpc("game_friends", {}); }catch(e){ return; } const L = Array.isArray(r) ? r : [];
   const k = JSON.stringify(L.map(g => [g.nome, g.lat.toFixed(6), g.lng.toFixed(6), Math.round(g.hdg || 0), g.barca]));
@@ -2531,13 +2531,13 @@ function drawFriends(){
     el.querySelector(".meTag").onclick = ev => { ev.stopPropagation(); if (HIDEMODE) return hideAsk("frman", "n=" + f.nome, "@" + f.nome); friendMenu(f.nome); };
     return new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, meOff || -12] }).setLngLat([f.lng, f.lat]).addTo(map); });
 }
-async function loadFriendsLoc(){
+async function loadFriendsLoc(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (typeof PROFILE === "undefined" || !PROFILE || document.hidden) return;
   try{ const r = await rpc("loc_friends", {}); FR_LOC = Array.isArray(r) ? r : []; }catch(e){ return; }
   drawFriends();
 }
 // la mia barca costruita va sul profilo, così gli amici la vedono uguale (si manda solo quando cambia)
-async function bbPublish(){
+async function bbPublish(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (typeof PROFILE === "undefined" || !PROFILE) return;
   let o = null; try{ const b = activeBoat(); if (!store.get("ln_boat_std", false) && b && b.bb){ const a = bbAv(b); o = { boatm: a.boatm || null, bc: a.bc, cv: a.cv || 0, noMotor: !!a.noMotor }; } }catch(e){}
   const k = PROFILE.clickname + ":" + JSON.stringify(o); if (k === store.get("ln_bb_pub", "")) return;
@@ -2601,7 +2601,7 @@ function kissFly(from, to, done, emo){
 }
 // all'apertura: riepilogo di cosa è arrivato mentre l'app era chiusa; poi i nuovi arrivano in tempo reale
 let KISS_LAST = null;
-async function kissPoll(){
+async function kissPoll(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (typeof PROFILE === "undefined" || !PROFILE || document.hidden) return;
   if (KISS_LAST === null){
     const seen = store.get("ln_kiss_seen", null);
@@ -8151,7 +8151,7 @@ function bannerText(b, t){
   const fine = e => { if (e.touches.length === 0 && document.body.classList.contains("zen")){ clearTimeout(t); t = setTimeout(() => document.body.classList.remove("zen"), 150); } };
   el.addEventListener("touchend", fine, { passive: true }); el.addEventListener("touchcancel", fine, { passive: true }); })();
 // banner degli avvisi appena sopra il cruscotto in basso a sinistra
-function strikePos(){ const b = $("#strikeBar"), m = $("#miniW"); if (!b) return; const on = m && m.offsetParent, h = on ? m.offsetHeight : 0; b.style.setProperty("--mwh", h + "px"); b.style.width = on ? m.offsetWidth + "px" : "170px"; }
+function strikePos(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */ const b = $("#strikeBar"), m = $("#miniW"); if (!b) return; const on = m && m.offsetParent, h = on ? m.offsetHeight : 0; b.style.setProperty("--mwh", h + "px"); b.style.width = on ? m.offsetWidth + "px" : "170px"; }
 try{ new ResizeObserver(strikePos).observe($("#miniW")); }catch(e){} setInterval(strikePos, 3000);
 function openStrikes(){
   const L = strikesSoon(45);
@@ -8413,7 +8413,7 @@ function actvStop(){ clearInterval(actvFetchT); clearInterval(actvAnimT); clearI
 /* posizioni VERE dei battelli ACTV: GPS di bordo dal feed ufficiale GTFS-Realtime (tpl.actv.it), ogni 10 secondi.
    Ogni battello dell'orario prende la posizione GPS del battello vero della stessa linea più vicino; Alilaguna resta stimato. */
 let ACTV_LIVE = null, actvLiveT = null;
-async function actvLive(){
+async function actvLive(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/actv-live", {}, 12000), j = await r.json();
     if (j && Array.isArray(j.battelli)){ ACTV_LIVE = { t: Date.now(), at: j.at * 1000, L: j.battelli.map(a => ({ lat: a[0], lng: a[1], br: a[2], kmh: a[3], linea: String(a[4] || ""), col: a[5], id: a[6], age: a[7], stop: a[8] })) }; actvPaint(); } }catch(e){}
 }
@@ -8528,7 +8528,7 @@ function renderTaxiWait(){
     <button class="btn small ghost" id="txStop" style="width:100%;color:#111;background:#eee;border:0">Annulla la richiesta</button>`;
   $("#txStop").onclick = async () => { try{ await rpc("taxi_cancel", {}); }catch(e){} txRide = null; store.set("ln_taxi_ride", null); txPollStop(); renderTaxi(); };
 }
-async function txPoll(){
+async function txPoll(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (!txRide){ txPollStop(); return; }
   try{ const j = await rpc("taxi_mine", {});
     if (!j){ if (txRide.stato === "open" && Date.now() - txRide.t > 16 * 60000) txRide.stato = "scaduta"; }
@@ -9925,7 +9925,7 @@ function rtSend(name, event, payload){
 const myRtName = () => PROFILE && PROFILE.clickname ? "u-" + norm(PROFILE.clickname).replace(/ /g, "_") : null;
 const rtNameOf = nome => "u-" + norm(nome).replace(/ /g, "_");
 let MY_RT = null;
-function rtMine(){
+function rtMine(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   const n = myRtName(); if (!n || MY_RT === n) return; if (MY_RT) rtLeave(MY_RT); MY_RT = n;
   rtJoin(n, async (d, ev) => { if (ev === "no" && d && d.from){ toast(`@${d.from} non può giocare adesso`); return; }
     if (ev !== "inv" || !d || !d.code || !d.from) return;
@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=12").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=13").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16754,7 +16754,7 @@ function salTryBuild(){
   // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
   try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
   // caserme, commissariati e basi militari nelle tessere arrivate (al massimo ogni 5 s)
-  if (!SAL.discAt || Date.now() - SAL.discAt > 5000){ SAL.discAt = Date.now(); try{ salDiscover(src, SAL_O); }catch(e){}
+  if (!SAL.discAt || Date.now() - SAL.discAt > (CV_GTV ? 30000 : 5000)){   // in GTVenice la ricerca di caserme e basi è rara: costava ~0,5 s SAL.discAt = Date.now(); try{ salDiscover(src, SAL_O); }catch(e){}
     const b2 = map.getBounds(); salAll().forEach(z => { if (!SAL.site[z.id] && !todo.includes(z) && !(b2.getEast() < z.box[0] || b2.getWest() > z.box[2] || b2.getNorth() < z.box[1] || b2.getSouth() > z.box[3])) todo.push(z); }); }
   for (let i = todo.length - 1; i >= 0; i--) if (SAL.site[todo[i].id]) todo.splice(i, 1);
   if (!todo.length) return;
