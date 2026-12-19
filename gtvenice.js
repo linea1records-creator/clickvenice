@@ -1840,17 +1840,22 @@ function misPlace(o, lat, lng, h, y){ const k = gmM(S.lat), e = (lng - S.lng) * 
 function misSetup(){
   // all'uscita del bar: punto calpestabile più vicino, poi la barchetta nel rio più vicino e il percorso della patana fino al Tronchetto
   unstick(); const exit = { lat: S.lat, lng: S.lng };
-  const spot = misNearWater(exit); if (!spot){ misFail("Non trovo il rio vicino al bar"); return; }
+  // la patana parte dal rio davanti al Tortuga col Cofano a traino; la barchetta da rubare è ormeggiata poco più in là
+  const front = misNearWater(exit); if (!front){ misFail("Non trovo il rio vicino al bar"); return; }
+  const fk = gmM(front.lat), far = q => Math.hypot((q.lat - front.lat) * fk.y, (q.lng - front.lng) * fk.x) >= 22;
+  let spot = null; for (let r = 3; r <= 160 && !spot; r += 2) for (let a = 0; a < 360; a += Math.max(8, 120 / r)){ const q = gmOff(exit, a, r); if (far(q) && waterOk(q) && [0, 90, 180, 270].every(b => waterOk(gmOff(q, b, 2.2)))){ spot = q; break; } }
+  if (!spot) spot = gmOff(front, 0, 22);
   const SP = misSpecs(), pier = misNearLand(spot) || exit, k = gmM(spot.lat);
   const toShore = (Math.atan2((pier.lng - spot.lng) * k.x, (pier.lat - spot.lat) * k.y) * 180 / Math.PI + 360) % 360;
   MIS.bar = addBoat(SP.bar, spot, (toShore + 90) % 360, pier, { mis: true, noSave: true });
   if (!MIS.bar){ misFail("Barchetta non pronta"); return; }
   MIS.bar.fuel = 12; MIS.bar.tank = 12;
-  let R = null; try{ R = computeRoute(spot, MIS_TRONCHETTO); }catch(e){}
+  let R = null; try{ R = computeRoute(front, MIS_TRONCHETTO); }catch(e){}
   MIS.path = misPath(R); if (!MIS.path || MIS.path.len < 200){ misFail("Percorso per il Tronchetto non trovato"); return; }
-  MIS.s = Math.min(70, MIS.path.len * .05); MIS.v = 2;
+  MIS.v = 0;
   const mk = spec => { const m = boatModel(spec); const g = new THREE.Group(); if (m){ m.scale.setScalar(BOAT_K); g.add(m); } scene.add(g); return { g, m, L: m ? m.userData.len * BOAT_K : 5 }; };
   MIS.pat = mk(SP.pat); MIS.cof = mk(SP.cof); MIS.cofSpec = SP.cof;
+  MIS.s = MIS.pat.L / 2 + MIS_ROPE + MIS.cof.L + .5;   // il Cofano parte proprio davanti al Tortuga, la patana poco avanti
   MIS.rope = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1, 6), new THREE.MeshLambertMaterial({ color: 0xf2c21b })); scene.add(MIS.rope);
   MIS.beam = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .35, depthWrite: false })); scene.add(MIS.beam);
   MIS.sign = misSign(); MIS.signAt = gmOff(exit, (toShore + 180) % 360, 1.2); scene.add(MIS.sign);
@@ -1889,7 +1894,7 @@ function misTick(dt, now){
     if (now - MIS.t0 < 1500) return; misSetup(); return;
   }
   // patana: piano all'inizio, poi a tutta; segue la rete dei canali fino al Tronchetto
-  if (!MIS.cut){ const tgt = now - MIS.tStart < 12000 ? 3.2 : MIS_V; MIS.v += (tgt - MIS.v) * Math.min(1, dt * .6); MIS.s += MIS.v * dt;
+  if (!MIS.cut){ const el = now - MIS.tStart, tgt = el < 4000 ? 0 : el < 15000 ? 3.2 : MIS_V; MIS.v += (tgt - MIS.v) * Math.min(1, dt * .6); MIS.s += MIS.v * dt;
     if (MIS.s >= MIS.path.len - 8){ misFail("la patana è arrivata al Tronchetto"); return; } }
   else { MIS.s += MIS.v * dt; MIS.v = Math.max(0, MIS.v - dt * 1.2); }
   const P = misAt(MIS.path, MIS.s), Lp = MIS.pat.L, Lc = MIS.cof.L;
@@ -3203,6 +3208,8 @@ function setDest(p){
 }
 // percorso: a piedi sulla rete delle calli e dei ponti di Naviga, in barca sulla rete dei canali; se non c'è, linea d'aria
 async function routeTo(){
+  // niente calcolo del percorso: la destinazione si vede solo sul radar, sulla mappa grande e con la colonna nel mondo
+  S.route = null; if (ROUTE.mesh) ROUTE.mesh.visible = false; return;
   if (!S.wp || S.wp.taxi) return; const my = (GS.rq = (GS.rq || 0) + 1), from = { lat: S.lat, lng: S.lng }, to = { lat: S.wp.lat, lng: S.wp.lng };
   GS.rt = performance.now(); GS.mode = S.boat ? "barca" : "piedi";
   let R = null;
