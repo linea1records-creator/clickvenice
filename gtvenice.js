@@ -3,6 +3,7 @@
 // Personaggio: gtvenice/avatar.glb (three.js dentro la mappa MapLibre come livello personalizzato).
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
+import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -35,6 +36,7 @@ const UI_CSS = `
   #logo{font:italic 900 26px/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:1.5px #000;paint-order:stroke fill}
   #logo b{color:var(--acc)}
   #sp{margin-left:auto;font:italic 800 15px/1 system-ui;text-align:right}
+  #perf{top:calc(66px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:70vw}
   #sp small{display:block;font-size:11px;opacity:.85;margin-top:3px;font-style:normal;font-weight:600;letter-spacing:.08em}
   #btns{right:calc(16px + var(--safe-r));bottom:calc(22px + var(--safe-b));display:grid;grid-template-columns:auto auto;gap:14px;align-items:end}
   .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
@@ -46,7 +48,7 @@ const UI_CSS = `
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
     display:none;pointer-events:none}
   #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
-  #hint{left:50%;top:calc(74px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
+  #hint{left:50%;top:calc(104px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
   #load{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 90% at 50% 20%,#4A1410,#050706 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
   #load h1{margin:0;font:italic 900 54px/1 Impact,"Arial Black",system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #load h1 b{color:var(--acc)}
@@ -97,6 +99,7 @@ const UI_HTML = `
 </div>
 
 <div id="hint" class="hud out"></div>
+<div id="perf" class="hud out"></div>
 <div id="radar"><canvas id="rcv"></canvas><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
   <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <p class="out">Tocca la mappa per segnare la destinazione</p>
@@ -219,6 +222,12 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = .03; blob.scale.setScalar(MAN_K); scene.add(blob);
 let model = null, rig = null, renderer = null;
+// misure di un secondo: mappa intera, personaggio e barche, 3D di Naviga, calcoli del gioco, lavori lunghi dell'app
+const PERF = { map: 0, me: 0, d3: 0, js: 0, long: 0 };
+try{ const o = map._render.bind(map); map._render = t => { const a = performance.now(); const r = o(t); PERF.map += performance.now() - a; return r; }; }catch(e){}
+try{ new PerformanceObserver(l => l.getEntries().forEach(e => PERF.long += e.duration)).observe({ entryTypes: ["longtask"] }); }catch(e){}
+function perfWrap3d(){ try{ const L = map.getLayer("sal3d"), im = L && (L.implementation || L); if (!im || im._gtvW || !im.render) return; const o = im.render.bind(im);
+  im.render = (gl, m) => { const a = performance.now(); o(gl, m); PERF.d3 += performance.now() - a; }; im._gtvW = true; }catch(e){} }
 const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 60, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xc13cff, transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide }));
 beam.geometry.translate(0, 30, 0); beam.visible = false; beam.frustumCulled = false; scene.add(beam);
 
@@ -231,7 +240,7 @@ const layer = {
     const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();   // origine = il personaggio
     const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
     cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    renderer.resetState(); renderer.render(scene, cam);
+    const t0 = performance.now(); renderer.resetState(); renderer.render(scene, cam); PERF.me += performance.now() - t0;
   }
 };
 const cam = new THREE.Camera();
@@ -409,7 +418,8 @@ function camSet(o, now){
   const tr = map.transform;
   try{
     tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
-    map._update();
+    // ricalcolare quali tessere servono costa: si fa al massimo ogni 150 ms, negli altri fotogrammi si ridisegna e basta
+    if (now - (camSet.u || 0) > 150){ camSet.u = now; map._update(); } else map.triggerRepaint();
   }catch(e){ map.jumpTo(o); return; }
   if (now - camEvT > 1500){
     const moved = !camEvAt || Math.abs(camEvAt[0] - o.center[0]) + Math.abs(camEvAt[1] - o.center[1]) > 4e-5;
@@ -422,6 +432,9 @@ const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
 let last = performance.now(), saveT = 0, bumpT = 0;
 function frame(now){
   requestAnimationFrame(frame);
+  const jsT0 = performance.now(); try{ step(now); }finally{ PERF.js += performance.now() - jsT0; }
+}
+function step(now){
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (!model || !rig) return;
   // ingresso: levetta o tasti, relativo alla visuale
@@ -478,7 +491,9 @@ function frame(now){
   const kmh = Math.round(S.v * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
   // fotogrammi al secondo (per misurare la fluidità)
-  S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))); $("#fps").textContent = fps + " fps"; S.fpsN = 0; S.fpsT = now;
+  S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
+    $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms`;
+    for (const k in PERF) PERF[k] = 0; S.fpsN = 0; S.fpsT = now; perfWrap3d();
     if (playing && now - (S.resT || 0) > 2500){ S.resT = now; autoRes(fps); } }
 }
 requestAnimationFrame(frame);
@@ -577,11 +592,11 @@ if (EMB) setInterval(cull3d, 700);
 
 /* ---------- la darsena della Misericordia con le barche 3D di meBarca ---------- */
 const FLEET = [
-  { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
-  { name: "Tullio Abbate Ritmo Mare", bbBrand: "Tullio Abbate", model: "Ritmo Mare", colorHull: "#1d3f8a", colorStripe: "#ffffff", engType: "Fuoribordo", engBrand: "Mercury", engModel: "90 2 tempi", hp: 90, parts: {} },
-  { name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} },
-  { name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
-  { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
+  { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
+  { noAvatar: true, name: "Tullio Abbate Ritmo Mare", bbBrand: "Tullio Abbate", model: "Ritmo Mare", colorHull: "#1d3f8a", colorStripe: "#ffffff", engType: "Fuoribordo", engBrand: "Mercury", engModel: "90 2 tempi", hp: 90, parts: {} },
+  { noAvatar: true, name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} },
+  { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
+  { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
 const boats = [];   // { g, lat, lng, h, ph }
 function boatModel(b){
@@ -592,10 +607,34 @@ function boatModel(b){
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
     m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
       if (x.metalness > .5){ x.metalness = .5; x.roughness = Math.max(x.roughness, .3); } x.needsUpdate = true; }); });
-    const box = new THREE.Box3().setFromObject(m); m.userData.len = box.max.x - box.min.x; m.userData.beam = box.max.z - box.min.z;
-    return m;
+    const box = new THREE.Box3().setFromObject(m), out = bake(m); out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z;
+    return out;
   }catch(e){ console.warn("barca", b.name, e); return null; }
   finally{ if (typeof MB !== "undefined") MB.env = keep; }
+}
+// una barca ferma è fatta di centinaia di pezzi: si fondono in un pezzo per materiale (da centinaia di disegni a pochi per fotogramma)
+function bake(root){
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), byMat = new Map(), keep = [];
+  root.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || o.isSkinnedMesh || o.isInstancedMesh){ if (o.isSprite || o.isPoints || o.isLine) keep.push(o); return; }
+    let geo = o.geometry.clone(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (geo.index) geo = geo.toNonIndexed();
+    ["uv1", "uv2", "color", "tangent"].forEach(a => { if (a !== "color" || !o.material.vertexColors) geo.deleteAttribute(a); });
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const key = o.material.uuid; if (!byMat.has(key)) byMat.set(key, { mat: o.material, geos: [] }); byMat.get(key).geos.push(geo);
+  });
+  const G = new THREE.Group();
+  byMat.forEach(({ mat, geos }) => {
+    const names = Object.keys(geos[0].attributes), same = geos.filter(x => Object.keys(x.attributes).length === names.length && names.every(n => x.attributes[n]));
+    const rest = geos.filter(x => !same.includes(x));
+    const merged = same.length ? mergeGeometries(same, false) : null;
+    if (merged) G.add(new THREE.Mesh(merged, mat)); else same.forEach(x => G.add(new THREE.Mesh(x, mat)));
+    rest.forEach(x => G.add(new THREE.Mesh(x, mat)));
+  });
+  keep.forEach(o => { const c = o.clone(); c.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); G.add(c); });
+  G.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
+  return G;
 }
 // trova la riva vicino al personaggio e ormeggia le barche in fila nell'acqua, parallele alla fondamenta
 function moorBoats(){
@@ -606,17 +645,17 @@ function moorBoats(){
   S.hdg = S.yaw = best.a;   // si parte guardando l'acqua e le barche
   const out = best.a, along = (best.a + 90) % 360;
   const models = FLEET.map(boatModel).filter(Boolean); if (!models.length) return true;
-  const gap = 1.2 * MAN_K, w = Math.max(...models.map(m => m.userData.beam)) * MAN_K;
-  const total = models.reduce((s, m) => s + m.userData.len * MAN_K + gap, 0);
+  // come in darsena: una a fianco all'altra, perpendicolari alla fondamenta, prua verso la riva
+  const gap = .7 * MAN_K, total = models.reduce((s, m) => s + m.userData.beam * MAN_K + gap, 0) - gap;
   let x = -total / 2;
   models.forEach((m, i) => {
-    const L = m.userData.len * MAN_K; x += L / 2;
-    let c = gmOff(gmOff(S, out, best.r + w / 2 + .6), along, x);
+    const L = m.userData.len * MAN_K, Bw = m.userData.beam * MAN_K; x += Bw / 2;
+    let c = gmOff(gmOff(S, out, best.r + L / 2 + .8), along, x);
     // se la barca toccherebbe terra, la si allontana dalla riva
-    for (let t = 0; t < 12; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, along, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); }
+    for (let t = 0; t < 15; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, out, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); }
     const g = new THREE.Group(); m.scale.setScalar(MAN_K); g.add(m); scene.add(g);
-    boats.push({ g, lat: c.lat, lng: c.lng, h: i % 2 ? (along + 180) % 360 : along, ph: i * 1.7 });
-    x += L / 2 + gap;
+    boats.push({ g, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7 });
+    x += Bw / 2 + gap;
   });
   return true;
 }
