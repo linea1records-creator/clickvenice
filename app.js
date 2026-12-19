@@ -3551,7 +3551,7 @@ function targetHeading(){
 // un solo motore per freccia e mappa: aggiornato a ogni fotogramma, così la rotazione è fluida
 function frame(){
   requestAnimationFrame(frame);
-  if (!map) return;
+  if (!map || CV_GTV) return;   // in GTVenice la telecamera e il personaggio li muove gtvenice.js: Naviga non lavora a ogni fotogramma
   if (GM){ try{ gmTick(); }catch(e){}   // modalità gioco: comanda lei la telecamera, ma il tuo omino vero (GPS) resta sulla mappa
     try{ dispTick(); if (manPend && Date.now() - manPend.t >= 400){ manShown = manPend.P; manHShown = manPend.h; manPend = null; } const D = manShown || disp; if (D && meMarker) meMarker.setLngLat([D.lng, D.lat]);
       frame.n = (frame.n || 0) + 1; if (frame.n % 12 === 0) drawMan(); }catch(e){}
@@ -9783,7 +9783,7 @@ function wxTipo(){
   return [null, 0];
 }
 function wxApply(){
-  const host = $("#map"); if (!host) return;
+  const host = $("#map"); if (!host || CV_GTV) return;   // niente pioggia disegnata sopra il gioco
   let fx = $("#wxFx"); if (!fx){ fx = document.createElement("div"); fx.id = "wxFx"; fx.innerHTML = `<canvas></canvas><div class="fog"></div><div class="fog fog2"></div>`; host.appendChild(fx); WX.cv = fx.querySelector("canvas"); }
   const [tipo, int] = wxTipo(); WX.tipo = tipo === "sereno" ? null : tipo; WX.int = int;
   fx.className = WX.tipo === "nebbia" ? "nebbia" : "";
@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=7").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=8").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 

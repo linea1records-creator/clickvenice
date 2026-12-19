@@ -11,7 +11,7 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.43412, lng: 12.33805, hdg: 92 };   // Piazza San Marco, lato Procuratie Nuove, girato verso la Basilica
 const JUMP = 4.6, GRAV = 11, SPD = 1.25;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
-const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
+const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 76 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
@@ -134,6 +134,7 @@ const UI_HTML = `
   html.gtv, html.gtv body{background:#050706}
   html.gtv #map{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:1}
   html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(script):not(style){display:none!important}
+  html.gtv #wxFx,
   html.gtv #app > *:not(#v-map), html.gtv #v-map > *:not(#map), html.gtv #map .maplibregl-marker, html.gtv #map .maplibregl-popup{display:none!important}`;
   document.head.appendChild(st);
   const box = document.createElement("div"); box.className = "gtvUI"; box.innerHTML = (EMB ? "" : '<div id="map"></div>') + UI_HTML; document.body.appendChild(box);
@@ -184,19 +185,29 @@ function padding(){ map.setPadding({ top: Math.round(innerHeight * .3), bottom: 
 padding(); addEventListener("resize", padding);
 
 /* ---------- fluidità: risoluzione da gioco e mappa di Naviga alleggerita ---------- */
-const PR = Math.min(1.5, window.devicePixelRatio || 1);
-try{ map.setPixelRatio(PR); }catch(e){}
+// risoluzione automatica come nei giochi: parte a 1,25x e scende (fino a 0,75x) se i fotogrammi calano, risale se avanzano
+const PR_MAX = Math.min(1.5, window.devicePixelRatio || 1);
+let PR = Math.min(1.25, PR_MAX);
+const setPR = p => { PR = p; try{ map.setPixelRatio(PR); }catch(e){} };
+setPR(PR);
+function autoRes(fps){
+  if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25));
+  else if (fps > 52 && PR < PR_MAX) setPR(Math.min(PR_MAX, PR + .25));
+}
 // in gioco restano solo fondo, acqua, edifici e 3D: via velox, battelli, segnalazioni, rotte, icone e scritte
+// senza copiare lo stile intero (getStyle copiava anche i dati dei livelli e faceva scattare il gioco)
 function lite(){
   if (!EMB) return;
-  const st = map.getStyle(); if (!st || !st.layers) return;
-  st.layers.forEach(l => {
-    if (l.id === "gtv-man" || l.id === "sal3d") return;
-    const off = l.type === "symbol" || l.type === "circle" || l.type === "heatmap" || l.type === "custom" || (l.source && l.source !== "openmaptiles");
-    if (off && (!l.layout || l.layout.visibility !== "none")) try{ map.setLayoutProperty(l.id, "visibility", "none"); }catch(e){}
+  let ids = []; try{ ids = map.getLayersOrder ? map.getLayersOrder() : map.style._order; }catch(e){ return; }
+  ids.forEach(id => {
+    if (id === "gtv-man" || id === "sal3d") return;
+    const l = map.getLayer(id); if (!l) return;
+    const src = l.source || (l.serialize ? (l.serialize() || {}).source : null);
+    const off = l.type === "symbol" || l.type === "circle" || l.type === "heatmap" || l.type === "custom" || (src && src !== "openmaptiles");
+    if (off && map.getLayoutProperty(id, "visibility") !== "none") try{ map.setLayoutProperty(id, "visibility", "none"); }catch(e){}
   });
 }
-if (EMB) setInterval(lite, 2500);
+if (EMB) setInterval(lite, 4000);
 
 /* ---------- personaggio (three.js nella mappa) ---------- */
 const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
@@ -442,7 +453,8 @@ function frame(now){
   const kmh = Math.round(S.v * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
   // fotogrammi al secondo (per misurare la fluidità)
-  S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ $("#fps").textContent = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))) + " fps"; S.fpsN = 0; S.fpsT = now; }
+  S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))); $("#fps").textContent = fps + " fps"; S.fpsN = 0; S.fpsT = now;
+    if (playing && now - (S.resT || 0) > 2500){ S.resT = now; autoRes(fps); } }
 }
 requestAnimationFrame(frame);
 window.GTV = { S, map, walkable, bits };   // per le prove
