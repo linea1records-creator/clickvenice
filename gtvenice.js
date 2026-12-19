@@ -626,6 +626,7 @@ function step(now){
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
   if (S.boat){ boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
   if (S.boat || WAKE.pts.length) wakeTick(dt);
+  if (S.boat || ROO.mesh) rooTick(dt);
   routeTick(now);
   // personaggio: si inclina in curva come in un gioco vero
   if (!S.boat) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
@@ -791,8 +792,8 @@ const FLEET = [
    meno plananti (C più basso). Pesi in ordine di marcia con motore e pilota, valori stimati: si cambiano qui. */
 const DRIVE = {
   "Cofano MT 530|70": { kg: 750, C: 159, hp: 70, trim: 6, snd: { t: 4, cyl: 4, idle: 750, max: 6000, rough: .25, dark: .5 } },        // Yamaha F70 4 tempi
-  "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6, snd: { t: 2, cyl: 3, idle: 800, max: 5500, rough: .85, dark: .25 } }, // Mercury 90 2 tempi
-  "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5, snd: { t: 4, cyl: 6, idle: 650, max: 3800, rough: .45, dark: .9 } },          // entrobordo diesel
+  "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6, snd: { t: 2, cyl: 3, idle: 800, max: 6000, rough: .85, dark: .25 } }, // Mercury 90 2 tempi
+  "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5, snd: { t: 4, cyl: 6, idle: 650, max: 6000, rough: .45, dark: .9 } },          // entrobordo diesel
   "Patana Studioplast|40": { kg: 650, C: 140, hp: 40, trim: 5, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } },      // Yamaha F40 4 tempi
   "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } }
 };
@@ -1011,30 +1012,43 @@ function seatMan(B){
    pulsazione dei cilindri, sibilo di scarico e acqua sullo scafo. Avviamento: motorino 0,9 s, scoppio a ~2200 giri, poi minimo. Elica fuori
    dall'acqua: giri al 112% e limitatore che taglia a scatti. Volume e carattere dal profilo (`snd` in DRIVE) e dai CV. */
 const SND_WORKLET = `
+/* motore a scoppi: ogni scoppio eccita due risonatori (corpo del motore e scarico) con un colpo + soffio, i cilindri hanno forza un po'
+   diversa (il minimo "zoppica" come un motore vero); a parte (canale 2, non smorzato dall'acqua): ticchettio delle valvole, getto
+   dell'acqua di raffreddamento e bolle dello scarico sott'acqua (piccoli "blop" che salgono di tono) */
 class Motore extends AudioWorkletProcessor {
   static get parameterDescriptors(){ return [
-    { name: "fire", defaultValue: 20, minValue: 1, maxValue: 600 }, { name: "amp", defaultValue: 0 }, { name: "rough", defaultValue: .3 },
-    { name: "dark", defaultValue: .5 }, { name: "idle", defaultValue: 1 }, { name: "vent", defaultValue: 0 }, { name: "two", defaultValue: 0 } ]; }
-  constructor(){ super(); this.ph = 0; this.f = 20; this.t = 1; this.a = 0; this.lp = 0; this.lp2 = 0; this.hp = 0; this.bub = 0; this.bubT = 0; this.bn = 0; this.bn2 = 0; this.dc = 0; }
+    { name: "fire", defaultValue: 20, minValue: 1, maxValue: 800 }, { name: "amp", defaultValue: 0 }, { name: "rough", defaultValue: .3 },
+    { name: "dark", defaultValue: .5 }, { name: "idle", defaultValue: 1 }, { name: "vent", defaultValue: 0 }, { name: "two", defaultValue: 0 },
+    { name: "cyl", defaultValue: 4 }, { name: "rn", defaultValue: 0 } ]; }
+  constructor(){ super(); this.ph = 0; this.f = 20; this.ci = 0; this.imb = Array.from({ length: 8 }, () => .8 + Math.random() * .4);
+    this.r1 = [0, 0]; this.r2 = [0, 0]; this.nenv = 0; this.tick = 0; this.tl = 0; this.tl2 = 0; this.tlA = .5; this.hp = 0; this.bubs = []; this.dc = 0; this.mx = 0; }
+  res(st, x, f, tau){ const sr = sampleRate, w = 6.2832 * f / sr, r = Math.exp(-1 / (tau * sr)), y = 2 * r * Math.cos(w) * st[0] - r * r * st[1] + x * Math.sin(w); st[1] = st[0]; st[0] = y; return y; }
   process(_, outs, P){
-    const o = outs[0][0], sr = sampleRate, fire = P.fire[0], amp = P.amp[0], rough = P.rough[0], dark = P.dark[0], idle = P.idle[0], vent = P.vent[0], two = P.two[0];
-    const ft = 48 + 55 * (1 - dark) + fire * (.35 + .3 * two);   // "botta" di ogni scoppio: bassa e piena (non un ronzio)
-    const kn = .25 + .55 * rough + .5 * vent;                     // quanta parte di rumore (2 tempi e fuori giri: più secco)
-    for (let i = 0; i < o.length; i++){
+    const A = outs[0][0], B = outs[0][1] || outs[0][0], sr = sampleRate;
+    const fire = P.fire[0], amp = P.amp[0], rough = P.rough[0], dark = P.dark[0], idle = P.idle[0], vent = P.vent[0], two = P.two[0], cyl = Math.max(1, Math.round(P.cyl[0])), rn = P.rn[0];
+    const f1 = (62 + 45 * (1 - dark)) * (1 + .7 * rn), f2 = (170 + 150 * (1 - dark)) * (1 + .5 * rn) * (1 + .25 * two);
+    for (let i = 0; i < A.length; i++){
+      let x = 0;
       this.ph += this.f / sr;
-      if (this.ph >= 1){ this.ph -= 1;                             // nuovo scoppio: tempi e forza un po' diversi ogni volta (al minimo molto)
-        const jit = .025 + .16 * idle * (1 - .5 * two); this.f = fire * (1 + (Math.random() - .5) * jit);
-        this.a = .55 + Math.random() * (.25 + .55 * idle * (.5 + rough)); if (idle > .6 && Math.random() < .04 * (1 + rough)) this.a *= .25;   // ogni tanto uno scoppio debole
-        this.t = 0; }
-      this.t += 1 / sr;
-      const tau = Math.min(.022, (.45 + .25 * two) / Math.max(this.f, 1)), env = this.a * Math.exp(-this.t / tau);
+      if (this.ph >= 1){ this.ph -= 1; this.ci = (this.ci + 1) % cyl;
+        const jit = .02 + .07 * idle; this.f = fire * (1 + (Math.random() - .5) * jit);
+        const k = this.imb[this.ci] * (1 - .55 * idle + .55 * idle * this.imb[this.ci]) * (.9 + Math.random() * .2);
+        x = k; this.nenv = k * (.7 + .5 * rough + .6 * vent); this.tick = 1; }
+      this.nenv *= Math.exp(-1 / (.006 * sr));
       const nz = Math.random() * 2 - 1;
-      let s = Math.sin(6.2832 * ft * this.t) * env * (1 - .4 * vent) + nz * env * kn;
-      // scarico sott'acqua: gorgoglio e bolle che salgono a caso, forti al minimo, spariscono in planata o con l'elica fuori
-      this.bn += (nz - this.bn) * .02; this.bn2 += (this.bn - this.bn2) * .05;
-      if (--this.bubT <= 0){ this.bubT = sr * (.015 + Math.random() * .05); this.bub = Math.random() < .55 ? Math.random() : 0; }
-      s += this.bn2 * 9 * this.bub * idle * (1 - vent) * (.6 + .4 * dark);
-      this.dc += (s - this.dc) * .002; o[i] = (s - this.dc) * amp;
+      const xin = x + nz * this.nenv * 3;
+      // corpo che "tonfa" e si spegne subito (niente tono continuo), scarico più acuto e soffio dello scoppio
+      let s = this.res(this.r1, xin, f1, .011 + .007 * dark) * .55 * (1 - .5 * vent) + this.res(this.r2, xin, f2, .006) * .4 + nz * this.nenv * (.22 + .3 * vent + .15 * two);
+      // canale 2: dettagli meccanici e acqua (non passano dal filtro che smorza)
+      this.tick *= Math.exp(-1 / (.0012 * sr)); this.hp += (nz - this.hp) * .25;
+      let d = (nz - this.hp) * this.tick * .16 * (1 - .4 * rn);                                     // ticchettio valvole/iniettori
+      this.tl += (nz - this.tl) * .45; this.tl2 += (this.tl - this.tl2) * .12; if (Math.random() < .0004) this.tlA = .35 + Math.random() * .65;
+      d += (this.tl - this.tl2) * .16 * this.tlA * (1 - .6 * rn);                                     // getto dell'acqua di raffreddamento
+      if (Math.random() < (28 * idle + 2) * (1 - vent) / sr && this.bubs.length < 8)                  // bolle dello scarico
+        this.bubs.push({ f: 160 + Math.random() * 380, t: 0, d: .012 + Math.random() * .03, a: .25 + Math.random() * .5, p: 0 });
+      for (let j = this.bubs.length - 1; j >= 0; j--){ const b = this.bubs[j]; b.t += 1 / sr; if (b.t > b.d * 5){ this.bubs.splice(j, 1); continue; }
+        b.p += 6.2832 * b.f * (1 + 1.2 * b.t / b.d) / sr; d += Math.sin(b.p) * b.a * Math.exp(-b.t / b.d) * .22 * (.5 + .5 * idle); }
+      this.dc += (s - this.dc) * .003; s -= this.dc; A[i] = s * amp * .07; B[i] = d * amp * .07;
     }
     return true;
   }
@@ -1054,15 +1068,17 @@ const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null,
     const ctx = this.ensure(); if (!ctx) return; if (ctx.state === "suspended") ctx.resume(); this.stop(true);
     const okW = await this.wk; if (S.boat !== B) return;
     const P = (B.dv && B.dv.snd) || { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .5 }, hp = (B.dv && B.dv.hp) || 40;
-    const n = { P, vol: (.55 + .35 * Math.log10(hp / 30 + 1)) * .6 }, t = ctx.currentTime;
+    const n = { P, vol: (.55 + .35 * Math.log10(hp / 30 + 1)) * .16 }, t = ctx.currentTime;
     // voce del motore: scoppi → passa-basso (smorzato dall'acqua, si apre coi giri) → corpo dello scarico (~120 Hz) → taglio dei bassissimi
     n.lp = ctx.createBiquadFilter(); n.lp.type = "lowpass"; n.lp.Q.value = .7;
     n.body = ctx.createBiquadFilter(); n.body.type = "peaking"; n.body.frequency.value = 95 + 60 * (1 - P.dark); n.body.Q.value = 1.1; n.body.gain.value = 7;
     n.hp = ctx.createBiquadFilter(); n.hp.type = "highpass"; n.hp.frequency.value = 32;
     n.eng = ctx.createGain(); n.eng.gain.value = 1;
     n.lp.connect(n.body); n.body.connect(n.hp); n.hp.connect(n.eng); n.eng.connect(this.master);
-    if (okW){ n.w = new AudioWorkletNode(ctx, "motore", { numberOfOutputs: 1, outputChannelCount: [1] }); n.w.connect(n.lp);
-      n.w.parameters.get("rough").value = P.rough; n.w.parameters.get("dark").value = P.dark; n.w.parameters.get("two").value = P.t === 2 ? 1 : 0; }
+    if (okW){ n.w = new AudioWorkletNode(ctx, "motore", { numberOfOutputs: 1, outputChannelCount: [2] });
+      const sp = ctx.createChannelSplitter(2); n.w.connect(sp); sp.connect(n.lp, 0);
+      n.dry = ctx.createBiquadFilter(); n.dry.type = "lowpass"; n.dry.frequency.value = 5200; n.dryG = ctx.createGain(); n.dryG.gain.value = 1; sp.connect(n.dry, 1); n.dry.connect(n.dryG); n.dryG.connect(this.master);
+      const W = n.w.parameters; W.get("rough").value = P.rough; W.get("dark").value = P.dark; W.get("two").value = P.t === 2 ? 1 : 0; W.get("cyl").value = P.cyl; }
     else { // senza worklet: onda a impulsi morbida, niente distorsione
       n.o = ctx.createOscillator(); const re = new Float32Array(24), im = new Float32Array(24); for (let k = 1; k < 24; k++) im[k] = Math.pow(.72, k);
       n.o.setPeriodicWave(ctx.createPeriodicWave(re, im)); n.og = ctx.createGain(); n.og.gain.value = 0; n.o.connect(n.og); n.og.connect(n.lp); n.o.start(); }
@@ -1077,7 +1093,7 @@ const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null,
     this.n = n; this.B = B; this.rpm = 0; this.t0 = t; this.state = "crank";
   },
   stop(now){ const n = this.n; if (!n) return; this.n = null; this.state = "off"; const ctx = this.ctx, t = ctx.currentTime, d = now ? .05 : 1.1;
-    [n.eng, n.wg, n.stg].forEach(a => { try{ a.gain.cancelScheduledValues(t); a.gain.setTargetAtTime(0, t, d / 4); }catch(e){} });
+    [n.eng, n.wg, n.stg, n.dryG].filter(Boolean).forEach(a => { try{ a.gain.cancelScheduledValues(t); a.gain.setTargetAtTime(0, t, d / 4); }catch(e){} });
     if (n.w && !now){ const fp = n.w.parameters.get("fire"); fp.setTargetAtTime(4, t, .35); }   // spegnendo gli ultimi scoppi rallentano
     setTimeout(() => { [n.o, n.st, n.stl, n.ws].forEach(o => { try{ o && o.stop(); }catch(e){} }); [n.w, n.o, n.og, n.st, n.stl, n.ws, n.eng].forEach(o => { try{ o && o.disconnect(); }catch(e){} }); }, d * 1000 + 400); },
   tick(dt, B){
@@ -1096,10 +1112,10 @@ const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null,
     let gate = 1; if (vent > 0 && rpm > P.max * 1.05) gate = (Math.floor(t * 14) % 2) ? .3 : 1;
     const amp = n.vol * gate * (crank ? .35 : (.55 + .6 * rn)) * (this.state === "catch" ? 1.25 : 1);
     if (n.w){ const W = n.w.parameters; W.get("fire").setTargetAtTime(fire, t, .02); W.get("amp").setTargetAtTime(amp, t, .03);
-      W.get("idle").setTargetAtTime(Math.max(0, 1 - rn * 2.2), t, .1); W.get("vent").setTargetAtTime(vent, t, .05); }
+      W.get("idle").setTargetAtTime(Math.max(0, 1 - rn * 2.2), t, .1); W.get("vent").setTargetAtTime(vent, t, .05); W.get("rn").setTargetAtTime(Math.min(1, rn), t, .05); }
     else { n.o.frequency.setTargetAtTime(fire, t, .02); n.og.gain.setTargetAtTime(amp * .5, t, .03); }
     // l'acqua smorza: al minimo il motore si sente cupo, coi giri il suono si apre; con l'elica fuori diventa secco e acuto
-    n.lp.frequency.setTargetAtTime(260 + (1 - P.dark) * 260 + rn * (900 + 1500 * (1 - P.dark)) + vent * 2200, t, .06);
+    n.lp.frequency.setTargetAtTime(380 + (1 - P.dark) * 300 + rn * (900 + 1500 * (1 - P.dark)) + vent * 2200, t, .06);
     const vr2 = Math.min(1, Math.abs(B.v) / Math.max(1, B.vmax)); n.wf.frequency.setTargetAtTime(250 + 900 * vr2, t, .1); n.wg.gain.setTargetAtTime(.03 + .3 * vr2 * (1 - .7 * vent), t, .1);
   } };
 document.addEventListener("visibilitychange", () => { if (SND.ctx) document.hidden ? SND.ctx.suspend() : SND.ctx.resume(); });
@@ -1167,6 +1183,40 @@ $("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPr
 $("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
 addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" || e.key === "+" || e.code === "PageUp") trimStep(1); if (e.code === "KeyV" || e.key === "-" || e.code === "PageDown") trimStep(-1); });
 addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
+/* ---------- colonna d'acqua dietro il motore (rooster tail): più alta col trim su e con la velocità ----------
+   Gocce (punti con trasparenza) lanciate dall'elica indietro e in alto, che ricadono; spostate in metri come il mondo. 220 punti, un solo disegno. */
+const ROO = { N: 220, mesh: null, i: 0, acc: 0, last: null };
+function rooInit(){
+  const N = ROO.N; ROO.p = new Float32Array(N * 3); ROO.v = new Float32Array(N * 3); ROO.life = new Float32Array(N); ROO.max = new Float32Array(N);
+  // gocce: piccole sfere bianche, tutte in un solo disegno (InstancedMesh); sbiadiscono rimpicciolendosi
+  ROO.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.16 * MAN_K, 0), new THREE.MeshBasicMaterial({ color: 0xeef8ff, transparent: true, opacity: .8, depthWrite: false }), N);
+  ROO.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ROO.mesh.frustumCulled = false; ROO.mesh.renderOrder = 3; ROO.mesh.count = N; ROO.m4 = new THREE.Matrix4(); for (let i = 0; i < N; i++){ ROO.max[i] = -1; ROO.mesh.setMatrixAt(i, ROO.m4.makeScale(0, 0, 0)); } scene.add(ROO.mesh);
+}
+function rooTick(dt){
+  const B = S.boat;
+  // il mondo si sposta col personaggio: le gocce già lanciate restano dove sono
+  const k = gmM(S.lat); let dx = 0, dz = 0; if (ROO.last){ dx = (S.lng - ROO.last.lng) * k.x; dz = -(S.lat - ROO.last.lat) * k.y; } ROO.last = { lat: S.lat, lng: S.lng };
+  // forza: da trim 3 in su, cresce col trim (motore inclinato) e con la velocità
+  const kT = B ? Math.max(0, Math.min(1, (B.trim - 2) / 8)) : 0, kV = B ? Math.max(0, Math.min(1, (Math.abs(B.v) - 3) / (B.vmax * .5))) : 0, pow = kT * kV * (B && B.v > 0 ? 1 : 0);
+  if (!ROO.mesh){ if (pow <= 0) return; rooInit(); }
+  if (pow > 0){ ROO.acc += dt * (60 + 260 * pow);
+    const r = B.h * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), st = B.L / 2 + .25 * MAN_K;
+    const up = Math.sqrt(2 * 9.8 * (.35 + 2.6 * Math.pow(pow, 1.2)) * MAN_K), back = 1.5 + Math.abs(B.v) * .18;
+    while (ROO.acc >= 1){ ROO.acc -= 1; const i = ROO.i = (ROO.i + 1) % ROO.N, o = i * 3, sp = (Math.random() - .5);
+      ROO.p[o] = -fx * st + fz * sp * .25; ROO.p[o + 1] = .05; ROO.p[o + 2] = -fz * st - fx * sp * .25;
+      const u = up * (.75 + Math.random() * .4), b2 = back * (.7 + Math.random() * .6) + Math.abs(B.v) * .6;   // gocce che seguono la barca un po' e poi restano indietro
+      ROO.v[o] = -fx * b2 + fx * B.v * .55 + (Math.random() - .5) * .9; ROO.v[o + 1] = u; ROO.v[o + 2] = -fz * b2 + fz * B.v * .55 + (Math.random() - .5) * .9;
+      ROO.life[i] = 0; ROO.max[i] = .7 + Math.random() * .7; } }
+  let any = false;
+  const hide = () => ROO.m4.makeScale(0, 0, 0);
+  for (let i = 0; i < ROO.N; i++){ const o = i * 3; if (ROO.max[i] <= 0) { if (ROO.max[i] === 0){ ROO.mesh.setMatrixAt(i, hide()); ROO.max[i] = -1; } continue; }
+    ROO.life[i] += dt; if (ROO.life[i] > ROO.max[i] || ROO.p[o + 1] < -.1){ ROO.max[i] = 0; ROO.mesh.setMatrixAt(i, hide()); ROO.max[i] = -1; continue; }
+    any = true; ROO.v[o + 1] -= 9.8 * MAN_K * dt * .9; ROO.v[o] *= .985; ROO.v[o + 2] *= .985;
+    ROO.p[o] += ROO.v[o] * dt - dx; ROO.p[o + 1] += ROO.v[o + 1] * dt; ROO.p[o + 2] += ROO.v[o + 2] * dt - dz;
+    const a = 1 - ROO.life[i] / ROO.max[i], sc = .35 + .9 * a * (1 + ROO.life[i]);   // si allarga un po' salendo e sparisce alla fine
+    ROO.m4.makeScale(sc, sc, sc).setPosition(ROO.p[o], ROO.p[o + 1], ROO.p[o + 2]); ROO.mesh.setMatrixAt(i, ROO.m4); }
+  ROO.mesh.visible = any; ROO.mesh.instanceMatrix.needsUpdate = true;
+}
 /* ---------- scia della barca: un nastro di schiuma dietro la poppa (40 punti × 5 vertici, un solo disegno) ----------
    ogni 0,1 s si ricorda dov'era la poppa; il nastro si allarga con l'età (le due onde della scia che si aprono) e sbiadisce in 4 s */
 const WAKE = { N: 40, T: 4, pts: [], acc: 0, mesh: null };
