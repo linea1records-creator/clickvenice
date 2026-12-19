@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=47").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=48").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17299,7 +17299,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }
