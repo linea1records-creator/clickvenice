@@ -353,12 +353,16 @@ const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
 const gmM = lat => ({ y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
 const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
 function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
-function bits(p){ const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
+function bits(p){ if (BASIN && inRect(BASIN, p)) return 1; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
+// specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
+let BASIN = null;
+function inRect(P, p){ const k = gmM(p.lat), e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180;
+  return Math.abs(e * Math.sin(r) + n * Math.cos(r)) <= P.hl && Math.abs(e * Math.cos(r) - n * Math.sin(r)) <= P.hw; }
 function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
   for (const P of PIERS){ const e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
     if (Math.abs(u) <= P.hl && Math.abs(w) <= P.hw) return P; } return null; }
@@ -564,12 +568,14 @@ function drawRadar_(){
   // conversione locale (piana) dei metri in pixel di tessera: niente log e tan per ogni campione
   const t0 = tileOf(S.lat, S.lng), n2 = 1 << GMT_Z, dfx = n2 / 360 / k.x, dfy = -n2 / 360 / k.x;
   let key = "", m = null;
+  const BB0 = BASIN ? { e: (BASIN.lng - S.lng) * k.x, n: (BASIN.lat - S.lat) * k.y, s: Math.sin(BASIN.out * Math.PI / 180), c: Math.cos(BASIN.out * Math.PI / 180) } : null;
   for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++){
     const u = (i + .5) / RN * 2 - 1, v = 1 - (j + .5) / RN * 2;   // u a destra, v in avanti (verso dove guarda la telecamera)
     const e = (u * cy + v * sy) * RR, nn = (v * cy - u * sy) * RR;
     const fx = t0.fx + e * dfx, fy = t0.fy + nn * dfy, tx = Math.floor(fx), ty = Math.floor(fy), kk = tx + "/" + ty;
     if (kk !== key){ key = kk; m = GMT.get(kk) || null; }
-    const b = m ? m[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))] : null;
+    let b = m ? m[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))] : null;
+    if (BB0){ const de = e - BB0.e, dn = nn - BB0.n; if (Math.abs(de * BB0.s + dn * BB0.c) <= BASIN.hl && Math.abs(de * BB0.c - dn * BB0.s) <= BASIN.hw) b = 1; }
     const c = b === null ? RCOL.u : (b & 4) ? RCOL.p : (b & 1) ? RCOL.w : (b & 2) ? RCOL.b : RCOL.g, o = (j * RN + i) * 4;
     D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
   }
@@ -753,6 +759,7 @@ function moorBoats_(){
     D.add(darsenaPier(loc(c), out, b - a, PW));
     return { r0, c };
   };
+  let rqMin = 1e9, farMax = 0;
   models.forEach((m, i) => {
     const L = m.userData.len * MAN_K, Bw = m.userData.beam * MAN_K;
     const xp = x + PW / 2, xb = x + PW + SP + Bw / 2; x += slotW(m);
@@ -761,6 +768,7 @@ function moorBoats_(){
     // se la barca toccherebbe terra, la si allontana dalla riva
     let push = 0; for (let t = 0; t < 15; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, out, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); push++; }
     const far = r0 + .8 + push + L;   // fine della barca verso il largo
+    rqMin = Math.min(rqMin, r0); farMax = Math.max(farMax, far);
     const p = pier(xp, far - .3);
     // due bricole oltre la fine della barca, una per lato
     [-1, 1].forEach(sd => { const q = gmOff(gmOff(S, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0))); });
@@ -769,6 +777,9 @@ function moorBoats_(){
   });
   pier(x + PW / 2, models.reduce((s, m) => Math.max(s, m.userData.len * MAN_K), 0) * .5 + best.r);   // l'ultima passerella chiude la fila
   const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng;
+  // acqua sotto tutta la darsena, dalla riva fino a 8 m oltre le bricole e 5 m oltre i lati
+  { const a = Math.max(0, rqMin - .2), b = farMax + .7 * MAN_K + 8, c = gmOff(S, out, (a + b) / 2);
+    BASIN = { lat: c.lat, lng: c.lng, out, hl: (b - a) / 2, hw: total / 2 + 5 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null; }
   return true;
 }
 const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }) };
