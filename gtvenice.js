@@ -1734,7 +1734,9 @@ function caseBuild(){
       const outRight = ri === 0 ? A > 0 : A < 0;
       for (let i = 0; i < ring.length - 1; i++){ const [ax, ay] = ring[i], [bx, by] = ring[i + 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < .4) continue;
         let nx = dy / L, ny = -dx / L; if (!outRight){ nx = -nx; ny = -ny; }   // normale verso fuori (x est, y nord)
-        const o = .06, Ax = ax + nx * o, Ay = ay + ny * o, Bx = bx + nx * o, By = by + ny * o, nz = -ny;   // scena: z = −nord
+        // il muro si vede solo da fuori: se il giro della pianta va al contrario (fuori a sinistra) si scambiano gli estremi, così il triangolo guarda fuori
+        const o = .06; let Ax = ax + nx * o, Ay = ay + ny * o, Bx = bx + nx * o, By = by + ny * o; const nz = -ny;   // scena: z = −nord
+        if (!outRight){ [Ax, Bx] = [Bx, Ax]; [Ay, By] = [By, Ay]; }
         const nb = L < 1.3 ? 1 : Math.max(1, Math.round(L / CASE_BAY)), door = L > 5 && nb >= 2 ? Math.floor(nb / 2) : -1;
         for (let k2 = 0; k2 < nb; k2++){ const t0b = k2 / nb, t1b = (k2 + 1) / nb, x0 = Ax + (Bx - Ax) * t0b, y0 = Ay + (By - Ay) * t0b, x1 = Ax + (Bx - Ax) * t1b, y1 = Ay + (By - Ay) * t1b;
           for (let f = 0; f < n; f++){ const fl = plan[f], ci = L < 1.3 ? (f === 0 ? 7 : 6) : fl === "g" ? (k2 === door ? 1 : 0) : cellOf[fl];
