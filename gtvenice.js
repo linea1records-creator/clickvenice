@@ -590,6 +590,7 @@ function step(now){
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
   if (S.boat){ boatDrive(S.boat, dt, ix, iy); S.v = 0; }
+  if (S.boat || WAKE.pts.length) wakeTick(dt);
   // personaggio: si inclina in curva come in un gioco vero
   if (!S.boat) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
@@ -1017,6 +1018,38 @@ $("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPr
 $("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
 addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" || e.key === "+" || e.code === "PageUp") trimStep(1); if (e.code === "KeyV" || e.key === "-" || e.code === "PageDown") trimStep(-1); });
 addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
+/* ---------- scia della barca: un nastro di schiuma dietro la poppa (40 punti × 5 vertici, un solo disegno) ----------
+   ogni 0,1 s si ricorda dov'era la poppa; il nastro si allarga con l'età (le due onde della scia che si aprono) e sbiadisce in 4 s */
+const WAKE = { N: 40, T: 4, pts: [], acc: 0, mesh: null };
+function wakeInit(){
+  const N = WAKE.N, geo = new THREE.BufferGeometry(), idx = [];
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 5 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 5 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < 4; j++){ const a = i * 5 + j, b = a + 1, c = a + 5, d = c + 1; idx.push(a, c, b, b, c, d); }
+  geo.setIndex(idx);
+  WAKE.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  WAKE.mesh.frustumCulled = false; WAKE.mesh.renderOrder = 1; scene.add(WAKE.mesh);
+}
+const WAKE_PROF = [[-1, 0], [-.55, 1], [0, .55], [.55, 1], [1, 0]];   // da sinistra a destra: bordo, cresta, schiuma dell'elica, cresta, bordo
+function wakeTick(dt){
+  const B = S.boat;
+  // nuovi punti solo con la barca che corre; senza barca la scia finisce di sbiadire
+  if (B && Math.abs(B.v) > 1){ WAKE.acc += dt; if (WAKE.acc > .1){ WAKE.acc = 0; const st = gmOff(B, (B.h + 180) % 360, B.L / 2 * .95);
+    WAKE.pts.unshift({ lat: st.lat, lng: st.lng, h: B.h, w: B.Bw * .45, v: Math.abs(B.v), age: 0 }); if (WAKE.pts.length > WAKE.N) WAKE.pts.length = WAKE.N; } }
+  WAKE.pts.forEach(p => p.age += dt); while (WAKE.pts.length && WAKE.pts[WAKE.pts.length - 1].age > WAKE.T) WAKE.pts.pop();
+  if (!WAKE.pts.length){ if (WAKE.mesh) WAKE.mesh.visible = false; return; }
+  if (!WAKE.mesh) wakeInit();
+  const P = WAKE.mesh.geometry.attributes.position, C = WAKE.mesh.geometry.attributes.color, k = gmM(S.lat), n = WAKE.pts.length;
+  // il primo punto è sempre attaccato alla poppa di adesso
+  const pts = B && Math.abs(B.v) > 1 ? [Object.assign({}, WAKE.pts[0], gmOff(B, (B.h + 180) % 360, B.L / 2 * .95), { h: B.h, age: 0 })].concat(WAKE.pts) : WAKE.pts;
+  const m = Math.min(WAKE.N, pts.length);
+  for (let i = 0; i < m; i++){ const p = pts[i], e = (p.lng - S.lng) * k.x, nn = (p.lat - S.lat) * k.y, r = p.h * Math.PI / 180;
+    const hw = p.w + p.age * p.v * .32, fade = Math.pow(Math.max(0, 1 - p.age / WAKE.T), 1.6) * Math.min(1, p.v / 6), px = Math.cos(r), pz = Math.sin(r);   // perpendicolare alla rotta
+    WAKE_PROF.forEach(([u, a], j) => { const o = i * 5 + j, cc = j === 2 ? Math.max(0, 1 - p.age / 1.6) : 1;
+      P.array[o * 3] = e + u * hw * px; P.array[o * 3 + 1] = .07; P.array[o * 3 + 2] = -(nn - u * hw * pz);
+      C.array[o * 4] = .93; C.array[o * 4 + 1] = .97; C.array[o * 4 + 2] = 1; C.array[o * 4 + 3] = a * cc * fade * .85; }); }
+  WAKE.mesh.geometry.setDrawRange(0, Math.max(0, m - 1) * 24); P.needsUpdate = true; C.needsUpdate = true; WAKE.mesh.visible = m > 1;
+}
 if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { S, boats, board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
