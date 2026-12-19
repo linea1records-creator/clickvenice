@@ -1089,7 +1089,7 @@ function boatDrive(B, dt, ix, iy){
   // in velocità gira solo l'acqua che scorre sullo scafo e la virata si allarga (~18°/s a tutta)
   const sv = Math.abs(B.v), thrA = Math.abs(B.thr), slow = Math.max(0, 1 - sv / (.4 * vmax));
   const wash = 80 * thrA * slow * slow, flow = 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vmax));
-  const rate = B.steer * (wash + flow) * (B.v < -.2 || (sv <= .2 && B.thr < 0) ? -1 : 1);
+  const rate = B.steer * (wash + flow);   // in retro la levetta gira la barca dallo stesso lato che in avanti
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
@@ -1105,7 +1105,7 @@ function boatDrive(B, dt, ix, iy){
   B.pitch += (pt - B.pitch) * Math.min(1, dt * (B.trim > opt ? 9 : 3));
   B.roll += ((-B.steer * Math.min(1, sv / vmax) * .14) - B.roll) * Math.min(1, dt * 3);
   // motore: si inclina col trim e gira col timone
-  if (B.eng){ B.eng.rotation.set(0, -B.steer * .45, -B.trim * 1.6 * Math.PI / 180, "YZX"); }
+  if (B.eng){ B.eng.rotation.set(0, B.steer * .45, -B.trim * 1.6 * Math.PI / 180, "YZX"); }
   // in assetto: trim giusto e barca in planata
   const ok = B.trim === opt && sv > vmax * .55;
   if (ok !== B.inAssetto){ B.inAssetto = ok; $("#assetto").classList.toggle("on", ok); if (ok && navigator.vibrate) try{ navigator.vibrate([10, 40, 10]); }catch(e){} }
