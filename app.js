@@ -6114,7 +6114,7 @@ function fondoCoarse(){
   if (!FONDO_FINE.coarse) FONDO_FINE.coarse = fondoCanvas.toDataURL("image/png");
   map.getSource("fondo").updateImage({ url: FONDO_FINE.coarse, coordinates: [[FG.lng0, FG.lat0], [FG.lng1, FG.lat0], [FG.lng1, FG.lat1], [FG.lng0, FG.lat1]] });
 }
-function fondoShow(){
+function fondoShow(){ if (CV_GTV) return; /* in GTVenice: lo fa il gioco o non serve */
   if (!fondoCanvas || !map || !map.getSource("fondo")) return;
   fondoSopra();
   if (!fondoFine()){ if (FONDO_FINE.key !== "coarse"){ FONDO_FINE.key = "coarse"; fondoCoarse(); } }
@@ -7357,7 +7357,7 @@ function pole(lat, lng, dx, dy, r){
   for (let i = 0; i <= 10; i++){ const a = i / 10 * 2 * Math.PI; ring.push([lng + (dx + r * Math.cos(a)) * kx, lat + (dy + r * Math.sin(a)) * ky]); }
   return [ring];
 }
-function drawBric3d(){
+function drawBric3d(){ if (CV_GTV) return; /* in GTVenice: lo fa il gioco o non serve */
   if (!map || !map.getSource("bric3d") || !BRIC.length) return;
   const c = map.getCenter(), feats = [];
   for (const b of BRIC){
@@ -9422,7 +9422,7 @@ async function openChat(nome){
 
 /* ---------- cosa si vede in ogni modalità ----------
    Nautica: bricole, velox, ponti, fondali e percorso. Trasporti: solo le fermate. Incontra: solo gli stati. */
-function layerVis(){
+function layerVis(){ if (CV_GTV) return; /* in GTVenice: lo fa il gioco o non serve */
   if (!map || !map.getLayer("sat")) return;
   const n = appMode === "nautica", dep = !!INST.water, d3 = LY.d3 !== false || !n, me = LY.boat !== false || !n;
   const want = {
@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=13").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=14").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 

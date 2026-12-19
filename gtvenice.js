@@ -222,6 +222,21 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = .03; blob.scale.setScalar(MAN_K); scene.add(blob);
 let model = null, rig = null, renderer = null;
+// chi rallenta: le funzioni di Naviga (globali) e del gioco sono avvolte da un cronometro; si mostra la più lenta degli ultimi 10 s
+const SLOW = { n: "", ms: 0, t: 0 };
+function slowWrap(){
+  if (!EMB || slowWrap.done) return; slowWrap.done = true;
+  const skip = /^(hav|angDiff|\$|\$\$|store|clamp|lerp|fmt|esc|t|tr|toast)$/;
+  for (const k of Object.getOwnPropertyNames(window)){
+    let f; try{ f = window[k]; }catch(e){ continue; }
+    if (typeof f !== "function" || skip.test(k) || /^[A-Z]/.test(k) || /\[native code\]/.test(Function.prototype.toString.call(f)) || f.prototype && Object.getOwnPropertyNames(f.prototype).length > 1) continue;
+    const d = Object.getOwnPropertyDescriptor(window, k); if (!d || !d.writable) continue;
+    const w = function(...a){ const t0 = performance.now(); try{ return f.apply(this, a); }finally{ const ms = performance.now() - t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = k; SLOW.ms = ms; SLOW.t = performance.now(); } } };
+    Object.keys(f).forEach(p => { try{ w[p] = f[p]; }catch(e){} });
+    try{ window[k] = w; }catch(e){}
+  }
+}
+const slowMine = (name, f) => function(...a){ const t0 = performance.now(); try{ return f.apply(this, a); }finally{ const ms = performance.now() - t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = name; SLOW.ms = ms; SLOW.t = performance.now(); } } };
 // misure di un secondo: mappa intera, personaggio e barche, 3D di Naviga, calcoli del gioco, lavori lunghi dell'app
 const PERF = { map: 0, me: 0, d3: 0, js: 0, long: 0 };
 try{ const o = map._render.bind(map); map._render = t => { const a = performance.now(); const r = o(t); PERF.map += performance.now() - a; return r; }; }catch(e){}
@@ -326,7 +341,8 @@ function bits(p){ const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty)
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
 function walkable(p){ const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
-function tilesBuild(){
+function tilesBuild(){ const _t0 = performance.now(); try{ return tilesBuild_(); }finally{ const ms = performance.now() - _t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = "gioco:tilesBuild"; SLOW.ms = ms; SLOW.t = performance.now(); } } }
+function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
   add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
   const want = new Set([...need].filter(k => !GMT.has(k))); if (!want.size || !map.getSource("openmaptiles")) return;
@@ -421,7 +437,7 @@ function camSet(o, now){
     // ricalcolare quali tessere servono costa: si fa al massimo ogni 150 ms, negli altri fotogrammi si ridisegna e basta
     if (now - (camSet.u || 0) > 150){ camSet.u = now; map._update(); } else map.triggerRepaint();
   }catch(e){ map.jumpTo(o); return; }
-  if (now - camEvT > 1500){
+  if (now - camEvT > 3000){
     const moved = !camEvAt || Math.abs(camEvAt[0] - o.center[0]) + Math.abs(camEvAt[1] - o.center[1]) > 4e-5;
     if (moved){ camEvT = now; camEvAt = o.center.slice(); map.jumpTo(o); }
   }
@@ -492,8 +508,8 @@ function step(now){
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
   // fotogrammi al secondo (per misurare la fluidità)
   S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
-    $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms`;
-    for (const k in PERF) PERF[k] = 0; S.fpsN = 0; S.fpsT = now; perfWrap3d();
+    $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
+    for (const k in PERF) PERF[k] = 0; S.fpsN = 0; S.fpsT = now; perfWrap3d(); slowWrap();
     if (playing && now - (S.resT || 0) > 2500){ S.resT = now; autoRes(fps); } }
 }
 requestAnimationFrame(frame);
@@ -505,7 +521,8 @@ window.GTV = { S, map, walkable, bits };   // per le prove
 const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d"), RN = 72, RR = 130;   // 72×72 campioni, raggio 130 m
 const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN;
 const RCOL = { u: [44, 47, 52], g: [61, 65, 72], b: [108, 114, 124], w: [59, 111, 166], p: [154, 160, 168] };
-function drawRadar(){
+function drawRadar(){ const _t0 = performance.now(); try{ return drawRadar_(); }finally{ const ms = performance.now() - _t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = "gioco:drawRadar"; SLOW.ms = ms; SLOW.t = performance.now(); } } }
+function drawRadar_(){
   const W = RCV.clientWidth || 122, dpr = Math.min(2, devicePixelRatio || 1);
   if (RCV.width !== Math.round(W * dpr)){ RCV.width = RCV.height = Math.round(W * dpr); }
   const k = gmM(S.lat), yr = S.yaw * Math.PI / 180, cy = Math.cos(yr), sy = Math.sin(yr), D = RIMG.data;
@@ -645,7 +662,8 @@ function bake(root){
   return G;
 }
 // trova la riva vicino al personaggio e ormeggia le barche in fila nell'acqua, parallele alla fondamenta
-function moorBoats(){
+function moorBoats(){ const _t0 = performance.now(); try{ return moorBoats_(); }finally{ const ms = performance.now() - _t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = "gioco:moorBoats"; SLOW.ms = ms; SLOW.t = performance.now(); } } }
+function moorBoats_(){
   if (boats.length || !EMB) return true;
   const k = gmM(S.lat); let best = null;
   for (let a = 0; a < 360; a += 6) for (let r = 1; r <= 40; r += 1){ const q = gmOff(S, a, r), b = bits(q); if (b === null) return false; if ((b & 1) && !(b & 4)){ if (!best || r < best.r) best = { a, r }; break; } }
@@ -669,7 +687,8 @@ function moorBoats(){
 }
 const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }) };
 WATER.mat.polygonOffset = true; WATER.mat.polygonOffsetFactor = -1;
-function waterBuild(){
+function waterBuild(){ const _t0 = performance.now(); try{ return waterBuild_(); }finally{ const ms = performance.now() - _t0; if (ms > 40 && ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = "gioco:waterBuild"; SLOW.ms = ms; SLOW.t = performance.now(); } } }
+function waterBuild_(){
   const N = 100, C = 2, half = N * C / 2, k = gmM(S.lat), P = [];   // 200 × 200 m a celle di 2 m
   let any = false;
   for (let j = 0; j < N; j++){
