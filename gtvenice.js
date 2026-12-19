@@ -10,7 +10,7 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.43412, lng: 12.33805, hdg: 92 };   // Piazza San Marco, lato Procuratie Nuove, girato verso la Basilica
-const WALK = 1.7, RUN = 6.4, JUMP = 4.3, GRAV = 9.8;   // m/s
+const JUMP = 4.3, GRAV = 9.8;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
@@ -40,6 +40,7 @@ const UI_CSS = `
   .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
     text-transform:uppercase;display:grid;place-items:center;backdrop-filter:blur(4px);touch-action:none}
   .ab.big{width:92px;height:92px;font-size:15px}
+  .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
   #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
@@ -102,6 +103,8 @@ const UI_HTML = `
 
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button class="ab sm" id="bDance">Balla</button>
+  <button class="ab sm" id="bPunch">Pugno</button>
   <button class="ab" id="bJump">Salta</button>
   <button class="ab big" id="bRun">Corri</button>
 </div>
@@ -117,12 +120,12 @@ const UI_HTML = `
 <div id="info"><div>
   <h2>Comandi</h2>
   <ul>
-    <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Tieni premuto <b>Corri</b> per correre, <b>Salta</b> per saltare.</li>
-    <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per correre, Spazio per saltare, mouse per girare la visuale, rotellina per avvicinarti.</li>
+    <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Spingi poco la levetta per camminare, tutta per correre; tieni premuto <b>Corri</b> per lo scatto. <b>Salta</b>, <b>Pugno</b> e <b>Balla</b> fanno quello che dicono.</li>
+    <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per lo scatto, Spazio per saltare, F pugno, G balla, mouse per girare la visuale, rotellina per avvicinarti.</li>
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
     <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, camminata e corsa animate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
   <button id="bClose">Torna a giocare</button>
 </div></div>
 
@@ -197,7 +200,7 @@ const layer = {
   render(gl, args){
     if (!renderer) return;
     const mm = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args;
-    const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();
+    const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();   // origine = il personaggio
     const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
     cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     renderer.resetState(); renderer.render(scene, cam);
@@ -205,49 +208,66 @@ const layer = {
 };
 const cam = new THREE.Camera();
 
-// camminata e corsa disegnate sopra l'animazione di riposo del modello (che ha solo quella)
-function makeRig(model, clip){
-  const mixer = new THREE.AnimationMixer(model); if (clip) mixer.clipAction(clip).play();
-  const all = []; model.traverse(o => { if (o.isBone) all.push(o); });
-  const find = k => all.find(b => b.name.includes(k));
-  const J = {};
-  for (const s of ["L", "R"]) for (const [n, k] of [["thigh", "_Thigh_"], ["calf", "_Calf_"], ["foot", "_Foot_"], ["arm", "_Upperarm_"], ["fore", "_Forearm_"]]) J[s + n] = find("CC_Base_" + s + k);
-  J.spine = find("CC_Base_Spine01_"); J.chest = find("CC_Base_Spine02_"); J.hip = find("CC_Base_Hip_"); J.head = find("CC_Base_Head_");
-  const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qm = new THREE.Quaternion(), ax = new THREE.Vector3(), v3 = new THREE.Vector3();
-  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-  // ruota l'osso attorno a un asse del personaggio (X = di lato, Y = in alto, Z = avanti)
-  const rot = (b, axis, a) => { if (!b || !a) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(qp); model.getWorldQuaternion(qm);
-    qp.premultiply(qm.invert()); ax.copy(axis).applyQuaternion(qp.invert()); qa.setFromAxisAngle(ax, a); b.quaternion.premultiply(qa); };
-  const footY = () => { let m = Infinity; for (const b of [J.Lfoot, J.Rfoot]) if (b){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
-  const R = { ph: 0, w: 0, run: 0, lift: 0 };
+// animazioni motion capture (Quaternius Universal Animation Library, CC0) adattate allo scheletro del personaggio: gtvenice/animazioni.json
+// fermo = animazione originale del modello; camminata, corsa e scatto si sfumano con la velocità e il passo segue il terreno (niente piedi che scivolano)
+function makeRig(model, idleClip, A){
+  const mixer = new THREE.AnimationMixer(model);
+  const act = (n, ts) => { const c = A[n]; if (!c) return null; const a = mixer.clipAction(c.clip); a.play(); a.setEffectiveWeight(0); a.timeScale = ts; return a; };
+  const idle = idleClip ? mixer.clipAction(idleClip) : null; if (idle) idle.play();
+  const LOC = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"].map(n => ({ a: act(n, 0), c: A[n] })).filter(x => x.a);
+  LOC.forEach(x => { x.v = x.c.s * MAN_K / x.c.d; x.st = x.c.s * MAN_K; });   // velocità e passo naturali (m/s, m per ciclo)
+  const air = act("Jump_Loop", 1), land = act("Jump_Land", 1), punch = act("Punch_Cross", 1), dance = act("Dance_Loop", 1);
+  const R = { ph: 0, lift: 0, air: 0, land: 0, landT: 9, punch: 0, punchT: 9, dance: 0, dancing: false, VW: LOC[0] ? LOC[0].v : 1.5, VJ: LOC[1] ? LOC[1].v : 4, VS: LOC[2] ? LOC[2].v : 5.3, sprintW: 0, jogW: 0 };
+  const v3 = new THREE.Vector3(), feet = []; model.traverse(o => { if (o.isBone && /CC_Base_[LR]_Foot_/.test(o.name)) feet.push(o); });
+  const footY = () => { let m = Infinity; for (const b of feet){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
   mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
-  R.update = (dt, v, air) => {
+  R.doPunch = () => { if (punch && R.punchT > .8){ R.punchT = 0; punch.reset(); punch.play(); } };
+  R.update = (dt, v, inAir) => {
+    // pesi della locomozione dalla velocità
+    const w = LOC.map(() => 0); let wi = 0, stride = LOC[0].st, tt;
+    if (v < R.VW){ tt = v / R.VW; wi = 1 - tt; w[0] = tt; stride = LOC[0].st; }
+    else if (v < R.VJ){ tt = (v - R.VW) / (R.VJ - R.VW); w[0] = 1 - tt; w[1] = tt; stride = LOC[0].st + (LOC[1].st - LOC[0].st) * tt; }
+    else if (v < R.VS){ tt = (v - R.VJ) / (R.VS - R.VJ); w[1] = 1 - tt; w[2] = tt; stride = LOC[1].st + (LOC[2].st - LOC[1].st) * tt; }
+    else { w[2] = 1; stride = LOC[2].st; }
+    R.jogW = w[1]; R.sprintW = w[2];
+    R.ph = (R.ph + dt * Math.max(v, (1 - wi) * .5) / stride) % 1;   // il passo segue la velocità
+    LOC.forEach(x => { x.a.time = R.ph * x.c.d; });
+    // in aria, atterraggio, pugno, ballo: si sovrappongono sfumando
+    const ease = (x, t, k) => x + (t - x) * Math.min(1, dt * k);
+    R.air = ease(R.air, inAir ? 1 : 0, inAir ? 10 : 14);
+    R.landT += dt; R.land = R.landT < .45 ? Math.min(1, R.landT / .06) * (1 - Math.max(0, (R.landT - .25) / .2)) * Math.max(.3, 1 - v / 4) : 0;
+    R.punchT += dt; R.punch = R.punchT < 1 ? Math.min(1, R.punchT / .1) * Math.min(1, (1 - R.punchT) / .15) : 0;
+    if (v > .3 || inAir) R.dancing = false; R.dance = ease(R.dance, R.dancing ? 1 : 0, 6);
+    if (land && R.landT < .45) land.time = Math.min(land.getClip().duration, .35 + R.landT * 1.6);
+    const ov = [[air, R.air], [land, R.land], [punch, R.punch], [dance, R.dance]].filter(o => o[0]);
+    let O = ov.reduce((a, o) => a + o[1], 0); const k = O > 1 ? 1 / O : 1; O = Math.min(1, O);
+    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k));
+    if (idle) idle.setEffectiveWeight(wi * (1 - O)); else if (LOC[0]) w[0] += wi;
+    LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O)));
     mixer.update(dt);
-    R.w += ((v > .15 ? 1 : 0) - R.w) * Math.min(1, dt * 8);
-    R.run += (Math.min(1, Math.max(0, (v - 2.3) / 2.8)) - R.run) * Math.min(1, dt * 6);
-    R.ph += dt * Math.max(v, .8 * R.w) / (1.45 + 1.9 * R.run) * Math.PI * 2;
-    const w = R.w, r = R.run, s = Math.sin(R.ph), c = Math.cos(R.ph);
-    if (w > .01){
-      const A = (.42 + .3 * r) * w, K = (.55 + 1.05 * r) * w, Bm = (.32 + .55 * r) * w, tl = -A * s, tr = A * s;
-      rot(J.Lthigh, X, tl); rot(J.Rthigh, X, tr);
-      const kl = K * (.15 + Math.max(0, c) * (1 + .4 * r)), kr = K * (.15 + Math.max(0, -c) * (1 + .4 * r));
-      rot(J.Lcalf, X, kl); rot(J.Rcalf, X, kr);
-      rot(J.Lfoot, X, -.35 * kl - .5 * tl); rot(J.Rfoot, X, -.35 * kr - .5 * tr);
-      rot(J.Larm, X, Bm * s); rot(J.Rarm, X, -Bm * s); rot(J.Larm, Z, -.12 * w); rot(J.Rarm, Z, .12 * w);
-      rot(J.Lfore, X, -(.35 + 1.05 * r) * w); rot(J.Rfore, X, -(.35 + 1.05 * r) * w);
-      rot(J.hip, Y, .1 * s * w); rot(J.spine, X, (.05 + .2 * r) * w); rot(J.chest, Y, -.18 * s * w); rot(J.head, X, -(.03 + .12 * r) * w);
-    }
-    if (air){ rot(J.Lthigh, X, -.5); rot(J.Lcalf, X, .9); rot(J.Rcalf, X, .4); rot(J.Larm, Z, -.5); rot(J.Rarm, Z, .5); }
     model.updateMatrixWorld(true);
-    R.lift = rest - footY();   // i piedi restano appoggiati a terra
+    R.lift = Math.max(0, rest - footY()) * (1 - R.air);   // i piedi non vanno mai sotto terra
   };
+  R.landed = () => { R.landT = 0; };
   return R;
+}
+// le animazioni salvate in JSON tornano clip di three.js
+async function loadAnims(){
+  try{
+    const r = await fetch("gtvenice/animazioni.json?v=1"); const j = await r.json(), A = {};
+    for (const c of j.clips) A[c.n] = { d: c.d, s: c.s, clip: new THREE.AnimationClip(c.n, c.d, c.t.map(t =>
+      t.b.endsWith(".position") ? new THREE.VectorKeyframeTrack(t.b, t.k, t.v) : new THREE.QuaternionKeyframeTrack(t.b, t.k, t.v))) };
+    return A;
+  }catch(e){ return null; }
 }
 
 const bar = $("#bar i");
-new GLTFLoader().load("gtvenice/avatar.glb?v=1", g => {
+const ANIMS = loadAnims();
+new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
-  man.add(model); rig = makeRig(model, g.animations[0]);
+  const A = await ANIMS;
+  if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
+  man.add(model); rig = makeRig(model, g.animations[0], A);
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   $("#go").style.display = "block";
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
@@ -329,6 +349,11 @@ bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerC
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
 const jump = () => { if (S.y <= 0.001 && playing){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
+const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
+const danceNow = () => { if (playing && rig && S.v < .3 && S.y <= 0) rig.dancing = !rig.dancing; };
+$("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
+$("#bDance").addEventListener("pointerdown", e => { e.preventDefault(); danceNow(); });
+addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); if (e.code === "KeyG") danceNow(); });
 $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view2", S.view); });
 $("#bInfo").addEventListener("click", () => { $("#info").style.display = "flex"; });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
@@ -350,14 +375,21 @@ let last = performance.now(), saveT = 0, bumpT = 0;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (!model) return;
+  if (!model || !rig) return;
   // ingresso: levetta o tasti, relativo alla visuale
   let ix = S.jx, iy = S.jy;
   if (S.keys.f || S.keys.b || S.keys.l || S.keys.r){ ix = (S.keys.r ? 1 : 0) - (S.keys.l ? 1 : 0); iy = (S.keys.f ? 1 : 0) - (S.keys.b ? 1 : 0); const d = Math.hypot(ix, iy) || 1; ix /= d; iy /= d; }
   const mag = playing ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
-  const want = mag < .12 ? 0 : (running ? RUN : WALK * Math.max(.45, mag));
-  S.v += (want - S.v) * Math.min(1, dt * (want > S.v ? 5 : 8));
-  if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360; S.hdg = (S.hdg + angDiff(S.hdg, dir) * Math.min(1, dt * 10) + 360) % 360; }
+  // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
+  const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
+  let want = mag < .12 ? 0 : running ? rig.VS * 1.12 : keyb ? rig.VW : mag < .75 ? rig.VW * Math.max(.5, mag / .75) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .75) / .2);
+  if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
+  const acc = want > S.v ? (S.v < rig.VW ? 9 : 5.5) : 11;   // partenza decisa, frenata ancora più decisa
+  S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
+  const h0 = S.hdg;
+  if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
+    S.hdg = (S.hdg + Math.max(-maxT, Math.min(maxT, d * Math.min(1, dt * 12))) + 360) % 360; }
+  S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
   if (S.v > .05){
     const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
     if (walkable(nx) && walkable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
@@ -370,14 +402,20 @@ function frame(now){
     if (now - S.camT > 1400 && mag >= .12 && Math.abs(ix) < .5) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * .9) + 360) % 360;
   }
   // salto
-  if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0) S.vy = 0; }
-  // personaggio
+  if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
+  // personaggio: si inclina in curva come in un gioco vero
   man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
-  rig.update(dt, S.y > 0 ? 0 : S.v, S.y > .05);
+  S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
+  model.rotation.z = S.lean;
+  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05);
   model.position.y = S.y + rig.lift;
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
-  map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom });
+  // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
+  if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
+  const kc = Math.min(1, dt * 9); S.cam.lat += (S.lat - S.cam.lat) * kc; S.cam.lng += (S.lng - S.cam.lng) * kc;
+  S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
+  map.jumpTo({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z });
   map.triggerRepaint();
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
