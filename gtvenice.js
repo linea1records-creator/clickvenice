@@ -173,7 +173,7 @@ const UI_HTML = `
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
     <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library 1 e 2 di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
   <button id="bClose">Torna a giocare</button>
 </div></div>
 
@@ -191,7 +191,7 @@ const UI_HTML = `
 })();
 
 const S = { lat: START.lat, lng: START.lng, hdg: START.hdg, yaw: START.hdg, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
-  v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, radT: 0, wpT: 0, placed: false, wp: store.get("ln_gtv_wp", null) };
+  v: 0, y: 0, vy: 0, fl: 0, cl: null, jx: 0, jy: 0, run: false, keys: {}, camT: 0, radT: 0, wpT: 0, placed: false, wp: store.get("ln_gtv_wp", null) };
 S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
 
 /* ---------- mappa ---------- */
@@ -331,13 +331,15 @@ function makeRig(model, idleClip, A){
   const LOC = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"].map(n => ({ a: act(n, 0), c: A[n] })).filter(x => x.a);
   LOC.forEach(x => { x.v = x.c.s * MAN_K / x.c.d; x.st = x.c.s * MAN_K; });   // velocità e passo naturali (m/s, m per ciclo)
   const air = act("Jump_Loop", 1), land = act("Jump_Land", 1), punch = act("Punch_Cross", 1), dance = act("Dance_Loop", 1);
+  const vlt = act("ClimbUp_1m", 1); if (vlt){ vlt.setLoop(THREE.LoopOnce); vlt.clampWhenFinished = true; }
   const swF = act("Swim_Fwd_Loop", 1), swI = act("Swim_Idle_Loop", 1), drv = act("Driving_Loop", 1), sit = act("Sitting_Idle_Loop", 1);
   const R = { ph: 0, lift: 0, air: 0, land: 0, landT: 9, punch: 0, punchT: 9, dance: 0, dancing: false, VW: LOC[0] ? LOC[0].v : 1.5, VJ: LOC[1] ? LOC[1].v : 4, VS: LOC[2] ? LOC[2].v : 5.3, sprintW: 0, jogW: 0 };
   const v3 = new THREE.Vector3(), feet = []; model.traverse(o => { if (o.isBone && /CC_Base_[LR]_Foot_/.test(o.name)) feet.push(o); });
   const footY = () => { let m = Infinity; for (const b of feet){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
   mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
   R.doPunch = () => { if (punch && R.punchT > .8){ R.punchT = 0; punch.reset(); punch.play(); } };
-  R.update = (dt, vg, inAir, spd = 1, swimming = false, seat = null) => {
+  R.doVault = ts => { if (!vlt) return; vlt.reset(); vlt.timeScale = ts; vlt.play(); };
+  R.update = (dt, vg, inAir, spd = 1, swimming = false, seat = null, clim = null) => {
     const v = vg / spd;   // le soglie delle andature sono sulle velocità naturali; la cadenza segue la velocità vera
     // pesi della locomozione dalla velocità
     const w = LOC.map(() => 0); let wi = 0, stride = LOC[0].st, tt;
@@ -366,12 +368,13 @@ function makeRig(model, idleClip, A){
     if (swimming){ R.air = 0; R.land = 0; R.punch = 0; R.dance = 0; }
     const ov = [[air, R.air], [land, R.land], [punch, R.punch], [dance, R.dance]].filter(o => o[0]);
     let O = ov.reduce((a, o) => a + o[1], 0); const k = O > 1 ? 1 / O : 1; O = Math.min(1, O) * (1 - R.swim);
-    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k * (1 - R.swim) * (1 - (R.seat || 0))));
-    const ks = (1 - R.swim) * (1 - R.seat); O *= (1 - R.seat);
+    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k * (1 - R.swim) * (1 - (R.seat || 0)) * (1 - (R.vault || 0))));
+    R.vault = ease(R.vault || 0, clim === "vault" && vlt ? 1 : 0, clim === "vault" ? 16 : 8); if (vlt) vlt.setEffectiveWeight(R.vault);
+    const ks = (1 - R.swim) * (1 - R.seat) * (1 - R.vault); O *= (1 - R.seat) * (1 - R.vault);
     if (idle) idle.setEffectiveWeight(wi * (1 - O) * ks); else if (LOC[0]) w[0] += wi;
     LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O) * ks));
     mixer.update(dt);
-    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air) * (1 - R.swim) * (1 - R.seat); }   // i piedi non vanno mai sotto terra
+    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air) * (1 - R.swim) * (1 - R.seat) * (1 - (R.vault || 0)) * (clim ? 0 : 1); }   // i piedi non vanno mai sotto terra
     R.lift += ((R.liftT || 0) - R.lift) * Math.min(1, dt * 20);
   };
   R.landed = () => { R.landT = 0; };
@@ -380,7 +383,7 @@ function makeRig(model, idleClip, A){
 // le animazioni salvate in JSON tornano clip di three.js
 async function loadAnims(){
   try{
-    const r = await fetch("gtvenice/animazioni.json?v=3"); const j = await r.json(), A = {};
+    const r = await fetch("gtvenice/animazioni.json?v=4"); const j = await r.json(), A = {};
     for (const c of j.clips) A[c.n] = { d: c.d, s: c.s, clip: new THREE.AnimationClip(c.n, c.d, c.t.map(t =>
       t.b.endsWith(".position") ? new THREE.VectorKeyframeTrack(t.b, t.k, t.v) : new THREE.QuaternionKeyframeTrack(t.b, t.k, t.v))) };
     return A;
@@ -419,7 +422,283 @@ function inWater(p){ if (onPier(p)) return false; const b = bits(p); return b !=
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
-let BASIN = null;
+let BASIN = null, DARS = null;
+/* ---------- arrampicata: muri con i cornicioni, gru e bricole (automatica quando salti contro una superficie alla portata) ----------
+   Altezze vere degli edifici (render_height della mappa, tessere z14) in BLD; oggetti 3D del gioco come "lastre" (SLABS: rettangoli con fondo e cima).
+   S.fl = altezza del piano su cui stai (0 = terra/acqua), S.y = salto sopra il piano (unità del modello). S.cl = stato di arrampicata. */
+const STEP = .45, FLOOR = 3.2, REACH = 2.2 * MAN_K, HANG = 3.0, DW = .5, BODY = 2.6;   // metri (REACH = mani alzate dai piedi)
+const BLD = { O: null, k: null, list: [], grid: new Map(), t: 0 }, BG = 8;
+const SLABS = [];
+function bldScan(){ const t0 = performance.now();
+  let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }); }catch(e){ return; }
+  const O = { lat: S.lat, lng: S.lng }, k = gmM(O.lat), R = 160, list = [], grid = new Map(), seen = new Set();
+  const me = tileOf(O.lat, O.lng), tm = 40075016.7 * Math.cos(O.lat * Math.PI / 180) / (1 << GMT_Z);   // metri per tessera z14
+  for (const f of F){ const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y; if (z !== GMT_Z) continue;
+    if (Math.abs(x - me.tx) > 1 || Math.abs(y - me.ty) > 1) continue;
+    // prima il riquadro nella tessera (non costa), solo se è vicino si legge la forma
+    if (v.bbox){ try{ const ext = v.extent || 4096, bb = v.bbox(), px = (me.fx - x) * ext, py = (me.fy - y) * ext, r = (R + 30) / tm * ext;
+      if (bb[2] < px - r || bb[0] > px + r || bb[3] < py - r || bb[1] > py + r) continue; }catch(e){} }
+    const g = f.geometry; if (!g) continue; const P = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : null; if (!P) continue;
+    const h = +(f.properties && f.properties.render_height) || 0;
+    for (const rings of P){ const r0 = rings[0]; if (!r0 || r0.length < 4) continue;
+      const fx = (r0[0][0] - O.lng) * k.x, fy = (r0[0][1] - O.lat) * k.y; if (Math.abs(fx) > R + 80 || Math.abs(fy) > R + 80) continue;
+      const RR = rings.map(r => r.map(([lo, la]) => [(lo - O.lng) * k.x, (la - O.lat) * k.y]));
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of RR[0]){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < -R || x0 > R || y1 < -R || y0 > R) continue;
+      const key = Math.round(x0 * 5) + "," + Math.round(y0 * 5) + "," + Math.round(x1 * 5) + "," + Math.round(y1 * 5) + "," + h; if (seen.has(key)) continue; seen.add(key);
+      const i = list.push({ R: RR, h: Math.max(3, h || 10), bb: [x0, y0, x1, y1] }) - 1;
+      for (let gx = Math.floor(x0 / BG); gx <= Math.floor(x1 / BG); gx++) for (let gy = Math.floor(y0 / BG); gy <= Math.floor(y1 / BG); gy++){ const kk = gx + "," + gy; let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(i); } } }
+  if (list.length || !BLD.O){ BLD.O = O; BLD.k = k; BLD.list = list; BLD.grid = grid; }
+  BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
+}
+const bldLoc = p => [(p.lng - BLD.O.lng) * BLD.k.x, (p.lat - BLD.O.lat) * BLD.k.y];
+const bldReady = p => BLD.O && BLD.list.length && Math.abs((p.lat - BLD.O.lat) * 111320) < 120 && Math.abs((p.lng - BLD.O.lng) * BLD.k.x) < 120;
+function pip(R, x, y){ let c = false; for (const r of R) for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+  if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function bldFind(p){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p), a = BLD.grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)); if (!a) return null;
+  let best = null; for (const i of a){ const b = BLD.list[i]; if (x < b.bb[0] || x > b.bb[2] || y < b.bb[1] || y > b.bb[3]) continue; if ((!best || b.h > best.h) && pip(b.R, x, y)) best = b; } return best; }
+// lato di edificio più vicino a un punto (entro rmax m): punto sul muro, normale verso fuori, edificio
+function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p); let best = null;
+  const cells = new Set(); for (let gx = Math.floor((x - rmax) / BG); gx <= Math.floor((x + rmax) / BG); gx++) for (let gy = Math.floor((y - rmax) / BG); gy <= Math.floor((y + rmax) / BG); gy++) (BLD.grid.get(gx + "," + gy) || []).forEach(i => cells.add(i));
+  for (const i of cells){ const b = BLD.list[i]; if (only && b !== only) continue; if (x < b.bb[0] - rmax || x > b.bb[2] + rmax || y < b.bb[1] - rmax || y > b.bb[3] + rmax) continue;
+    for (const r of b.R) for (let j = 1; j < r.length; j++){ const ax = r[j - 1][0], ay = r[j - 1][1], ex = r[j][0] - ax, ey = r[j][1] - ay, L2 = ex * ex + ey * ey; if (L2 < 1e-4) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / L2)), cx = ax + ex * t, cy = ay + ey * t, d = Math.hypot(x - cx, y - cy);
+      if (d <= rmax && (!best || d < best.d)) best = { d, cx, cy, ex, ey, b }; } }
+  if (!best) return null; const L = Math.hypot(best.ex, best.ey); let nx = -best.ey / L, ny = best.ex / L;   // normale del lato
+  const tx = best.cx + nx * .2, ty = best.cy + ny * .2; if (pip(best.b.R, tx, ty)){ nx = -nx; ny = -ny; }   // verso fuori dall'edificio
+  return { C: { lat: BLD.O.lat + best.cy / BLD.k.y, lng: BLD.O.lng + best.cx / BLD.k.x }, nb: (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360, b: best.b, d: best.d };
+}
+// altezza dell'edificio in un punto della mappa delle collisioni (undefined = edifici non ancora letti)
+function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
+function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
+// il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
+function floorAt(p, Z){ let f = 0; const b = bits(p);
+  if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
+  for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
+  return f; }
+// qualcosa blocca il corpo a questa altezza?
+function blockedAt(p, Z){
+  if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; }
+  for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
+  const b = bits(p); if (b === null) return false;
+  if ((b & 2) && !(b & 4)){ const h = bldH(p); return (h === undefined ? 10 : h) > Z + STEP; }
+  if ((b & 2) && (b & 4) && Z > 2){ const h = bldH(p); return h !== undefined && h > Z + STEP; }   // sottoportego: sotto si passa, ma in alto c'è la casa
+  return false;
+}
+const feetZ = () => S.fl + S.y * MAN_K;
+// cosa c'è davanti: cima, tipo di arrampicata, muro (punto, direzione verso fuori), dove si arriva in cima
+function obstacle(Z){
+  for (const d of [.55, .85]){ const p = gmOff(S, S.hdg, d);
+    for (const s of SLABS){ if (!(s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p))) continue;
+      const k = gmM(s.lat), e = (S.lng - s.lng) * k.x, n = (S.lat - s.lat) * k.y, r = s.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
+      let nb, off; if (Math.abs(u) / s.hl > Math.abs(w) / s.hw){ nb = u > 0 ? s.out : (s.out + 180) % 360; off = { u: Math.sign(u) * s.hl, w: Math.max(-s.hw, Math.min(s.hw, w)) }; }
+      else { nb = (s.out + (w > 0 ? 90 : 270)) % 360; off = { u: Math.max(-s.hl, Math.min(s.hl, u)), w: Math.sign(w) * s.hw }; }
+      if (s.climb) off = Math.abs(off.u) === s.hl ? { u: off.u, w: 0 } : { u: 0, w: off.w };   // scala e pali: ci si attacca al centro della faccia
+      const C = gmOff(gmOff(s, s.out, off.u), (s.out + 90) % 360, off.w);
+      const land = s.hl < 1.2 && s.hw < 1.2 ? { lat: s.lat, lng: s.lng } : gmOff(C, (nb + 180) % 360, .9);
+      return { top: s.top, climb: s.climb || "wall", C, nb, land, slab: s }; }
+    const b = bits(p); if (b === null || !(b & 2) || (b & 4)) continue;
+    const h = bldH(p); if (h === undefined || h <= Z + STEP) continue;
+    const e = bldEdge(S, 2.5) || bldEdge(p, 2.5);
+    let C, nb; if (e){ C = e.C; nb = e.nb; } else { nb = (S.hdg + 180) % 360; C = p; for (let t = 0; t < d; t += .1){ const q = gmOff(S, S.hdg, t), bq = bits(q); if (bq !== null && (bq & 2) && !(bq & 4)){ C = q; break; } } }
+    return { top: h, climb: "wall", C, nb, land: gmOff(C, (nb + 180) % 360, .9), b: e && e.b }; }
+  return null;
+}
+const roomOn = o => { const f = floorAt(o.land, o.top); return f !== undefined && f >= o.top - .25 && !blockedAt(o.land, o.top); };
+function corniceFor(o, Z){ for (let c = FLOOR * Math.floor((Z + REACH + .4) / FLOOR); c >= FLOOR; c -= FLOOR) if (c <= o.top - .8 && c >= Z + 1) return c; return null; }
+// attaccati al muro: posizione a DW dal muro, girato verso il muro
+function clAttach(o){ const p = gmOff(o.C, o.nb, DW); S.lat = p.lat; S.lng = p.lng; S.hdg = (o.nb + 180) % 360; S.v = 0; S.y = 0; S.vy = 0; }
+function tryGrab(fromWater){
+  if (S.cl || S.boat) return false; const Z = feetZ(), o = obstacle(Z); if (!o) return false;
+  const dh = o.top - Z;
+  if (o.climb === "ladder" || o.climb === "pole"){ clStart("ladder", o, { Zb: Math.max(Z, o.slab.bot + .2) }); return true; }
+  if (fromWater) return false;
+  if (dh <= STEP) return false;
+  const room = roomOn(o);
+  if (dh <= 1.05 * MAN_K && room){ clStart("vault", o, { Z0: Z }); return true; }
+  if (dh <= REACH + .3){ if (room){ clStart("pull", o, { Z0: Math.max(Z, o.top - HANG) }); return true; } clStart("hang", o, { c: o.top }); return true; }
+  if (o.climb === "wall"){ const c = corniceFor(o, Z); if (c){ clStart("hang", o, { c }); return true; } }
+  return false;
+}
+const CL_LBL = { vault: "SCAVALCA", pull: "SALE", hang: "APPESO", climb: "ARRAMPICA", ladder: "SCALA" };
+function clStart(st, o, x){
+  const was = S.cl; S.cl = Object.assign({ st, t: 0, o, top: o.top }, x);
+  if (st !== "vault") clAttach(o); else { S.cl.P0 = { lat: S.lat, lng: S.lng }; S.hdg = (o.nb + 180) % 360; S.v = 0; rig.doVault(.8); }
+  const fresh = !was || was.st === "vault";
+  if (st === "hang"){ S.cl.Zb = x.c - HANG; S.fl = S.cl.Zb; if (fresh) gripsReset(S.cl.Zb); }
+  if (st === "pull"){ S.cl.P0 = { lat: S.lat, lng: S.lng }; S.fl = S.cl.Z0; if (fresh) gripsReset(S.cl.Z0); }
+  if (st === "ladder"){ S.fl = S.cl.Zb; if (fresh) gripsReset(S.cl.Zb); }
+  if (st === "climb") S.fl = S.cl.Zb;
+  if (st !== "vault" && o.climb === "wall") cornBuild(o);
+  if (!was && navigator.vibrate) try{ navigator.vibrate(18); }catch(e){}
+  if ((st === "hang" || st === "ladder") && !clStart.hinted){ clStart.hinted = true; hint(st === "ladder" ? "Su e giù per salire e scendere · Salta per lasciarti andare" : "Su per arrampicarti · giù per scendere · di lato per spostarti · Salta per lasciarti andare", 4200); }
+}
+function clDrop(){ const c = S.cl; if (!c) return; const Z = S.fl; S.cl = null; const p = gmOff(S, (S.hdg + 180) % 360, .35); if (!blockedAt(p, Z)){ S.lat = p.lat; S.lng = p.lng; }
+  const f = floorAt(S, Z); S.fl = f === undefined ? 0 : f; S.y = Math.max(0, (Z - S.fl) / MAN_K); S.vy = 0; }
+function clEnd(o){ S.cl = null; S.lat = o.land.lat; S.lng = o.land.lng; S.fl = o.top; S.y = 0; S.vy = 0; S.v = 0; }
+const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+function climbTick(dt, ix, iy){
+  const c = S.cl, o = c.o; c.t += dt;
+  if (c.st === "vault"){ const D = .84, u = c.t / D;
+    S.fl = c.Z0 + (o.top - c.Z0) * smooth((u - .08) / .5);
+    const f = smooth(u), P1 = o.land; S.lat = c.P0.lat + (P1.lat - c.P0.lat) * f; S.lng = c.P0.lng + (P1.lng - c.P0.lng) * f;
+    if (u >= 1) clEnd(o); return; }
+  if (c.st === "pull"){ const A = .7, B = .45;
+    if (c.t < A){ c.Zb = c.Z0 + (o.top - c.Z0) * smooth(c.t / A); }
+    else { c.Zb = o.top; const f = smooth((c.t - A) / B), P0 = gmOff(o.C, o.nb, DW); S.lat = P0.lat + (o.land.lat - P0.lat) * f; S.lng = P0.lng + (o.land.lng - P0.lng) * f; }
+    S.fl = c.Zb; if (c.t >= A + B) clEnd(o); return; }
+  if (c.st === "hang"){
+    if (iy > .55){ if (c.c + FLOOR <= o.top - .8) clStart("climb", o, { Zb: c.Zb, Zt: c.c + FLOOR - HANG, c: c.c + FLOOR, dir: 1 });
+      else if (roomOn(o)) clStart("pull", o, { Z0: c.Zb }); return; }
+    if (iy < -.55){ if (c.c - FLOOR >= FLOOR - .01) clStart("climb", o, { Zb: c.Zb, Zt: c.c - FLOOR - HANG, c: c.c - FLOOR, dir: -1 }); else clDrop(); return; }
+    if (Math.abs(ix) > .45 && o.climb === "wall"){   // di lato lungo il muro, sotto il cornicione
+      const side = (S.hdg + (ix > 0 ? 90 : 270)) % 360, C2 = gmOff(o.C, side, 1.1 * dt * Math.min(1, Math.abs(ix) * 1.4)), inner = gmOff(C2, S.hdg, .3), b = bits(inner);
+      const h = bldH(inner), e = bldEdge(gmOff(C2, o.nb, DW), 1.5);
+      if (b !== null && (b & 2) && h !== undefined && h >= c.c + .5 && e){ o.C = e.C; o.nb = e.nb; o.land = gmOff(e.C, (e.nb + 180) % 360, .9); o.top = h; clAttach(o); c.side = ix; cornFollow(o); }
+      else c.side = 0;
+    } else c.side = 0;
+    S.fl = c.Zb; return; }
+  if (c.st === "climb"){ const v = 1.6 * c.dir; c.Zb += v * dt;
+    if ((c.dir > 0 && c.Zb >= c.Zt) || (c.dir < 0 && c.Zb <= c.Zt)){ c.Zb = c.Zt; S.fl = c.Zb; clStart("hang", o, { c: c.c }); return; }
+    S.fl = c.Zb; return; }
+  if (c.st === "ladder"){ const base = Math.max(0, (o.slab && o.slab.bot) || 0);
+    if (Math.abs(iy) > .25) c.Zb += 1.5 * Math.sign(iy) * Math.min(1, Math.abs(iy) * 1.3) * dt;
+    c.dir = Math.abs(iy) > .25 ? Math.sign(iy) : 0;
+    if (c.Zb + HANG >= o.top && roomOn(o)){ clStart("pull", o, { Z0: Math.min(c.Zb, o.top - HANG) }); return; }
+    if (c.Zb > o.top - HANG) c.Zb = o.top - HANG;
+    const g = floorAt(gmOff(S, (S.hdg + 180) % 360, .2), c.Zb) || 0;
+    if (c.Zb <= Math.max(base - .3, g) && iy < -.25){ c.Zb = g; S.fl = g; S.cl = null; S.y = 0; return; }
+    if (c.Zb < g) c.Zb = g;
+    S.fl = c.Zb; return; }
+}
+/* ---------- posa dell'arrampicata: mani e piedi con IK a due ossa sugli appigli (scena: x est, z sud) ---------- */
+const LIMB = { ch: null, v: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), w: 0, g: null };
+function limbs(){ if (LIMB.ch) return LIMB.ch; const f = re => { let b = null; model.traverse(o => { if (o.isBone && re.test(o.name)) b = o; }); return b; };
+  LIMB.ch = { hL: { u: f(/CC_Base_L_Upperarm_\d*$/), f: f(/CC_Base_L_Forearm_\d*$/), h: f(/CC_Base_L_Hand_\d*$/) }, hR: { u: f(/CC_Base_R_Upperarm_\d*$/), f: f(/CC_Base_R_Forearm_\d*$/), h: f(/CC_Base_R_Hand_\d*$/) },
+    fL: { u: f(/CC_Base_L_Thigh_\d*$/), f: f(/CC_Base_L_Calf_\d*$/), h: f(/CC_Base_L_Foot_\d*$/) }, fR: { u: f(/CC_Base_R_Thigh_\d*$/), f: f(/CC_Base_R_Calf_\d*$/), h: f(/CC_Base_R_Foot_\d*$/) } };
+  return LIMB.ch; }
+function limbIK(L, T, pole, w){ const { u, f, h } = L; if (!u || !f || !h) return; const [U, F, H, E] = LIMB.v;
+  const q0 = u.quaternion.clone(), q1 = f.quaternion.clone();
+  u.getWorldPosition(U); f.getWorldPosition(F); h.getWorldPosition(H);
+  const a = U.distanceTo(F), b = F.distanceTo(H), d = Math.min(a + b - 1e-3, Math.max(.05, U.distanceTo(T)));
+  const dir = T.clone().sub(U).normalize(), cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const perp = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+  E.copy(U).add(dir.clone().multiplyScalar(cosA * a)).add(perp.multiplyScalar(sinA * a));
+  const rot = (bone, from, to) => { LIMB.q.setFromUnitVectors(from.normalize(), to.normalize()); bone.getWorldQuaternion(LIMB.q2);
+    const pq = new THREE.Quaternion(); bone.parent.getWorldQuaternion(pq); bone.quaternion.copy(pq.invert().multiply(LIMB.q.multiply(LIMB.q2))); bone.updateMatrixWorld(true); };
+  rot(u, F.clone().sub(U), E.clone().sub(U)); f.getWorldPosition(F); h.getWorldPosition(H); rot(f, H.clone().sub(F), T.clone().sub(F));
+  if (w < 1){ u.quaternion.copy(q0.slerp(u.quaternion, w)); f.quaternion.copy(q1.slerp(f.quaternion, w)); u.updateMatrixWorld(true); }
+}
+// appigli: altezza (m, assoluta) di ogni mano e piede; chi resta troppo in basso (o in alto, scendendo) si sposta più su con un arco
+const GR = { hL: { y: 0, m: 1, y0: 0 }, hR: { y: 0, m: 1, y0: 0 }, fL: { y: 0, m: 1, y0: 0 }, fR: { y: 0, m: 1, y0: 0 } };
+function gripsReset(Zb){ GR.hL.y = Zb + 2.9; GR.hR.y = Zb + 2.5; GR.fL.y = Zb + .5; GR.fR.y = Zb + .1; Object.values(GR).forEach(g => { g.m = 1; g.y0 = g.y; }); }
+function gripMove(g, y){ g.y0 = g.y; g.to = y; g.m = 0; }
+function gripsTick(dt, Zb, mode, c){
+  const rung = y => mode === "ladder" ? Math.round(y / .35) * .35 : y;
+  Object.values(GR).forEach(g => { if (g.m < 1){ g.m = Math.min(1, g.m + dt / .2); g.y = g.y0 + (g.to - g.y0) * smooth(g.m); } });
+  const busy = (a, b) => a.m < 1 || b.m < 1;
+  if (mode === "hang"){   // mani sul cornicione, piedi puntati sul muro
+    [["hL", c], ["hR", c], ["fL", Zb + .55], ["fR", Zb + .15]].forEach(([k, y]) => { const g = GR[k]; if (g.m >= 1 && Math.abs(g.y - y) > .05 && !(k[0] === "h" ? busy(GR.hL, GR.hR) : busy(GR.fL, GR.fR))) gripMove(g, y); });
+    return; }
+  const dir = S.cl && S.cl.dir || 0; if (!dir) return;
+  const hs = [GR.hL, GR.hR], fs = [GR.fL, GR.fR];
+  if (!busy(...hs)){ const g = dir > 0 ? (hs[0].y < hs[1].y ? hs[0] : hs[1]) : (hs[0].y > hs[1].y ? hs[0] : hs[1]);
+    if (dir > 0 && g.y < Zb + 2.25) gripMove(g, rung(Zb + 3.2)); if (dir < 0 && g.y > Zb + 3.2) gripMove(g, rung(Zb + 2.3)); }
+  if (!busy(...fs)){ const g = dir > 0 ? (fs[0].y < fs[1].y ? fs[0] : fs[1]) : (fs[0].y > fs[1].y ? fs[0] : fs[1]);
+    if (dir > 0 && g.y < Zb - .05) gripMove(g, rung(Zb + .8)); if (dir < 0 && g.y > Zb + .9) gripMove(g, rung(Zb + .05)); }
+}
+function climbPose(dt){
+  const c = S.cl, on = c && c.st !== "vault";
+  LIMB.w += ((on ? 1 : 0) - LIMB.w) * Math.min(1, dt * (on ? 12 : 6)); if (LIMB.w < .01) return;
+  if (c && on){ if (c.st === "hang") gripsTick(dt, c.Zb, "hang", c.c); else if (c.st === "climb") gripsTick(dt, c.Zb, "climb"); else if (c.st === "ladder") gripsTick(dt, c.Zb, "ladder");
+    else if (c.st === "pull"){ GR.hL.y = GR.hR.y = c.o.top + .02; const u = c.t / .7; GR.fL.y = c.Zb + .3 + .5 * Math.min(1, u); GR.fR.y = c.Zb + .1; } }
+  const L = limbs(); man.updateMatrixWorld(true);
+  const f = S.hdg * Math.PI / 180, F = new THREE.Vector3(Math.sin(f), 0, -Math.cos(f)), Rt = new THREE.Vector3(Math.cos(f), 0, Math.sin(f));
+  let wall = DW; if (c && c.st === "pull" && c.t > .7) wall = DW - smooth((c.t - .7) / .45) * (DW + .9);   // in cima: mani e piedi restano sul bordo mentre il corpo va avanti
+  const pt = (side, fw, y) => F.clone().multiplyScalar(fw).add(Rt.clone().multiplyScalar(side)).setY(y);
+  const lift = k => { const g = GR[k]; return g.m < 1 ? Math.sin(g.m * Math.PI) * .18 : 0; };   // la mano o il piede si stacca un po' dal muro mentre si sposta
+  const yH = k => Math.min(GR[k].y, S.fl + 3.45), yF = k => Math.max(GR[k].y, S.fl - .2);
+  const down = new THREE.Vector3(0, -1, 0);
+  limbIK(L.hL, pt(-.3, wall - .08 - lift("hL"), yH("hL")), down.clone().add(Rt.clone().multiplyScalar(-.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
+  limbIK(L.hR, pt(.3, wall - .08 - lift("hR"), yH("hR")), down.clone().add(Rt.clone().multiplyScalar(.9)).add(F.clone().multiplyScalar(-.4)), LIMB.w);
+  limbIK(L.fL, pt(-.2, wall - .12 - lift("fL"), yF("fL")), F.clone().add(Rt.clone().multiplyScalar(-.35)), LIMB.w);
+  limbIK(L.fR, pt(.2, wall - .12 - lift("fR"), yF("fR")), F.clone().add(Rt.clone().multiplyScalar(.35)), LIMB.w);
+}
+/* ---------- cornicioni in pietra d'Istria sul muro dove ti arrampichi (12 m di muro attorno a te, uno per piano e uno sotto il tetto) ---------- */
+const CORN = { g: null, lat: 0, lng: 0 };
+const STONE = new THREE.MeshLambertMaterial({ color: 0xe6dfd0 }), STONE2 = new THREE.MeshLambertMaterial({ color: 0xc9c0ae });
+function cornBuild(o){
+  if (CORN.g){ scene.remove(CORN.g); CORN.g.traverse(x => { if (x.geometry) x.geometry.dispose(); }); CORN.g = null; }
+  const g = new THREE.Group(), r = (o.nb + 90) * Math.PI / 180, len = 12;
+  const lv = []; for (let y = FLOOR; y < o.top - .6; y += FLOOR) lv.push(y); lv.push(o.top);
+  lv.forEach((y, i) => { const top = i === lv.length - 1, d = top ? .42 : .3, h = top ? .3 : .2;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, d), top ? STONE2 : STONE); m.position.set(0, y - h / 2 + .02, d / 2 - .04); g.add(m);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(len, .07, d + .08), STONE2); lip.position.set(0, y - h, d / 2); g.add(lip); });
+  g.rotation.y = Math.atan2(Math.sin(o.nb * Math.PI / 180), -Math.cos(o.nb * Math.PI / 180));
+  const gg = new THREE.Group(); gg.add(g); scene.add(gg); CORN.g = gg; CORN.lat = o.C.lat; CORN.lng = o.C.lng; CORN.top = o.top; CORN.nb = o.nb;
+}
+function cornFollow(o){ if (!CORN.g) return; const k = gmM(o.C.lat), e = (o.C.lng - CORN.lng) * k.x, n = (o.C.lat - CORN.lat) * k.y; if (Math.hypot(e, n) > 4 || Math.abs(angDiff(CORN.nb, o.nb)) > 8 || Math.abs(CORN.top - o.top) > .3) cornBuild(o); }
+function cornTick(){ if (!CORN.g) return; const k = gmM(S.lat), e = (CORN.lng - S.lng) * k.x, n = (CORN.lat - S.lat) * k.y; CORN.g.position.set(e, 0, -n);
+  if (Math.hypot(e, n) > 60){ scene.remove(CORN.g); CORN.g = null; } }
+/* ---------- gru edile vicino alla darsena: base in cemento, torre a traliccio con la scala, braccio e controbraccio percorribili ---------- */
+const CRANE = { g: null, built: false };
+function craneModel(MH, JL, CJ){
+  const g = new THREE.Group(), Y = wm(0xf2b705), Y2 = wm(0xd99a00), GREY = wm(0x8d8d8d), DARK = wm(0x2a2a2a), CONC = wm(0xb5b0a6);
+  const bar = (a, b, r, m) => { const v = new THREE.Vector3().subVectors(b, a), L = v.length(), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 5), m);
+    c.position.copy(a).addScaledVector(v, .5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); g.add(c); };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
+  box(4, 1, 4, 0, .5, 0, CONC);   // zavorra
+  const s = .8, sec = 2, y0 = 1;
+  const C4 = [[-s, -s], [s, -s], [s, s], [-s, s]];
+  C4.forEach(([x, z]) => bar(V(x, y0, z), V(x, MH, z), .07, Y));
+  for (let y = y0; y < MH - .01; y += sec){ for (let i = 0; i < 4; i++){ const [x1, z1] = C4[i], [x2, z2] = C4[(i + 1) % 4]; bar(V(x1, y, z1), V(x2, y, z2), .04, Y); bar(V(x1, y, z1), V(x2, Math.min(MH, y + sec), z2), .035, Y2); } }
+  // scala dentro la torre (sul lato verso terra)
+  for (let y = y0 + .3; y < MH; y += .35) bar(V(-.3, y, -s + .12), V(.3, y, -s + .12), .025, GREY);
+  bar(V(-.3, y0, -s + .12), V(-.3, MH, -s + .12), .03, GREY); bar(V(.3, y0, -s + .12), V(.3, MH, -s + .12), .03, GREY);
+  // ralla, piattaforma con grigliato e ringhiere
+  box(3.6, .5, 3.6, 0, MH - .25, 0, Y2); box(3.6, .06, 3.6, 0, MH + .03, 0, GREY);
+  // cabina del gruista
+  const cab = box(1.7, 2, 1.9, -1.6, MH + 1.1, 1.2, Y); const gl = box(1.72, .9, 1.4, -1.6, MH + 1.5, 1.35, wm(0x8fb8c8)); gl.position.x -= .01;
+  // punta della torre (cuspide)
+  [[-.6, -.6], [.6, -.6], [.6, .6], [-.6, .6]].forEach(([x, z]) => bar(V(x, MH, z), V(0, MH + 6, 0), .06, Y));
+  // braccio verso il largo (+z): due correnti in basso con il grigliato e uno in alto, diagonali ogni 2 m
+  const w = .6, jh = 1.4, z0 = 1.8;
+  bar(V(-w, MH, z0), V(-w, MH, z0 + JL), .05, Y); bar(V(w, MH, z0), V(w, MH, z0 + JL), .05, Y); bar(V(0, MH + jh, z0), V(0, MH + .3, z0 + JL), .05, Y);
+  for (let z = z0; z < z0 + JL - .01; z += 2){ const yt = MH + jh - (jh - .3) * (z - z0) / JL, yt2 = MH + jh - (jh - .3) * (z + 2 - z0) / JL;
+    bar(V(-w, MH, z), V(w, MH, z), .03, Y2); bar(V(-w, MH, z), V(0, yt2, Math.min(z0 + JL, z + 2)), .03, Y2); bar(V(w, MH, z), V(0, yt2, Math.min(z0 + JL, z + 2)), .03, Y2);
+    bar(V(-w, MH, z), V(0, yt, z), .03, Y2); bar(V(w, MH, z), V(0, yt, z), .03, Y2); }
+  box(.8, .05, JL, .98, MH + .03, z0 + JL / 2, GREY);   // passerella di lato al braccio, con la ringhiera
+  bar(V(1.38, MH + 1, z0), V(1.38, MH + 1, z0 + JL), .025, Y2); for (let z = z0; z <= z0 + JL; z += 2) bar(V(1.38, MH, z), V(1.38, MH + 1, z), .025, Y2);
+  // controbraccio con i blocchi di contrappeso
+  bar(V(-1, MH, -z0), V(-1, MH, -z0 - CJ), .06, Y); bar(V(1, MH, -z0), V(1, MH, -z0 - CJ), .06, Y);
+  box(2.1, .05, CJ, 0, MH + .03, -z0 - CJ / 2, GREY);
+  for (let i = 0; i < 4; i++) box(2.2, 1.1, .7, 0, MH - .5, -z0 - CJ + .5 + i * .75, CONC);
+  // tiranti dalla cuspide
+  bar(V(0, MH + 6, 0), V(0, MH + .6, z0 + JL * .7), .02, DARK); bar(V(0, MH + 6, 0), V(0, MH + .3, -z0 - CJ + .4), .02, DARK);
+  // carrello, fune e gancio
+  box(1, .35, 1, 0, MH - .2, z0 + JL * .55, DARK); bar(V(0, MH - .3, z0 + JL * .55), V(0, MH * .4, z0 + JL * .55), .015, DARK);
+  box(.5, .6, .3, 0, MH * .4 - .3, z0 + JL * .55, wm(0xd23a2a));
+  return g;
+}
+function craneBuild(){
+  if (CRANE.built || !DARS) return; CRANE.built = true;
+  const land = (DARS.out + 180) % 360, along = (DARS.out + 90) % 360;
+  const clear = q => { for (let r = 0; r <= 3.2; r += 1.6) for (let a = 0; a < 360; a += 45){ const p = r ? gmOff(q, a, r) : q, b = bits(p); if (b === null || (b & 3)) return false; } return true; };
+  let spot = null;
+  for (let r = 10; r <= 70 && !spot; r += 2) for (const l of [0, 6, -6, 12, -12, 18, -18, 26, -26]){ const q = gmOff(gmOff(DARS, land, r), along, l); if (clear(q)){ spot = q; break; } }
+  if (!spot){ CRANE.built = false; return; }
+  const MH = 28, JL = 26, CJ = 9, out = DARS.out;
+  const g = bake(craneModel(MH, JL, CJ)); g.rotation.y = Math.atan2(Math.sin(out * Math.PI / 180), -Math.cos(out * Math.PI / 180)); scene.add(g);
+  CRANE.g = g; CRANE.lat = spot.lat; CRANE.lng = spot.lng;
+  const at = d => gmOff(spot, out, d);
+  SLABS.push({ ...at(0), out, hl: 2, hw: 2, bot: -1, top: 1 },
+    { ...at(0), out, hl: .85, hw: .85, bot: 1, top: MH, climb: "ladder" },
+    { ...at(0), out, hl: 1.8, hw: 1.8, bot: MH - .5, top: MH },
+    { ...gmOff(at(1.8 + JL / 2), (out + 270) % 360, .98), out, hl: JL / 2, hw: .42, bot: MH - .4, top: MH },
+    { ...at(-1.8 - CJ / 2), out, hl: CJ / 2, hw: 1.05, bot: MH - 1.1, top: MH });
+}
+function craneTick(){ if (!CRANE.g) return; const k = gmM(S.lat), e = (CRANE.lng - S.lng) * k.x, n = (CRANE.lat - S.lat) * k.y; CRANE.g.position.set(e, 0, -n); CRANE.g.visible = Math.hypot(e, n) < 900; }
+
 function inRect(P, p){ const k = gmM(p.lat), e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180;
   return Math.abs(e * Math.sin(r) + n * Math.cos(r)) <= P.hl && Math.abs(e * Math.cos(r) - n * Math.sin(r)) <= P.hw; }
 function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
@@ -498,7 +777,9 @@ function tilesBuild_(){
   });
 
 }
-setInterval(() => { if (styled) tilesBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
+setInterval(() => { if (styled) tilesBuild();
+  if (styled && !S.boat && (!BLD.O || Math.abs((S.lat - BLD.O.lat) * 111320) > 40 || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > 40 || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
+  if (S.moored && !CRANE.built) craneBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
   if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); }
     if (S.moored){ try{ loadGame(); }catch(e){ console.warn(e); } if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
@@ -537,7 +818,8 @@ const bRun = $("#bRun");
 const runOn = on => { S.runBtn = on; bRun.classList.toggle("on", on); };
 bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerCapture(e.pointerId); runOn(true); });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
-const jump = () => { if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
+const jump = () => { if (S.cl){ if (S.cl.st === "hang" || S.cl.st === "ladder" || S.cl.st === "climb") clDrop(); return; }
+  if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; S.grabT = performance.now() + 1100; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
 const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
@@ -608,19 +890,26 @@ function step(now){
   if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
     S.hdg = (S.hdg + Math.max(-maxT, Math.min(maxT, d * Math.min(1, dt * 12))) + 360) % 360; }
   S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
-  if (S.v > .05){
+  const Zf = feetZ(), air = S.y > .02 || S.vy > 0, go = q => !blockedAt(q, Zf);
+  if (S.cl){ S.v = 0; climbTick(dt, ix, iy); }
+  else if (S.v > .05){
     const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
-    if (passable(nx) && passable(look)){ S.lat = nx.lat; S.lng = nx.lng; }
+    if (go(nx) && go(look)){ S.lat = nx.lat; S.lng = nx.lng; }
+    else if ((air || S.swim) && tryGrab(S.swim)){}   // saltando (o nuotando verso un palo) contro una superficie: ci si aggrappa da soli
     else {   // scivola lungo il muro o la riva
       let ok = false;
-      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (passable(q) && passable(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
-      if (!ok){ S.v *= .3; if (now - bumpT > 2500){ bumpT = now; const b = bits(nx); hint("Di qua non si passa"); } }
+      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (go(q) && go(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
+      if (!ok){ S.v *= .3; if (now - bumpT > 2500 && !air){ bumpT = now; hint(S.fl > .5 ? "Salta per arrampicarti" : "Di qua non si passa · salta per arrampicarti"); } }
     }
   }
+  if (!S.cl && air && S.grabT > now) tryGrab(false);   // salto da fermo davanti al muro
+  // il piano sotto i piedi (tetti, gru, bricole): se manca si cade, se è più su si sale
+  if (!S.cl && !S.boat){ const Z = feetZ(), f = floorAt(S, Z);
+    if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
   if (!T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
-  { const was = S.swim; S.swim = !S.boat && S.y <= 0 && inWater(S);
+  { const was = S.swim; S.swim = !S.boat && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
@@ -632,18 +921,25 @@ function step(now){
   if (!S.boat) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
   model.rotation.z = S.boat ? 0 : S.lean;
-  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : "manetta") : null);
+  rig.update(dt, S.cl ? 0 : S.y > 0 ? S.v * .5 : S.v, !S.cl && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : "manetta") : null, S.cl ? (S.cl.st === "vault" ? "vault" : "ik") : null);
   model.position.y = S.y + rig.lift;
   S.swimY = (S.swimY || 0) + ((S.swim ? SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
-  if (!S.boat){ const gy = onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = gy; blob.position.y = .03 + Math.max(0, gy); }
-  blob.visible = !S.boat && !S.swim;
+  if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
+    blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
+  blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
+  if (model) climbPose(dt); cornTick(); craneTick();
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
   if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
   const kc = Math.min(1, dt * 9); S.cam.lat += (S.lat - S.cam.lat) * kc; S.cam.lng += (S.lng - S.cam.lng) * kc;
   S.cam.z += ((S.boat ? -.4 - .3 * Math.min(1, Math.abs(S.boat.v) / S.boat.vmax) : -.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
-  camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
+  S.camE = (S.camE || 0) + ((S.boat ? 0 : S.fl) - (S.camE || 0)) * Math.min(1, dt * 4);
+  { let c = [S.cam.lng, S.cam.lat], z = S.zoom + S.cam.z;
+    if (S.camE > .05){ const pr = S.pitch * Math.PI / 180, q = gmOff(S.cam, S.yaw, S.camE * Math.tan(pr)); c = [q.lng, q.lat];
+      const tr = map.transform, ppm = 512 * 2 ** z / (40075016.7 * Math.cos(S.lat * Math.PI / 180)), D0 = (tr.cameraToCenterDistance || 1000) / ppm;
+      z -= Math.log2(1 + S.camE / (Math.cos(pr) * D0)); }
+    camSet({ center: c, bearing: S.yaw, pitch: S.pitch, zoom: z }, now); }
   map.triggerRepaint();
   boatsTick(now / 1000); waterTick(); boardTick();
   // destinazione: colonna viola nel mondo e distanza
@@ -657,7 +953,7 @@ function step(now){
   let kmh = Math.round(S.v * 3.6);
   if (S.boat) kmh = Math.round(Math.abs(S.boat.v) * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; }
-  { const md = S.boat ? "A BORDO" : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
+  { const md = S.boat ? "A BORDO" : S.cl ? CL_LBL[S.cl.st] : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : S.y > 0 ? (S.vy < -6 ? "CADUTA" : "SALTO") : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
   // fotogrammi al secondo (per misurare la fluidità)
   S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
     $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
@@ -921,7 +1217,8 @@ function moorBoats_(){
     rqMin = Math.min(rqMin, r0); farMax = Math.max(farMax, far);
     const p = pier(xp, far - .3);
     // due bricole oltre la fine della barca, una per lato
-    [-1, 1].forEach(sd => { const q = gmOff(gmOff(DA, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0))); });
+    [-1, 1].forEach(sd => { const q = gmOff(gmOff(DA, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0)));
+      SLABS.push({ lat: q.lat, lng: q.lng, out, hl: .5, hw: .5, bot: -2, top: 3.4 * MAN_K, climb: "pole" }); });
     const g = new THREE.Group(); m.scale.setScalar(MAN_K); g.add(m); scene.add(g);
     const dv = m.userData.drive || { kg: 700, C: 170, hp: 40, trim: 6 };
     boats.push({ g, m, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * MAN_K,
@@ -929,7 +1226,7 @@ function moorBoats_(){
       v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0 });
   });
   pier(x + PW / 2, models.reduce((s, m) => Math.max(s, m.userData.len * MAN_K), 0) * .5 + best.r);   // l'ultima passerella chiude la fila
-  const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng;
+  const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng; DARS = { lat: DA.lat, lng: DA.lng, out };
   // acqua sotto tutta la darsena, dalla riva fino a 8 m oltre le bricole e 5 m oltre i lati
   { const a = Math.max(0, rqMin - .2), b = farMax + .7 * MAN_K + 8, c = gmOff(DA, out, (a + b) / 2);
     BASIN = { lat: c.lat, lng: c.lng, out, hl: (b - a) / 2, hw: total / 2 + 5 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null; }
@@ -975,7 +1272,7 @@ function boardTick(){
     const lab = Math.abs(B.v) < 1.5 ? "Scendi dalla barca" : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
-  if (playing) boats.forEach(B => { const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  if (playing && !S.cl && S.fl < .5) boats.forEach(B => { const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   const want = boardNear ? "on:" + boats.indexOf(boardNear) : "";
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
@@ -1325,7 +1622,7 @@ function routeMeshBuild(){
 let NOSAVE = false;
 function saveGame(){
   if (!S.moored || NOSAVE) return;
-  const sv = { t: Date.now(), lat: S.lat, lng: S.lng, hdg: S.hdg, boat: S.boat ? boats.indexOf(S.boat) : -1,
+  const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat ? boats.indexOf(S.boat) : -1,
     boats: boats.map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim })), wp: S.wp || null };
   store.set("ln_gtv_save", sv);
   const el = $("#saved"); el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1600);
@@ -1333,7 +1630,7 @@ function saveGame(){
 function loadGame(){
   const sv = store.get("ln_gtv_save", null); if (!sv || !isFinite(sv.lat)) return false;
   (sv.boats || []).forEach((b, i) => { const B = boats[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0; });
-  S.lat = sv.lat; S.lng = sv.lng; S.hdg = S.yaw = sv.hdg || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+  S.lat = sv.lat; S.lng = sv.lng; S.fl = sv.fl || 0; S.cl = null; S.hdg = S.yaw = sv.hdg || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   if (sv.boat >= 0 && boats[sv.boat]){ boardNear = boats[sv.boat]; boardToggle(); }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null;
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
@@ -1343,7 +1640,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { S, boats, SND, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
