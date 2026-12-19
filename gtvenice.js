@@ -467,7 +467,7 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
   man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
-  if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; }
+  if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } try{ PRE_TAXI = boatModel(TAXI_SPEC); }catch(e){ PRE_TAXI = null; }
     try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
     try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); }catch(e){ console.warn(e); } }
@@ -497,7 +497,7 @@ function inWater(p){ if (onPier(p)) return false; const b = bits(p); return b !=
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
-let BASIN = null, DARS = null;
+let BASIN = null, DARS = null, PRE_TAXI = null;
 const TM = { n: 0, npc: 0, nb: 0, occ: 0 };
 /* ---------- passi: suono sintetizzato a ogni appoggio del piede (masegni; legno sulle passerelle), più forte e secco correndo ---------- */
 const STEPS = { ph: null, fx: null };
@@ -2093,6 +2093,7 @@ const FLEET_NPC = [
   { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
+const TAXI_SPEC = Object.assign({}, FLEET_NPC.find(b => /Taxi/.test(b.name)) || { name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} }, { noAvatar: true });
 // darsena: solo Cofani MT 530 con Yamaha F40, di colori diversi
 const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#2a6a46", "#f2efe6"], ["#141516", "#d23a2a"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
   ({ noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: h, colorStripe: s, colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Selva Marine", engModel: "Amberjack 25 E.F.I.", hp: 25, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }));
@@ -2269,6 +2270,16 @@ function moorBoats_(){
         v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, lodV: v, full: false });
     } });
   // pali d'ormeggio (un solo disegno)
+  // due taxi da rubare: ormeggiati di fianco al pontile di bordo, lato interno della darsena (tratto lungo a nord-est)
+  { const tt = PRE_TAXI || boatModel(TAXI_SPEC); PRE_TAXI = null;
+    if (tt){ const a = { lat: DARS_EDGE[1][0], lng: DARS_EDGE[1][1] }, b = { lat: DARS_EDGE[2][0], lng: DARS_EDGE[2][1] }, out = bearOf(a, b), inn = (out + 270) % 360;
+      const TL = tt.userData.len * BOAT_K, TB = tt.userData.beam * BOAT_K, dv0 = Object.assign({}, tt.userData.drive || driveOf(TAXI_SPEC));
+      [22, 22 + TL + 6].forEach((s, i) => { const ax = gmOff(a, out, s + TL / 2), c = gmOff(ax, inn, 1.2 + TB / 2 + .35);
+        const m = i ? tt.clone(true) : tt; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; scene.add(g);
+        const eng = m.getObjectByName("engPiv"), h = (out + 180) % 360;
+        boats.push({ g, m, lat: c.lat, lng: c.lng, h, ph: rnd() * 6, L: TL, Bw: TB, name: "Taxi Vizianello", pier: gmOff(ax, inn, .3), deck: (tt.userData.hy || .5) * BOAT_K,
+          helm: tt.userData.helm, eng, home: { lat: c.lat, lng: c.lng, h }, spec: TAXI_SPEC, spec0: TAXI_SPEC, dv: Object.assign({}, dv0), dv0, vmax: dv0.C * Math.sqrt(dv0.hp / dv0.kg) / 3.6,
+          v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, full: true, tank: 150, fuel: 150 }); }); } }
   { const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.09, .11, 4.4, 6), wm(0x3a2d22), poles.length), M = new THREE.Matrix4();
     poles.forEach((q, i) => { const [x, z] = loc(q); M.makeTranslation(x, .9, z); pm.setMatrixAt(i, M); }); pm.frustumCulled = false; dk.add(pm); }
   // copie leggere per colore
