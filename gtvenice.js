@@ -479,7 +479,7 @@ function step(now){
   S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
   camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
   map.triggerRepaint();
-  boatsTick(now / 1000);
+  boatsTick(now / 1000); waterTick();
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
     beam.visible = d > 6; beam.position.set(e, 0, -n);
@@ -614,26 +614,34 @@ function boatModel(b){
 }
 // una barca ferma è fatta di centinaia di pezzi: si fondono in un pezzo per materiale (da centinaia di disegni a pochi per fotogramma)
 function bake(root){
+  // tutti i pezzi a tinta unita diventano una sola geometria con il colore nei vertici e un solo materiale leggero (Lambert);
+  // i pezzi con immagine o trasparenti si fondono per immagine/opacità
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), byMat = new Map(), keep = [];
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), keep = [], cc = new THREE.Color();
   root.traverse(o => {
-    if (!o.isMesh || Array.isArray(o.material) || o.isSkinnedMesh || o.isInstancedMesh){ if (o.isSprite || o.isPoints || o.isLine) keep.push(o); return; }
+    if (o.isSprite || o.isPoints || o.isLine){ keep.push(o); return; }
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
+    const mt = Array.isArray(o.material) ? o.material[0] : o.material; if (!mt || mt.visible === false) return;
     let geo = o.geometry.clone(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     if (geo.index) geo = geo.toNonIndexed();
-    ["uv1", "uv2", "color", "tangent"].forEach(a => { if (a !== "color" || !o.material.vertexColors) geo.deleteAttribute(a); });
     if (!geo.attributes.normal) geo.computeVertexNormals();
-    const key = o.material.uuid; if (!byMat.has(key)) byMat.set(key, { mat: o.material, geos: [] }); byMat.get(key).geos.push(geo);
+    const tex = mt.map || null, tr = !!mt.transparent && (mt.opacity ?? 1) < .99;
+    const key = tex ? "t" + tex.uuid + (tr ? "a" + mt.opacity : "") : tr ? "a" + (mt.opacity).toFixed(2) + (mt.color ? mt.color.getHexString() : "") : "vc";
+    Object.keys(geo.attributes).forEach(a => { if (!(a === "position" || a === "normal" || (tex && a === "uv"))) geo.deleteAttribute(a); });
+    if (tex && !geo.attributes.uv) return;
+    if (key === "vc"){ cc.copy(mt.color || cc.set(0xffffff)); if (mt.emissive && mt.emissiveIntensity) cc.add(mt.emissive.clone().multiplyScalar(Math.min(1, mt.emissiveIntensity) * .6));
+      const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++){ a[k * 3] = cc.r; a[k * 3 + 1] = cc.g; a[k * 3 + 2] = cc.b; }
+      geo.setAttribute("color", new THREE.BufferAttribute(a, 3)); }
+    if (!groups.has(key)) groups.set(key, { mt, tex, tr, geos: [] }); groups.get(key).geos.push(geo);
   });
   const G = new THREE.Group();
-  byMat.forEach(({ mat, geos }) => {
-    const names = Object.keys(geos[0].attributes), same = geos.filter(x => Object.keys(x.attributes).length === names.length && names.every(n => x.attributes[n]));
-    const rest = geos.filter(x => !same.includes(x));
-    const merged = same.length ? mergeGeometries(same, false) : null;
-    if (merged) G.add(new THREE.Mesh(merged, mat)); else same.forEach(x => G.add(new THREE.Mesh(x, mat)));
-    rest.forEach(x => G.add(new THREE.Mesh(x, mat)));
+  groups.forEach(({ mt, tex, tr, geos }, key) => {
+    const mat = key === "vc" ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+      : new THREE.MeshLambertMaterial({ map: tex, color: mt.color ? mt.color.clone() : 0xffffff, transparent: tr, opacity: tr ? mt.opacity : 1, side: THREE.DoubleSide, depthWrite: !tr });
+    const merged = mergeGeometries(geos, false);
+    if (merged) G.add(new THREE.Mesh(merged, mat)); else geos.forEach(x => G.add(new THREE.Mesh(x, mat)));
   });
   keep.forEach(o => { const c = o.clone(); c.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); G.add(c); });
-  G.traverse(o => { if (o.isMesh) o.frustumCulled = true; });
   return G;
 }
 // trova la riva vicino al personaggio e ormeggia le barche in fila nell'acqua, parallele alla fondamenta
@@ -659,6 +667,33 @@ function moorBoats(){
   });
   return true;
 }
+const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }) };
+WATER.mat.polygonOffset = true; WATER.mat.polygonOffsetFactor = -1;
+function waterBuild(){
+  const N = 100, C = 2, half = N * C / 2, k = gmM(S.lat), P = [];   // 200 × 200 m a celle di 2 m
+  let any = false;
+  for (let j = 0; j < N; j++){
+    let run = -1;
+    for (let i = 0; i <= N; i++){
+      let w = false;
+      if (i < N){ const e = -half + (i + .5) * C, n = half - (j + .5) * C, b = bits({ lat: S.lat + n / k.y, lng: S.lng + e / k.x }); w = b !== null && (b & 1) && !(b & 4); }
+      if (w && run < 0) run = i;
+      if (!w && run >= 0){ const x0 = -half + run * C, x1 = -half + i * C, z0 = -(half - j * C), z1 = -(half - (j + 1) * C);
+        P.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0); run = -1; any = true; }
+    }
+  }
+  if (WATER.g){ scene.remove(WATER.g); WATER.g.geometry.dispose(); WATER.g = null; }
+  WATER.lat = S.lat; WATER.lng = S.lng; if (!any) return;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
+  WATER.g = new THREE.Mesh(geo, WATER.mat); WATER.g.frustumCulled = false; WATER.g.renderOrder = -1; scene.add(WATER.g);
+}
+function waterTick(){
+  if (!S.placed) return;
+  const k = gmM(S.lat), e = (WATER.lng - S.lng) * k.x, n = (WATER.lat - S.lat) * k.y;
+  if (!WATER.g && !WATER.tried || Math.hypot(e, n) > 35){ WATER.tried = true; waterBuild(); return; }
+  if (WATER.g) WATER.g.position.set((WATER.lng - S.lng) * k.x, .04, -(WATER.lat - S.lat) * k.y);
+}
+setInterval(() => { WATER.tried = false; }, 3000);   // tessere arrivate dopo: si riprova
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
