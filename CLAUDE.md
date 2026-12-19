@@ -10,6 +10,7 @@
 - servizi.html, food.html, barketplace.html (e il rimando myclick.html) si generano da index.html: dopo ogni modifica a index.html lanciare `python3 strumenti/pagine.py`.
 - Il codice è unico (app.js, app.css); `window.CV_PAGE` dice quale app è; `CV_PAGES` in app.js elenca le sezioni con pagina propria.
 - Nuova pagina: aggiungerla a PAGINE in strumenti/pagine.py, a CV_PAGES in app.js e all'elenco delle pagine in sw.js (SHELL e navigazione).
+- Aggiornamenti: sw.js installa i file di SHELL uno per uno (`Promise.allSettled`, un secondo tentativo per file; con `addAll` bastava un file non scaricato col telefono in rete debole per bloccare la versione nuova); quelli mancanti li prende dalla rete e li salva al primo uso. app.js controlla una versione nuova all'apertura, al ritorno in primo piano e ogni 5 minuti (anche in GTVenice), avvisa «Aggiorno clickVenice…» e ricarica al cambio di service worker. Nel profilo la riga «clickVenice · versione X» mostra la versione vera (`APP_VER` = `app.js?v=` di index.html) e «Aggiorna adesso» (`#pfVerGo`) cancella la copia dell'app sul telefono, toglie il service worker e ricarica dal sito.
 
 ## Pesci (sezione pesca)
 - Catalogo dei pesci della laguna in dati/pesci-laguna.json (107 specie, chiave di riconoscimento, glossario), immagini in pesci/; dettagli in pesci/LEGGIMI.md.

@@ -315,7 +315,10 @@ let instEvt = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", () => {
   const had = !!navigator.serviceWorker.controller; let done = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !done){ done = true; location.reload(); } });
-  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { r.update(); document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update(); }); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { r.update(); document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update(); });
+    setInterval(() => { if (!document.hidden) r.update().catch(() => {}); }, 5 * 60000);   // anche con l'app aperta a lungo (es. in GTVenice) ogni 5 minuti guarda se c'è una versione nuova
+    r.addEventListener("updatefound", () => { const w = r.installing; if (w && had) w.addEventListener("statechange", () => { if (w.state === "installed") try{ toast("Aggiorno clickVenice…"); }catch(e){} }); });
+  }).catch(() => {});
 });
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEvt = e; });
 window.addEventListener("appinstalled", () => { instEvt = null; toast("clickVenice è sulla schermata Home ✓"); });
@@ -421,7 +424,7 @@ document.addEventListener("pointerdown", e => { const b = e.target.closest && e.
   const r = b.getBoundingClientRect(), s = document.createElement("span"); s.className = "rip"; s.style.left = (e.clientX - r.left) + "px"; s.style.top = (e.clientY - r.top) + "px";
   b.appendChild(s); setTimeout(() => s.remove(), 600); }, { passive: true });
 addEventListener("resize", () => { tabPillX = null; tabFx(); });
-const APP_VER = ([...document.querySelectorAll(".sub")].map(e => e.textContent).join(" ").match(/versione (\d+(?:\.\d+)+)/) || [])[1] || "";
+const APP_VER = (() => { try{ const s = [...document.scripts].map(x => x.src).find(u => /app\.js\?v=/.test(u)); return s ? s.split("v=")[1] : ""; }catch(e){ return ""; } })();   // versione = quella di app.js?v= in index.html
 function paintDial(){
   const vm = $("#verMark"); if (vm){ const me = PROFILE && /^tropss$/i.test(PROFILE.clickname || ""); vm.classList.toggle("hidden", !me); vm.textContent = "v" + APP_VER; }
   const tabK = MODES[modeIdx].hidden ? "my" : MODES[modeIdx].k;   // in Gioca resta acceso meClick
@@ -1587,7 +1590,13 @@ $("#pfShop2").onclick = () => shopOpen();
 $("#pfPark").onclick = () => gmParkPick();
 $("#pfLuogo").onclick = () => extraPick(); setTimeout(() => { try{ $("#pfLuogo").classList.toggle("hidden", !isTropss()); $("#pfHidden").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 $("#pfHidden").onclick = () => hiddenSheet();
-$("#pfRadio").onclick = () => { haptic(); radioAdmin(); }; setTimeout(() => { try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
+$("#pfRadio").onclick = () => { haptic(); radioAdmin(); };
+// versione dell'app nel profilo e «Aggiorna adesso»: butta la copia salvata sul telefono e ricarica dal sito
+try{ $("#pfVerN").textContent = APP_VER; $("#pfVerGo").onclick = async () => { haptic(); toast("Aggiorno…");
+  try{ const R = await navigator.serviceWorker.getRegistrations(); await Promise.all(R.map(r => r.update().catch(() => {}))); }catch(e){}
+  try{ const K = await caches.keys(); await Promise.all(K.filter(k => /^unclick-/.test(k)).map(k => caches.delete(k))); }catch(e){}
+  try{ const R = await navigator.serviceWorker.getRegistrations(); await Promise.all(R.map(r => r.unregister())); }catch(e){}
+  location.reload(); }; }catch(e){} setTimeout(() => { try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 $("#pfValida").onclick = () => { haptic(); segAdmin(); }; setTimeout(() => { try{ $("#pfValida").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500); setTimeout(() => { try{ paintGmPark(); }catch(e){} }, 0);
 $("#pfMeBack").onclick = () => setPfTab("home");
 $("#pfAmBtn").onclick = () => setPfTab("friends");

@@ -3,10 +3,12 @@
 // - libreria della mappa e mappa di base (OpenFreeMap): dalla memoria, scaricate una volta sola
 // - dati lenti (canali, ponti, fondali, pontili, bricole, locali, negozi, civici): subito dalla memoria, aggiornati in sottofondo
 // - tutto il resto (tabelloni, marea, voli, posizioni, ordini): sempre dalla rete
-const C = "unclick-v433", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
+const C = "unclick-v434", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
 const SHELL = ["index.html", "servizi.html", "food.html", "barketplace.html", "manutenzione.html", "officina.js", "installa.html", "gtvenice.html", "gtvenice.js", "officina.webmanifest", "officina-192.png", "officina-512.png", "officina-apple.png", "app.js", "vendor/three.module.min.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json", "dati/velocita-laguna.png"];
 const KEEP = [C, LIB, MAP, DATA];
-self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
+// installazione tollerante: ogni file si salva da solo (con addAll bastava un file non scaricato, per esempio con la rete debole del telefono,
+// per far fallire tutta la versione nuova e restare bloccati su quella vecchia); quelli mancanti li prende dalla rete la fetch qui sotto
+self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => Promise.allSettled(SHELL.map(u => fetch(new Request(u, { cache: "reload" })).then(r => { if (r.ok) return c.put(u, r); throw r.status; }).catch(() => fetch(new Request(u, { cache: "reload" })).then(r => r.ok && c.put(u, r)))))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => !KEEP.includes(x)).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 
 const SLOW_DATI = /[?&]tipo=(canali|ponti|pontili|fondali|fondogrid|bricole|locali)\b/;
@@ -29,7 +31,7 @@ self.addEventListener("fetch", e => {
     if (req.mode === "navigate") { const pg = (u.pathname.split("/").pop() || "").replace(/\.html$/, ""), file = ["servizi", "food", "barketplace", "manutenzione", "installa", "gtvenice"].includes(pg) ? pg + ".html" : "index.html";
       e.respondWith(caches.match(file, { cacheName: C }).then(r => r || fetch(req))); return; }
     const name = u.pathname.split("/").pop();
-    if (SHELL.includes(name)) { e.respondWith(caches.open(C).then(c => c.match(name)).then(r => r || fetch(req))); return; }
+    if (SHELL.includes(name)) { e.respondWith(caches.open(C).then(c => c.match(name)).then(r => r || fetch(req).then(n => { if (n.ok) caches.open(C).then(c => c.put(name, n.clone())); return n; }))); return; }
     // altre pagine (es. strumenti): sempre la versione nuova se c'è rete
     if (/\.html$/.test(name)) { e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(DATA).then(c => c.put(req, cp)); return r; }).catch(() => caches.match(req))); return; }
     e.respondWith(staleWhileRevalidate(DATA, req, e)); return;
