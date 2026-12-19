@@ -68,15 +68,15 @@ const UI_CSS = `
   #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
   #bBoard svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #bBoard.off{background:#c0392b}
-  #trim{position:fixed;z-index:4;right:calc(16px + var(--safe-r));bottom:calc(26px + var(--safe-b));display:none;align-items:center;gap:12px}
+  #trim{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(30px + var(--safe-b));display:none;flex-direction:column;align-items:stretch;width:52px;border-radius:26px;border:2px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);backdrop-filter:blur(4px);overflow:hidden}
   html.gtvBoat #trim{display:flex}
   html.gtvBoat #btns{display:none}
-  #trim .tb{width:70px;height:70px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);color:#fff;font:italic 900 13px/1.05 system-ui;letter-spacing:.04em;touch-action:none;backdrop-filter:blur(4px)}
-  #trim .tb b{display:block;font-size:26px;font-style:normal}
-  #trimG{width:16px;height:120px;border-radius:9px;border:2px solid rgba(255,255,255,.85);background:rgba(5,7,6,.45);position:relative;overflow:hidden}
-  #trimBar{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffd54a,#12A361);height:0}
-  #trimL{font:italic 900 12px/1.2 system-ui;text-align:center;color:#fff;min-width:44px}
-  #trimL b{display:block;font-size:22px;font-style:normal}
+  #trim .tb{height:40px;border:0;background:none;color:#fff;font:900 24px/1 system-ui;touch-action:none;padding:0}
+  #trim .tb:active{background:rgba(255,255,255,.18)}
+  #trimL{font:italic 900 9px/1.1 system-ui;letter-spacing:.06em;text-align:center;color:#fff;padding:3px 0;border-top:1px solid rgba(255,255,255,.35);border-bottom:1px solid rgba(255,255,255,.35);background:linear-gradient(0deg,rgba(18,163,97,.55) var(--tp,0%),transparent var(--tp,0%))}
+  #trimL b{display:block;font-size:17px;font-style:normal}
+  #cruise{position:fixed;z-index:4;left:50%;top:calc(150px + var(--safe-t));transform:translateX(-50%);display:none;padding:5px 10px;border-radius:12px;background:rgba(18,163,97,.9);color:#fff;font:italic 900 10px/1 system-ui;white-space:nowrap;letter-spacing:.06em;pointer-events:none}
+  #cruise.on{display:block}
   #assetto{position:fixed;z-index:4;left:50%;top:calc(190px + var(--safe-t));transform:translate(-50%,-8px) scale(.9);opacity:0;transition:all .35s;pointer-events:none;
     font:italic 900 22px/1 system-ui;letter-spacing:.06em;color:#fff;background:#12A361;border:3px solid #fff;border-radius:99px;padding:10px 22px;box-shadow:0 6px 18px rgba(0,0,0,.35);text-transform:uppercase}
   #assetto.on{opacity:1;transform:translate(-50%,0) scale(1)}
@@ -147,8 +147,8 @@ const UI_HTML = `
 
 
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
-<div id="trim" class="hud"><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><div id="trimG"><i id="trimBar"></i></div>
-  <button class="tb" id="trimDn"><b>−</b>TRIM</button><button class="tb" id="trimUp"><b>+</b>TRIM</button></div>
+<div id="trim" class="hud"><button class="tb" id="trimUp" aria-label="Trim su">+</button><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><button class="tb" id="trimDn" aria-label="Trim giù">−</button></div>
+<div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
 <div id="assetto">In assetto</div>
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -685,7 +685,7 @@ function craneBuild(){
   const land = (DARS.out + 180) % 360, along = (DARS.out + 90) % 360;
   const clear = q => { for (let r = 0; r <= 3.2; r += 1.6) for (let a = 0; a < 360; a += 45){ const p = r ? gmOff(q, a, r) : q, b = bits(p); if (b === null || (b & 3)) return false; } return true; };
   let spot = null;
-  for (let r = 10; r <= 70 && !spot; r += 2) for (const l of [0, 6, -6, 12, -12, 18, -18, 26, -26]){ const q = gmOff(gmOff(DARS, land, r), along, l); if (clear(q)){ spot = q; break; } }
+  for (let r = 14; r <= 80 && !spot; r += 3) for (const l of [-34, 34, -42, 42, -26, 26, -50, 50]){ const q = gmOff(gmOff(DARS, land, r), along, l); if (clear(q)){ spot = q; break; } }
   if (!spot){ CRANE.built = false; return; }
   const MH = 28, JL = 26, CJ = 9, out = DARS.out;
   const g = bake(craneModel(MH, JL, CJ)); g.rotation.y = Math.atan2(Math.sin(out * Math.PI / 180), -Math.cos(out * Math.PI / 180)); scene.add(g);
@@ -779,7 +779,8 @@ function tilesBuild_(){
 }
 setInterval(() => { if (styled) tilesBuild();
   if (styled && !S.boat && (!BLD.O || Math.abs((S.lat - BLD.O.lat) * 111320) > 40 || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > 40 || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
-  if (S.moored && !CRANE.built) craneBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
+  if (S.moored && !CRANE.built) craneBuild();
+  if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && (BRI.n !== BRIC.length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
   if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); }
     if (S.moored){ try{ loadGame(); }catch(e){ console.warn(e); } if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
@@ -877,6 +878,15 @@ function step(now){
   // ingresso: levetta o tasti, relativo alla visuale
   let ix = S.jx, iy = S.jy;
   if (S.keys.f || S.keys.b || S.keys.l || S.keys.r){ ix = (S.keys.r ? 1 : 0) - (S.keys.l ? 1 : 0); iy = (S.keys.f ? 1 : 0) - (S.keys.b ? 1 : 0); const d = Math.hypot(ix, iy) || 1; ix /= d; iy /= d; }
+  // avanti da solo: levetta tutta avanti per 0,8 s → lasciandola si continua dritti (a piedi, a nuoto e in barca) finché non la tocchi di nuovo
+  { const held = !!(T.move || S.keys.f || S.keys.b || S.keys.l || S.keys.r);
+    if (S.cl || !playing) S.cruise = null;
+    if (S.cruise){ if (!S.cruise.rel && !held) S.cruise.rel = true; else if (S.cruise.rel && held){ S.cruise = null; } }
+    if (S.cruise && S.cruise.rel){ ix = 0; iy = S.cruise.v; }
+    else if (held && iy > .85 && Math.abs(ix) < .4){ S.fwdT = (S.fwdT || 0) + dt;
+      if (S.fwdT > .8 && !S.cruise){ S.cruise = { v: 1, rel: false }; if (navigator.vibrate) try{ navigator.vibrate([8, 30, 8]); }catch(e){} } }
+    else if (!S.cruise) S.fwdT = 0;
+    const on = !!(S.cruise && S.cruise.rel); if (on !== S.cruiseOn){ S.cruiseOn = on; $("#cruise").classList.toggle("on", on); } }
   const mag = playing && !S.boat ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
@@ -927,7 +937,7 @@ function step(now){
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
-  if (model) climbPose(dt); cornTick(); craneTick();
+  if (model) climbPose(dt); cornTick(); craneTick(); briTick();
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -1277,7 +1287,7 @@ function boardTick(){
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
 }
-function boardToggle(){
+function boardToggle(){ S.cruise = null;
   if (S.boat){ const B = S.boat; if (Math.abs(B.v) >= 1.5) return;
     try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
     // all'ormeggio: sulla sua passerella; altrove: sulla riva più vicina (entro 25 m), se no in acqua di fianco alla barca
@@ -1419,7 +1429,7 @@ document.addEventListener("visibilitychange", () => { if (SND.ctx) document.hidd
 
 /* ---------- guida della barca: stessa levetta (su = gas, giù = retro, lati = timone), trim per l'assetto ---------- */
 const TRIM_MAX = 10;
-function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent = B.trim; $("#trimBar").style.height = (B.trim / TRIM_MAX * 100) + "%"; }
+function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent = B.trim; $("#trimL").style.setProperty("--tp", (B.trim / TRIM_MAX * 100) + "%"); }
 function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Math.min(TRIM_MAX, B.trim + d)); if (t === B.trim) return; B.trim = t; trimShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
 function boatDrive(B, dt, ix, iy){
   const D = B.dv, vmax = B.vmax, opt = D.trim;
@@ -1438,11 +1448,12 @@ function boatDrive(B, dt, ix, iy){
   // in velocità gira solo l'acqua che scorre sullo scafo e la virata si allarga (~18°/s a tutta)
   const sv = Math.abs(B.v), thrA = Math.abs(B.thr), slow = Math.max(0, 1 - sv / (.4 * vmax));
   const wash = 80 * thrA * slow * slow, flow = 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vmax));
-  const rate = B.steer * (wash + flow);   // in retro la levetta gira la barca dallo stesso lato che in avanti
+  // in retro la poppa va dalla parte della levetta (levetta a sinistra = poppa a sinistra, prua a destra): getto dell'elica secondo il gas, acqua secondo il moto
+  const rate = B.steer * (wash * Math.sign(B.thr) + flow * (B.v < 0 ? -1 : 1));
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
-    const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05);
+    const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || SLABS.some(s => s.climb === "pole" && inRect(s, q));
     if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
     else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } B.v *= -.15; } }
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
@@ -1641,6 +1652,30 @@ addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
 if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+/* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
+   sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
+const BRI = { g: null, mesh: null, cap: null, lat: 0, lng: 0, n: -1, MAX: 400 };
+function briRefresh(){
+  const L = (typeof BRIC !== "undefined" && Array.isArray(BRIC)) ? BRIC : null; if (!L || !L.length) return;
+  const k = gmM(S.lat), R = 320, near = [];
+  for (const b of L){ const e = (b.lng - S.lng) * k.x, n = (b.lat - S.lat) * k.y; if (Math.abs(e) < R && Math.abs(n) < R){ const d = e * e + n * n; if (d < R * R) near.push([d, b, e, n]); } }
+  near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, BRI.MAX);
+  if (!BRI.g){ const G = bake(darsenaBricola([0, 0], 0)); let geo = null, mat = null; G.traverse(o => { if (o.isMesh && !geo){ geo = o.geometry; mat = o.material; } }); if (!geo) return;
+    BRI.mesh = new THREE.InstancedMesh(geo, mat, BRI.MAX); BRI.mesh.frustumCulled = false;
+    BRI.cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .5, .45, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }), BRI.MAX); BRI.cap.frustumCulled = false;
+    BRI.g = new THREE.Group(); BRI.g.add(BRI.mesh, BRI.cap); scene.add(BRI.g); }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  near.forEach(([, b, e, n], i) => { const seed = Math.abs(Math.round(b.lat * 1e5) + Math.round(b.lng * 1e5));
+    q.setFromAxisAngle(up, seed % 628 / 100); m.compose(new THREE.Vector3(e, 0, -n), q, one); BRI.mesh.setMatrixAt(i, m);
+    const c = b.col && typeof bricTop === "function" ? bricTop(b.col) : null;
+    if (c){ m.compose(new THREE.Vector3(e, 3.4 * MAN_K * .8, -n), q, one); col.set(c); BRI.cap.setColorAt(i, col); } else m.compose(new THREE.Vector3(e, 0, -n), q, zero);
+    BRI.cap.setMatrixAt(i, m); });
+  BRI.mesh.count = BRI.cap.count = near.length; BRI.mesh.instanceMatrix.needsUpdate = BRI.cap.instanceMatrix.needsUpdate = true; if (BRI.cap.instanceColor) BRI.cap.instanceColor.needsUpdate = true;
+  BRI.lat = S.lat; BRI.lng = S.lng; BRI.n = L.length;
+  for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].dyn) SLABS.splice(i, 1);
+  near.forEach(([, b]) => SLABS.push({ lat: b.lat, lng: b.lng, out: 0, hl: .5, hw: .5, bot: -2, top: 3.4 * MAN_K, climb: "pole", dyn: 1 }));
+}
+function briTick(){ if (!BRI.g) return; const k = gmM(S.lat); BRI.g.position.set((BRI.lng - S.lng) * k.x, 0, -(BRI.lat - S.lat) * k.y); }
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
