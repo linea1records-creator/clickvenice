@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=22").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=25").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -15456,6 +15456,7 @@ function mbModel(T, b){
   // motore fuoribordo dietro lo specchio di poppa
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet";
   if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40, { prop: b.propType, tiller: k === "cofano" }); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E);
+    if (E.userData.grip){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()); mbHelm(T, G, "manetta", hand, floor); }
     if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone());   // cofano: il tuo avatar seduto al timone
       mbSeatedMan(T, G, hand, floor, new T.Color(b.colorCusc || "#e9eaec"), null); } }
   else if (hasOb){ const hp = +b.hp || 20, s = Math.min(1.7, 0.7 + hp / 150), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"], x = -L / 2 - 0.18 * s, yt = (k === "gommone" ? 0.6 : top(0)) + 0.1;
@@ -15590,6 +15591,7 @@ function mbYamaha(T, hp, o){
     add(new T.CylinderGeometry(0.033, 0.033, 0.02, 16).rotateZ(-Math.PI / 2), M(0xd32f2f), a1.x - 0.03, a1.y - 0.005, 0, H).rotation.z = Math.atan2(d.y, d.x);
     G.userData.grip = new T.Vector3(a1.x + 0.06, a1.y + 0.01, 0).multiplyScalar(s); }
   G.userData.part = "motore";
+  G.userData.ob = true;   // motore fuoribordo (GTVenice lo stacca per inclinarlo col trim)
   return G;
 }
 // l'omino (colori del tuo avatar) che guida in piedi con la mano sulla manetta, a manetta: busto in avanti
@@ -15733,6 +15735,7 @@ function mbMT(T, b){
     const E = mbIsYam(b) || !b.engBrand ? mbYamaha(T, hp, { tiller: true, prop: b.propType }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
     E.position.copy(mount); E.position.y += 0.02; G.add(E);
     // l'omino al timone, con la mano sulla manetta
+    if (E.userData.grip){ G.updateMatrixWorld(true); mbHelm(T, G, "manetta", E.localToWorld(E.userData.grip.clone()), fy); }
     if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone());
       tag = "cuscini"; mbSeatedMan(T, G, hand, fy, C(b.colorCusc || "#e9eaec"), add); tag = "carena"; } }
   G.position.y = 0.2;
@@ -15743,6 +15746,7 @@ function mbGenericOb(T, b, o){
   const E = mbYamaha(T, +b.hp || 40, o), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"];
   E.traverse(o => { if (o.isMesh && o.material && o.material.map){ o.visible = false; } });
   const c0 = new T.Color(cw[0]); let n = 0; E.traverse(o => { if (o.isMesh && o.material && o.material.color && n < 1 && o.geometry.type === "ExtrudeGeometry"){ o.material = o.material.clone(); o.material.color = c0; n++; } });
+  E.userData.ob = true;
   return E;
 }
 
@@ -15820,6 +15824,11 @@ function mbGlow(T, G, pos, col, k){
     g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.25, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); MB.glowTex = new T.CanvasTexture(c); }
   const sp = new T.Sprite(new T.SpriteMaterial({ map: MB.glowTex, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9 }));
   sp.position.copy(pos); sp.scale.setScalar(0.38 * (k / 0.5)); sp.userData.part = "luci"; G.add(sp);
+}
+// posto di guida per GTVenice: tipo (manetta o volante), mano e sedile in coordinate della barca (anche senza avatar a bordo)
+function mbHelm(T, G, type, hand, floorY){
+  const HZ = 5.2, u = Math.max(0.12, Math.min(0.165, (hand.y - floorY) / (HZ - 0.9))), P0 = new T.Vector3(hand.x + 1.75 * u, floorY - 0.9 * u, hand.z + 0.65 * u);
+  G.userData.helm = { type, hand: hand.clone(), seat: new T.Vector3(P0.x - 4.5 * u, floorY + (3.2 - 0.9) * u, P0.z + 1.4 * u), floor: floorY, u };
 }
 // il tuo avatar vero (gli stessi blocchetti dell'omino sulla mappa: colori, capelli, vestiti comprati), seduto sul cuscino
 // con la mano sinistra sulla manopola della manetta. In seatedMan: x destra, y avanti, z su, in "blocchetti"
@@ -16947,6 +16956,7 @@ function mbRitmo(T, b){
   [0, 2.1, 4.2].forEach(a => { const sp = new T.Mesh(new T.BoxGeometry(0.012, 0.15, 0.02), chrome); sp.position.set(0, Math.cos(a) * 0.075, Math.sin(a) * 0.075); sp.rotation.x = -a; wq.add(sp); });
   G.updateMatrixWorld(true);
   const hand = wq.localToWorld(new T.Vector3(0, -0.11, -0.12));   // mano sul volante, in basso a sinistra
+  mbHelm(T, G, "volante", hand, fy); G.userData.helm.wheel = wc.clone();
   let seatAt = null;
   if (!b.noAvatar) seatAt = mbSeatedMan(T, G, hand, fy, cushC, null, { noSeat: true });
   const sx = seatAt ? seatAt.x : X(0.36), sz = seatAt ? seatAt.z : wz;
@@ -17109,6 +17119,7 @@ function mbVizianello(T, b){
   [0, 2.1, 4.2].forEach(a => { const sp = new T.Mesh(new T.BoxGeometry(0.012, 0.16, 0.02), chrome); sp.position.set(0, Math.cos(a) * 0.08, Math.sin(a) * 0.08); sp.rotation.x = -a; wq.add(sp); });
   G.updateMatrixWorld(true);
   const hand = wq.localToWorld(new T.Vector3(0, -0.11, -0.12));
+  mbHelm(T, G, "volante", hand, fy); G.userData.helm.wheel = wc.clone();
   let seatAt = null;
   if (!b.noAvatar) seatAt = mbSeatedMan(T, G, hand, fy, cushC, null, { noSeat: true });
   const sx = seatAt ? seatAt.x : X(tc1 + 0.04), sz = seatAt ? seatAt.z : wz;
@@ -17236,6 +17247,7 @@ function mbPatana(T, b){
     const style = mbIsMerc(b) ? "merc" : "";
     const E = mbIsYam(b) || style || !b.engBrand ? mbYamaha(T, +b.hp || 40, { tiller: true, prop: b.propType, style }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
     E.position.set(X(0) - 0.02, ys(0) + 0.03, 0); G.add(E);
+    if (E.userData.grip){ G.updateMatrixWorld(true); const h0 = E.localToWorld(E.userData.grip.clone()); mbHelm(T, G, "manetta", h0, Math.max(fy, h0.y - 4.3 * 0.155)); }
     if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), base = Math.max(fy, hand.y - 4.3 * 0.155);
       tag = "cuscini"; const at = mbSeatedMan(T, G, hand, base, C(b.colorCusc || "#c7ccd1"), null);
       if (base > fy + 0.02) add(new T.BoxGeometry(0.34, base - fy + 0.15, 0.5), gel(intC), at.x - 0.03, (base + fy) / 2 + 0.07, at.z); tag = "carena"; } }

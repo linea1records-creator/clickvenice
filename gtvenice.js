@@ -50,6 +50,18 @@ const UI_CSS = `
   #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
   #bBoard svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #bBoard.off{background:#c0392b}
+  #trim{position:fixed;z-index:4;right:calc(16px + var(--safe-r));bottom:calc(26px + var(--safe-b));display:none;align-items:center;gap:12px}
+  html.gtvBoat #trim{display:flex}
+  html.gtvBoat #btns{display:none}
+  #trim .tb{width:70px;height:70px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);color:#fff;font:italic 900 13px/1.05 system-ui;letter-spacing:.04em;touch-action:none;backdrop-filter:blur(4px)}
+  #trim .tb b{display:block;font-size:26px;font-style:normal}
+  #trimG{width:16px;height:120px;border-radius:9px;border:2px solid rgba(255,255,255,.85);background:rgba(5,7,6,.45);position:relative;overflow:hidden}
+  #trimBar{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffd54a,#12A361);height:0}
+  #trimL{font:italic 900 12px/1.2 system-ui;text-align:center;color:#fff;min-width:44px}
+  #trimL b{display:block;font-size:22px;font-style:normal}
+  #assetto{position:fixed;z-index:4;left:50%;top:calc(190px + var(--safe-t));transform:translate(-50%,-8px) scale(.9);opacity:0;transition:all .35s;pointer-events:none;
+    font:italic 900 22px/1 system-ui;letter-spacing:.06em;color:#fff;background:#12A361;border:3px solid #fff;border-radius:99px;padding:10px 22px;box-shadow:0 6px 18px rgba(0,0,0,.35);text-transform:uppercase}
+  #assetto.on{opacity:1;transform:translate(-50%,0) scale(1)}
   #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
     display:none;pointer-events:none}
@@ -113,6 +125,9 @@ const UI_HTML = `
 
 
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
+<div id="trim" class="hud"><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><div id="trimG"><i id="trimBar"></i></div>
+  <button class="tb" id="trimDn"><b>−</b>TRIM</button><button class="tb" id="trimUp"><b>+</b>TRIM</button></div>
+<div id="assetto">In assetto</div>
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="ab sm" id="bPunch">Pugno</button>
@@ -289,13 +304,13 @@ function makeRig(model, idleClip, A){
   const LOC = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"].map(n => ({ a: act(n, 0), c: A[n] })).filter(x => x.a);
   LOC.forEach(x => { x.v = x.c.s * MAN_K / x.c.d; x.st = x.c.s * MAN_K; });   // velocità e passo naturali (m/s, m per ciclo)
   const air = act("Jump_Loop", 1), land = act("Jump_Land", 1), punch = act("Punch_Cross", 1), dance = act("Dance_Loop", 1);
-  const swF = act("Swim_Fwd_Loop", 1), swI = act("Swim_Idle_Loop", 1);
+  const swF = act("Swim_Fwd_Loop", 1), swI = act("Swim_Idle_Loop", 1), drv = act("Driving_Loop", 1), sit = act("Sitting_Idle_Loop", 1);
   const R = { ph: 0, lift: 0, air: 0, land: 0, landT: 9, punch: 0, punchT: 9, dance: 0, dancing: false, VW: LOC[0] ? LOC[0].v : 1.5, VJ: LOC[1] ? LOC[1].v : 4, VS: LOC[2] ? LOC[2].v : 5.3, sprintW: 0, jogW: 0 };
   const v3 = new THREE.Vector3(), feet = []; model.traverse(o => { if (o.isBone && /CC_Base_[LR]_Foot_/.test(o.name)) feet.push(o); });
   const footY = () => { let m = Infinity; for (const b of feet){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
   mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
   R.doPunch = () => { if (punch && R.punchT > .8){ R.punchT = 0; punch.reset(); punch.play(); } };
-  R.update = (dt, vg, inAir, spd = 1, swimming = false) => {
+  R.update = (dt, vg, inAir, spd = 1, swimming = false, seat = null) => {
     const v = vg / spd;   // le soglie delle andature sono sulle velocità naturali; la cadenza segue la velocità vera
     // pesi della locomozione dalla velocità
     const w = LOC.map(() => 0); let wi = 0, stride = LOC[0].st, tt;
@@ -314,18 +329,22 @@ function makeRig(model, idleClip, A){
     if (v > .3 || inAir) R.dancing = false; R.dance = ease(R.dance, R.dancing ? 1 : 0, 6);
     if (land && R.landT < .45) land.time = Math.min(land.getClip().duration, .35 + R.landT * 1.6);
     // nuoto: sostituisce tutta la locomozione (bracciate più svelte quando vai veloce)
+    // seduto alla guida: sostituisce tutto (anche il nuoto)
+    R.seat = seat ? 1 : ease(R.seat || 0, 0, 8); if (seat) swimming = false;
+    if (drv) drv.setEffectiveWeight(R.seat * (seat === "volante" || (!seat && R.seatV) ? 1 : 0)); if (sit) sit.setEffectiveWeight(R.seat * (seat === "manetta" || (!seat && !R.seatV) ? 1 : 0)); if (seat) R.seatV = seat === "volante";
     R.swim = ease(R.swim || 0, swimming && swF ? 1 : 0, 5); const fw = Math.min(1, vg / 1.4);
-    if (swF){ swF.setEffectiveWeight(R.swim * fw); swF.timeScale = .75 + Math.min(.7, vg * .22); }
-    if (swI) swI.setEffectiveWeight(R.swim * (1 - fw));
+    const ns = 1 - R.seat;
+    if (swF){ swF.setEffectiveWeight(R.swim * fw * ns); swF.timeScale = .75 + Math.min(.7, vg * .22); }
+    if (swI) swI.setEffectiveWeight(R.swim * (1 - fw) * ns);
     if (swimming){ R.air = 0; R.land = 0; R.punch = 0; R.dance = 0; }
     const ov = [[air, R.air], [land, R.land], [punch, R.punch], [dance, R.dance]].filter(o => o[0]);
     let O = ov.reduce((a, o) => a + o[1], 0); const k = O > 1 ? 1 / O : 1; O = Math.min(1, O) * (1 - R.swim);
-    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k * (1 - R.swim)));
-    const ks = 1 - R.swim;
+    ov.forEach(o => o[0].setEffectiveWeight(o[1] * k * (1 - R.swim) * (1 - (R.seat || 0))));
+    const ks = (1 - R.swim) * (1 - R.seat); O *= (1 - R.seat);
     if (idle) idle.setEffectiveWeight(wi * (1 - O) * ks); else if (LOC[0]) w[0] += wi;
     LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O) * ks));
     mixer.update(dt);
-    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air) * (1 - R.swim); }   // i piedi non vanno mai sotto terra
+    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air) * (1 - R.swim) * (1 - R.seat); }   // i piedi non vanno mai sotto terra
     R.lift += ((R.liftT || 0) - R.lift) * Math.min(1, dt * 20);
   };
   R.landed = () => { R.landT = 0; };
@@ -334,7 +353,7 @@ function makeRig(model, idleClip, A){
 // le animazioni salvate in JSON tornano clip di three.js
 async function loadAnims(){
   try{
-    const r = await fetch("gtvenice/animazioni.json?v=2"); const j = await r.json(), A = {};
+    const r = await fetch("gtvenice/animazioni.json?v=3"); const j = await r.json(), A = {};
     for (const c of j.clips) A[c.n] = { d: c.d, s: c.s, clip: new THREE.AnimationClip(c.n, c.d, c.t.map(t =>
       t.b.endsWith(".position") ? new THREE.VectorKeyframeTrack(t.b, t.k, t.v) : new THREE.QuaternionKeyframeTrack(t.b, t.k, t.v))) };
     return A;
@@ -527,20 +546,22 @@ function step(now){
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
+  if (S.boat){ boatDrive(S.boat, dt, ix, iy); S.v = 0; }
   // personaggio: si inclina in curva come in un gioco vero
-  man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
+  if (!S.boat) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
-  model.rotation.z = S.lean;
-  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD, S.swim);
+  model.rotation.z = S.boat ? 0 : S.lean;
+  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : "manetta") : null);
   model.position.y = S.y + rig.lift;
   S.swimY = (S.swimY || 0) + ((S.swim ? SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
-  { const gy = S.boat ? S.boat.deck + (S.boat.bob || 0) : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = gy; blob.position.y = .03 + Math.max(0, gy); blob.visible = !S.boat && !S.swim; }
+  if (!S.boat){ const gy = onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = gy; blob.position.y = .03 + Math.max(0, gy); }
+  blob.visible = !S.boat && !S.swim;
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
   if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
   const kc = Math.min(1, dt * 9); S.cam.lat += (S.lat - S.cam.lat) * kc; S.cam.lng += (S.lng - S.cam.lng) * kc;
-  S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
+  S.cam.z += ((S.boat ? -.4 - .3 * Math.min(1, Math.abs(S.boat.v) / S.boat.vmax) : -.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
   camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
   map.triggerRepaint();
   boatsTick(now / 1000); waterTick(); boardTick();
@@ -552,7 +573,8 @@ function step(now){
   else beam.visible = false;
   if (now - S.radT > 250){ S.radT = now; radarTick(); }
   // indicatori
-  const kmh = Math.round(S.v * 3.6);
+  let kmh = Math.round(S.v * 3.6);
+  if (S.boat) kmh = Math.round(Math.abs(S.boat.v) * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; }
   { const md = S.boat ? "A BORDO" : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
   // fotogrammi al secondo (per misurare la fluidità)
@@ -678,7 +700,18 @@ const FLEET = [
   { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
-const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck }
+/* Guida: velocità massima con la formula di Crouch per le carene plananti, V = C · √(CV / peso):
+   C calibrato perché il Tullio Abbate Ritmo Mare con 60 CV faccia 70 km/h (C = 221 con 610 kg); i cofani e la patana hanno carene
+   meno plananti (C più basso). Pesi in ordine di marcia con motore e pilota, valori stimati: si cambiano qui. */
+const DRIVE = {
+  "Cofano MT 530|70": { kg: 750, C: 159, hp: 70, trim: 6 },
+  "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6 },
+  "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5 },
+  "Patana Studioplast|40": { kg: 650, C: 140, hp: 40, trim: 5 },
+  "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6 }
+};
+const driveOf = b => DRIVE[b.name + "|" + (b.hp || "")] || { kg: 700, C: 170, hp: +b.hp || 40, trim: 6 };
+const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck, helm, eng, vmax, ... }
 const DOCK = { g: null, lat: 0, lng: 0 };
 const WOOD = [0x7a5a3a, 0x6e5034, 0x86643f, 0x5f452c], wm = c => new THREE.MeshStandardMaterial({ color: c });
 // passerella di legno: tavole di traverso, due travi ai lati, pali sotto e bitte ogni 2,5 m (tutto si fonde poi in un pezzo)
@@ -714,7 +747,16 @@ function boatModel(b){
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
     m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
       if (x.metalness > .5){ x.metalness = .5; x.roughness = Math.max(x.roughness, .3); } x.needsUpdate = true; }); });
-    const box = new THREE.Box3().setFromObject(m), out = bake(m); out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z; out.userData.hy = Math.max(.35, box.min.y + (box.max.y - box.min.y) * .5);
+    const box = new THREE.Box3().setFromObject(m), helm = m.userData.helm || null;
+    // il fuoribordo si stacca e si fonde a parte, appeso al suo perno sullo specchio di poppa: così si inclina col trim e gira con lo sterzo
+    let E = null; m.traverse(o => { if (!E && o.userData && o.userData.ob) E = o; });
+    let piv = null;
+    if (E && E.parent){ const par = E.parent; m.updateMatrixWorld(true); const M0 = E.matrix.clone(); par.remove(E);
+      piv = new THREE.Group(); piv.position.copy(E.position); piv.quaternion.copy(E.quaternion); E.position.set(0, 0, 0); E.quaternion.identity(); E.updateMatrixWorld(true);
+      const eb = bake(E); piv.add(eb); piv.userData.grip = E.userData.grip ? E.userData.grip.clone() : null; }
+    const out = bake(m); if (piv) out.add(piv);
+    out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z; out.userData.hy = Math.max(.35, box.min.y + (box.max.y - box.min.y) * .5);
+    out.userData.helm = helm; out.userData.eng = piv; out.userData.drive = driveOf(b);
     return out;
   }catch(e){ console.warn("barca", b.name, e); return null; }
   finally{ if (typeof MB !== "undefined") MB.env = keep; }
@@ -790,7 +832,10 @@ function moorBoats_(){
     // due bricole oltre la fine della barca, una per lato
     [-1, 1].forEach(sd => { const q = gmOff(gmOff(S, along, xb + sd * (Bw / 2 + SP * .6)), out, far + .7 * MAN_K); D.add(darsenaBricola(loc(q), i * 2 + (sd > 0 ? 1 : 0))); });
     const g = new THREE.Group(); m.scale.setScalar(MAN_K); g.add(m); scene.add(g);
-    boats.push({ g, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * MAN_K });
+    const dv = m.userData.drive || { kg: 700, C: 170, hp: 40, trim: 6 };
+    boats.push({ g, m, lat: c.lat, lng: c.lng, h: (out + 180) % 360, ph: i * 1.7, L, Bw, name: FLEET[i] && FLEET[i].name, pier: p.c, deck: (m.userData.hy || .5) * MAN_K,
+      helm: m.userData.helm, eng: m.userData.eng, home: { lat: c.lat, lng: c.lng }, dv, vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,   // m/s
+      v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0 });
   });
   pier(x + PW / 2, models.reduce((s, m) => Math.max(s, m.userData.len * MAN_K), 0) * .5 + best.r);   // l'ultima passerella chiude la fila
   const dk = bake(D); scene.add(dk); DOCK.g = dk; DOCK.lat = A.lat; DOCK.lng = A.lng;
@@ -836,7 +881,8 @@ function boatDistP(B, p){ const k = gmM(p.lat), e = (p.lng - B.lng) * k.x, n = (
 let boardNear = null, boardShown = "";
 function boardTick(){
   if (S.boat){ const B = S.boat; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.v = 0;
-    if (boardShown !== "off"){ boardShown = "off"; BB.classList.add("off"); BB.querySelector("span").textContent = "Scendi a terra"; BB.style.display = "flex"; } return; }
+    const lab = Math.abs(B.v) < 1.5 ? "Scendi dalla barca" : "";
+    if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
   if (playing) boats.forEach(B => { const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   const want = boardNear ? "on:" + boats.indexOf(boardNear) : "";
@@ -844,25 +890,101 @@ function boardTick(){
   BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
 }
 function boardToggle(){
-  if (S.boat){ const B = S.boat; S.boat = null; S.lat = B.pier.lat; S.lng = B.pier.lng; S.hdg = S.yaw = (B.h + 180) % 360; S.y = S.vy = 0;
+  if (S.boat){ const B = S.boat; if (Math.abs(B.v) >= 1.5) return;
+    seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
+    // all'ormeggio: sulla sua passerella; altrove: sulla riva più vicina (entro 25 m), se no in acqua di fianco alla barca
+    const k = gmM(B.lat), home = Math.hypot((B.lat - B.home.lat) * k.y, (B.lng - B.home.lng) * k.x) < 6;
+    let to = home ? B.pier : null;
+    if (!to) for (let r = 1; r <= 25 && !to; r += 1) for (let a = 0; a < 360; a += 15){ const q = gmOff(B, a, r); if (bits(q) !== null && walkable(q) && !inWater(q)){ to = q; break; } }
+    if (!to){ to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.2); }
+    S.lat = to.lat; S.lng = to.lng; S.hdg = S.yaw = home ? (B.h + 180) % 360 : B.h; S.y = S.vy = 0;
     if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-    hint("Sei sceso dalla barca"); boardShown = ""; boardTick(); return; }
+    hint(inWater(S) ? "Ti sei tuffato dalla barca" : "Sei sceso dalla barca"); boardShown = ""; boardTick(); return; }
   if (!boardNear) return;
-  S.boat = boardNear; S.y = S.vy = 0; S.v = 0; S.hdg = S.yaw = S.boat.h;
+  S.boat = boardNear; S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
+  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); trimShow();
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
-  hint("A bordo della " + (S.boat.name || "barca") + ": la guida in barca arriva presto", 3500); boardShown = ""; boardTick();
+  hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare. Trim + e − per l'assetto", 4200); boardShown = ""; boardTick();
+}
+// il personaggio si siede al posto di guida: diventa parte della barca (segue dondolio, beccheggio e virate)
+function seatMan(B){
+  if (B){ B.g.add(man); const H = B.helm;
+    // manetta: sedile come in meBarca, di fianco al motore; volante: mezzo metro dietro il volante, in asse con lui
+    const st = !H ? new THREE.Vector3(-B.L / MAN_K * .25, .3, 0) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
+    man.position.set(st.x * MAN_K, (st.y - .5) * MAN_K, st.z * MAN_K); man.rotation.set(0, Math.PI / 2, 0); model.rotation.z = 0; }
+  else { scene.add(man); man.position.set(0, 0, 0); man.rotation.set(0, Math.PI - S.hdg * Math.PI / 180, 0); }
+}
+/* ---------- guida della barca: stessa levetta (su = gas, giù = retro, lati = timone), trim per l'assetto ---------- */
+const TRIM_MAX = 10;
+function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent = B.trim; $("#trimBar").style.height = (B.trim / TRIM_MAX * 100) + "%"; }
+function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Math.min(TRIM_MAX, B.trim + d)); if (t === B.trim) return; B.trim = t; trimShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
+function boatDrive(B, dt, ix, iy){
+  const D = B.dv, vmax = B.vmax, opt = D.trim;
+  // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
+  const tf = B.trim <= opt ? .9 + .1 * B.trim / opt : 1 - .035 * (B.trim - opt);
+  B.thr += ((iy > .08 ? iy : iy < -.08 ? iy : 0) - B.thr) * Math.min(1, dt * 2.2);   // la manetta si apre e si chiude con dolcezza
+  const acc = .8 + 12 * D.hp / D.kg;   // m/s² a tutto gas: più CV e meno peso = più spunto
+  const vt = B.thr >= 0 ? vmax * B.thr * tf : 2.2 * B.thr;   // in retro al massimo ~8 km/h
+  if (B.thr > .02 && B.v < vt) B.v += acc * Math.max(.3, 1 - B.v / Math.max(vt, .1)) * dt;
+  else if (B.thr < -.02 && B.v > vt) B.v -= 1.6 * dt;
+  else B.v -= Math.sign(B.v) * Math.min(Math.abs(B.v), (.35 + .045 * Math.abs(B.v)) * dt * 2.2);   // senza gas l'acqua frena
+  if (B.thr >= 0 && B.v > vt && vt >= 0) B.v -= (B.v - vt) * Math.min(1, dt * .8);
+  // timone: gira di più in velocità, poco da fermo
+  B.steer += (Math.max(-1, Math.min(1, ix)) - B.steer) * Math.min(1, dt * 5);
+  const sv = Math.abs(B.v), rate = B.steer * (14 + 46 * Math.min(1, sv / 6)) * Math.min(1, .25 + sv / 3) * (1 - .35 * Math.min(1, sv / vmax)) * Math.sign(B.v || 1);
+  B.h = (B.h + rate * dt + 360) % 360;
+  // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
+  if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
+    const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05);
+    if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
+    else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } B.v *= -.15; } }
+  // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
+  const pl = Math.min(1, Math.max(0, (sv / vmax - .35) / .25)), hump = Math.exp(-Math.pow((sv / vmax - .28) / .13, 2)) * Math.max(0, B.thr) * 6;
+  const trimDeg = B.trim <= opt ? -1.2 + 4.4 * B.trim / opt : 3.2 + .7 * (B.trim - opt);
+  B.porp += dt * 8.2; const porp = B.trim > opt ? Math.sin(B.porp) * .9 * (B.trim - opt) * pl : 0;   // sopra l'ottimo: la prua sale e scende (delfinamento)
+  const pt = (hump + trimDeg * pl + porp) * Math.PI / 180;
+  B.pitch += (pt - B.pitch) * Math.min(1, dt * (B.trim > opt ? 9 : 3));
+  B.roll += ((-B.steer * Math.min(1, sv / vmax) * .14) - B.roll) * Math.min(1, dt * 3);
+  // motore: si inclina col trim e gira col timone
+  if (B.eng){ B.eng.rotation.set(0, -B.steer * .45, -B.trim * 1.6 * Math.PI / 180, "YZX"); }
+  // in assetto: trim giusto e barca in planata
+  const ok = B.trim === opt && sv > vmax * .55;
+  if (ok !== B.inAssetto){ B.inAssetto = ok; $("#assetto").classList.toggle("on", ok); if (ok && navigator.vibrate) try{ navigator.vibrate([10, 40, 10]); }catch(e){} }
+}
+// mano sulla manetta: braccio sinistro (due ossa) puntato sulla manopola, ricalcolato a ogni fotogramma dopo l'animazione
+const IK = { v: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
+function armIK(target){
+  if (!IK.b){ IK.b = {}; model.traverse(o => { if (!o.isBone) return; if (/L_Upperarm_\d+$/.test(o.name)) IK.b.u = o; else if (/L_Forearm_\d+$/.test(o.name)) IK.b.f = o; else if (/L_Hand_\d+$/.test(o.name)) IK.b.h = o; }); }
+  const { u, f, h } = IK.b; if (!u || !f || !h) return;
+  const [U, F, H, E, t] = IK.v; u.getWorldPosition(U); f.getWorldPosition(F); h.getWorldPosition(H);
+  const a = U.distanceTo(F), b = F.distanceTo(H), T = target.clone(), d = Math.min(a + b - 1e-3, Math.max(.05, U.distanceTo(T)));
+  const dir = T.clone().sub(U).normalize(), cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  // gomito verso il basso e un po' in fuori
+  const pole = new THREE.Vector3(0, -1, 0).add(F.clone().sub(U).normalize().multiplyScalar(.3)); const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+  E.copy(U).add(dir.multiplyScalar(cosA * a)).add(perp.multiplyScalar(sinA * a));
+  const rot = (bone, from, to) => { IK.q.setFromUnitVectors(from.normalize(), to.normalize()); bone.getWorldQuaternion(IK.q2);
+    const pq = new THREE.Quaternion(); bone.parent.getWorldQuaternion(pq); bone.quaternion.copy(pq.invert().multiply(IK.q.multiply(IK.q2))); bone.updateMatrixWorld(true); };
+  rot(u, F.clone().sub(U), E.clone().sub(U));
+  f.getWorldPosition(F); h.getWorldPosition(H); rot(f, H.clone().sub(F), T.clone().sub(F));
 }
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
+$("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(1); });
+$("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
+addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" || e.key === "+" || e.code === "PageUp") trimStep(1); if (e.code === "KeyV" || e.key === "-" || e.code === "PageDown") trimStep(-1); });
 addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { S, boats, board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
     B.g.visible = d < 400; if (!B.g.visible) return;
-    B.bob = Math.sin(t * 1.1 + B.ph) * .05; B.g.position.set(e, B.bob, -n);   // dondolano sull'acqua
-    B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025, "YXZ"); });
+    const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
+    B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + Math.max(0, B.pitch || 0) * .6; B.g.position.set(e, B.bob, -n);   // dondolano sull'acqua
+    B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * calm + (B.roll || 0), (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * calm + (B.pitch || 0), "YXZ"); });
+  // la mano sulla manetta segue il motore (trim e timone) e la barca
+  const B = S.boat; if (B && B.helm && B.helm.type === "manetta" && B.eng && B.eng.userData.grip && model){ B.g.updateMatrixWorld(true); armIK(B.eng.localToWorld(B.eng.userData.grip.clone())); }
 }
 
 if (EMB){
