@@ -123,6 +123,14 @@ const UI_CSS = `
   #trim .tb:active{background:rgba(255,255,255,.18)}
   #trimL{font:italic 900 9px/1.1 system-ui;letter-spacing:.06em;text-align:center;color:#fff;padding:3px 0;border-top:1px solid rgba(255,255,255,.35);border-bottom:1px solid rgba(255,255,255,.35);background:linear-gradient(0deg,rgba(18,163,97,.55) var(--tp,0%),transparent var(--tp,0%))}
   #trimL b{display:block;font-size:17px;font-style:normal}
+  #radio{position:fixed;z-index:4;left:10px;top:calc(138px + var(--safe-t));display:none;align-items:center;gap:7px;max-width:58vw;padding:5px 12px 5px 6px;border-radius:14px;border:2px solid rgba(255,255,255,.85);background:rgba(12,14,18,.78);color:#fff;text-align:left}
+  #radio i{flex:none;width:26px;height:26px;border-radius:50%;background:#e8336b;display:grid;place-items:center}#radio.off i{background:#555}
+  #radio i svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #radio span{display:flex;flex-direction:column;min-width:0}#radio b{font:italic 900 12px/1.1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #radio small{font:600 10px/1.2 system-ui;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #radioBig{position:fixed;z-index:5;left:50%;top:44%;transform:translateX(-50%);display:none;text-align:center;pointer-events:none;color:#fff;text-shadow:0 2px 0 #000,0 0 14px rgba(0,0,0,.7)}
+  #radioBig b{display:block;font:italic 900 30px/1 system-ui;letter-spacing:.02em;text-transform:uppercase;color:#ffd54a}#radioBig small{display:block;margin-top:6px;font:700 14px/1.2 system-ui}
+  #radioBig.go{animation:rbIn .25s ease-out}@keyframes rbIn{from{opacity:0;transform:translateX(-50%) scale(1.25)}to{opacity:1;transform:translateX(-50%) scale(1)}}
   #cruise{position:fixed;z-index:4;left:50%;top:calc(150px + var(--safe-t));transform:translateX(-50%);display:none;padding:5px 10px;border-radius:12px;background:rgba(18,163,97,.9);color:#fff;font:italic 900 10px/1 system-ui;white-space:nowrap;letter-spacing:.06em;pointer-events:none}
   #cruise.on{display:block}
   #assetto{position:fixed;z-index:4;left:50%;top:calc(190px + var(--safe-t));transform:translate(-50%,-8px) scale(.9);opacity:0;transition:all .35s;pointer-events:none;
@@ -203,6 +211,7 @@ const UI_HTML = `
 <div id="shop"><div class="shBox"><div class="shHead"><div><b id="shopT"></b><small id="shopS"></small></div><button id="shopX" aria-label="Chiudi">✕</button></div><div id="shopTabs"></div><div id="shopB"></div></div></div>
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
 <div id="trim" class="hud"><button class="tb" id="trimUp" aria-label="Trim su">+</button><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><button class="tb" id="trimDn" aria-label="Trim giù">−</button></div>
+<button id="radio" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 9h16v11H4zM7 9l10-5"/><circle cx="9" cy="14.5" r="2.4"/><path d="M14 13h4M14 16h4"/></svg></i><span><b>RADIO</b><small></small></span></button><div id="radioBig"><b></b><small></small></div>
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
 <div id="assetto">In assetto</div>
 <div id="btns" class="hud">
@@ -487,7 +496,7 @@ let BASIN = null, DARS = null;
 const TM = { n: 0, npc: 0, nb: 0, occ: 0 };
 /* ---------- passi: suono sintetizzato a ogni appoggio del piede (masegni; legno sulle passerelle), più forte e secco correndo ---------- */
 const STEPS = { ph: null, fx: null };
-function stepFx(){ const c = SND.ensure(); if (!c) return null; if (!STEPS.fx){ STEPS.fx = c.createGain(); STEPS.fx.gain.value = 1; STEPS.fx.connect(c.destination); } return STEPS.fx; }
+function stepFx(){ const c = SND.ensure(); if (!c) return null; if (!STEPS.fx){ STEPS.fx = c.createGain(); STEPS.fx.gain.value = 1; STEPS.fx.connect(SND.bus || c.destination); } return STEPS.fx; }
 function footstep(run, wood){
   const out = stepFx(); if (!out || !SND.on || !SND.noise) return; const c = SND.ctx, t = c.currentTime;
   const s = c.createBufferSource(); s.buffer = SND.noise; const bp = c.createBiquadFilter(); bp.type = "bandpass";
@@ -613,7 +622,7 @@ const MERC = (() => {
     snd: { t: 4, cyl: cyl(hp), idle: hp > 200 ? 600 : 750, max: 6000, rough: fam === "Pro XS" ? .4 : .25, dark: hp > 200 ? .65 : .5 } })));
   return out; })();
 const SHOPS = [
-  { id: "dona", name: "Cantiere Donà", sub: "Concessionario Mercury · Murano", lat: 45.4566, lng: 12.3497, sell: ["motori", "benzina"], who: "Marco, Cantiere Donà" },
+  { id: "dona", name: "Cantiere Donà", sub: "Concessionario Mercury · Sacca Serenella, Murano", lat: 45.45581, lng: 12.34669, sell: ["motori", "benzina"], who: "Marco, Cantiere Donà" },
   { id: "mardegan", name: "Cantiere Mardegan", sub: "Cofani MT · San Giuliano", lat: 45.4748, lng: 12.2782, sell: ["barche", "benzina"], who: "Gianni, Cantiere Mardegan" }];
 const COFANI = [{ eng: "F40", hp: 40, price: 650 }, { eng: "F70", hp: 70, price: 950 }];
 const COFANO_COL = [["Bianco", "#ffffff", "#1fb5a8"], ["Panna", "#f4efe6", "#8c2d19"], ["Blu", "#1d3f8a", "#ffffff"], ["Verde", "#2a6a46", "#f2efe6"], ["Nero", "#141516", "#d23a2a"]];
@@ -722,7 +731,7 @@ function buyCofano(sh, c, col){
 }
 const OWNED = store.get("ln_gtv_owned", []) || [];
 function ownedRestore(){ if (ownedRestore.done) return; ownedRestore.done = true; OWNED.forEach(o => { try{ addBoat(o.spec, o, o.h, o.pier); }catch(e){} }); }
-/* ---------- Cantiere Selva a Murano (fondamenta sud dell'isola, davanti alle Fondamente Nove; posizione dai pontili e dalle gru di OpenStreetMap):
+/* ---------- Cantiere Selva (Cannaregio, sulla laguna nord tra la Sacca della Misericordia e la fermata Orto, sotto il campanile della Madonna dell'Orto):
    fila di capannoni in mattoni col tetto di coppi, porte verdi, pontile di legno su pali e la piccola gru del rimessaggio sulla porta scura.
    Si entra solo ormeggiandosi sotto la gru (barca ferma entro 4,5 m dal gancio): «Entra nel Cantiere Selva» → scendi sul pontile e si apre lo store.
    Store Selva Marine: tutti i fuoribordo (4 tempi, 4 tempi XSR, 2 tempi, anche i bimotori) e tutte le barche (vetroresina e pneumatiche) del sito selvamarine.com.
@@ -784,9 +793,56 @@ const SELVA_BOATS = (() => {
   [["Living", ["19 Lv", "21 Lv"]], ["Living Plus", ["19 Lv Plus", "21 Lv Plus"]], ["Living Plus Ultra", ["19 Lv Plus Ultra", "21 Lv Plus Ultra"]]]
     .forEach(([line, a]) => a.forEach(n => add(line, n, +(parseInt(n) * ft).toFixed(2), "rib")));
   return out; })();
-// il cantiere: facciata lungo la riva da A verso 78° (131 m), l'acqua è a destra (168°); gru del rimessaggio a SELVA_CR metri da A
+/* ---------- Radio delle barche (come in GTA): le stazioni e le canzoni le carica tropss in clickVenice (Profilo → Radio di GTVenice, tabella radio_brani).
+   Ogni stazione è "in diretta": la canzone e il punto si calcolano dall'ora (tutti sentono la stessa cosa), cambiando stazione e tornando si riprende dalla diretta.
+   Si sente solo a bordo; volume: canzone al 50% e tutto il resto (motore, passi, monete) al 50% (bus `SND.bus`). Tasto della radio a bordo o tasto T. ---------- */
+const RADIO = { L: null, st: [], cur: store.get("ln_gtv_radio", null), a: null, g: null, track: null, flash: 0, err: 0, loading: null };
+function radioLoad(){
+  if (RADIO.L) return Promise.resolve(); if (RADIO.loading) return RADIO.loading;
+  return RADIO.loading = (async () => { let L = null;
+    try{ L = typeof api === "function" ? await api("radio_brani?select=id,stazione,titolo,artista,url,durata_s&order=id.asc") : null; }catch(e){}
+    RADIO.L = Array.isArray(L) ? L : []; RADIO.st = [...new Set(RADIO.L.map(a => a.stazione))];
+    if (RADIO.cur == null || (RADIO.cur && !RADIO.st.includes(RADIO.cur))) RADIO.cur = RADIO.st[0] || ""; })();
+}
+function radioEl(){
+  if (RADIO.a) return RADIO.a; const a = new Audio(); a.crossOrigin = "anonymous"; a.preload = "auto";
+  a.onended = () => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(); };
+  a.onerror = () => { if (++RADIO.err < 4) setTimeout(() => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(1); }, 1200); };
+  const c = SND.ensure(); try{ if (!c) throw 0; const src = c.createMediaElementSource(a); RADIO.g = c.createGain(); RADIO.g.gain.value = .5; src.connect(RADIO.g); RADIO.g.connect(c.destination); }catch(e){ a.volume = .5; }
+  return RADIO.a = a;
+}
+function radioNow(st, skip){
+  const A = (RADIO.L || []).filter(x => x.stazione === st); if (!A.length) return null;
+  const d = x => x.durata_s || 210, tot = A.reduce((s, x) => s + d(x), 0); let t = (Date.now() / 1000) % tot, i = 0;
+  for (; i < A.length; i++){ if (t < d(A[i])) break; t -= d(A[i]); } i = (Math.min(i, A.length - 1) + (skip || 0)) % A.length;
+  return { x: A[i], off: skip ? 0 : t };
+}
+function radioPlay(skip){
+  if (!S.boat || !RADIO.cur || !SND.on){ radioStop(); return; }
+  const n = radioNow(RADIO.cur, skip); if (!n){ radioStop(); return; }
+  const a = radioEl(), c = SND.ctx; if (c && c.state === "suspended") c.resume();
+  if (a.dataset.id !== String(n.x.id)){ a.dataset.id = n.x.id; const off = n.off; a.onloadedmetadata = () => { try{ if (off > 1 && isFinite(a.duration)) a.currentTime = Math.min(off, a.duration - 2); }catch(e){} }; a.src = n.x.url; }
+  a.play().then(() => { RADIO.err = 0; }).catch(() => {}); RADIO.track = n.x; mixSet(true); radioShow();
+}
+function radioStop(){ if (RADIO.a && !RADIO.a.paused) RADIO.a.pause(); RADIO.track = null; mixSet(false); radioShow(); }
+function mixSet(on){ if (SND.bus && SND.ctx) SND.bus.gain.setTargetAtTime(on ? .5 : 1, SND.ctx.currentTime, .15); }
+function radioNext(){
+  if (!S.boat) return; const L = [...RADIO.st, ""], i = L.indexOf(RADIO.cur); RADIO.cur = L[(i + 1) % L.length]; store.set("ln_gtv_radio", RADIO.cur);
+  RADIO.flash = performance.now(); if (RADIO.a) RADIO.a.dataset.id = ""; if (RADIO.cur) radioPlay(); else radioStop();
+  if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
+}
+function radioShow(){
+  const el = $("#radio"), big = $("#radioBig"); if (!el) return;
+  const on = !!S.boat && RADIO.st.length > 0; el.style.display = on ? "flex" : "none"; if (!on){ big.style.display = "none"; return; }
+  const T = RADIO.track; el.classList.toggle("off", !RADIO.cur);
+  el.querySelector("b").textContent = RADIO.cur || "RADIO SPENTA"; el.querySelector("small").textContent = RADIO.cur && T ? T.titolo + (T.artista ? " · " + T.artista : "") : RADIO.cur ? "…" : "Tocca per accendere";
+  if (performance.now() - RADIO.flash < 2400){ big.style.display = "block"; big.querySelector("b").textContent = RADIO.cur || "Radio spenta"; big.querySelector("small").textContent = RADIO.cur && T ? T.titolo + (T.artista ? " — " + T.artista : "") : "";
+    big.classList.remove("go"); void big.offsetWidth; big.classList.add("go"); clearTimeout(radioShow.t); radioShow.t = setTimeout(() => { big.style.display = "none"; }, 2400); }
+}
+function radioBoard(on){ if (on){ RADIO.flash = performance.now(); radioLoad().then(() => { if (S.boat) radioPlay(); else radioShow(); }); } else radioStop(); }
+// il cantiere (Google Maps 45.44711, 12.33382, Sacca della Misericordia vicino alla fermata Orto): facciata sull'acqua dall'angolo est A verso 298° (153 m, lato nord dell'edificio OSM 138804109), acqua a 28°; gru a CR metri da A
 const SELVA = { id: "selva", name: "Cantiere Selva", sub: "Concessionario Selva Marine · Murano", who: "Luca, Cantiere Selva", sell: ["selva_motori", "selva_barche", "benzina"],
-  A: { lat: 45.451410, lng: 12.350060 }, out: 78, len: 131, CR: 69, g: null, ready: false, water: 168 };
+  A: { lat: 45.446748, lng: 12.334730 }, out: 298, len: 153, CR: 69 * 153 / 131, K: 153 / 131, g: null, ready: false, water: 28 };
 SELVA.hook = gmOff(gmOff(SELVA.A, SELVA.out, SELVA.CR), SELVA.water, 4.2);
 SELVA.foot = gmOff(gmOff(SELVA.A, SELVA.out, SELVA.CR + 2.2), SELVA.water, 1.1);   // sul pontile, accanto alla gru
 SELVA.lat = SELVA.hook.lat; SELVA.lng = SELVA.hook.lng;
@@ -803,7 +859,7 @@ function selvaTex(kind){
   else { x.fillStyle = "#b5b0a4"; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++){ const v = 150 + r() * 60; x.fillStyle = `rgba(${v},${v - 4},${v - 12},.35)`; x.fillRect(r() * 256, r() * 256, 3 + r() * 9, 3 + r() * 9); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
 function selvaModel(){
-  const G = new THREE.Group(), TX = { brick: selvaTex("brick"), coppi: selvaTex("coppi"), intonaco: selvaTex("intonaco") };
+  const CRM = 69, G = new THREE.Group(), TX = { brick: selvaTex("brick"), coppi: selvaTex("coppi"), intonaco: selvaTex("intonaco") };
   const tm = k => new THREE.MeshLambertMaterial({ map: TX[k] }), cm = c => new THREE.MeshLambertMaterial({ color: c });
   const M = { brick: tm("brick"), coppi: tm("coppi"), into: tm("intonaco") };
   // scatola con UV in metri (una piastrella ogni 2,5 m): x lungo la riva, z verso terra (negativo), fronte sull'acqua a z = 0
@@ -832,11 +888,11 @@ function selvaModel(){
   flat(7, 1.7, 1, .5, 0xe8e8e8); flat(24.5, 1.4, .8, .45, 0xe8e8e8);
   // 2) capannone lungo e basso (29-80 m): muro di mattoni, tetto di coppi verso l'acqua, porta grigia, porta scura del rimessaggio con la gru
   box(29, 80, 14, 4.7, M.brick); roofLong(29, 80, 14, 4.7, 1.9);
-  flat(45, 0, 1.6, 2.6, 0x9aa1a5); flat(SELVA.CR, 0, 4.4, 4.5, 0x141414, .05); flat(SELVA.CR, 4.2, 4.8, .35, 0x3a2d22, .08);
+  flat(45, 0, 1.6, 2.6, 0x9aa1a5); flat(CRM, 0, 4.4, 4.5, 0x141414, .05); flat(CRM, 4.2, 4.8, .35, 0x3a2d22, .08);
   [[52, 2.6], [55, 2.5], [58, 2.6]].forEach(([x, y]) => { const t = new THREE.Mesh(new THREE.TorusGeometry(.32, .09, 8, 18), cm(0xd8321e)); t.position.set(x, y, .16); G.add(t); });
   flat(63, 2.5, 1, .6, 0xffffff); flat(63, 2.65, .8, .3, 0xc62828, .08); flat(76, 2.4, 1.2, .55, 0xffffff); flat(78.5, 2.1, .7, .7, 0xd9c23a);
   const lad = new THREE.Group(); for (let i = 0; i < 6; i++){ const r = new THREE.Mesh(new THREE.BoxGeometry(.5, .04, .04), cm(0xcccccc)); r.position.set(0, .2 + i * .3, 0); lad.add(r); }
-  [-.25, .25].forEach(x => { const s = new THREE.Mesh(new THREE.BoxGeometry(.04, 1.9, .04), cm(0xcccccc)); s.position.set(x, .95, 0); lad.add(s); }); lad.position.set(SELVA.CR + 3.2, -1.2, 2.05); G.add(lad);
+  [-.25, .25].forEach(x => { const s = new THREE.Mesh(new THREE.BoxGeometry(.04, 1.9, .04), cm(0xcccccc)); s.position.set(x, .95, 0); lad.add(s); }); lad.position.set(CRM + 3.2, -1.2, 2.05); G.add(lad);
   // 3) corpo in mattoni con il portone verde (80-101 m)
   box(80, 101, 13, 5.6, M.brick); roofGable(80, 101, 13, 5.6, 2.4, M.brick); flat(90.5, 0, 3.6, 4.4, 0x2f5a3a); flat(90.5, 4.4, 4, .25, 0x8a8f8a);
   // 4) capannoni intonacati con i portoni verdi (101-131 m)
@@ -850,7 +906,7 @@ function selvaModel(){
   const tg = new THREE.CylinderGeometry(.1, .13, 3.6, 7); for (let x = 36; x <= 131; x += 6.6){ const p = new THREE.Mesh(tg, pole); p.position.set(x + (x % 3), .3, 2.15); G.add(p); }
   [8, 12.5, 22].forEach(x => { const p = new THREE.Mesh(tg, pole); p.position.set(x, .3, 1.2); G.add(p); });
   // la gru del rimessaggio: colonna e braccio azzurri sulla porta, braccio sopra l'acqua, carrucola e gancio gialli
-  const blu = cm(0x2a62b8), gr = new THREE.Group(); gr.position.set(SELVA.CR - 2.7, 0, .35);
+  const blu = cm(0x2a62b8), gr = new THREE.Group(); gr.position.set(CRM - 2.7, 0, .35);
   const col = new THREE.Mesh(new THREE.BoxGeometry(.28, 5.8, .28), blu); col.position.y = 2.9; gr.add(col);
   const arm = new THREE.Mesh(new THREE.BoxGeometry(.22, .3, 4.6), blu); arm.position.set(0, 5.55, 2.1); gr.add(arm);
   const br = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 3), blu); br.position.set(0, 4.5, 1.05); br.rotation.x = .78; gr.add(br);
@@ -864,15 +920,24 @@ function selvaModel(){
   const c = document.createElement("canvas"); c.width = 512; c.height = 128; const x = c.getContext("2d"); x.fillStyle = "#f6f6f2"; x.fillRect(0, 0, 512, 128);
   x.fillStyle = "#2f6b5a"; x.fillRect(0, 96, 512, 32); x.fillStyle = "#123"; x.font = "bold 62px system-ui"; x.textAlign = "center"; x.fillText("CANTIERE SELVA", 256, 74);
   x.fillStyle = "#fff"; x.font = "600 22px system-ui"; x.fillText("SELVA MARINE · RIMESSAGGIO · BENZINA", 256, 120);
-  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); sg.position.set(SELVA.CR - 7.5, 3.3, .08); G.add(sg);
-  return G;
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) })); sg.position.set(CRM - 7.5, 3.3, .08); G.add(sg);
+  // tutto lungo quanto la facciata vera (il disegno è fatto su 131 m); dietro, il resto del cantiere con la sua pianta di OSM (way 138804109), più basso
+  const OUT = new THREE.Group(); G.scale.x = SELVA.K; OUT.add(G);
+  const k = gmM(SELVA.A.lat), ro = SELVA.out * Math.PI / 180, rw = SELVA.water * Math.PI / 180, sh = new THREE.Shape();
+  SELVA_FP.forEach(([la, lo], i) => { const e = (lo - SELVA.A.lng) * k.x, n = (la - SELVA.A.lat) * k.y, x = e * Math.sin(ro) + n * Math.cos(ro), z = e * Math.sin(rw) + n * Math.cos(rw); i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
+  const fg = new THREE.ExtrudeGeometry(sh, { depth: 4.2, bevelEnabled: false }); fg.rotateX(Math.PI / 2); fg.translate(0, 4.2, 0);
+  const p = fg.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++){ uv[i * 2] = (p.getX(i) + p.getZ(i)) / 2.5; uv[i * 2 + 1] = (p.getY(i) + p.getZ(i) * .3) / 2.5; } fg.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  OUT.add(new THREE.Mesh(fg, [new THREE.MeshLambertMaterial({ map: TX.coppi }), M.brick]));
+  return OUT;
 }
+const SELVA_FP = [[45.446826,12.332687],[45.446863,12.332715],[45.446862,12.332721],[45.446896,12.332742],[45.4469,12.332744],[45.446902,12.332739],[45.44711,12.332897],[45.447086,12.332964],[45.447205,12.333056],[45.447243,12.333086],[45.4473,12.332934],[45.447398,12.333007],[45.447339,12.333166],[45.447293,12.333288],[45.44726,12.333371],[45.447192,12.333549],[45.447136,12.33369],[45.447016,12.334017],[45.446966,12.33415],[45.44692,12.334272],[45.446793,12.334611],[45.446748,12.334731],[45.446305,12.334315],[45.44636,12.334198],[45.446311,12.334151],[45.44633,12.334111],[45.446261,12.334046],[45.446329,12.333896],[45.446219,12.333795],[45.446153,12.333737],[45.446131,12.333716],[45.445972,12.333572],[45.445915,12.333521],[45.445917,12.333517],[45.445813,12.333425],[45.44575,12.33337],[45.445795,12.33327],[45.445847,12.333311],[45.445841,12.333326],[45.445852,12.333335],[45.446015,12.333472],[45.446023,12.333457],[45.446031,12.333464],[45.446083,12.333511],[45.446215,12.333631],[45.446321,12.333728],[45.446575,12.33396],[45.446625,12.334005],[45.446658,12.33392],[45.446669,12.333891],[45.446717,12.333767],[45.446928,12.333943],[45.446953,12.333882],[45.446738,12.333709],[45.446516,12.33353],[45.446498,12.333575],[45.446479,12.333622],[45.446379,12.333542],[45.446392,12.333512],[45.446402,12.333491],[45.44642,12.333505],[45.446497,12.333318],[45.446465,12.333294],[45.446484,12.333244],[45.446516,12.33327],[45.446539,12.333214],[45.446443,12.333133],[45.446479,12.333032],[45.44651,12.333055],[45.446523,12.333018],[45.44656,12.333047],[45.446553,12.333067],[45.446695,12.333178],[45.446708,12.333142],[45.44666,12.333107],[45.446688,12.333036],[45.44669,12.333037]];
+
 function selvaBuild(){
   const g = selvaModel(), out = bake(g); SELVA.g = out; scene.add(out); out.rotation.y = (90 - SELVA.out) * Math.PI / 180;
   // pontile percorribile (come le passerelle della darsena)
-  const c = gmOff(gmOff(SELVA.A, SELVA.out, (34 + 131) / 2), SELVA.water, 1.1); PIERS.push({ lat: c.lat, lng: c.lng, out: SELVA.out, hl: (131 - 34) / 2, hw: .9 });
+  const c = gmOff(gmOff(SELVA.A, SELVA.out, (34 + 131) / 2 * SELVA.K), SELVA.water, 1.1); PIERS.push({ lat: c.lat, lng: c.lng, out: SELVA.out, hl: (131 - 34) / 2 * SELVA.K, hw: .9 });
   // gli edifici della mappa sotto i capannoni si nascondono (la striscia lungo la riva, 0-14 m verso terra)
-  const P = [[2, -.5], [129, -.5], [129, -13.5], [2, -13.5], [2, -.5]].map(([s, z]) => { const q = gmOff(gmOff(SELVA.A, SELVA.out, s), (SELVA.water + 180) % 360, -z); return [q.lng, q.lat]; });
+  const P = SELVA_FP.concat([SELVA_FP[0]]).map(([la, lo]) => [lo, la]);   // il cantiere della mappa si nasconde tutto: lo ridisegna il gioco
   window.GTV_HIDE = [{ type: "Polygon", coordinates: [P] }]; try{ if (typeof salHideBase === "function") salHideBase(); }catch(e){}
   if (NPC.src) try{ SELVA.npc = npcMake("ped", 7); SELVA.npc.root.visible = true; }catch(e){}
   SELVA.ready = true;
@@ -1661,7 +1726,7 @@ function step(now){
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
-  if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
+  if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
     const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
@@ -2073,7 +2138,7 @@ function boardTick(){
 }
 function boardToggle(){ S.cruise = null;
   if (S.boat){ const B = S.boat; if (Math.abs(B.v) >= 1.5) return;
-    try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; B.lift = 0; B.pitch = 0; B.roll = 0; document.documentElement.classList.remove("gtvBoat");
+    try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); B.thr = 0; B.v = 0; B.lift = 0; B.pitch = 0; B.roll = 0; document.documentElement.classList.remove("gtvBoat");
     // all'ormeggio: sulla sua passerella; altrove: sulla riva più vicina (entro 25 m), se no in acqua di fianco alla barca
     const k = gmM(B.lat), home = Math.hypot((B.lat - B.home.lat) * k.y, (B.lng - B.home.lng) * k.x) < 6;
     let to = home ? B.pier : null;
@@ -2085,7 +2150,7 @@ function boardToggle(){ S.cruise = null;
   if (!boardNear) return;
   S.boat = boardNear; S.myBoat = boats.indexOf(boardNear); S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
-  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow();
+  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow(); radioBoard(true);
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
   hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare. Trim + e − per l'assetto", 4200); boardShown = ""; boardTick();
 }
@@ -2148,7 +2213,7 @@ registerProcessor("motore", Motore);`;
 const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null, B: null, rpm: 0, t0: 0, state: "off", wk: null,
   ensure(){ if (this.ctx) return this.ctx; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = 0;
-    const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; this.master.connect(comp); comp.connect(this.ctx.destination);
+    const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; this.bus = this.ctx.createGain(); this.bus.gain.value = 1; this.bus.connect(this.ctx.destination); this.master.connect(comp); comp.connect(this.bus);
     const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0); let b = 0;
     for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = w * .6 + b * 3; } this.noise = buf;
     // il generatore degli scoppi gira nel canale audio (AudioWorklet); se il browser non lo ha, si usa il suono semplice
@@ -2292,6 +2357,8 @@ $("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPr
 $("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
 addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" || e.key === "+" || e.code === "PageUp") trimStep(1); if (e.code === "KeyV" || e.key === "-" || e.code === "PageDown") trimStep(-1); });
 addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
+addEventListener("keydown", e => { if (e.code === "KeyT" && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) radioNext(); });
+$("#radio").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); radioNext(); });
 /* ---------- colonna d'acqua dietro il motore (rooster tail): più alta col trim su e con la velocità ----------
    Gocce (punti con trasparenza) lanciate dall'elica indietro e in alto, che ricadono; spostate in metri come il mondo. 220 punti, un solo disegno. */
 const ROO = { N: 220, mesh: null, i: 0, acc: 0, last: null };
@@ -2456,7 +2523,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);

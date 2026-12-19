@@ -1346,6 +1346,69 @@ async function audUpload(pro, file, titolo, info, onProg){
 }
 
 /* =========================================================
+   RADIO di GTVenice — sezione di tropss (Profilo → «📻 Radio di GTVenice»): carichi i brani e li metti nelle stazioni.
+   File nel bucket audio (cartella radio/) con la funzione `radio` (solo tropss), elenco nella tabella radio_brani (lettura pubblica).
+   Nel gioco le stazioni si ascoltano a bordo delle barche (gtvenice.js, RADIO).
+   ========================================================= */
+const RADIO_FN = body => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/radio", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: TOKEN, ...body }) }, 30000).then(r => r.json());
+async function radioList(){ try{ const L = await api("radio_brani?select=id,stazione,titolo,artista,url,durata_s&order=stazione.asc,id.asc"); return Array.isArray(L) ? L : []; }catch(e){ return null; } }
+async function radioAdmin(){
+  if (!isTropss()) return;
+  openSheet(`<h3>📻 Radio di GTVenice</h3>
+    <p class="muted" style="margin-top:-4px;line-height:1.45">Le canzoni che carichi qui si ascoltano nel gioco a bordo delle barche, stazione per stazione, come le radio di GTA. File audio fino a 40 MB (mp3, m4a, wav, ogg). Carica solo brani che hai il diritto di usare.</p>
+    <div class="card" style="margin:0 0 10px">
+      <div class="field"><input id="raS" maxlength="40" list="raSL" placeholder="Stazione, es. Radio Laguna"><datalist id="raSL"></datalist></div>
+      <div class="field" style="margin-top:8px"><input id="raT" maxlength="80" placeholder="Titolo della canzone"></div>
+      <div class="field" style="margin-top:8px"><input id="raA" maxlength="80" placeholder="Artista"></div>
+      <input type="file" id="raF" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" multiple class="hidden">
+      <button class="btn" id="raPick" style="margin-top:10px">Scegli i file e carica</button>
+      <p class="muted" style="margin:6px 2px 0;font-size:12px">Puoi scegliere più file insieme: se non scrivi il titolo si usa il nome del file («Artista - Titolo.mp3» viene diviso da solo).</p>
+      <div class="auprog hidden" id="raProg"><i></i></div><p class="muted hidden" id="raNow" style="margin:6px 2px 0;font-size:12px"></p></div>
+    <div id="raL"><p class="muted">Carico…</p></div>
+    <button class="btn ghost" id="raX" style="margin-top:10px">Chiudi</button>`);
+  $("#raX").onclick = () => { audStop(); closeSheet(); };
+  $("#raPick").onclick = () => { if (!$("#raS").value.trim()) return toast("Scrivi prima la stazione."); $("#raF").click(); };
+  $("#raF").onchange = async e => {
+    const files = [...(e.target.files || [])]; if (!files.length) return;
+    const st = $("#raS").value.trim(), b = $("#raPick"), pr = $("#raProg"), now = $("#raNow"); b.disabled = true; pr.classList.remove("hidden"); now.classList.remove("hidden");
+    let ok = 0;
+    for (const [i, f] of files.entries()){
+      const base = f.name.replace(/\.[^.]+$/, "").replace(/_/g, " ").trim(), parts = base.split(/\s+-\s+/);
+      const titolo = files.length === 1 && $("#raT").value.trim() ? $("#raT").value.trim() : (parts.length > 1 ? parts.slice(1).join(" - ") : base);
+      const artista = files.length === 1 && $("#raA").value.trim() ? $("#raA").value.trim() : ($("#raA").value.trim() || (parts.length > 1 ? parts[0] : ""));
+      now.textContent = `Carico ${i + 1} di ${files.length}: ${titolo}`; b.textContent = `Carico ${i + 1}/${files.length}…`;
+      try{
+        if (f.size > 40 * 1024 * 1024) throw "grande";
+        const ext = (f.name.split(".").pop() || "").toLowerCase(), mime = f.type || { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", aac: "audio/aac", ogg: "audio/ogg", flac: "audio/flac" }[ext] || "";
+        const durata = await new Promise(ok2 => { const a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => { ok2(isFinite(a.duration) ? a.duration : null); URL.revokeObjectURL(a.src); }; a.onerror = () => ok2(null); a.src = URL.createObjectURL(f); setTimeout(() => ok2(null), 6000); });
+        const s = await RADIO_FN({ azione: "firma", mime, size: f.size }); if (!s || !s.ok) throw (s && s.errore) || "firma";
+        await new Promise((ok2, ko) => { const q = new XMLHttpRequest(); q.open("PUT", s.upload); q.setRequestHeader("content-type", mime); q.setRequestHeader("x-upsert", "false");
+          q.upload.onprogress = ev => { if (ev.lengthComputable){ const w = pr.querySelector("i"); if (w) w.style.width = Math.round(((i + ev.loaded / ev.total) / files.length) * 100) + "%"; } };
+          q.onload = () => q.status < 300 ? ok2() : ko("upload"); q.onerror = () => ko("rete"); q.send(f); });
+        const g = await RADIO_FN({ azione: "registra", path: s.path, stazione: st, titolo, artista, durata }); if (!g || !g.ok) throw (g && g.errore) || "registra";
+        ok++;
+      }catch(err){ toast(`«${titolo}»: ` + (err === "formato" ? "formato non supportato (usa mp3, m4a, wav)." : err === "grande" ? "troppo grande (massimo 40 MB)." : "caricamento non riuscito.")); }
+    }
+    if (ok){ haptic(); toast(ok === files.length ? "Caricato ✓" : `Caricati ${ok} su ${files.length}`); }
+    $("#raT").value = ""; b.disabled = false; b.textContent = "Scegli i file e carica"; pr.classList.add("hidden"); now.classList.add("hidden"); e.target.value = ""; radioPaint();
+  };
+  radioPaint();
+}
+async function radioPaint(){
+  const L = await radioList(), box = $("#raL"); if (!box) return;
+  if (!L){ box.innerHTML = `<p class="muted">Non riesco a caricare l'elenco.</p>`; return; }
+  const ST = [...new Set(L.map(a => a.stazione))]; const dl = $("#raSL"); if (dl) dl.innerHTML = ST.map(s => `<option value="${esc(s)}">`).join("");
+  const mm = s => s ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : "";
+  box.innerHTML = L.length ? ST.map(s => { const A = L.filter(a => a.stazione === s);
+    return `<h4 style="margin:14px 2px 6px">📻 ${esc(s)} <small class="muted">· ${A.length} ${A.length === 1 ? "brano" : "brani"}</small></h4>` + A.map(a => audRow({ id: a.id, url: a.url, titolo: a.titolo, info: [a.artista, mm(a.durata_s)].filter(Boolean).join(" · ") }, true)).join(""); }).join("")
+    : `<p class="muted">Ancora nessuna canzone: scrivi il nome di una stazione e carica i primi file.</p>`;
+  audBind(box);
+  box.querySelectorAll("[data-adel]").forEach(b => b.onclick = async () => {
+    if (!confirm("Eliminare questa canzone dalla radio?")) return; audStop();
+    try{ const r = await RADIO_FN({ azione: "elimina", id: +b.dataset.adel }); if (!r.ok) return toast("Non eliminata, riprova."); haptic(); radioPaint(); }catch(e){ toast("Controlla la connessione."); } });
+}
+
+/* =========================================================
    VIDEO YouTube dei professionisti (videomaker): i lavori si guardano dentro clickVenice
    In Servizi: tocchi Videomaker → scegli il professionista → vedi i suoi video → prenoti con lui
    ========================================================= */
@@ -1524,6 +1587,7 @@ $("#pfShop2").onclick = () => shopOpen();
 $("#pfPark").onclick = () => gmParkPick();
 $("#pfLuogo").onclick = () => extraPick(); setTimeout(() => { try{ $("#pfLuogo").classList.toggle("hidden", !isTropss()); $("#pfHidden").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 $("#pfHidden").onclick = () => hiddenSheet();
+$("#pfRadio").onclick = () => { haptic(); radioAdmin(); }; setTimeout(() => { try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 $("#pfValida").onclick = () => { haptic(); segAdmin(); }; setTimeout(() => { try{ $("#pfValida").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500); setTimeout(() => { try{ paintGmPark(); }catch(e){} }, 0);
 $("#pfMeBack").onclick = () => setPfTab("home");
 $("#pfAmBtn").onclick = () => setPfTab("friends");
@@ -10394,6 +10458,7 @@ function hudPaint(){
   const on = !!(PROFILE && PROFILE.clickname); h.classList.toggle("hidden", !on);
   $("#hudCoin").innerHTML = SCHEO_SVG + `<b>${SCHEI.saldo == null ? "–" : SCHEI.saldo}</b>`;
   const adm = false;   // Valida e Nascondi ora stanno in meClick e sulle schede dei luoghi
+  try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); }catch(e){}
   try{ $("#pfValida").classList.toggle("hidden", !isTropss()); $("#pfValida i").textContent = SCHEI.pending || ""; $("#pfValida i").classList.toggle("hidden", !SCHEI.pending); }catch(e){}
   $("#hudAdm i").textContent = SCHEI.pending || ""; $("#hudAdm i").classList.toggle("hidden", !SCHEI.pending);
   requestAnimationFrame(() => document.documentElement.style.setProperty("--hudw", (on ? h.offsetWidth + 18 : 10) + "px"));
@@ -13753,7 +13818,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=50").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=51").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
