@@ -30,13 +30,13 @@ const UI_CSS = `
   .hud{position:fixed;z-index:3;pointer-events:none}
   .hud *{pointer-events:auto}
   .out{text-shadow:0 0 2px #000,0 0 2px #000,0 2px 6px rgba(0,0,0,.6)}
-  #top{top:calc(10px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;align-items:center;gap:10px}
+  #top{top:calc(10px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;align-items:center;gap:10px}
   .rb{width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(5,7,6,.55);display:grid;place-items:center;backdrop-filter:blur(4px)}
   .rb svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #logo{font:italic 900 26px/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:1.5px #000;paint-order:stroke fill}
   #logo b{color:var(--acc)}
   #sp{margin-left:auto;font:italic 800 15px/1 system-ui;text-align:right}
-  #perf{top:calc(66px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:70vw}
+  #perf{top:calc(66px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:calc(100vw - 160px)}
   #sp small{display:block;font-size:11px;opacity:.85;margin-top:3px;font-style:normal;font-weight:600;letter-spacing:.08em}
   #btns{right:calc(16px + var(--safe-r));bottom:calc(22px + var(--safe-b));display:grid;grid-template-columns:auto auto;gap:14px;align-items:end}
   .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
@@ -48,7 +48,7 @@ const UI_CSS = `
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
     display:none;pointer-events:none}
   #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
-  #hint{left:50%;top:calc(104px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
+  #hint{left:50%;top:calc(148px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
   #load{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 90% at 50% 20%,#4A1410,#050706 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
   #load h1{margin:0;font:italic 900 54px/1 Impact,"Arial Black",system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill}
   #load h1 b{color:var(--acc)}
@@ -63,7 +63,7 @@ const UI_CSS = `
   #info h2{margin:0 0 10px;font:italic 900 22px/1 system-ui}
   #info ul{margin:0 0 12px;padding-left:18px;line-height:1.6}
   #info button{margin-top:14px;width:100%;min-height:46px;border-radius:12px;border:0;background:var(--acc);color:#1a0806;font-weight:800}
-  #radar{position:fixed;z-index:5;left:calc(16px + var(--safe-l));bottom:calc(22px + var(--safe-b));width:122px;height:122px;border-radius:50%;overflow:hidden;
+  #radar{position:fixed;z-index:5;left:calc(12px + var(--safe-l));top:calc(10px + var(--safe-t));width:122px;height:122px;border-radius:50%;overflow:hidden;
     border:3px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.45);background:#3d4148;transition:all .25s}
   #radar.big{left:0;right:0;top:0;bottom:0;width:auto;height:auto;border-radius:0;border:0}
   #rmap{position:absolute;inset:0;display:none}
@@ -92,9 +92,8 @@ const UI_HTML = `
 <div id="stick"><i></i></div>
 
 <div id="top" class="hud">
-  <a class="rb" href="./" aria-label="Torna a clickVenice"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div id="logo">GT<b>Venice</b></div>
   <div id="sp" class="out">0 km/h<small id="mode">FERMO</small><small id="fps"></small></div>
+  <a class="rb" href="./" aria-label="Torna a clickVenice"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
   <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
 </div>
 
@@ -493,9 +492,9 @@ function step(now){
       for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (walkable(q) && walkable(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
       if (!ok){ S.v *= .3; if (now - bumpT > 2500){ bumpT = now; const b = bits(nx); hint(b !== null && (b & 1) ? "Qui c'è l'acqua: cerca un ponte" : "Di qua non si passa"); } }
     }
-    // la telecamera torna piano alle spalle quando corri e non la tocchi
-    if (now - S.camT > 1400 && mag >= .12 && Math.abs(ix) < .5) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * .9) + 360) % 360;
   }
+  // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
+  if (!T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
   // personaggio: si inclina in curva come in un gioco vero
