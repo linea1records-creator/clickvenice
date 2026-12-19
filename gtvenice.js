@@ -14,7 +14,7 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
 const START = { lat: 45.44525, lng: 12.33516, hdg: 0 };   // darsena della Misericordia (Sacca della Misericordia): si parte sulla fondamenta più vicina, girati verso le barche
 const SWIM_V = 1.9, SWIM_FAST = 3.1, SWIM_Y = .02;   // nuoto: m/s di gioco e quanto si scende in acqua
 const JUMP = 4.6, GRAV = 11, SPD = 1.5;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
-const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 76 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
+const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 85, fp: true }];   // normale, lontana, prima persona (occhi del personaggio, si spara) (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = .8, BOAT_K = MAN_K, CK = MAN_K / 1.6, BRIC_H = 5.4;   // personaggio e barche alla stessa scala; CK = misure dell'arrampicata rispetto al corpo; bricole alte 5,4 m
 // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
@@ -67,6 +67,19 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #bShoot{display:none;background:rgba(160,20,20,.6)} html.gtvFP #bShoot{display:grid} html.gtvFP #bJump{display:none}
+  #xhair{position:fixed;z-index:3;left:50%;top:42%;width:34px;height:34px;margin:-17px 0 0 -17px;display:none;pointer-events:none}
+  #xhair i{position:absolute;background:#fff;box-shadow:0 0 2px #000,0 0 1px #000}
+  #xhair i:nth-child(1){left:16px;top:0;width:2px;height:11px} #xhair i:nth-child(2){left:16px;bottom:0;width:2px;height:11px}
+  #xhair i:nth-child(3){top:16px;left:0;height:2px;width:11px} #xhair i:nth-child(4){top:16px;right:0;height:2px;width:11px}
+  #xhair b{position:absolute;left:15px;top:15px;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}
+  #xhair.hit i{background:#ff3b30} #xhair.hit{transform:scale(1.25)}
+  html.gtvFP #xhair{display:block}
+  #fpGun{position:fixed;z-index:2;right:12%;bottom:-6px;width:min(46vw,260px);display:none;pointer-events:none;transform-origin:70% 100%;transition:transform .09s ease-out}
+  html.gtvFP.gtvArmed #fpGun{display:block}
+  #fpGun.kick{transform:translateY(16px) rotate(-7deg);transition:none}
+  #fpFlash{position:absolute;left:4%;top:-2%;width:34%;opacity:0} #fpGun.kick #fpFlash{opacity:1}
+  html.gtvFP #bPunch{grid-column:1}
   #bGun{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;background:#1c2b55;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
   #bGun i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center}
   #bGun svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linejoin:round}
@@ -219,9 +232,21 @@ const UI_HTML = `
 <button id="radio" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 9h16v11H4zM7 9l10-5"/><circle cx="9" cy="14.5" r="2.4"/><path d="M14 13h4M14 16h4"/></svg></i><span><b>RADIO</b><small></small></span></button><div id="radioBig"><b></b><small></small></div>
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
 <div id="assetto">In assetto</div>
+<div id="xhair"><i></i><i></i><i></i><i></i><b></b></div>
+<div id="fpGun"><svg viewBox="0 0 200 170"><defs><linearGradient id="fpg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4a4d52"/><stop offset="1" stop-color="#15171a"/></linearGradient>
+<linearGradient id="fps" x1="0" x2="1"><stop offset="0" stop-color="#c79a76"/><stop offset="1" stop-color="#8e6246"/></linearGradient></defs>
+<path d="M58 40 L150 38 L156 46 L156 70 L60 72 Z" fill="url(#fpg)" stroke="#000" stroke-width="2"/>
+<path d="M62 44 L148 43" stroke="#6b6f75" stroke-width="3"/><rect x="60" y="30" width="8" height="10" fill="#111"/>
+<path d="M104 70 L150 70 L160 160 L118 166 Z" fill="#1d1f22" stroke="#000" stroke-width="2"/>
+<path d="M92 72 Q96 92 112 94" fill="none" stroke="#111" stroke-width="5"/>
+<path d="M96 96 Q120 84 168 96 L200 170 L104 170 Q92 130 96 96 Z" fill="url(#fps)" stroke="#5a3a26" stroke-width="2"/>
+<path d="M100 100 Q118 104 124 120" fill="none" stroke="#7a5236" stroke-width="3"/>
+<svg id="fpFlash" viewBox="0 0 60 60" x="8" y="20" width="60" height="60"><path d="M30 2 L36 22 L58 18 L40 32 L56 50 L32 40 L22 58 L22 38 L2 40 L18 28 L4 10 L26 20 Z" fill="#ffd35a"/><circle cx="30" cy="30" r="9" fill="#fff6c4"/></svg>
+</svg></div>
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="ab sm" id="bPunch">Pugno</button>
+  <button class="ab" id="bShoot">Spara</button>
   <button class="ab" id="bJump">Salta</button>
   <button class="ab big" id="bRun">Corri</button>
 </div>
@@ -261,7 +286,7 @@ const UI_HTML = `
 
 const S = { lat: START.lat, lng: START.lng, hdg: START.hdg, yaw: START.hdg, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
   v: 0, y: 0, vy: 0, fl: 0, cl: null, jx: 0, jy: 0, run: false, keys: {}, camT: 0, radT: 0, wpT: 0, placed: false, wp: store.get("ln_gtv_wp", null) };
-S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
+S.zoom = VIEWS[S.view].fp ? VIEWS[0].z : VIEWS[S.view].z; S.pitch = VIEWS[S.view].fp ? VIEWS[0].p : VIEWS[S.view].p;
 
 /* ---------- mappa ---------- */
 if (!window.maplibregl){ $("#lt").textContent = "Controlla la connessione internet e ricarica la pagina."; throw new Error("maplibre"); }
@@ -1423,7 +1448,7 @@ function npcMake(kind, i){
   const acts = { idle: act("idle"), walk: act("Walk_Loop"), run: act("Jog_Fwd_Loop"), hit: act("Hit_Chest"), death: act("Death01"), pidle: act("Pistol_Idle_Loop"), aim: act("Pistol_Aim_Neutral") };
   [acts.hit, acts.death].forEach(a => { if (a){ a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } });
   mixer.update(0); root.updateMatrixWorld(true);
-  const n = { kind, i, root, body, mixer, acts, w: {}, st: "walk", t: 0, hp: 3, lat: 0, lng: 0, hdg: Math.random() * 360, v: 0, alive: true, upd: 0 };
+  const n = { kind, i, root, body, mixer, acts, w: {}, st: "walk", t: 0, hp: 100, lat: 0, lng: 0, hdg: Math.random() * 360, v: 0, alive: true, upd: 0 };
   if (kind === "cop"){ const head = npcBone(body, /CC_Base_Head_?\d*$/), sp = npcBone(body, /CC_Base_Spine02_?\d*$/), hand = npcBone(body, /CC_Base_R_Hand_?\d*$/);
     const box = new THREE.Box3().setFromObject(body), top = box.max.y / MAN_K, P = new THREE.Vector3();
     const put = (obj, bone, x, y, z) => { obj.position.set(x, y, z); body.add(obj); body.updateMatrixWorld(true); if (bone) bone.attach(obj); };
@@ -1452,7 +1477,7 @@ const landOk = p => { const b = bits(p); return b !== null && (!!(b & 4) || !(b 
 const waterOk = p => { const b = bits(p); return b !== null && !!(b & 1); };
 function npcSpawnPed(n){
   for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = 18 + Math.random() * 100, p = gmOff(S, a, r);
-    if (landOk(p) && landOk(gmOff(p, n.hdg, 1.5))){ n.lat = p.lat; n.lng = p.lng; n.placed = true; n.alive = true; n.hp = 3; n.st = "walk"; n.t = 0; n.root.visible = true;
+    if (landOk(p) && landOk(gmOff(p, n.hdg, 1.5))){ n.lat = p.lat; n.lng = p.lng; n.placed = true; n.alive = true; n.hp = 100; n.st = "walk"; n.t = 0; n.root.visible = true;
       if (n.kind === "cop" && n.gun && !n.gun.parent){ /* pistola rubata: ne riceve un'altra */ const hand = npcBone(n.body, /CC_Base_R_Hand_?\d*$/); if (hand){ hand.add(n.gun); } }
       Object.values(n.acts).forEach(a => { if (a){ a.stop(); a.play(); a.setEffectiveWeight(0); } }); return true; } }
   return false;
@@ -1501,12 +1526,17 @@ function npcPunch(){
     const a = Math.atan2(e, nn) * 180 / Math.PI; if (d < bd && Math.abs(angDiff(S.hdg, a)) < 55){ bd = d; best = n; } }
   if (!best) return; const n = best;
   if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
-  if (n.kind === "cop"){ n.hp--; if (n.hp <= 0){ npcKill(n); return; } hint(n.hp === 2 ? "Hai colpito un vigile!" : "Ancora un pugno…", 1400); }
+  npcDamage(n, 100);
+}
+/* punti vita degli NPC: 100; pugno −100, pistola −25 sul corpo e −100 alla testa */
+function npcDamage(n, dmg){
+  n.hp = Math.max(0, (n.hp ?? 100) - dmg); if (n.hp <= 0){ npcKill(n); return true; }
   n.st = "hit"; n.t = 0; if (n.acts.hit){ n.acts.hit.reset(); n.acts.hit.play(); }
+  return false;
 }
 function npcKill(n){
-  n.alive = false; n.t = 0; n.st = "dead"; if (n.acts.death){ n.acts.death.reset(); n.acts.death.play(); }
-  hint("Il vigile è a terra: prendi la sua pistola", 2600);
+  n.hp = 0; n.alive = false; n.t = 0; n.st = "dead"; if (n.acts.death){ n.acts.death.reset(); n.acts.death.play(); }
+  if (n.kind === "cop") hint(NPC.gunDrop || S.gun ? "Il vigile è a terra" : "Il vigile è a terra: prendi la sua pistola", 2600);
   if (n.gun && !NPC.gunDrop){ const m = n.gun; m.parent && m.parent.remove(m); const g = new THREE.Group(); m.position.set(0, 0, 0); m.rotation.set(Math.PI / 2, 0, Math.random() * 6); g.add(m); g.scale.setScalar(MAN_K); scene.add(g);
     m.scale.set(1, 1, 1); const p = gmOff(n, (n.hdg + 70) % 360, .6); NPC.gunDrop = { lat: p.lat, lng: p.lng, m: g, gun: m, from: n }; }
 }
@@ -1919,7 +1949,8 @@ pad.addEventListener("pointermove", e => {
   } else if (T.look && T.look.id === e.pointerId){
     const k = e.pointerType === "mouse" ? .22 : .32;
     S.yaw = (S.yaw + (e.clientX - T.look.x) * k + 360) % 360;
-    S.pitch = Math.max(52, Math.min(82, S.pitch - (e.clientY - T.look.y) * .12));
+    if (!FP.on) S.pitch = Math.max(52, Math.min(82, S.pitch - (e.clientY - T.look.y) * .12));
+    else FP.aim = Math.max(-28, Math.min(22, FP.aim - (e.clientY - T.look.y) * .12));
     T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
   }
 });
@@ -1938,11 +1969,15 @@ const jump = () => { if (S.cl){ if (S.cl.st === "hang" || S.cl.st === "ladder" |
   if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; S.grabT = performance.now() + 1100; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
 const punchNow = () => { if (playing && rig && S.y <= 0 && !S.cl){ rig.dancing = false; rig.doPunch(); setTimeout(npcPunch, 260); } };
-$("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
+$("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); if (FP.on) S.hdg = S.yaw; punchNow(); });
+$("#bShoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); shoot(); });
+addEventListener("keydown", e => { if (e.code === "KeyX" || e.code === "Enter" && FP.on) shoot(); });
+addEventListener("mousedown", e => { if (FP.on && e.button === 0 && e.target && e.target.tagName === "CANVAS") shoot(); });
 addEventListener("keydown", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keyup", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); });
-$("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view2", S.view); });
+$("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; const V = VIEWS[S.view].fp ? VIEWS[0] : VIEWS[S.view]; S.zoom = V.z; S.pitch = V.p; store.set("ln_gtv_view2", S.view);
+  if (VIEWS[S.view].fp) hint(S.gun ? "Prima persona · tocca SPARA" : "Prima persona · prendi la pistola a un vigile per sparare", 2200); });
 $("#bInfo").addEventListener("click", e => { e.stopPropagation(); $("#info").style.display = "flex"; });
 $("#bExit").addEventListener("click", () => { try{ saveGame(); }catch(e){} });
 const audLab = () => { $("#bAud").textContent = SND.on ? "AUDIO SÌ" : "AUDIO NO"; };
@@ -1963,6 +1998,67 @@ addEventListener("blur", () => { S.keys = {}; S.jx = S.jy = 0; runOn(false); });
 let hintT = 0;
 function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => h.style.opacity = 0, ms || 2500); }
 
+/* ---------- prima persona (terza visuale dell'occhio): occhi del personaggio, si spara con la pistola del vigile ----------
+   MapLibre 4 arriva a pitch 85: telecamera a 85°, campo visivo 60° e zoom scelto così che la telecamera stia all'altezza degli occhi
+   (al massimo zoom 21, oltre la mappa di base sul telefono non si disegna: su schermi bassi gli occhi stanno un po' più su).
+   Il mirino sta sulla linea orizzontale degli occhi (5° sopra il centro dello schermo). Non vale in barca né arrampicandosi. */
+const FP = { fov: 60, eye: 1.62, shotT: 0, aim: -4, NPC_H: 1.76 };   // aim = mira in gradi sopra (+) o sotto (−) l'orizzonte; altezza degli NPC × MAN_K
+const fpActive = () => !!(VIEWS[S.view] && VIEWS[S.view].fp && !S.boat && !S.cl);
+function fpSet(on){
+  if (on === FP.on) return; FP.on = on; document.documentElement.classList.toggle("gtvFP", on);
+  if (VIEWS[S.view] && VIEWS[S.view].fp){ S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; }   // in barca o arrampicandosi la prima persona lascia la visuale normale
+  try{ map.transform.fov = on ? FP.fov : 36.87; }catch(e){}
+  if (model) model.visible = !on;
+  if (on){ const tr = map.transform; FP.y0 = Math.tan(5 * Math.PI / 180) / Math.tan(FP.fov / 2 * Math.PI / 180) * .5;
+    $("#xhair").style.top = (50 - FP.y0 * 100) + "%"; }
+}
+function fpCam(){
+  const tr = map.transform, p = 85 * Math.PI / 180, lat = S.lat * Math.PI / 180;
+  const alt0 = (S.swim ? .35 : FP.eye * MAN_K) + S.fl + (S.y || 0) * MAN_K;
+  const ppm = z => 512 * 2 ** z / (40075016.7 * Math.cos(lat)), D21 = (tr.cameraToCenterDistance || 700) / ppm(21);
+  const z = Math.min(21, 21 + Math.log2(D21 / (alt0 / Math.cos(p))));
+  const alt = (tr.cameraToCenterDistance || 700) / ppm(z) * Math.cos(p);
+  const eyeP = gmOff(S, S.yaw, .12), c = gmOff(eyeP, S.yaw, alt * Math.tan(p));
+  FP.alt = alt;
+  // mirino sull'orizzonte vero (dove va il colpo, dritto all'altezza degli occhi): punto a 3 km davanti proiettato sullo schermo
+  const now = performance.now(); if (now - (FP.xT || 0) > 500){ FP.xT = now; try{ const far = gmOff(S, S.yaw, 3000), pt = map.project([far.lng, far.lat]), H = map.getCanvas().clientHeight || innerHeight;
+    if (isFinite(pt.y) && pt.y > 0 && pt.y < H) FP.hy = pt.y / H; }catch(e){} }
+  // il mirino si sposta in su e in giù (trascinando la visuale): orizzonte + angolo di mira
+  { const H = 1, f = 1 / Math.tan(FP.fov / 2 * Math.PI / 180), y0 = .5 - .5 * f * Math.tan(5 * Math.PI / 180), ya = .5 - .5 * f * Math.tan((5 + FP.aim) * Math.PI / 180);
+    const y = (FP.hy ?? y0) + (ya - y0); if (Math.abs(y - (FP.yS || 0)) > .001){ FP.yS = y; $("#xhair").style.top = (y * 100).toFixed(2) + "%"; } }
+  return { center: [c.lng, c.lat], bearing: S.yaw, pitch: 85, zoom: z };
+}
+function shotSnd(){ const c = SND.ensure(); if (!c || !SND.on) return; const out = stepFx(), t = c.currentTime, n = Math.floor(c.sampleRate * .35);
+  const b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * .045));
+  const s = c.createBufferSource(); s.buffer = b; const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(700, t + .2);
+  const g = c.createGain(); g.gain.value = .9; s.connect(f); f.connect(g); g.connect(out); s.start(t);
+  const o = c.createOscillator(), og = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + .18);
+  og.gain.setValueAtTime(.7, t); og.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(og); og.connect(out); o.start(t); o.stop(t + .25);
+  // eco tra le case
+  const dl = c.createDelay(); dl.delayTime.value = .14; const eg = c.createGain(); eg.gain.value = .22; g.connect(dl); dl.connect(eg); eg.connect(out); }
+function shoot(){
+  if (!playing || !FP.on) return;
+  if (!S.gun){ hint("Ti serve una pistola: prendila a un vigile (tre pugni)", 2400); return; }
+  const now = performance.now(); if (now - FP.shotT < 280) return; FP.shotT = now;
+  shotSnd(); if (navigator.vibrate) try{ navigator.vibrate(30); }catch(e){}
+  const G = $("#fpGun"); G.classList.add("kick"); setTimeout(() => G.classList.remove("kick"), 70);
+  S.yaw = (S.yaw + (Math.random() - .5) * .8 + 360) % 360;   // un filo di rinculo
+  // il colpo va dritto dagli occhi lungo la visuale: si ferma al primo muro più alto degli occhi
+  const Z = (S.swim ? .35 : FP.eye * MAN_K) + S.fl, k = gmM(S.lat), yr = S.yaw * Math.PI / 180, sx = Math.sin(yr), cy = Math.cos(yr);
+  let wall = 90; for (let d = 1; d < 90; d += .6){ if (blockedAt(gmOff(S, S.yaw, d), Z)){ wall = d; break; } }
+  let best = null, bf = wall;
+  for (const n of NPC.peds){ if (!n.placed || !n.alive || !n.root.visible) continue;
+    const e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, f = e * sx + nn * cy, l = e * cy - nn * sx;
+    const hgt = Z + f * Math.tan(FP.aim * Math.PI / 180), top = FP.NPC_H * MAN_K;
+    if (f > .4 && f < bf && Math.abs(l) < .3 + f * .004 && hgt > 0 && hgt < top + .05){ bf = f; best = n; best.hitHead = hgt > top * .84; } }
+  // chi sente lo sparo scappa, i vigili ti puntano
+  for (const n of NPC.peds){ if (!n.placed || !n.alive || n === best) continue; const d = Math.hypot((n.lng - S.lng) * k.x, (n.lat - S.lat) * k.y);
+    if (d < 45 && n.st !== "aim" && n.st !== "flee"){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+  const X = $("#xhair");
+  if (best){ X.classList.add("hit"); setTimeout(() => X.classList.remove("hit"), 160);
+    const head = best.hitHead, dead = npcDamage(best, head ? 100 : 25);
+    hint(head ? "Colpo alla testa!" : dead ? "A terra" : "Colpito · vita " + best.hp, 1100); }
+}
 /* ---------- telecamera "silenziosa" ----------
    map.jumpTo avvisa a ogni chiamata tutti gli ascoltatori di movestart/move/moveend (in Naviga una decina: 3D, zone, ricerche…)
    e a 60 fotogrammi al secondo teneva il processore sempre pieno, anche da fermi. Qui si sposta la telecamera senza eventi
@@ -2013,7 +2109,8 @@ function step(now){
   const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
   S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
   const h0 = S.hdg;
-  if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
+  if (mag >= .12 && FP.on && !S.swim) S.hdg = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360;
+  else if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
     S.hdg = (S.hdg + Math.max(-maxT, Math.min(maxT, d * Math.min(1, dt * 12))) + 360) % 360; }
   S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
   const Zf = feetZ(), air = S.y > .02 || S.vy > 0, go = q => !blockedAt(q, Zf);
@@ -2033,7 +2130,7 @@ function step(now){
   if (!S.cl && !S.boat){ const Z = feetZ(), f = floorAt(S, Z);
     if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
-  if (!T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
+  if (!FP.on && !T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
   { const was = S.swim; S.swim = !S.boat && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
@@ -2055,7 +2152,8 @@ function step(now){
   S.swimY = (S.swimY || 0) + ((S.swim ? SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
-  blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
+  fpSet(fpActive()); document.documentElement.classList.toggle("gtvArmed", !!S.gun);
+  blob.visible = !FP.on && !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
   if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
     const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt);
@@ -2071,7 +2169,7 @@ function step(now){
     if (S.camE > .05){ const pr = S.pitch * Math.PI / 180, q = gmOff(S.cam, S.yaw, S.camE * Math.tan(pr)); c = [q.lng, q.lat];
       const tr = map.transform, ppm = 512 * 2 ** z / (40075016.7 * Math.cos(S.lat * Math.PI / 180)), D0 = (tr.cameraToCenterDistance || 1000) / ppm;
       z -= Math.log2(1 + S.camE / (Math.cos(pr) * D0)); }
-    camSet({ center: c, bearing: S.yaw, pitch: S.pitch, zoom: z }, now); }
+    camSet(FP.on ? fpCam() : { center: c, bearing: S.yaw, pitch: S.pitch, zoom: z }, now); }
   map.triggerRepaint();
   boatsTick(now / 1000); waterTick(); boardTick();
   // destinazione: colonna viola nel mondo e distanza
@@ -2885,7 +2983,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
