@@ -69,6 +69,17 @@ const UI_CSS = `
   #bGun{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;background:#1c2b55;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
   #bGun i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center}
   #bGun svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linejoin:round}
+  #schei{position:fixed;z-index:4;top:calc(64px + var(--safe-t));right:calc(104px + var(--safe-r));display:flex;align-items:center;gap:5px;padding:5px 10px 5px 6px;border-radius:99px;background:rgba(5,7,6,.55);color:#ffd54a;font:italic 900 15px/1 system-ui;backdrop-filter:blur(4px)}
+  #schei svg{width:18px;height:18px;stroke:#ffd54a;fill:rgba(255,213,74,.18);stroke-width:1.8;stroke-linecap:round}
+  #schei small{font:700 9px/1 system-ui;letter-spacing:.08em;color:#fff;opacity:.8;text-transform:uppercase}
+  #schei.pop{animation:scheiPop .5s}
+  @keyframes scheiPop{40%{transform:scale(1.25)}}
+  .scheiFly{position:absolute;right:8px;top:100%;color:#7CFC9a;font:italic 900 16px/1 system-ui;text-shadow:0 1px 3px #000;animation:scheiFly 1.6s forwards;pointer-events:none}
+  .scheiFly.neg{color:#ff6b6b}
+  @keyframes scheiFly{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(26px)}}
+  #bLoot{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;background:#c99a06;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
+  #bLoot i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center}
+  #bLoot svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
     border-radius:99px;border:3px solid #fff;background:#12A361;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
   #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
@@ -154,6 +165,8 @@ const UI_HTML = `
 
 
 <button id="bGun" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 8h15l1 3h-6l-1 2h-3l-1 5H5l1-5H3z"/></svg></i><span>Prendi la pistola</span></button>
+<div id="schei" class="hud" aria-label="Schei"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5c-.6-.8-1.6-1.2-2.6-1.2-1.6 0-2.9 1-2.9 2.3s1.2 1.8 2.9 2.2 3 1 3 2.4-1.4 2.4-3 2.4c-1.1 0-2.1-.5-2.7-1.3M12 5.8v1.5M12 16.6v1.6"/></svg><b id="scheiV">0</b><small>schei</small></div>
+<button id="bLoot" class="hud"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9 11l3-3 3 3"/></svg></i><span>Ruba i soldi</span></button>
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
 <div id="trim" class="hud"><button class="tb" id="trimUp" aria-label="Trim su">+</button><div id="trimL" class="out">TRIM<b id="trimV">0</b></div><button class="tb" id="trimDn" aria-label="Trim giù">−</button></div>
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
@@ -418,7 +431,7 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
 () => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
 
 let playing = false;
-$("#go").onclick = () => { $("#load").style.display = "none"; playing = true; hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, a destra per girare la visuale" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); };
+$("#go").onclick = () => { $("#load").style.display = "none"; playing = true; try{ const c = SND.ensure(); if (c && c.state === "suspended") c.resume(); }catch(e){} hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, a destra per girare la visuale" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); };
 
 /* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
 const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
@@ -437,6 +450,108 @@ const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
 let BASIN = null, DARS = null;
 const TM = { n: 0, npc: 0, nb: 0, occ: 0 };
+/* ---------- passi: suono sintetizzato a ogni appoggio del piede (masegni; legno sulle passerelle), più forte e secco correndo ---------- */
+const STEPS = { ph: null, fx: null };
+function stepFx(){ const c = SND.ensure(); if (!c) return null; if (!STEPS.fx){ STEPS.fx = c.createGain(); STEPS.fx.gain.value = 1; STEPS.fx.connect(c.destination); } return STEPS.fx; }
+function footstep(run, wood){
+  const out = stepFx(); if (!out || !SND.on || !SND.noise) return; const c = SND.ctx, t = c.currentTime;
+  const s = c.createBufferSource(); s.buffer = SND.noise; const bp = c.createBiquadFilter(); bp.type = "bandpass";
+  bp.frequency.value = (wood ? 520 : 1300) * (.85 + Math.random() * .3) * (run ? 1.25 : 1); bp.Q.value = wood ? 2.2 : 1.1;
+  const g = c.createGain(), v = (run ? .32 : .16) * (.8 + Math.random() * .4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.001, t + (run ? .07 : .1));
+  s.connect(bp); bp.connect(g); g.connect(out); s.start(t, Math.random() * 1.5, .14);
+  // colpo sordo del tallone
+  const o = c.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(wood ? 140 : 95, t); o.frequency.exponentialRampToValueAtTime(50, t + .06);
+  const og = c.createGain(); og.gain.setValueAtTime(run ? .35 : .18, t); og.gain.exponentialRampToValueAtTime(.001, t + .07); o.connect(og); og.connect(out); o.start(t); o.stop(t + .08);
+}
+function stepTick(){
+  if (!rig || !SND.ctx || !playing){ return; }
+  const ph = rig.ph, prev = STEPS.ph; STEPS.ph = ph;
+  if (prev === null || S.boat || S.swim || S.cl || S.y > .02 || S.v < .35) return;
+  const hit = x => (prev < x && ph >= x) || (prev > ph && (x > prev || x <= ph));
+  if (hit(.08) || hit(.58)) footstep(S.v > rig.VJ * SPD * .7, !!onPier(S));
+}
+/* ---------- schei: i soldi del giocatore (in alto a destra, accanto alla velocità; salvati sul telefono e, con l'account, sugli altri telefoni) ---------- */
+S.schei = Math.max(0, Math.round(+store.get("ln_gtv_schei", 50) || 0));
+function scheiShow(){ const el = $("#scheiV"); if (el) el.textContent = S.schei.toLocaleString("it-IT"); }
+function coinSnd(up){ const c = SND.ensure(); if (!c || !SND.on) return; const out = stepFx(), t = c.currentTime;
+  (up ? [1320, 1760, 2350] : [520, 390]).forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = up ? "triangle" : "square"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t + i * .07); g.gain.linearRampToValueAtTime(up ? .12 : .05, t + i * .07 + .005); g.gain.exponentialRampToValueAtTime(.001, t + i * .07 + .25); o.connect(g); g.connect(out); o.start(t + i * .07); o.stop(t + i * .07 + .3); }); }
+function addSchei(n){ n = Math.round(n); if (!n) return 0; if (n < 0) n = -Math.min(S.schei, -n); S.schei += n; store.set("ln_gtv_schei", S.schei); scheiShow(); coinSnd(n > 0);
+  const f = document.createElement("div"); f.className = "scheiFly" + (n < 0 ? " neg" : ""); f.textContent = (n > 0 ? "+" : "") + n; $("#schei").appendChild(f); setTimeout(() => f.remove(), 1600);
+  const p = $("#schei"); p.classList.remove("pop"); void p.offsetWidth; p.classList.add("pop"); return n; }
+scheiShow();
+const lootAmount = () => 5 + Math.round(195 * Math.pow(Math.random(), 3));   // 5-200 schei, i bottini grossi sono rari
+/* ---------- taxi: a bordo del taxi il gioco trova un cliente che aspetta su una riva (colonna gialla + linea viola);
+   lo raccogli fermandoti vicino, solo allora scopri dove vuole andare; arrivato, paga da 50 a 160 schei secondo la distanza ---------- */
+const TAXI = { st: null, cust: null, dest: null, n: null, next: 0, beam: null };
+const isTaxi = B => !!B && /taxi/i.test(B.name || "");
+function taxiSpot(from, r0, r1){
+  const k = gmM(from.lat), L = (typeof RIVE !== "undefined" && Array.isArray(RIVE)) ? RIVE : [];
+  const ok = L.filter(r => { const d = Math.hypot((r.lat - from.lat) * k.y, (r.lng - from.lng) * k.x); return d >= r0 && d <= r1; });
+  if (ok.length){ const r = ok[Math.random() * ok.length | 0]; return { lat: r.lat, lng: r.lng, name: r.n || r.rio || "riva" }; }
+  for (let t = 0; t < 80; t++){ const p = gmOff(from, Math.random() * 360, r0 + Math.random() * (Math.min(r1, 450) - r0));
+    if (landOk(p) && [0, 60, 120, 180, 240, 300].some(a => waterOk(gmOff(p, a, 3.5)))) return { lat: p.lat, lng: p.lng, name: "" }; }
+  return null;
+}
+function taxiBeam(){ if (TAXI.beam) return TAXI.beam; const m = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 40, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc400, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide }));
+  m.visible = false; scene.add(m); return TAXI.beam = m; }
+function taxiNew(){
+  const p = taxiSpot(S, 120, 650); if (!p){ TAXI.next = performance.now() + 4000; return; }
+  // il cliente sta a terra accanto all'acqua
+  let q = p; for (let r = 0; r <= 6 && !landOk(q); r += 1) for (let a = 0; a < 360; a += 30){ const z = gmOff(p, a, r); if (landOk(z)){ q = z; break; } }
+  TAXI.cust = { lat: q.lat, lng: q.lng, name: p.name }; TAXI.st = "pick";
+  if (!TAXI.n && NPC.src) try{ TAXI.n = npcMake("ped", 7); }catch(e){}
+  if (TAXI.n){ TAXI.n.root.visible = true; TAXI.n.lat = q.lat; TAXI.n.lng = q.lng; TAXI.n.st = "idle"; }
+  setDest({ lat: q.lat, lng: q.lng, name: "cliente del taxi" }); hint("Un cliente ti aspetta" + (p.name ? " a " + p.name : "") + ": vai a prenderlo (colonna gialla)", 3800);
+}
+function taxiCancel(){ TAXI.st = null; TAXI.cust = TAXI.dest = null; if (TAXI.n) TAXI.n.root.visible = false; if (TAXI.beam) TAXI.beam.visible = false; }
+function taxiTick(dt, now){
+  const B = S.boat;
+  if (!isTaxi(B) || B.sink){ if (TAXI.st){ if (TAXI.st === "ride") hint("Il cliente è sceso: niente corsa", 2200); taxiCancel(); S.wp = null; store.set("ln_gtv_wp", null); try{ radarWp(); }catch(e){} } return; }
+  if (!TAXI.st){ if (now > TAXI.next) taxiNew(); return; }
+  const k = gmM(S.lat), tg = TAXI.st === "pick" ? TAXI.cust : TAXI.dest, d = Math.hypot((tg.lat - B.lat) * k.y, (tg.lng - B.lng) * k.x), slow = Math.abs(B.v) < 2.2;
+  const bm = taxiBeam(); bm.visible = d > 8; bm.position.set((tg.lng - S.lng) * k.x, 20, -(tg.lat - S.lat) * k.y);
+  bm.material.color.setHex(TAXI.st === "pick" ? 0xffc400 : 0x2ecc71);
+  if (TAXI.n && TAXI.st === "pick"){ const n = TAXI.n, e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y; n.root.position.set(e, 0, -nn); n.hdg = (Math.atan2(-e, -nn) * 180 / Math.PI + 360) % 360;
+    n.root.rotation.y = Math.PI - n.hdg * Math.PI / 180; n.root.visible = Math.hypot(e, nn) < 120; npcW(n, { idle: 1 }, dt); n.mixer.update(dt); }
+  if (TAXI.st === "pick" && d < 12 && slow){
+    if (TAXI.n) TAXI.n.root.visible = false;
+    const dest = taxiSpot(TAXI.cust, 350, 2600) || taxiSpot(TAXI.cust, 150, 4000);
+    if (!dest){ hint("Il cliente ha cambiato idea", 2000); taxiCancel(); TAXI.next = now + 3000; return; }
+    TAXI.dest = dest; TAXI.st = "ride"; TAXI.km = Math.hypot((dest.lat - TAXI.cust.lat) * k.y, (dest.lng - TAXI.cust.lng) * k.x);
+    setDest({ lat: dest.lat, lng: dest.lng, name: dest.name || "destinazione del cliente" });
+    hint("Cliente a bordo: vuole andare " + (dest.name ? "a " + dest.name : "qui") + " (" + (TAXI.km < 1000 ? Math.round(TAXI.km) + " m" : (TAXI.km / 1000).toFixed(1) + " km") + ")", 4200);
+    if (navigator.vibrate) try{ navigator.vibrate([10, 30, 10]); }catch(e){}
+  } else if (TAXI.st === "ride" && d < 16 && slow){
+    const pay = Math.round(50 + 110 * Math.max(0, Math.min(1, (TAXI.km - 300) / 2300)));
+    addSchei(pay); hint("Corsa finita: il cliente paga " + pay + " schei", 3200);
+    taxiCancel(); S.wp = null; store.set("ln_gtv_wp", null); try{ radarWp(); }catch(e){} TAXI.next = now + 5000;
+  }
+}
+/* ---------- scontri tra barche: sopra ~18 km/h la barca più leggera affonda; chi ha la più pesante può rubarle i soldi (5-200 schei) ---------- */
+function boatCrash(B, o, rel){
+  const kp = (B.dv && B.dv.kg) || 700, ko = ((o.m && o.m.userData.drive) || {}).kg || 700, amt = lootAmount();
+  if (ko <= kp){ o.sink = { t0: performance.now() }; o.v = 0; NPC.loot = { b: o, amt, until: performance.now() + 25000 };
+    hint("Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
+  else { const lost = -addSchei(-amt) || 0; B.sink = { t0: performance.now() };
+    hint("La tua barca è più leggera e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); }
+  if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
+}
+function lootTick(){
+  const L = NPC.loot; let show = false;
+  if (L){ if (performance.now() > L.until || !L.b.placed){ NPC.loot = null; }
+    else { const k = gmM(S.lat), d = Math.hypot((L.b.lat - S.lat) * k.y, (L.b.lng - S.lng) * k.x); show = d < 20; } }
+  if (show !== NPC.lootShown){ NPC.lootShown = show; $("#bLoot").style.display = show ? "flex" : "none"; }
+}
+function takeLoot(){ const L = NPC.loot; if (!L) return; NPC.loot = null; const n = addSchei(L.amt); hint("Hai rubato " + n + " schei", 2600); $("#bLoot").style.display = "none"; NPC.lootShown = false; }
+// la tua barca che affonda: dopo un attimo finisci in acqua, poi la barca torna al suo posto in darsena
+function sinkTick(now){
+  for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000;
+    if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
+      const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+      boardShown = ""; boardTick(); hint("Sei in acqua: la barca torna in darsena", 2600); }
+    if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
+}
 /* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
    sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
 const BRI = { g: null, mesh: null, cap: null, lat: 0, lng: 0, n: -1, MAX: 400 };
@@ -668,6 +783,9 @@ function npcBoatTick(dt, now){
   for (const B of NPC.boats){
     if (!B.placed){ if (now - (B.tryT || 0) > 2000){ B.tryT = now; npcBoatSpawn(B); } continue; }
     let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
+    if (B.sink){ const st = (now - B.sink.t0) / 1000, sk = Math.min(1, st / 6); B.v = 0;
+      B.g.position.set(e, -sk * 2.6, -n); B.g.rotation.set(sk * .55, (90 - B.h) * Math.PI / 180, sk * .25, "YXZ");
+      if (st > 12){ B.sink = null; B.placed = false; B.g.visible = false; } continue; }
     if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; continue; }
     // ogni 0,25 s: dove andare (prima dritto, poi a ventaglio sempre più largo)
     B.dec -= dt; if (B.dec <= 0){ B.dec = .25;
@@ -1187,7 +1305,7 @@ function step(now){
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   blob.visible = !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
-  if (model) climbPose(dt); craneTick();
+  if (model) climbPose(dt); craneTick(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now);
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
     const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
@@ -1688,6 +1806,7 @@ const TRIM_MAX = 10;
 function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent = B.trim; $("#trimL").style.setProperty("--tp", (B.trim / TRIM_MAX * 100) + "%"); }
 function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Math.min(TRIM_MAX, B.trim + d)); if (t === B.trim) return; B.trim = t; trimShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
 function boatDrive(B, dt, ix, iy){
+  if (B.sink){ ix = 0; iy = 0; }
   const D = B.dv, vmax = B.vmax, opt = D.trim;
   // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
   const tf = B.trim <= opt ? .9 + .1 * B.trim / opt : 1 - .035 * (B.trim - opt);
@@ -1710,6 +1829,8 @@ function boatDrive(B, dt, ix, iy){
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
     const wet = q => { const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && boatDistP(o, q) < .05) || SLABS.some(s => s.climb === "pole" && inRect(s, q));
+    const nb = B === S.boat && !B.sink ? NPC.boats.find(o => o.placed && !o.sink && boatDistP(o, tip) < .3) : null;
+    if (nb && (sv + Math.abs(nb.v) * .6) * 3.6 > 18) boatCrash(B, nb, sv + Math.abs(nb.v) * .6);
     if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
     else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } if (B === S.boat) hurt((sv * 3.6 - 12) / 45, "barca"); B.v *= -.15; } }
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
@@ -1748,6 +1869,7 @@ function armIK(target){
 }
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
+$("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
 $("#trimUp").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(1); });
 $("#trimDn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); trimStep(-1); });
@@ -1913,7 +2035,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -1921,7 +2043,8 @@ function boatsTick(t){
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
     B.g.visible = d < 400; if (!B.g.visible) return;
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
-    B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + (B.lift || 0); B.g.position.set(e, B.bob, -n);   // dondolano sull'acqua
+    const sk = B.sink ? Math.min(1, (performance.now() - B.sink.t0) / 6000) : 0;
+    B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + (B.lift || 0) - sk * 2.6; B.g.position.set(e, B.bob, -n); if (sk) B.roll = sk * .5;   // dondolano sull'acqua
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * calm + (B.roll || 0), (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * calm + (B.pitch || 0), "YXZ"); });
   // la mano sulla manetta segue il motore (trim e timone) e la barca
   const B = S.boat; if (B && B.helm && B.helm.type === "manetta" && B.eng && B.eng.userData.grip && model){ B.g.updateMatrixWorld(true); armIK(B.eng.localToWorld(B.eng.userData.grip.clone())); }
