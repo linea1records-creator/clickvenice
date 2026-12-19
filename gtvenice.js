@@ -993,7 +993,7 @@ function boardToggle(){
   if (!boardNear) return;
   S.boat = boardNear; S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
-  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat); }catch(e){} trimShow();
+  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow();
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
   hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare. Trim + e − per l'assetto", 4200); boardShown = ""; boardTick();
 }
@@ -1010,61 +1010,97 @@ function seatMan(B){
    o × cilindri (2 tempi). Voce: dente di sega + sub-armonica + armonica, distorsione (ruvido: 2 tempi), filtro passa-basso che si apre coi giri,
    pulsazione dei cilindri, sibilo di scarico e acqua sullo scafo. Avviamento: motorino 0,9 s, scoppio a ~2200 giri, poi minimo. Elica fuori
    dall'acqua: giri al 112% e limitatore che taglia a scatti. Volume e carattere dal profilo (`snd` in DRIVE) e dai CV. */
-const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null, B: null, rpm: 0, t0: 0, state: "off",
+const SND_WORKLET = `
+class Motore extends AudioWorkletProcessor {
+  static get parameterDescriptors(){ return [
+    { name: "fire", defaultValue: 20, minValue: 1, maxValue: 600 }, { name: "amp", defaultValue: 0 }, { name: "rough", defaultValue: .3 },
+    { name: "dark", defaultValue: .5 }, { name: "idle", defaultValue: 1 }, { name: "vent", defaultValue: 0 }, { name: "two", defaultValue: 0 } ]; }
+  constructor(){ super(); this.ph = 0; this.f = 20; this.t = 1; this.a = 0; this.lp = 0; this.lp2 = 0; this.hp = 0; this.bub = 0; this.bubT = 0; this.bn = 0; this.bn2 = 0; this.dc = 0; }
+  process(_, outs, P){
+    const o = outs[0][0], sr = sampleRate, fire = P.fire[0], amp = P.amp[0], rough = P.rough[0], dark = P.dark[0], idle = P.idle[0], vent = P.vent[0], two = P.two[0];
+    const ft = 48 + 55 * (1 - dark) + fire * (.35 + .3 * two);   // "botta" di ogni scoppio: bassa e piena (non un ronzio)
+    const kn = .25 + .55 * rough + .5 * vent;                     // quanta parte di rumore (2 tempi e fuori giri: più secco)
+    for (let i = 0; i < o.length; i++){
+      this.ph += this.f / sr;
+      if (this.ph >= 1){ this.ph -= 1;                             // nuovo scoppio: tempi e forza un po' diversi ogni volta (al minimo molto)
+        const jit = .025 + .16 * idle * (1 - .5 * two); this.f = fire * (1 + (Math.random() - .5) * jit);
+        this.a = .55 + Math.random() * (.25 + .55 * idle * (.5 + rough)); if (idle > .6 && Math.random() < .04 * (1 + rough)) this.a *= .25;   // ogni tanto uno scoppio debole
+        this.t = 0; }
+      this.t += 1 / sr;
+      const tau = Math.min(.022, (.45 + .25 * two) / Math.max(this.f, 1)), env = this.a * Math.exp(-this.t / tau);
+      const nz = Math.random() * 2 - 1;
+      let s = Math.sin(6.2832 * ft * this.t) * env * (1 - .4 * vent) + nz * env * kn;
+      // scarico sott'acqua: gorgoglio e bolle che salgono a caso, forti al minimo, spariscono in planata o con l'elica fuori
+      this.bn += (nz - this.bn) * .02; this.bn2 += (this.bn - this.bn2) * .05;
+      if (--this.bubT <= 0){ this.bubT = sr * (.015 + Math.random() * .05); this.bub = Math.random() < .55 ? Math.random() : 0; }
+      s += this.bn2 * 9 * this.bub * idle * (1 - vent) * (.6 + .4 * dark);
+      this.dc += (s - this.dc) * .002; o[i] = (s - this.dc) * amp;
+    }
+    return true;
+  }
+}
+registerProcessor("motore", Motore);`;
+const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null, B: null, rpm: 0, t0: 0, state: "off", wk: null,
   ensure(){ if (this.ctx) return this.ctx; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 1 : 0; this.master.connect(this.ctx.destination);
+    this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 1 : 0;
+    const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; this.master.connect(comp); comp.connect(this.ctx.destination);
     const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0); let b = 0;
-    for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = w * .6 + b * 3; } this.noise = buf; return this.ctx; },
+    for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = w * .6 + b * 3; } this.noise = buf;
+    // il generatore degli scoppi gira nel canale audio (AudioWorklet); se il browser non lo ha, si usa il suono semplice
+    this.wk = this.ctx.audioWorklet ? this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([SND_WORKLET], { type: "text/javascript" }))).then(() => true).catch(() => false) : Promise.resolve(false);
+    return this.ctx; },
   mute(m){ if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, .05); },
-  curve(k){ const n = 512, c = new Float32Array(n); for (let i = 0; i < n; i++){ const x = i / (n - 1) * 2 - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; },
-  start(B){
+  async start(B){
     const ctx = this.ensure(); if (!ctx) return; if (ctx.state === "suspended") ctx.resume(); this.stop(true);
+    const okW = await this.wk; if (S.boat !== B) return;
     const P = (B.dv && B.dv.snd) || { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .5 }, hp = (B.dv && B.dv.hp) || 40;
-    const vol = .16 + .1 * Math.log10(hp / 30 + 1), n = { P, vol };
-    const mk = (type, g) => { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; a.gain.value = g; o.connect(a); return [o, a]; };
-    [n.o1, n.g1] = mk("sawtooth", .55); [n.o2, n.g2] = mk("square", .3); [n.o3, n.g3] = mk("sawtooth", .16 + .2 * P.rough);
-    n.sh = ctx.createWaveShaper(); n.sh.curve = this.curve(2 + 18 * P.rough); n.sh.oversample = "2x";
-    n.lp = ctx.createBiquadFilter(); n.lp.type = "lowpass"; n.lp.Q.value = 2.5 + 3 * P.rough;
-    n.puls = ctx.createGain(); n.puls.gain.value = .75; n.eng = ctx.createGain(); n.eng.gain.value = 0;
-    [n.g1, n.g2, n.g3].forEach(a => a.connect(n.sh)); n.sh.connect(n.lp); n.lp.connect(n.puls); n.puls.connect(n.eng); n.eng.connect(this.master);
-    // pulsazione dei cilindri: un'onda lenta che fa "battere" il volume (si sente al minimo)
-    [n.lfo, n.lfoG] = mk("triangle", .25); n.lfoG.connect(n.puls.gain);
-    // sibilo di scarico / aspirazione e acqua sullo scafo (rumore filtrato)
+    const n = { P, vol: (.55 + .35 * Math.log10(hp / 30 + 1)) * .6 }, t = ctx.currentTime;
+    // voce del motore: scoppi → passa-basso (smorzato dall'acqua, si apre coi giri) → corpo dello scarico (~120 Hz) → taglio dei bassissimi
+    n.lp = ctx.createBiquadFilter(); n.lp.type = "lowpass"; n.lp.Q.value = .7;
+    n.body = ctx.createBiquadFilter(); n.body.type = "peaking"; n.body.frequency.value = 95 + 60 * (1 - P.dark); n.body.Q.value = 1.1; n.body.gain.value = 7;
+    n.hp = ctx.createBiquadFilter(); n.hp.type = "highpass"; n.hp.frequency.value = 32;
+    n.eng = ctx.createGain(); n.eng.gain.value = 1;
+    n.lp.connect(n.body); n.body.connect(n.hp); n.hp.connect(n.eng); n.eng.connect(this.master);
+    if (okW){ n.w = new AudioWorkletNode(ctx, "motore", { numberOfOutputs: 1, outputChannelCount: [1] }); n.w.connect(n.lp);
+      n.w.parameters.get("rough").value = P.rough; n.w.parameters.get("dark").value = P.dark; n.w.parameters.get("two").value = P.t === 2 ? 1 : 0; }
+    else { // senza worklet: onda a impulsi morbida, niente distorsione
+      n.o = ctx.createOscillator(); const re = new Float32Array(24), im = new Float32Array(24); for (let k = 1; k < 24; k++) im[k] = Math.pow(.72, k);
+      n.o.setPeriodicWave(ctx.createPeriodicWave(re, im)); n.og = ctx.createGain(); n.og.gain.value = 0; n.o.connect(n.og); n.og.connect(n.lp); n.o.start(); }
+    // acqua sullo scafo e sibilo d'aria (rumore filtrato)
     const nz = (f, type, q) => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const a = ctx.createGain(); a.gain.value = 0; s.connect(fl); fl.connect(a); a.connect(this.master); s.start(); return [s, fl, a]; };
-    [n.ns, n.nf, n.ng] = nz(900, "bandpass", .8); [n.ws, n.wf, n.wg] = nz(380, "lowpass", .7);
-    // motorino d'avviamento: ronzio a scatti
-    [n.st, n.stg] = mk("square", 0); const stf = ctx.createBiquadFilter(); stf.type = "lowpass"; stf.frequency.value = 900; n.stg.connect(stf); stf.connect(this.master); n.st.frequency.value = 165;
-    [n.stl, n.stlg] = mk("square", .5); n.stlg.connect(n.stg.gain); n.stl.frequency.value = 11;
-    [n.o1, n.o2, n.o3, n.lfo, n.st, n.stl].forEach(o => o.start());
-    this.n = n; this.B = B; this.rpm = 0; this.t0 = ctx.currentTime; this.state = "crank";
-    n.stg.gain.setValueAtTime(.0, ctx.currentTime); n.stg.gain.linearRampToValueAtTime(.09, ctx.currentTime + .05);
+    [n.ws, n.wf, n.wg] = nz(380, "lowpass", .7);
+    // motorino d'avviamento: ronzio elettrico a scatti, filtrato
+    n.st = ctx.createOscillator(); n.st.type = "sawtooth"; n.st.frequency.value = 140; n.stg = ctx.createGain(); n.stg.gain.value = 0;
+    const stf = ctx.createBiquadFilter(); stf.type = "bandpass"; stf.frequency.value = 520; stf.Q.value = 1.4; n.st.connect(stf); stf.connect(n.stg); n.stg.connect(this.master);
+    n.stl = ctx.createOscillator(); n.stl.type = "triangle"; n.stl.frequency.value = 6.5; n.stlg = ctx.createGain(); n.stlg.gain.value = .06; n.stl.connect(n.stlg); n.stlg.connect(n.stg.gain);
+    n.st.start(); n.stl.start(); n.stg.gain.setValueAtTime(0, t); n.stg.gain.linearRampToValueAtTime(.08, t + .06);
+    this.n = n; this.B = B; this.rpm = 0; this.t0 = t; this.state = "crank";
   },
-  stop(now){ const n = this.n; if (!n) return; this.n = null; this.state = "off"; const ctx = this.ctx, t = ctx.currentTime, d = now ? .05 : .9;
-    [n.eng, n.ng, n.wg, n.stg].forEach(a => { try{ a.gain.cancelScheduledValues(t); a.gain.setTargetAtTime(0, t, d / 4); }catch(e){} });
-    setTimeout(() => { [n.o1, n.o2, n.o3, n.lfo, n.st, n.stl, n.ns, n.ws].forEach(o => { try{ o.stop(); o.disconnect(); }catch(e){} }); }, d * 1000 + 300); },
+  stop(now){ const n = this.n; if (!n) return; this.n = null; this.state = "off"; const ctx = this.ctx, t = ctx.currentTime, d = now ? .05 : 1.1;
+    [n.eng, n.wg, n.stg].forEach(a => { try{ a.gain.cancelScheduledValues(t); a.gain.setTargetAtTime(0, t, d / 4); }catch(e){} });
+    if (n.w && !now){ const fp = n.w.parameters.get("fire"); fp.setTargetAtTime(4, t, .35); }   // spegnendo gli ultimi scoppi rallentano
+    setTimeout(() => { [n.o, n.st, n.stl, n.ws].forEach(o => { try{ o && o.stop(); }catch(e){} }); [n.w, n.o, n.og, n.st, n.stl, n.ws, n.eng].forEach(o => { try{ o && o.disconnect(); }catch(e){} }); }, d * 1000 + 400); },
   tick(dt, B){
     const n = this.n; if (!n || this.B !== B) return; const ctx = this.ctx, t = ctx.currentTime, P = n.P, el = t - this.t0;
     let target, load = 1;
-    if (this.state === "crank"){ target = 0; if (el > .9){ this.state = "catch"; n.stg.gain.setTargetAtTime(0, t, .03); this.rpm = 1200; } }
-    else if (this.state === "catch"){ target = 2200; if (el > 1.5) this.state = "run"; }
-    else { // in moto: giri dal gas e dalla velocità; a vuoto (in folle quasi ferma) salgono veloci, sotto carico seguono la barca
-      const thr = Math.max(0, Math.abs(B.thr)), vr = Math.min(1.1, Math.abs(B.v) / B.vmax);
+    if (this.state === "crank"){ target = 260; if (el > 1.0){ this.state = "catch"; n.stg.gain.setTargetAtTime(0, t, .04); this.rpm = 1100; } }
+    else if (this.state === "catch"){ target = 1900; if (el > 1.55) this.state = "run"; }
+    else { const thr = Math.max(0, Math.abs(B.thr)), vr = Math.min(1.1, Math.abs(B.v) / B.vmax);
       target = P.idle + (P.max - P.idle) * Math.min(1, .3 * thr + .72 * vr * (B.thr >= -.02 ? 1 : .4) + (thr > .05 ? .08 : 0));
-      if (B.vent > 0){ target = P.max * (1 + .12 * B.vent); load = .25; }   // elica fuori dall'acqua: il motore va fuori giri
-    }
-    const rise = target > this.rpm ? (load < 1 ? 14 : 3.2) : 2.4;
-    this.rpm += (target - this.rpm) * Math.min(1, dt * rise);
-    const rpm = this.rpm, rn = Math.max(0, Math.min(1.15, (rpm - P.idle) / (P.max - P.idle)));
-    const fire = Math.max(8, rpm / 60 * (P.t === 2 ? P.cyl : P.cyl / 2));
-    n.o1.frequency.setTargetAtTime(fire, t, .03); n.o2.frequency.setTargetAtTime(fire / 2, t, .03); n.o3.frequency.setTargetAtTime(fire * 2.01, t, .03);
-    n.lfo.frequency.setTargetAtTime(Math.max(2, fire / P.cyl), t, .05); n.lfoG.gain.setTargetAtTime(.28 * (1 - Math.min(1, rn * 1.6)), t, .1);
-    n.lp.frequency.setTargetAtTime(220 + (1 - P.dark) * 400 + rn * (1600 + 2600 * (1 - P.dark)) * (1 + .6 * (B.vent || 0)), t, .05);
+      if (B.vent > 0){ target = P.max * (1 + .12 * B.vent); load = .25; } }
+    this.rpm += (target - this.rpm) * Math.min(1, dt * (target > this.rpm ? (load < 1 ? 12 : 3) : 2.2));
+    const rpm = this.rpm, rn = Math.max(0, Math.min(1.15, (rpm - P.idle) / (P.max - P.idle))), vent = B.vent || 0;
+    const fire = Math.max(3, rpm / 60 * (P.t === 2 ? P.cyl : P.cyl / 2));
+    const crank = this.state === "crank";
     // limitatore a scatti quando va fuori giri
-    let gate = 1; if (B.vent > 0 && rpm > P.max * 1.05) gate = (Math.floor(t * 15) % 2) ? .35 : 1;
-    const on = this.state === "crank" ? 0 : 1;
-    n.eng.gain.setTargetAtTime(on * gate * n.vol * (.55 + .55 * rn) * (this.state === "catch" ? 1.2 : 1), t, .03);
-    n.nf.frequency.setTargetAtTime(700 + rn * 2200, t, .05); n.ng.gain.setTargetAtTime(on * n.vol * (.05 + .22 * rn * rn + .25 * (B.vent || 0)), t, .05);
-    const vr2 = Math.min(1, Math.abs(B.v) / Math.max(1, B.vmax)); n.wf.frequency.setTargetAtTime(250 + 900 * vr2, t, .1); n.wg.gain.setTargetAtTime(.04 + .32 * vr2 * (1 - .7 * (B.vent || 0)), t, .1);
+    let gate = 1; if (vent > 0 && rpm > P.max * 1.05) gate = (Math.floor(t * 14) % 2) ? .3 : 1;
+    const amp = n.vol * gate * (crank ? .35 : (.55 + .6 * rn)) * (this.state === "catch" ? 1.25 : 1);
+    if (n.w){ const W = n.w.parameters; W.get("fire").setTargetAtTime(fire, t, .02); W.get("amp").setTargetAtTime(amp, t, .03);
+      W.get("idle").setTargetAtTime(Math.max(0, 1 - rn * 2.2), t, .1); W.get("vent").setTargetAtTime(vent, t, .05); }
+    else { n.o.frequency.setTargetAtTime(fire, t, .02); n.og.gain.setTargetAtTime(amp * .5, t, .03); }
+    // l'acqua smorza: al minimo il motore si sente cupo, coi giri il suono si apre; con l'elica fuori diventa secco e acuto
+    n.lp.frequency.setTargetAtTime(260 + (1 - P.dark) * 260 + rn * (900 + 1500 * (1 - P.dark)) + vent * 2200, t, .06);
+    const vr2 = Math.min(1, Math.abs(B.v) / Math.max(1, B.vmax)); n.wf.frequency.setTargetAtTime(250 + 900 * vr2, t, .1); n.wg.gain.setTargetAtTime(.03 + .3 * vr2 * (1 - .7 * vent), t, .1);
   } };
 document.addEventListener("visibilitychange", () => { if (SND.ctx) document.hidden ? SND.ctx.suspend() : SND.ctx.resume(); });
 
