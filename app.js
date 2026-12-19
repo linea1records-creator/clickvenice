@@ -199,7 +199,7 @@ function introThenOpen(){
   setTimeout(() => { c.remove(); $("#splash").classList.remove("leave"); openApp(); }, 1760);
 }
 function openApp(){
-  if (CV_PAGE === "naviga") try{ askCompass(); if (watchId === null) startGps(); }catch(e){}   // appena aperta: la visuale è già sulla tua posizione
+  if (CV_PAGE === "naviga" && !CV_GTV) try{ askCompass(); if (watchId === null) startGps(); }catch(e){}   // appena aperta: la visuale è già sulla tua posizione
   $("#splash").classList.add("hidden");
   $("#app").classList.remove("hidden");
   if (!window._mapReady) initMap();
@@ -433,6 +433,9 @@ function paintDial(){
    clickvenice.com = Naviga (e per ora Food, Barketplace, meClick); clickvenice.com/servizi = Servizi.
    Il login, il tema e i dati restano gli stessi: è lo stesso sito. */
 if (window.CV_PAGE && window.CV_PAGE !== "naviga") document.documentElement.classList.add("noMap");
+// GTVenice (?modo=gtv o /gtvenice): il gioco usa questa mappa con tutti i 3D; l'interfaccia di Naviga resta nascosta (gtvenice.js)
+const CV_GTV = !window.CV_PAGE && (/(^|&)modo=gtv(&|$)/.test(location.search.slice(1)) || /\/gtvenice(\.html)?$/.test(location.pathname));
+if (CV_GTV) document.documentElement.classList.add("gtv");
 const CV_PAGE = window.CV_PAGE || "naviga", CV_PAGES = { market: "food", shop: "barketplace" }, CV_HOME = { servizi: "ship", food: "market", barketplace: "shop" }[CV_PAGE] || null;   // Barketplace e meClick stanno dentro Naviga (passaggio fluido)
 if (CV_PAGE === "food"){ const fm = MODES.find(x => x.k === "market"); fm.v = "food"; delete fm.am; }   // Food senza mappa: la lista dei locali
 function cvGo(k, q){
@@ -13741,17 +13744,31 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 })();
 
 
+/* ---------- GTVenice dentro Naviga ---------- */
+function gtvBoot(){
+  document.documentElement.classList.add("gtv");
+  const t = setInterval(() => {
+    if (!map || !map.isStyleLoaded || !map.isStyleLoaded()) return;
+    clearInterval(t);
+    try{ setFollow(false); }catch(e){}
+    try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
+    window.CV_GTV = { map };
+    import("./gtvenice.js?v=5").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+  }, 250);
+}
+
 /* ---------- avvio delle app separate ---------- */
 (() => {
-  const P = new URLSearchParams(location.search), az = P.get("azione"), vec = { myclick: "my" }[(location.pathname.split("/").pop() || "").replace(/\.html$/, "")];
+  const P = new URLSearchParams(location.search), az = P.get("azione"), vec = { myclick: "my", gtvenice: "gtv" }[(location.pathname.split("/").pop() || "").replace(/\.html$/, "")];
   const modo = P.get("modo") || vec;   // i vecchi indirizzi /barketplace e /myclick aprono la sezione dentro Naviga
-  if (modo || az) try{ history.replaceState(null, "", vec ? location.pathname.replace(/[^/]*$/, "") : location.pathname); }catch(e){}
+  if ((modo || az) && modo !== "gtv") try{ history.replaceState(null, "", vec ? location.pathname.replace(/[^/]*$/, "") : location.pathname); }catch(e){}
   const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
   if (CV_PAGE !== "naviga"){ window.openPlan = cvPlan; pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){}
       if (CV_PAGE === "food") foodPage(); }); return; }
   if (az === "amici") pronta(() => { const go = () => { try{ openMeet(P.get("sub") || "map"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "vai" && P.get("lat")) pronta(() => { const go = () => { try{ setMode("nautica"); openPlan({ name: P.get("n") || "Destinazione", lat: +P.get("lat"), lng: +P.get("lng") }); }catch(e){} };
     if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
+  if (modo === "gtv"){ gtvBoot(); return; }
   if (modo && CV_PAGES[modo]){ cvGo(modo); return; }   // es. il vecchio ?modo=shop: Barketplace ora ha la sua pagina
   if (modo && MODES.some(m => m.k === modo) && !CV_PAGES[modo]) pronta(() => { setMode(modo); if (modo === "my" && P.get("pf")) try{ setPfTab(P.get("pf")); }catch(e){} });
   if (az === "merci" && P.get("tipo")) pronta(() => { const go = () => { try{ setMode("nautica"); shipStart(P.get("tipo")); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });

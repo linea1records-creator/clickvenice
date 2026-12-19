@@ -15,19 +15,143 @@ const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // nor
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
+// GTVenice gira dentro Naviga (index.html?modo=gtv): app.js passa la sua mappa in window.CV_GTV, con i 3D di piazze, ponti e palazzi.
+// Aperto da solo (prove) crea una mappa sua.
+const EMB = window.CV_GTV || null;
+const UI_CSS = `
+  :root{--acc:#F2992E;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#d8e8f4;color:#fff;font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+  button{font:inherit;color:inherit;cursor:pointer}
+  #map{position:fixed;inset:0}
+  #pad{position:fixed;inset:0;z-index:2;touch-action:none}
+  .hud{position:fixed;z-index:3;pointer-events:none}
+  .hud *{pointer-events:auto}
+  .out{text-shadow:0 0 2px #000,0 0 2px #000,0 2px 6px rgba(0,0,0,.6)}
+  #top{top:calc(10px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;align-items:center;gap:10px}
+  .rb{width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(5,7,6,.55);display:grid;place-items:center;backdrop-filter:blur(4px)}
+  .rb svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  #logo{font:italic 900 26px/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:1.5px #000;paint-order:stroke fill}
+  #logo b{color:var(--acc)}
+  #sp{margin-left:auto;font:italic 800 15px/1 system-ui;text-align:right}
+  #sp small{display:block;font-size:11px;opacity:.85;margin-top:3px;font-style:normal;font-weight:600;letter-spacing:.08em}
+  #btns{right:calc(16px + var(--safe-r));bottom:calc(22px + var(--safe-b));display:grid;grid-template-columns:auto auto;gap:14px;align-items:end}
+  .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
+    text-transform:uppercase;display:grid;place-items:center;backdrop-filter:blur(4px);touch-action:none}
+  .ab.big{width:92px;height:92px;font-size:15px}
+  .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
+  #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
+    display:none;pointer-events:none}
+  #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  #hint{left:50%;top:calc(74px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
+  #load{position:fixed;inset:0;z-index:9;background:radial-gradient(120% 90% at 50% 20%,#4A1410,#050706 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+  #load h1{margin:0;font:italic 900 54px/1 Impact,"Arial Black",system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill}
+  #load h1 b{color:var(--acc)}
+  #load p{margin:0;color:#e7d6cc;max-width:340px}
+  #bar{width:240px;height:8px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+  #go{min-height:52px;padding:0 34px;border-radius:99px;border:0;background:var(--acc);color:#1a0806;font:italic 900 18px/1 system-ui;letter-spacing:.06em;display:none}
+  #load small,#info small{color:#bfa79a;font-size:12px;max-width:340px}
+  #load a,#info a{color:#ffd59a}
+  #info{position:fixed;inset:0;z-index:8;background:rgba(5,7,6,.82);display:none;align-items:center;justify-content:center;padding:20px}
+  #info>div{background:#150a08;border:1px solid #4A1410;border-radius:18px;padding:18px 20px;max-width:380px;width:100%}
+  #info h2{margin:0 0 10px;font:italic 900 22px/1 system-ui}
+  #info ul{margin:0 0 12px;padding-left:18px;line-height:1.6}
+  #info button{margin-top:14px;width:100%;min-height:46px;border-radius:12px;border:0;background:var(--acc);color:#1a0806;font-weight:800}
+  #radar{position:fixed;z-index:5;left:calc(16px + var(--safe-l));bottom:calc(22px + var(--safe-b));width:122px;height:122px;border-radius:50%;overflow:hidden;
+    border:3px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.45);background:#3d4148;transition:all .25s}
+  #radar.big{left:0;right:0;top:0;bottom:0;width:auto;height:auto;border-radius:0;border:0}
+  #rmap{position:absolute;inset:0}
+  #rtap{position:absolute;inset:0;z-index:2;cursor:pointer}
+  #radar.big #rtap{display:none}
+  #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
+  #rnorth b{position:absolute;left:50%;top:3px;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font:800 10px/16px system-ui;text-align:center}
+  #radar.big #rnorth{display:none}
+  .me svg{width:22px;height:22px;fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  .wp svg{width:26px;height:26px;fill:#c13cff;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  #rbar{display:none;position:absolute;z-index:4;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 14px 14px;background:linear-gradient(rgba(0,0,0,.65),transparent);align-items:center;gap:10px}
+  #radar.big #rbar{display:flex}
+  #rbar p{margin:0;flex:1;font-weight:700;font-size:14px}
+  #wpbox{position:fixed;z-index:4;left:calc(16px + var(--safe-l));bottom:calc(156px + var(--safe-b));display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
+  #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
+  #rwpx{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.18);font-size:16px;line-height:1}
+  .maplibregl-ctrl-attrib{font-size:10px}
+  .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{z-index:4}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+`;
+const UI_HTML = `
+<div id="pad"></div>
+<div id="stick"><i></i></div>
+
+<div id="top" class="hud">
+  <a class="rb" href="./" aria-label="Torna a clickVenice"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div id="logo">GT<b>Venice</b></div>
+  <div id="sp" class="out">0 km/h<small id="mode">FERMO</small></div>
+  <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
+</div>
+
+<div id="hint" class="hud out"></div>
+<div id="radar"><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
+  <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <p class="out">Tocca la mappa per segnare la destinazione</p>
+  <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
+<div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
+
+
+<div id="btns" class="hud">
+  <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button class="ab" id="bJump">Salta</button>
+  <button class="ab big" id="bRun">Corri</button>
+</div>
+
+<div id="load">
+  <h1>GT<b>Venice</b></h1>
+  <p id="lt">Carico il personaggio…</p>
+  <div id="bar"><i></i></div>
+  <button id="go">GIOCA</button>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap.</small>
+</div>
+
+<div id="info"><div>
+  <h2>Comandi</h2>
+  <ul>
+    <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Tieni premuto <b>Corri</b> per correre, <b>Salta</b> per saltare.</li>
+    <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per correre, Spazio per saltare, mouse per girare la visuale, rotellina per avvicinarti.</li>
+    <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
+    <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
+  </ul>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, camminata e corsa animate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
+  <button id="bClose">Torna a giocare</button>
+</div></div>
+
+`;
+(() => {
+  const st = document.createElement("style"); st.textContent = UI_CSS + `
+  html.gtv, html.gtv body{background:#050706}
+  html.gtv #map{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:1}
+  html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(script):not(style){display:none!important}
+  html.gtv #app > *:not(#v-map), html.gtv #v-map > *:not(#map), html.gtv #map .maplibregl-marker, html.gtv #map .maplibregl-popup{display:none!important}`;
+  document.head.appendChild(st);
+  const box = document.createElement("div"); box.className = "gtvUI"; box.innerHTML = (EMB ? "" : '<div id="map"></div>') + UI_HTML; document.body.appendChild(box);
+  if (EMB) document.documentElement.classList.add("gtv");
+})();
+
 const S = { lat: START.lat, lng: START.lng, hdg: START.hdg, yaw: START.hdg, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
   v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, radT: 0, wpT: 0, placed: false, wp: store.get("ln_gtv_wp", null) };
 S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
 
 /* ---------- mappa ---------- */
 if (!window.maplibregl){ $("#lt").textContent = "Controlla la connessione internet e ricarica la pagina."; throw new Error("maplibre"); }
-const map = new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw,
+const map = EMB ? EMB.map : new maplibregl.Map({ container: "map", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw,
   maxBounds: [[11.95, 45.12], [12.80, 45.68]], minZoom: 12, maxZoom: 21.5, maxPitch: 85, interactive: false, attributionControl: { compact: true }, fadeDuration: 0, antialias: true });
-let styled = false;
-const fallback = setTimeout(() => { if (!styled) map.setStyle(STYLE_RASTER); }, 9000);
+let styled = !!EMB;
+const fallback = EMB ? 0 : setTimeout(() => { if (!styled) map.setStyle(STYLE_RASTER); }, 9000);
 map.on("error", e => { if (!styled && e && e.error && /style|json/i.test(String(e.error.message || ""))){ clearTimeout(fallback); map.setStyle(STYLE_RASTER); } });
 map.on("style.load", () => {
   styled = true; clearTimeout(fallback);
+  if (EMB){ if (!map.getLayer("gtv-man")) map.addLayer(layer); return; }   // stile e 3D sono quelli di Naviga
   try{ map.setSky({ "sky-color": "#6fb4ea", "horizon-color": "#d8e8f4", "sky-horizon-blend": .5, "horizon-fog-blend": .1, "fog-color": "#d8e8f4", "fog-ground-blend": 0 }); }catch(e){}
   try{ venezia(); }catch(e){}
   if (!map.getLayer("gtv-man")) map.addLayer(layer);
@@ -324,3 +448,9 @@ radar.on("click", e => {
   setTimeout(closeBig, 350); hint("Destinazione segnata: segui la colonna viola");
 });
 addEventListener("keydown", e => { if (e.code === "KeyM"){ big ? closeBig() : openBig(); } if (e.code === "Escape" && big) closeBig(); });
+
+if (EMB){
+  try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
+  if (!map.getLayer("gtv-man")) map.addLayer(layer);
+  requestAnimationFrame(() => { try{ map.resize(); }catch(e){} });
+}

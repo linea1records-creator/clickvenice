@@ -6,7 +6,7 @@ import re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGINE = {"servizi": "Servizi", "food": "Food", "barketplace": "Barketplace"}
 # meClick (e meBarca) sono dentro Naviga: la vecchia pagina /myclick rimanda lì
-VECCHIE = {"myclick": "my"}
+VECCHIE = {"myclick": "my", "gtvenice": "gtv"}
 src = (ROOT / "index.html").read_text()
 for slug, nome in PAGINE.items():
     s = src
