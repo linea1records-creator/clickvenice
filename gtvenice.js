@@ -67,6 +67,11 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
+  #rescBar{position:fixed;z-index:5;left:50%;bottom:calc(28px + var(--safe-b));transform:translateX(-50%);display:none;gap:10px}
+  #rescBar button{min-height:52px;padding:0 18px;border-radius:99px;border:3px solid #fff;font:italic 900 14px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:rgba(160,20,20,.85)}
+  #rescBar #rescSkip{background:rgba(20,20,24,.85)}
+  html.gtvPass #btns, html.gtvPass #stick, html.gtvPass #pad, html.gtvPass #bBoard{display:none!important}
+  #gs.ask{box-shadow:0 0 0 3px #ffc400}
   #mis{position:fixed;z-index:4;left:50%;top:calc(178px + var(--safe-t));transform:translateX(-50%);display:none;max-width:min(88vw,420px);padding:8px 14px;border-radius:12px;background:rgba(10,10,12,.72);color:#fff;text-align:center;pointer-events:none;border-left:4px solid #ffc400}
   #mis b{display:block;font:italic 900 14px/1.2 system-ui;letter-spacing:.06em;text-transform:uppercase;color:#ffc400} #mis small{display:block;font:600 13px/1.3 system-ui;margin-top:3px}
   #misCard{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
@@ -241,6 +246,7 @@ const UI_HTML = `
 <div id="cruise" class="hud">AVANTI DA SOLO · TOCCA LA LEVETTA PER FERMARE</div>
 <div id="assetto">In assetto</div>
 <div id="mis"></div>
+<div id="rescBar"><button id="rescPunch">Pugno al barcaiolo</button><button id="rescSkip">Salta il tragitto</button></div>
 <div id="misCard"><div><em>NUOVA MISSIONE</em><b>La rimozione</b><p>Esci dal Tortuga in Campo dei Gesuiti: una patana si sta portando via il tuo Cofano MT a rimorchio verso il Tronchetto. Ruba una barchetta, raggiungila e passa sopra la corda del traino.</p>
 <div class="mb"><button id="misGo">Inizia</button><button id="misNo">Dopo</button></div></div></div>
 <div id="xhair"><i></i><i></i><i></i><i></i><b></b></div>
@@ -637,7 +643,7 @@ function sinkTick(now){
   for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000;
     if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-      boardShown = ""; boardTick(); hint(B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca torna in darsena", 2600); }
+      boardShown = ""; boardTick(); S.sankT = now; hint(B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca torna in darsena", 2600); }
     if (t > 9 && S.boat !== B && B.toMag){ scene.remove(B.g); boats.splice(boats.indexOf(B), 1); continue; }
     if (t > 9 && S.boat !== B && B.restore){ B.restore = false; try{ rebuildBoat(B); }catch(e){} }
     if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; if (B.home.h != null) B.h = B.home.h; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
@@ -1577,7 +1583,7 @@ function npcBoatTick(dt, now){
       if (st > 12){ B.sink = null; B.placed = false; B.g.visible = false; } continue; }
     if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; continue; }
     // ogni 0,25 s: dove andare (prima dritto, poi a ventaglio sempre più largo)
-    B.dec -= dt; if (B.dec <= 0){ B.dec = .25;
+    if (!B.resc) B.dec -= dt; if (!B.resc && B.dec <= 0){ B.dec = .25;
       const P = Math.max(10, Math.min(30, B.v * 2.5 + 8)), ray = h => [.33, .66, 1].every(f => waterOk(gmOff(B, h, P * f))) && [-1, 1].every(s => waterOk(gmOff(gmOff(B, h, P * .5), h + 90 * s, B.Bw)));
       let pick = null; for (const a of [0, 15, -15, 35, -35, 60, -60, 90, -90, 140, -140, 180]){ const h = (B.h + a + Math.sin(t * .3 + B.ph) * 6 + 360) % 360; if (ray(h)){ pick = a; break; } }
       B.want = pick ?? 180; B.vt = Math.abs(B.want) >= 60 ? 1.5 : B.cruise;
@@ -1886,7 +1892,7 @@ function segX(a, b, c, d){ const r = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1
   const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / r, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / r; return t >= 0 && t <= 1 && u >= 0 && u <= 1; }
 function segD(p, a, b){ const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 function misTick(dt, now){
-  if (!MIS.on){ if (playing && !MIS.offered && !MIS.done.rimozione && now - (MIS.bootT || (MIS.bootT = now)) > 6000 && !S.boat) misOffer(); return; }
+  if (!MIS.on){ if (playing && !MIS.offered && !MIS.done.rimozione && now - (MIS.bootT || (MIS.bootT = now)) > 6000 && !S.boat && !S.swim && !RESC.st) misOffer(); return; }
   if (MIS.st === "load"){
     if (now - MIS.t0 > 25000){ misFail("la zona non si è caricata"); return; }
     if (bits(S) === null || typeof computeRoute !== "function") return;
@@ -1921,6 +1927,68 @@ function misTick(dt, now){
       MIS.cut = true; MIS.cofV = Math.max(1.5, MIS.v * .7); MIS.v *= .9;
       try{ hurt(.08); }catch(e){} misWin(); }
   }
+}
+/* ---------- Soccorso: quando affondi, la barca NPC più vicina ti viene a prendere ----------
+   Ti carica a bordo (passeggero a poppa), ti chiede «Dove vuoi andare?» (la barra di ricerca in alto, con i risultati di clickVenice:
+   `gsSearch`/`setDest`) e ti porta lì andando dritta verso la destinazione ed evitando le rive (niente calcolo del percorso).
+   Durante il tragitto: «Pugno» butta in acqua il barcaiolo e la barca diventa tua da guidare; «Salta il tragitto» ti porta subito a destinazione. */
+const RESC = { st: null, B: null, dest: null, t: 0 };
+function rescStart(){
+  if (RESC.st || !NPC.boats.length || HOUSE.in) return;
+  const k = gmM(S.lat); let best = null, bd = 1e9;
+  for (const B of NPC.boats){ if (!B.placed || B.sink) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < bd){ bd = d; best = B; } }
+  if (!best){ best = NPC.boats.find(B => !B.sink); if (!best) return; npcBoatSpawn(best); if (!best.placed) return; }
+  RESC.st = "come"; RESC.B = best; RESC.t = performance.now(); RESC.best = 1e9; RESC.bestT = RESC.t; best.resc = true;
+  hint("Tieni duro: una barca sta venendo a soccorrerti", 3000); rescUI();
+}
+function rescUI(){ const bar = $("#rescBar"); bar.style.display = RESC.st === "ride" || RESC.st === "ask" ? "flex" : "none";
+  $("#rescSkip").style.display = RESC.st === "ride" ? "" : "none"; document.documentElement.classList.toggle("gtvPass", RESC.st === "ask" || RESC.st === "ride"); }
+function rescRelease(){ const B = RESC.B; if (B){ B.resc = false; B.vt = 0; } S.pass = null; RESC.st = null; RESC.B = null; RESC.dest = null; rescUI(); }
+function rescLand(at){   // scendi sulla riva più vicina al punto (tessere permettendo)
+  let to = null; for (let r = 1; r <= 40 && !to; r += 1) for (let a = 0; a < 360; a += 15){ const q = gmOff(at, a, r); if (bits(q) !== null && walkable(q) && !inWater(q)){ to = q; break; } }
+  if (!to) to = at; S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } return !!to; }
+function rescAsk(){ RESC.st = "ask"; rescUI(); misUI && misUI(null);
+  hint("A bordo! Dove vuoi andare? Scrivilo nella barra in alto", 4200);
+  try{ gsIn.value = ""; gsIn.focus(); gsF.classList.add("ask"); }catch(e){} }
+function rescDest(p){ if (RESC.st !== "ask" && RESC.st !== "ride") return false; RESC.dest = { lat: p.lat, lng: p.lng, name: p.name || "" }; RESC.st = "ride"; RESC.best = 1e9; RESC.bestT = performance.now(); gsF.classList.remove("ask");
+  hint("Il barcaiolo ti porta " + (p.name ? "a " + p.name : "lì") + " · puoi saltare il tragitto o… tirargli un pugno e prenderti la barca", 4600); rescUI(); return true; }
+function rescSkip(){ if (RESC.st !== "ride" || !RESC.dest) return; const d = RESC.dest; rescRelease(); S.lat = d.lat; S.lng = d.lng; S.fl = 0; S.y = S.vy = 0; S.swim = false;
+  if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } RESC.landAt = performance.now(); hint("Sei arrivato" + (d.name ? " a " + d.name : ""), 2600); S.wp = null; try{ radarWp(); }catch(e){} }
+function rescPunch(){ const B = RESC.B; if (!B || (RESC.st !== "ride" && RESC.st !== "ask")) return;
+  try{ rig.doPunch(); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate([25, 40, 25]); }catch(e){}
+  const spec = Object.assign({}, B.spec, { noAvatar: true }), at = { lat: B.lat, lng: B.lng }, h = B.h;
+  setTimeout(() => {
+    rescRelease(); B.placed = false; B.g.visible = false; B.tryT = performance.now() + 20000;   // il barcaiolo finisce in acqua, la sua barca è tua
+    const NB = addBoat(spec, at, h, null, { noSave: true }); if (!NB){ rescLand(at); return; }
+    NB.pier = gmOff(at, (h + 90) % 360, 3); NB.home = { lat: at.lat, lng: at.lng, h }; boardNear = NB; boardToggle();
+    hint("Hai buttato in acqua il barcaiolo: la barca è tua", 3200); }, 300);
+}
+// barca di soccorso: va verso di te (o verso la destinazione) scegliendo la direzione libera più vicina a quella giusta
+function rescSteer(B, tgt, dt){
+  const k = gmM(B.lat), d = Math.hypot((tgt.lat - B.lat) * k.y, (tgt.lng - B.lng) * k.x), brg = (Math.atan2((tgt.lng - B.lng) * k.x, (tgt.lat - B.lat) * k.y) * 180 / Math.PI + 360) % 360;
+  const P = Math.max(8, Math.min(26, B.v * 2.5 + 6)), ray = h => [.33, .66, 1].every(f => waterOk(gmOff(B, h, Math.min(d, P) * f))) && [-1, 1].every(s => waterOk(gmOff(gmOff(B, h, Math.min(d, P) * .5), h + 90 * s, B.Bw * .8)));
+  let pick = null; for (const a of [0, 12, -12, 25, -25, 40, -40, 60, -60, 85, -85, 120, -120, 160, -160]){ const h = (brg + a + 360) % 360; if (ray(h)){ pick = h; break; } }
+  return { d, want: pick == null ? 150 : angDiff(B.h, pick) };
+}
+function rescTick(dt, now){
+  const B = RESC.B;
+  if (!RESC.st){ if (S.swim && S.sankT && now - S.sankT > 1500 && now - S.sankT < 4000){ S.sankT = 0; rescStart(); } return; }
+  if (!B || !B.placed || B.sink){ rescRelease(); return; }
+  if (RESC.st === "come"){
+    if (S.boat || !S.swim){ if (S.boat || !inWater(S)){ hint("Il soccorso non serve più", 1800); rescRelease(); return; } }
+    const r = rescSteer(B, S, dt); B.want = r.want; B.vt = r.d < 10 ? 1 : Math.min(6, 1.5 + r.d / 6);
+    if (r.d < RESC.best - 3){ RESC.best = r.d; RESC.bestT = now; } else if (now - RESC.bestT > 25000){ hint("La barca non riesce a raggiungerti: nuota verso riva", 2600); rescRelease(); return; }
+    if (r.d < 6 || (r.d < 25 && now - RESC.bestT > 4000)){ B.v = 0; B.vt = 0; S.pass = B; S.swim = false; if (r.d >= 6) hint("Il barcaiolo ti lancia una cima e ti tira a bordo", 2200); rescAsk(); }   // bloccata vicino (barche, rive): ti lancia una cima
+    return;
+  }
+  // a bordo: passeggero a poppa
+  const seat = gmOff(B, (B.h + 180) % 360, B.L * .22); S.lat = seat.lat; S.lng = seat.lng; S.hdg = B.h; S.fl = (B.m && B.m.userData.hy || .5) * BOAT_K; S.y = S.vy = 0; S.swim = false;
+  if (RESC.st === "ask"){ B.vt = 0; B.want = 0; return; }
+  const r = rescSteer(B, RESC.dest, dt); B.want = r.want; B.vt = r.d < 40 ? 2 : 6.5;
+  if (r.d < RESC.best - 5){ RESC.best = r.d; RESC.bestT = now; }
+  const stuck = now - RESC.bestT > 6000;
+  if (r.d < 45 || (stuck && r.d < 250)){ B.v = 0; const d = RESC.dest; rescRelease(); rescLand(B); hint("Sei arrivato" + (r.d < 45 ? (d.name ? " a " + d.name : "") : ": più vicino di così in barca non si arriva"), 3000); S.wp = null; try{ radarWp(); }catch(e){} return; }
+  if (stuck && now - (RESC.lostT || 0) > 20000){ RESC.lostT = now; hint("Il barcaiolo cerca la strada… puoi saltare il tragitto", 2600); }
 }
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
@@ -2278,6 +2346,8 @@ $("#bAud").addEventListener("click", e => { e.stopPropagation(); SND.on = !SND.o
 setTimeout(audLab, 0);
 $("#bMag").addEventListener("click", e => { e.stopPropagation(); try{ closeBig(); }catch(_){} magOpen(); });
 $("#bMis").addEventListener("click", e => { e.stopPropagation(); try{ closeBig(); }catch(_){} if (MIS.done.rimozione) hint("Missione «La rimozione» già completata", 2200); else if (MIS.on) hint("Missione in corso", 1600); else { MIS.offered = false; misOffer(); } });
+$("#rescPunch").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); rescPunch(); });
+$("#rescSkip").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); rescSkip(); });
 $("#misGo").addEventListener("click", e => { e.stopPropagation(); misStart(); });
 $("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; hint("La missione è nella mappa grande: MISSIONE", 2400); });
 $("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); NOSAVE = true; location.reload(); });
@@ -2395,7 +2465,7 @@ function step(now){
       if (S.fwdT > .8 && !S.cruise){ S.cruise = { v: 1, rel: false }; if (navigator.vibrate) try{ navigator.vibrate([8, 30, 8]); }catch(e){} } }
     else if (!S.cruise) S.fwdT = 0;
     const on = !!(S.cruise && S.cruise.rel); if (on !== S.cruiseOn){ S.cruiseOn = on; $("#cruise").classList.toggle("on", on); } }
-  const mag = playing && !S.boat ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
+  const mag = playing && !S.boat && !S.pass ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
@@ -2423,12 +2493,12 @@ function step(now){
   }
   if (!S.cl && air && S.grabT > now) tryGrab(false);   // salto da fermo davanti al muro
   // il piano sotto i piedi (tetti, gru, bricole): se manca si cade, se è più su si sale
-  if (!S.cl && !S.boat){ const Z = feetZ(), f = floorAt(S, Z);
+  if (!S.cl && !S.boat && !S.pass){ const Z = feetZ(), f = floorAt(S, Z);
     if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
   if (!FP.on && !T.look && now - (S.camT || 0) > 800) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
-  { const was = S.swim; S.swim = !S.boat && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
+  { const was = S.swim; S.swim = !S.boat && !S.pass && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); S.fallTop = Math.max(S.fallTop ?? -1e9, feetZ());
@@ -2452,7 +2522,7 @@ function step(now){
   blob.visible = !FP.on && !S.boat && !S.swim && !(S.cl && S.cl.st !== "vault");
   if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); stepTick(); taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
-    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt); caseTick(); misTick(dt, now);
+    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); bloodTick(dt); caseTick(); misTick(dt, now); rescTick(dt, now);
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
@@ -3204,7 +3274,8 @@ $("#gsX").addEventListener("click", () => { gsIn.value = ""; gsF.classList.remov
 function pick(r){ gsRes.classList.remove("on"); gsIn.value = r.name || ""; gsF.classList.add("full"); gsIn.blur(); setDest({ lat: r.lat, lng: r.lng, name: r.name || "" }); }
 function setDest(p){
   S.wp = { lat: p.lat, lng: p.lng, name: p.name || "" }; S.wpT = 0; store.set("ln_gtv_wp", S.wp); radarWp();
-  hint(p.name ? "Destinazione: " + p.name + " · segui la linea viola" : "Destinazione segnata: segui la linea viola", 3200); routeTo();
+  if (rescDest(p)) return;   // soccorso: la barca che ti ha raccolto ti porta lì
+  hint(p.name ? "Destinazione: " + p.name + " · la vedi sul radar" : "Destinazione segnata: la vedi sul radar", 3200); routeTo();
 }
 // percorso: a piedi sulla rete delle calli e dei ponti di Naviga, in barca sulla rete dei canali; se non c'è, linea d'aria
 async function routeTo(){
@@ -3281,7 +3352,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
