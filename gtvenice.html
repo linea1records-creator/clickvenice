@@ -56,6 +56,23 @@
   #info h2{margin:0 0 10px;font:italic 900 22px/1 system-ui}
   #info ul{margin:0 0 12px;padding-left:18px;line-height:1.6}
   #info button{margin-top:14px;width:100%;min-height:46px;border-radius:12px;border:0;background:var(--acc);color:#1a0806;font-weight:800}
+  #radar{position:fixed;z-index:5;left:calc(16px + var(--safe-l));bottom:calc(22px + var(--safe-b));width:122px;height:122px;border-radius:50%;overflow:hidden;
+    border:3px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.45);background:#3d4148;transition:all .25s}
+  #radar.big{left:0;right:0;top:0;bottom:0;width:auto;height:auto;border-radius:0;border:0}
+  #rmap{position:absolute;inset:0}
+  #rtap{position:absolute;inset:0;z-index:2;cursor:pointer}
+  #radar.big #rtap{display:none}
+  #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
+  #rnorth b{position:absolute;left:50%;top:3px;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font:800 10px/16px system-ui;text-align:center}
+  #radar.big #rnorth{display:none}
+  .me svg{width:22px;height:22px;fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  .wp svg{width:26px;height:26px;fill:#c13cff;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  #rbar{display:none;position:absolute;z-index:4;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 14px 14px;background:linear-gradient(rgba(0,0,0,.65),transparent);align-items:center;gap:10px}
+  #radar.big #rbar{display:flex}
+  #rbar p{margin:0;flex:1;font-weight:700;font-size:14px}
+  #wpbox{position:fixed;z-index:4;left:calc(16px + var(--safe-l));bottom:calc(156px + var(--safe-b));display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
+  #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
+  #rwpx{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.18);font-size:16px;line-height:1}
   .maplibregl-ctrl-attrib{font-size:10px}
   .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{z-index:4}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -74,6 +91,12 @@
 </div>
 
 <div id="hint" class="hud out"></div>
+<div id="radar"><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
+  <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <p class="out">Tocca la mappa per segnare la destinazione</p>
+  <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
+<div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
+
 
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -95,11 +118,12 @@
     <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Tieni premuto <b>Corri</b> per correre, <b>Salta</b> per saltare.</li>
     <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per correre, Spazio per saltare, mouse per girare la visuale, rotellina per avvicinarti.</li>
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
+    <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
   <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, camminata e corsa animate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap.</small>
   <button id="bClose">Torna a giocare</button>
 </div></div>
 
-<script type="module" src="gtvenice.js?v=3"></script>
+<script type="module" src="gtvenice.js?v=4"></script>
 </body>
 </html>

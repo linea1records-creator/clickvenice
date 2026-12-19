@@ -9,15 +9,14 @@ const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
 const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap",
   tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
-const START = { lat: 45.43405, lng: 12.33879 };   // Piazza San Marco
+const START = { lat: 45.43412, lng: 12.33805, hdg: 92 };   // Piazza San Marco, lato Procuratie Nuove, girato verso la Basilica
 const WALK = 1.7, RUN = 6.4, JUMP = 4.3, GRAV = 9.8;   // m/s
 const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
-const SV = store.get("ln_gtv_pos", null);
-const S = { lat: SV ? SV.lat : START.lat, lng: SV ? SV.lng : START.lng, hdg: SV ? SV.hdg || 0 : 0, yaw: SV ? SV.hdg || 0 : 0, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
-  v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, placed: !!SV };
+const S = { lat: START.lat, lng: START.lng, hdg: START.hdg, yaw: START.hdg, pitch: 74, zoom: 22.25, view: store.get("ln_gtv_view2", 0) % VIEWS.length,
+  v: 0, y: 0, vy: 0, jx: 0, jy: 0, run: false, keys: {}, camT: 0, radT: 0, wpT: 0, placed: false, wp: store.get("ln_gtv_wp", null) };
 S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p;
 
 /* ---------- mappa ---------- */
@@ -65,6 +64,8 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = .03; blob.scale.setScalar(MAN_K); scene.add(blob);
 let model = null, rig = null, renderer = null;
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 60, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xc13cff, transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide }));
+beam.geometry.translate(0, 30, 0); beam.visible = false; beam.frustumCulled = false; scene.add(beam);
 
 const layer = {
   id: "gtv-man", type: "custom", renderingMode: "3d",
@@ -254,10 +255,72 @@ function frame(now){
   // telecamera
   map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom });
   map.triggerRepaint();
+  // destinazione: colonna viola nel mondo e distanza
+  if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
+    beam.visible = d > 6; beam.position.set(e, 0, -n);
+    if (d < 6){ S.wp = null; store.set("ln_gtv_wp", null); radarWp(); hint("Sei arrivato a destinazione"); }
+    else if (now - S.wpT > 400){ S.wpT = now; $("#wpd").textContent = d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1) + " km"; } }
+  else beam.visible = false;
+  if (now - S.radT > 90){ S.radT = now; radarTick(); }
   // indicatori
   const kmh = Math.round(S.v * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
-  if (now - saveT > 2000){ saveT = now; store.set("ln_gtv_pos", { lat: S.lat, lng: S.lng, hdg: Math.round(S.hdg) }); }
 }
 requestAnimationFrame(frame);
 window.GTV = { S, map, walkable, bits };   // per le prove
+
+/* ---------- radar e mappa grande (come GTA) ---------- */
+const RAD = $("#radar");
+const radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 16.6, bearing: S.yaw, pitch: 0,
+  maxBounds: [[11.95, 45.12], [12.80, 45.68]], interactive: false, attributionControl: false, fadeDuration: 0, dragRotate: false, pitchWithRotate: false });
+function radarPaint(){
+  const st = radar.getStyle(); if (!st || !st.layers) return;
+  const set = (id, k, v) => { try{ if (radar.getLayer(id)) radar.setPaintProperty(id, k, v); }catch(e){} };
+  st.layers.forEach(l => { const id = l.id;
+    if (l.type === "symbol" && !/^water_name/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
+    if (/^(road_|tunnel_)/.test(id) || id === "building-3d" || /casing$/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
+    if (/^bridge_/.test(id)) set(id, "line-color", "#9aa0a8");
+    if (l.type === "fill" && /^(landuse|landcover|park)/.test(id)) set(id, "fill-color", /park|grass|wood/.test(id) ? "#4d6b45" : "#3d4148");
+  });
+  set("background", "background-color", "#3d4148"); set("water", "fill-color", "#3b6fa6");
+  if (radar.getLayer("building")) radar.setLayerZoomRange("building", 13, 24);
+  set("building", "fill-color", "#6c727c"); set("building", "fill-outline-color", "#575c65");
+  set("water_name_point_label", "text-color", "#cfe3ff"); set("water_name_line_label", "text-color", "#cfe3ff");
+}
+radar.on("style.load", radarPaint);
+const meEl = document.createElement("div"); meEl.className = "me"; meEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg>';
+const meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
+const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
+let wpMk = null;
+function radarWp(){
+  if (S.wp){ if (!wpMk) wpMk = new maplibregl.Marker({ element: wpEl, anchor: "bottom-left" }); wpMk.setLngLat([S.wp.lng, S.wp.lat]).addTo(radar); $("#wpbox").style.display = "flex"; }
+  else { if (wpMk) wpMk.remove(); $("#wpbox").style.display = "none"; }
+}
+radarWp();
+let big = false;
+function radarTick(){
+  meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg);
+  if (!big) radar.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, zoom: 16.6 });
+  $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
+}
+function openBig(){
+  big = true; RAD.classList.add("big"); S.jx = S.jy = 0; S.keys = {};
+  radar.resize(); radar.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 15.2 });
+  ["dragPan", "scrollZoom", "touchZoomRotate", "doubleClickZoom", "keyboard"].forEach(h => radar[h].enable());
+  try{ radar.touchZoomRotate.disableRotation(); }catch(e){}
+}
+function closeBig(){
+  big = false; RAD.classList.remove("big");
+  ["dragPan", "scrollZoom", "touchZoomRotate", "doubleClickZoom", "keyboard"].forEach(h => radar[h].disable());
+  radar.resize(); radarTick();
+}
+$("#rtap").addEventListener("click", () => { if (!big && playing) openBig(); });
+$("#rclose").addEventListener("click", e => { e.stopPropagation(); closeBig(); });
+$("#rme").addEventListener("click", e => { e.stopPropagation(); radar.easeTo({ center: [S.lng, S.lat], zoom: 16, duration: 500 }); });
+$("#rwpx").addEventListener("click", e => { e.stopPropagation(); S.wp = null; store.set("ln_gtv_wp", null); radarWp(); });
+radar.on("click", e => {
+  if (!big) return;
+  S.wp = { lat: e.lngLat.lat, lng: e.lngLat.lng }; S.wpT = 0; store.set("ln_gtv_wp", S.wp); radarWp();
+  setTimeout(closeBig, 350); hint("Destinazione segnata: segui la colonna viola");
+});
+addEventListener("keydown", e => { if (e.code === "KeyM"){ big ? closeBig() : openBig(); } if (e.code === "Escape" && big) closeBig(); });
