@@ -139,6 +139,7 @@ const UI_HTML = `
 <div id="radar"><canvas id="rcv"></canvas><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
   <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
+  <button class="rb txt" id="bAud" aria-label="Suoni">AUDIO</button>
   <button class="rb txt" id="bNew" aria-label="Nuova partita dalla darsena">DARSENA</button>
   <a class="rb txt" id="bExit" href="./" aria-label="Esci dal gioco">ESCI</a>
   <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
@@ -546,6 +547,9 @@ addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); });
 $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view2", S.view); });
 $("#bInfo").addEventListener("click", e => { e.stopPropagation(); $("#info").style.display = "flex"; });
 $("#bExit").addEventListener("click", () => { try{ saveGame(); }catch(e){} });
+const audLab = () => { $("#bAud").textContent = SND.on ? "AUDIO SÌ" : "AUDIO NO"; };
+$("#bAud").addEventListener("click", e => { e.stopPropagation(); SND.on = !SND.on; store.set("ln_gtv_audio", SND.on); SND.mute(!SND.on); audLab(); });
+setTimeout(audLab, 0);
 $("#bNew").addEventListener("click", e => { e.stopPropagation(); if (!confirm("Ricominciare dalla darsena con le barche al loro posto?")) return; store.set("ln_gtv_save", null); NOSAVE = true; location.reload(); });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
@@ -620,7 +624,7 @@ function step(now){
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0){ S.vy = 0; rig.landed(); } }
-  if (S.boat){ boatDrive(S.boat, dt, ix, iy); S.v = 0; }
+  if (S.boat){ boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
   if (S.boat || WAKE.pts.length) wakeTick(dt);
   routeTick(now);
   // personaggio: si inclina in curva come in un gioco vero
@@ -786,11 +790,11 @@ const FLEET = [
    C calibrato perché il Tullio Abbate Ritmo Mare con 60 CV faccia 70 km/h (C = 221 con 610 kg); i cofani e la patana hanno carene
    meno plananti (C più basso). Pesi in ordine di marcia con motore e pilota, valori stimati: si cambiano qui. */
 const DRIVE = {
-  "Cofano MT 530|70": { kg: 750, C: 159, hp: 70, trim: 6 },
-  "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6 },
-  "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5 },
-  "Patana Studioplast|40": { kg: 650, C: 140, hp: 40, trim: 5 },
-  "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6 }
+  "Cofano MT 530|70": { kg: 750, C: 159, hp: 70, trim: 6, snd: { t: 4, cyl: 4, idle: 750, max: 6000, rough: .25, dark: .5 } },        // Yamaha F70 4 tempi
+  "Tullio Abbate Ritmo Mare|90": { kg: 640, C: 221, hp: 90, trim: 6, snd: { t: 2, cyl: 3, idle: 800, max: 5500, rough: .85, dark: .25 } }, // Mercury 90 2 tempi
+  "Taxi Vizianello|": { kg: 2600, C: 190, hp: 220, trim: 5, snd: { t: 4, cyl: 6, idle: 650, max: 3800, rough: .45, dark: .9 } },          // entrobordo diesel
+  "Patana Studioplast|40": { kg: 650, C: 140, hp: 40, trim: 5, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } },      // Yamaha F40 4 tempi
+  "Cofano MT 530|40": { kg: 700, C: 159, hp: 40, trim: 6, snd: { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .45 } }
 };
 const driveOf = b => DRIVE[b.name + "|" + (b.hp || "")] || { kg: 700, C: 170, hp: +b.hp || 40, trim: 6 };
 const boats = [];   // { g, lat, lng, h, ph, L, Bw, pier, deck, helm, eng, vmax, ... }
@@ -977,7 +981,7 @@ function boardTick(){
 }
 function boardToggle(){
   if (S.boat){ const B = S.boat; if (Math.abs(B.v) >= 1.5) return;
-    seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
+    try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
     // all'ormeggio: sulla sua passerella; altrove: sulla riva più vicina (entro 25 m), se no in acqua di fianco alla barca
     const k = gmM(B.lat), home = Math.hypot((B.lat - B.home.lat) * k.y, (B.lng - B.home.lng) * k.x) < 6;
     let to = home ? B.pier : null;
@@ -989,7 +993,7 @@ function boardToggle(){
   if (!boardNear) return;
   S.boat = boardNear; S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
-  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); trimShow();
+  seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat); }catch(e){} trimShow();
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
   hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare. Trim + e − per l'assetto", 4200); boardShown = ""; boardTick();
 }
@@ -1001,6 +1005,69 @@ function seatMan(B){
     man.position.set(st.x * MAN_K, (st.y - .5) * MAN_K, st.z * MAN_K); man.rotation.set(0, Math.PI / 2, 0); model.rotation.z = 0; }
   else { scene.add(man); man.position.set(0, 0, 0); man.rotation.set(0, Math.PI - S.hdg * Math.PI / 180, 0); }
 }
+/* ---------- suoni del motore, sintetizzati dal vivo con Web Audio (niente file) ----------
+   Giri: minimo → massimo con gas e velocità (sotto carico salgono piano, a vuoto di colpo); frequenza di scoppio = giri/60 × cilindri / 2 (4 tempi)
+   o × cilindri (2 tempi). Voce: dente di sega + sub-armonica + armonica, distorsione (ruvido: 2 tempi), filtro passa-basso che si apre coi giri,
+   pulsazione dei cilindri, sibilo di scarico e acqua sullo scafo. Avviamento: motorino 0,9 s, scoppio a ~2200 giri, poi minimo. Elica fuori
+   dall'acqua: giri al 112% e limitatore che taglia a scatti. Volume e carattere dal profilo (`snd` in DRIVE) e dai CV. */
+const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null, B: null, rpm: 0, t0: 0, state: "off",
+  ensure(){ if (this.ctx) return this.ctx; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 1 : 0; this.master.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0); let b = 0;
+    for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = w * .6 + b * 3; } this.noise = buf; return this.ctx; },
+  mute(m){ if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, .05); },
+  curve(k){ const n = 512, c = new Float32Array(n); for (let i = 0; i < n; i++){ const x = i / (n - 1) * 2 - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; },
+  start(B){
+    const ctx = this.ensure(); if (!ctx) return; if (ctx.state === "suspended") ctx.resume(); this.stop(true);
+    const P = (B.dv && B.dv.snd) || { t: 4, cyl: 3, idle: 850, max: 6000, rough: .3, dark: .5 }, hp = (B.dv && B.dv.hp) || 40;
+    const vol = .16 + .1 * Math.log10(hp / 30 + 1), n = { P, vol };
+    const mk = (type, g) => { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; a.gain.value = g; o.connect(a); return [o, a]; };
+    [n.o1, n.g1] = mk("sawtooth", .55); [n.o2, n.g2] = mk("square", .3); [n.o3, n.g3] = mk("sawtooth", .16 + .2 * P.rough);
+    n.sh = ctx.createWaveShaper(); n.sh.curve = this.curve(2 + 18 * P.rough); n.sh.oversample = "2x";
+    n.lp = ctx.createBiquadFilter(); n.lp.type = "lowpass"; n.lp.Q.value = 2.5 + 3 * P.rough;
+    n.puls = ctx.createGain(); n.puls.gain.value = .75; n.eng = ctx.createGain(); n.eng.gain.value = 0;
+    [n.g1, n.g2, n.g3].forEach(a => a.connect(n.sh)); n.sh.connect(n.lp); n.lp.connect(n.puls); n.puls.connect(n.eng); n.eng.connect(this.master);
+    // pulsazione dei cilindri: un'onda lenta che fa "battere" il volume (si sente al minimo)
+    [n.lfo, n.lfoG] = mk("triangle", .25); n.lfoG.connect(n.puls.gain);
+    // sibilo di scarico / aspirazione e acqua sullo scafo (rumore filtrato)
+    const nz = (f, type, q) => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const a = ctx.createGain(); a.gain.value = 0; s.connect(fl); fl.connect(a); a.connect(this.master); s.start(); return [s, fl, a]; };
+    [n.ns, n.nf, n.ng] = nz(900, "bandpass", .8); [n.ws, n.wf, n.wg] = nz(380, "lowpass", .7);
+    // motorino d'avviamento: ronzio a scatti
+    [n.st, n.stg] = mk("square", 0); const stf = ctx.createBiquadFilter(); stf.type = "lowpass"; stf.frequency.value = 900; n.stg.connect(stf); stf.connect(this.master); n.st.frequency.value = 165;
+    [n.stl, n.stlg] = mk("square", .5); n.stlg.connect(n.stg.gain); n.stl.frequency.value = 11;
+    [n.o1, n.o2, n.o3, n.lfo, n.st, n.stl].forEach(o => o.start());
+    this.n = n; this.B = B; this.rpm = 0; this.t0 = ctx.currentTime; this.state = "crank";
+    n.stg.gain.setValueAtTime(.0, ctx.currentTime); n.stg.gain.linearRampToValueAtTime(.09, ctx.currentTime + .05);
+  },
+  stop(now){ const n = this.n; if (!n) return; this.n = null; this.state = "off"; const ctx = this.ctx, t = ctx.currentTime, d = now ? .05 : .9;
+    [n.eng, n.ng, n.wg, n.stg].forEach(a => { try{ a.gain.cancelScheduledValues(t); a.gain.setTargetAtTime(0, t, d / 4); }catch(e){} });
+    setTimeout(() => { [n.o1, n.o2, n.o3, n.lfo, n.st, n.stl, n.ns, n.ws].forEach(o => { try{ o.stop(); o.disconnect(); }catch(e){} }); }, d * 1000 + 300); },
+  tick(dt, B){
+    const n = this.n; if (!n || this.B !== B) return; const ctx = this.ctx, t = ctx.currentTime, P = n.P, el = t - this.t0;
+    let target, load = 1;
+    if (this.state === "crank"){ target = 0; if (el > .9){ this.state = "catch"; n.stg.gain.setTargetAtTime(0, t, .03); this.rpm = 1200; } }
+    else if (this.state === "catch"){ target = 2200; if (el > 1.5) this.state = "run"; }
+    else { // in moto: giri dal gas e dalla velocità; a vuoto (in folle quasi ferma) salgono veloci, sotto carico seguono la barca
+      const thr = Math.max(0, Math.abs(B.thr)), vr = Math.min(1.1, Math.abs(B.v) / B.vmax);
+      target = P.idle + (P.max - P.idle) * Math.min(1, .3 * thr + .72 * vr * (B.thr >= -.02 ? 1 : .4) + (thr > .05 ? .08 : 0));
+      if (B.vent > 0){ target = P.max * (1 + .12 * B.vent); load = .25; }   // elica fuori dall'acqua: il motore va fuori giri
+    }
+    const rise = target > this.rpm ? (load < 1 ? 14 : 3.2) : 2.4;
+    this.rpm += (target - this.rpm) * Math.min(1, dt * rise);
+    const rpm = this.rpm, rn = Math.max(0, Math.min(1.15, (rpm - P.idle) / (P.max - P.idle)));
+    const fire = Math.max(8, rpm / 60 * (P.t === 2 ? P.cyl : P.cyl / 2));
+    n.o1.frequency.setTargetAtTime(fire, t, .03); n.o2.frequency.setTargetAtTime(fire / 2, t, .03); n.o3.frequency.setTargetAtTime(fire * 2.01, t, .03);
+    n.lfo.frequency.setTargetAtTime(Math.max(2, fire / P.cyl), t, .05); n.lfoG.gain.setTargetAtTime(.28 * (1 - Math.min(1, rn * 1.6)), t, .1);
+    n.lp.frequency.setTargetAtTime(220 + (1 - P.dark) * 400 + rn * (1600 + 2600 * (1 - P.dark)) * (1 + .6 * (B.vent || 0)), t, .05);
+    // limitatore a scatti quando va fuori giri
+    let gate = 1; if (B.vent > 0 && rpm > P.max * 1.05) gate = (Math.floor(t * 15) % 2) ? .35 : 1;
+    const on = this.state === "crank" ? 0 : 1;
+    n.eng.gain.setTargetAtTime(on * gate * n.vol * (.55 + .55 * rn) * (this.state === "catch" ? 1.2 : 1), t, .03);
+    n.nf.frequency.setTargetAtTime(700 + rn * 2200, t, .05); n.ng.gain.setTargetAtTime(on * n.vol * (.05 + .22 * rn * rn + .25 * (B.vent || 0)), t, .05);
+    const vr2 = Math.min(1, Math.abs(B.v) / Math.max(1, B.vmax)); n.wf.frequency.setTargetAtTime(250 + 900 * vr2, t, .1); n.wg.gain.setTargetAtTime(.04 + .32 * vr2 * (1 - .7 * (B.vent || 0)), t, .1);
+  } };
+document.addEventListener("visibilitychange", () => { if (SND.ctx) document.hidden ? SND.ctx.suspend() : SND.ctx.resume(); });
+
 /* ---------- guida della barca: stessa levetta (su = gas, giù = retro, lati = timone), trim per l'assetto ---------- */
 const TRIM_MAX = 10;
 function trimShow(){ const B = S.boat; if (!B) return; $("#trimV").textContent = B.trim; $("#trimBar").style.height = (B.trim / TRIM_MAX * 100) + "%"; }
@@ -1032,6 +1099,7 @@ function boatDrive(B, dt, ix, iy){
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
   const pl = Math.min(1, Math.max(0, (sv / vmax - .35) / .25)), hump = Math.exp(-Math.pow((sv / vmax - .28) / .13, 2)) * Math.max(0, B.thr) * 6;
   const trimDeg = B.trim <= opt ? -1.2 + 4.4 * B.trim / opt : 3.2 + .7 * (B.trim - opt);
+  B.vent = B.trim >= opt + 2 && pl > .5 && Math.sin(B.porp) < -.35 ? Math.min(1, (B.trim - opt - 1) / 3) : 0;   // elica fuori dall'acqua
   B.porp += dt * 8.2; const porp = B.trim > opt ? Math.sin(B.porp) * .9 * (B.trim - opt) * pl : 0;   // sopra l'ottimo: la prua sale e scende (delfinamento)
   const pt = (hump + trimDeg * pl + porp) * Math.PI / 180;
   B.pitch += (pt - B.pitch) * Math.min(1, dt * (B.trim > opt ? 9 : 3));
@@ -1189,7 +1257,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { S, boats, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { S, boats, SND, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
