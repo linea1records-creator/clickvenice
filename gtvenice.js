@@ -10,7 +10,7 @@ const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 2
   tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
 const START = { lat: 45.43412, lng: 12.33805, hdg: 92 };   // Piazza San Marco, lato Procuratie Nuove, girato verso la Basilica
-const JUMP = 4.3, GRAV = 9.8;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
+const JUMP = 4.6, GRAV = 11, SPD = 1.25;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 74 }, { z: 20.3, p: 70 }, { z: 21, p: 78 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
@@ -40,7 +40,7 @@ const UI_CSS = `
   .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
     text-transform:uppercase;display:grid;place-items:center;backdrop-filter:blur(4px);touch-action:none}
   .ab.big{width:92px;height:92px;font-size:15px}
-  .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center}
+  .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
   #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
@@ -89,7 +89,7 @@ const UI_HTML = `
 <div id="top" class="hud">
   <a class="rb" href="./" aria-label="Torna a clickVenice"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
   <div id="logo">GT<b>Venice</b></div>
-  <div id="sp" class="out">0 km/h<small id="mode">FERMO</small></div>
+  <div id="sp" class="out">0 km/h<small id="mode">FERMO</small><small id="fps"></small></div>
   <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
 </div>
 
@@ -103,7 +103,6 @@ const UI_HTML = `
 
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <button class="ab sm" id="bDance">Balla</button>
   <button class="ab sm" id="bPunch">Pugno</button>
   <button class="ab" id="bJump">Salta</button>
   <button class="ab big" id="bRun">Corri</button>
@@ -120,8 +119,8 @@ const UI_HTML = `
 <div id="info"><div>
   <h2>Comandi</h2>
   <ul>
-    <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Spingi poco la levetta per camminare, tutta per correre; tieni premuto <b>Corri</b> per lo scatto. <b>Salta</b>, <b>Pugno</b> e <b>Balla</b> fanno quello che dicono.</li>
-    <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per lo scatto, Spazio per saltare, F pugno, G balla, mouse per girare la visuale, rotellina per avvicinarti.</li>
+    <li><b>Telefono:</b> trascina col pollice a sinistra per muoverti, a destra per girare la visuale. Spingi poco la levetta per camminare, tutta per correre; tieni premuto <b>Corri</b> per lo scatto. <b>Salta</b> e <b>Pugno</b> fanno quello che dicono.</li>
+    <li><b>Tastiera:</b> W A S D o frecce per muoverti, Maiusc per lo scatto, Spazio per saltare, F pugno, mouse per girare la visuale, rotellina per avvicinarti.</li>
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
     <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
@@ -154,7 +153,7 @@ const fallback = EMB ? 0 : setTimeout(() => { if (!styled) map.setStyle(STYLE_RA
 map.on("error", e => { if (!styled && e && e.error && /style|json/i.test(String(e.error.message || ""))){ clearTimeout(fallback); map.setStyle(STYLE_RASTER); } });
 map.on("style.load", () => {
   styled = true; clearTimeout(fallback);
-  if (EMB){ if (!map.getLayer("gtv-man")) map.addLayer(layer); return; }   // stile e 3D sono quelli di Naviga
+  if (EMB){ if (!map.getLayer("gtv-man")) map.addLayer(layer); lite(); return; }   // stile e 3D sono quelli di Naviga
   try{ map.setSky({ "sky-color": "#6fb4ea", "horizon-color": "#d8e8f4", "sky-horizon-blend": .5, "horizon-fog-blend": .1, "fog-color": "#d8e8f4", "fog-ground-blend": 0 }); }catch(e){}
   try{ venezia(); }catch(e){}
   if (!map.getLayer("gtv-man")) map.addLayer(layer);
@@ -183,6 +182,21 @@ function venezia(){
 }
 function padding(){ map.setPadding({ top: Math.round(innerHeight * .3), bottom: 0, left: 0, right: 0 }); }
 padding(); addEventListener("resize", padding);
+
+/* ---------- fluidità: risoluzione da gioco e mappa di Naviga alleggerita ---------- */
+const PR = Math.min(1.5, window.devicePixelRatio || 1);
+try{ map.setPixelRatio(PR); }catch(e){}
+// in gioco restano solo fondo, acqua, edifici e 3D: via velox, battelli, segnalazioni, rotte, icone e scritte
+function lite(){
+  if (!EMB) return;
+  const st = map.getStyle(); if (!st || !st.layers) return;
+  st.layers.forEach(l => {
+    if (l.id === "gtv-man" || l.id === "sal3d") return;
+    const off = l.type === "symbol" || l.type === "circle" || l.type === "heatmap" || l.type === "custom" || (l.source && l.source !== "openmaptiles");
+    if (off && (!l.layout || l.layout.visibility !== "none")) try{ map.setLayoutProperty(l.id, "visibility", "none"); }catch(e){}
+  });
+}
+if (EMB) setInterval(lite, 2500);
 
 /* ---------- personaggio (three.js nella mappa) ---------- */
 const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
@@ -222,7 +236,8 @@ function makeRig(model, idleClip, A){
   const footY = () => { let m = Infinity; for (const b of feet){ b.getWorldPosition(v3); model.worldToLocal(v3); m = Math.min(m, v3.y); } return m; };
   mixer.update(0); model.updateMatrixWorld(true); const rest = footY();
   R.doPunch = () => { if (punch && R.punchT > .8){ R.punchT = 0; punch.reset(); punch.play(); } };
-  R.update = (dt, v, inAir) => {
+  R.update = (dt, vg, inAir, spd = 1) => {
+    const v = vg / spd;   // le soglie delle andature sono sulle velocità naturali; la cadenza segue la velocità vera
     // pesi della locomozione dalla velocità
     const w = LOC.map(() => 0); let wi = 0, stride = LOC[0].st, tt;
     if (v < R.VW){ tt = v / R.VW; wi = 1 - tt; w[0] = tt; stride = LOC[0].st; }
@@ -230,7 +245,7 @@ function makeRig(model, idleClip, A){
     else if (v < R.VS){ tt = (v - R.VJ) / (R.VS - R.VJ); w[1] = 1 - tt; w[2] = tt; stride = LOC[1].st + (LOC[2].st - LOC[1].st) * tt; }
     else { w[2] = 1; stride = LOC[2].st; }
     R.jogW = w[1]; R.sprintW = w[2];
-    R.ph = (R.ph + dt * Math.max(v, (1 - wi) * .5) / stride) % 1;   // il passo segue la velocità
+    R.ph = (R.ph + dt * Math.max(vg, (1 - wi) * .5) / stride) % 1;   // il passo segue la velocità
     LOC.forEach(x => { x.a.time = R.ph * x.c.d; });
     // in aria, atterraggio, pugno, ballo: si sovrappongono sfumando
     const ease = (x, t, k) => x + (t - x) * Math.min(1, dt * k);
@@ -245,8 +260,8 @@ function makeRig(model, idleClip, A){
     if (idle) idle.setEffectiveWeight(wi * (1 - O)); else if (LOC[0]) w[0] += wi;
     LOC.forEach((x, i) => x.a.setEffectiveWeight(w[i] * (1 - O)));
     mixer.update(dt);
-    model.updateMatrixWorld(true);
-    R.lift = Math.max(0, rest - footY()) * (1 - R.air);   // i piedi non vanno mai sotto terra
+    if (!(R.n = (R.n || 0) + 1) || R.n % 3 === 0){ model.updateMatrixWorld(true); R.liftT = Math.max(0, rest - footY()) * (1 - R.air); }   // i piedi non vanno mai sotto terra
+    R.lift += ((R.liftT || 0) - R.lift) * Math.min(1, dt * 20);
   };
   R.landed = () => { R.landT = 0; };
   return R;
@@ -350,10 +365,8 @@ bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerC
 const jump = () => { if (S.y <= 0.001 && playing){ S.vy = JUMP; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
 $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
 const punchNow = () => { if (playing && rig && S.y <= 0){ rig.dancing = false; rig.doPunch(); } };
-const danceNow = () => { if (playing && rig && S.v < .3 && S.y <= 0) rig.dancing = !rig.dancing; };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); punchNow(); });
-$("#bDance").addEventListener("pointerdown", e => { e.preventDefault(); danceNow(); });
-addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); if (e.code === "KeyG") danceNow(); });
+addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); });
 $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; S.zoom = VIEWS[S.view].z; S.pitch = VIEWS[S.view].p; store.set("ln_gtv_view2", S.view); });
 $("#bInfo").addEventListener("click", () => { $("#info").style.display = "flex"; });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
@@ -382,9 +395,10 @@ function frame(now){
   const mag = playing ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
-  let want = mag < .12 ? 0 : running ? rig.VS * 1.12 : keyb ? rig.VW : mag < .75 ? rig.VW * Math.max(.5, mag / .75) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .75) / .2);
+  let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
+  want *= SPD;
   if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
-  const acc = want > S.v ? (S.v < rig.VW ? 9 : 5.5) : 11;   // partenza decisa, frenata ancora più decisa
+  const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
   S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
   const h0 = S.hdg;
   if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
@@ -407,7 +421,7 @@ function frame(now){
   man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
   model.rotation.z = S.lean;
-  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05);
+  rig.update(dt, S.y > 0 ? S.v * .5 : S.v, S.y > .05, SPD);
   model.position.y = S.y + rig.lift;
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
@@ -423,23 +437,25 @@ function frame(now){
     if (d < 6){ S.wp = null; store.set("ln_gtv_wp", null); radarWp(); hint("Sei arrivato a destinazione"); }
     else if (now - S.wpT > 400){ S.wpT = now; $("#wpd").textContent = d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1) + " km"; } }
   else beam.visible = false;
-  if (now - S.radT > 90){ S.radT = now; radarTick(); }
+  if (now - S.radT > 250){ S.radT = now; radarTick(); }
   // indicatori
   const kmh = Math.round(S.v * 3.6);
-  if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
+  if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; $("#mode").textContent = S.y > 0 ? "SALTO" : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; }
+  // fotogrammi al secondo (per misurare la fluidità)
+  S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ $("#fps").textContent = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))) + " fps"; S.fpsN = 0; S.fpsT = now; }
 }
 requestAnimationFrame(frame);
 window.GTV = { S, map, walkable, bits };   // per le prove
 
 /* ---------- radar e mappa grande (come GTA) ---------- */
 const RAD = $("#radar");
-const radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 16.6, bearing: S.yaw, pitch: 0,
+const radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 16.6, bearing: S.yaw, pitch: 0, pixelRatio: 1, antialias: false,
   maxBounds: [[11.95, 45.12], [12.80, 45.68]], interactive: false, attributionControl: false, fadeDuration: 0, dragRotate: false, pitchWithRotate: false });
 function radarPaint(){
   const st = radar.getStyle(); if (!st || !st.layers) return;
   const set = (id, k, v) => { try{ if (radar.getLayer(id)) radar.setPaintProperty(id, k, v); }catch(e){} };
   st.layers.forEach(l => { const id = l.id;
-    if (l.type === "symbol" && !/^water_name/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
+    if (l.type === "symbol") try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
     if (/^(road_|tunnel_)/.test(id) || id === "building-3d" || /casing$/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
     if (/^bridge_/.test(id)) set(id, "line-color", "#9aa0a8");
     if (l.type === "fill" && /^(landuse|landcover|park)/.test(id)) set(id, "fill-color", /park|grass|wood/.test(id) ? "#4d6b45" : "#3d4148");
@@ -490,5 +506,6 @@ addEventListener("keydown", e => { if (e.code === "KeyM"){ big ? closeBig() : op
 if (EMB){
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
   if (!map.getLayer("gtv-man")) map.addLayer(layer);
+  lite();
   requestAnimationFrame(() => { try{ map.resize(); }catch(e){} });
 }
