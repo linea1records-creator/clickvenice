@@ -9,7 +9,7 @@ const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
 const STYLE_RASTER = { version: 8, sources: { osm: { type: "raster", tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap",
   tiles: ["https://a.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png", "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
   layers: [{ id: "osm", type: "raster", source: "osm" }] };
-const START = { lat: 45.43412, lng: 12.33805, hdg: 92 };   // Piazza San Marco, lato Procuratie Nuove, girato verso la Basilica
+const START = { lat: 45.44525, lng: 12.33516, hdg: 0 };   // darsena della Misericordia (Sacca della Misericordia): si parte sulla fondamenta più vicina, girati verso le barche
 const JUMP = 4.6, GRAV = 11, SPD = 1.25;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 70 }, { z: 20.3, p: 66 }, { z: 21, p: 76 }];   // normale, lontana, alle spalle (la mappa di base si disegna bene fino a zoom 21)
 const MAN_K = 1.6;   // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
@@ -64,7 +64,10 @@ const UI_CSS = `
   #radar{position:fixed;z-index:5;left:calc(16px + var(--safe-l));bottom:calc(22px + var(--safe-b));width:122px;height:122px;border-radius:50%;overflow:hidden;
     border:3px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.45);background:#3d4148;transition:all .25s}
   #radar.big{left:0;right:0;top:0;bottom:0;width:auto;height:auto;border-radius:0;border:0}
-  #rmap{position:absolute;inset:0}
+  #rmap{position:absolute;inset:0;display:none}
+  #radar.big #rmap{display:block}
+  #rcv{position:absolute;inset:0;width:100%;height:100%}
+  #radar.big #rcv{display:none}
   #rtap{position:absolute;inset:0;z-index:2;cursor:pointer}
   #radar.big #rtap{display:none}
   #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
@@ -94,7 +97,7 @@ const UI_HTML = `
 </div>
 
 <div id="hint" class="hud out"></div>
-<div id="radar"><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
+<div id="radar"><canvas id="rcv"></canvas><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
   <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <p class="out">Tocca la mappa per segnare la destinazione</p>
   <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
@@ -236,6 +239,9 @@ const cam = new THREE.Camera();
 // animazioni motion capture (Quaternius Universal Animation Library, CC0) adattate allo scheletro del personaggio: gtvenice/animazioni.json
 // fermo = animazione originale del modello; camminata, corsa e scatto si sfumano con la velocità e il passo segue il terreno (niente piedi che scivolano)
 function makeRig(model, idleClip, A){
+  const SLIM = /(Index|Mid|Ring|Pinky|Thumb)\d|Jaw|Tongue|Teeth|Eye|Facial|Breast|RibsTwist|Toe1|ToeBaseShare|KneeShare|ElbowShare|Twist0/;
+  const slim = c => { if (c) c.tracks = c.tracks.filter(t => !SLIM.test(t.name)); return c; };
+  slim(idleClip); Object.values(A).forEach(x => slim(x.clip));
   const mixer = new THREE.AnimationMixer(model);
   const act = (n, ts) => { const c = A[n]; if (!c) return null; const a = mixer.clipAction(c.clip); a.play(); a.setEffectiveWeight(0); a.timeScale = ts; return a; };
   const idle = idleClip ? mixer.clipAction(idleClip) : null; if (idle) idle.play();
@@ -337,7 +343,8 @@ function tilesBuild(){
   if (GMT.size > 9){ const me = tileOf(S.lat, S.lng); [...GMT.keys()].map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
     .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - 9).forEach(([k]) => GMT.delete(k)); }
 }
-setInterval(() => { if (styled) tilesBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); } }, 700);
+setInterval(() => { if (styled) tilesBuild(); if (!S.placed && bits(S) !== null){ S.placed = true; if (!walkable(S)) unstick(); }
+  if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); } } }, 700);
 function unstick(){ for (let r = 1.5; r <= 80; r += 1.5) for (let a = 0; a < 360; a += Math.max(10, 90 / r)){ const q = gmOff(S, a, r); if (bits(q) !== null && walkable(q)){ S.lat = q.lat; S.lng = q.lng; return; } } }
 
 /* ---------- comandi ---------- */
@@ -459,6 +466,7 @@ function frame(now){
   S.cam.z += ((-.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
   camSet({ center: [S.cam.lng, S.cam.lat], bearing: S.yaw, pitch: S.pitch, zoom: S.zoom + S.cam.z }, now);
   map.triggerRepaint();
+  boatsTick(now / 1000);
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
     beam.visible = d > 6; beam.position.set(e, 0, -n);
@@ -476,61 +484,150 @@ function frame(now){
 requestAnimationFrame(frame);
 window.GTV = { S, map, walkable, bits };   // per le prove
 
-/* ---------- radar e mappa grande (come GTA) ---------- */
-const RAD = $("#radar");
-const radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 16.6, bearing: S.yaw, pitch: 0, pixelRatio: 1, antialias: false,
-  maxBounds: [[11.95, 45.12], [12.80, 45.68]], interactive: false, attributionControl: false, fadeDuration: 0, dragRotate: false, pitchWithRotate: false });
+/* ---------- radar e mappa grande (come GTA) ----------
+   Il radar piccolo è disegnato a mano su un canvas con le stesse tessere delle collisioni (acqua, case, ponti): costa quasi niente.
+   La mappa grande (MapLibre) si crea solo la prima volta che la apri e quando è chiusa non disegna. */
+const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d"), RN = 72, RR = 130;   // 72×72 campioni, raggio 130 m
+const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN;
+const RCOL = { u: [44, 47, 52], g: [61, 65, 72], b: [108, 114, 124], w: [59, 111, 166], p: [154, 160, 168] };
+function drawRadar(){
+  const W = RCV.clientWidth || 122, dpr = Math.min(2, devicePixelRatio || 1);
+  if (RCV.width !== Math.round(W * dpr)){ RCV.width = RCV.height = Math.round(W * dpr); }
+  const k = gmM(S.lat), yr = S.yaw * Math.PI / 180, cy = Math.cos(yr), sy = Math.sin(yr), D = RIMG.data;
+  for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++){
+    const u = (i + .5) / RN * 2 - 1, v = 1 - (j + .5) / RN * 2;   // u a destra, v in avanti (verso dove guarda la telecamera)
+    const e = (u * cy + v * sy) * RR, nn = (v * cy - u * sy) * RR;
+    const b = bits({ lat: S.lat + nn / k.y, lng: S.lng + e / k.x });
+    const c = b === null ? RCOL.u : (b & 4) ? RCOL.p : (b & 1) ? RCOL.w : (b & 2) ? RCOL.b : RCOL.g, o = (j * RN + i) * 4;
+    D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
+  }
+  RTMP.getContext("2d").putImageData(RIMG, 0, 0);
+  const s = RCV.width; RG.imageSmoothingEnabled = true; RG.drawImage(RTMP, 0, 0, s, s);
+  // destinazione: dentro il radar la bandierina, fuori una freccia sul bordo (come GTA)
+  if (S.wp){ const e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y;
+    let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const r = Math.hypot(u, v), edge = r > .86; if (edge){ u *= .86 / r; v *= .86 / r; }
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; RG.fillStyle = "#c13cff"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 60;
+    RG.beginPath(); RG.arc(x, y, s / (edge ? 22 : 18), 0, 7); RG.fill(); RG.stroke(); }
+  // io al centro: freccia bianca nella direzione del personaggio rispetto alla visuale
+  RG.save(); RG.translate(s / 2, s / 2); RG.rotate((S.hdg - S.yaw) * Math.PI / 180); const a = s / 13;
+  RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(0, -a); RG.lineTo(a * .7, a * .8); RG.lineTo(0, a * .4); RG.lineTo(-a * .7, a * .8); RG.closePath(); RG.fill(); RG.stroke(); RG.restore();
+}
+let radar = null, meMk = null, wpMk = null, big = false;
+const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
 function radarPaint(){
-  const st = radar.getStyle(); if (!st || !st.layers) return;
   const set = (id, k, v) => { try{ if (radar.getLayer(id)) radar.setPaintProperty(id, k, v); }catch(e){} };
-  st.layers.forEach(l => { const id = l.id;
-    if (l.type === "symbol") try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
-    if (/^(road_|tunnel_)/.test(id) || id === "building-3d" || /casing$/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
+  let ids = []; try{ ids = radar.getLayersOrder(); }catch(e){}
+  ids.forEach(id => { const l = radar.getLayer(id); if (!l) return;
+    if (l.type === "symbol" || /^(road_|tunnel_)/.test(id) || id === "building-3d" || /casing$/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
     if (/^bridge_/.test(id)) set(id, "line-color", "#9aa0a8");
     if (l.type === "fill" && /^(landuse|landcover|park)/.test(id)) set(id, "fill-color", /park|grass|wood/.test(id) ? "#4d6b45" : "#3d4148");
   });
   set("background", "background-color", "#3d4148"); set("water", "fill-color", "#3b6fa6");
   if (radar.getLayer("building")) radar.setLayerZoomRange("building", 13, 24);
   set("building", "fill-color", "#6c727c"); set("building", "fill-outline-color", "#575c65");
-  set("water_name_point_label", "text-color", "#cfe3ff"); set("water_name_line_label", "text-color", "#cfe3ff");
 }
-radar.on("style.load", radarPaint);
-const meEl = document.createElement("div"); meEl.className = "me"; meEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg>';
-const meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
-const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
-let wpMk = null;
+function bigMap(){
+  if (radar) return radar;
+  radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 15.2, bearing: 0, pitch: 0, pixelRatio: 1,
+    maxBounds: [[11.95, 45.12], [12.80, 45.68]], attributionControl: false, fadeDuration: 0, dragRotate: false, pitchWithRotate: false });
+  radar.on("style.load", radarPaint);
+  try{ radar.touchZoomRotate.disableRotation(); }catch(e){}
+  const meEl = document.createElement("div"); meEl.className = "me"; meEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg>';
+  meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
+  radar.on("click", e => {
+    S.wp = { lat: e.lngLat.lat, lng: e.lngLat.lng }; S.wpT = 0; store.set("ln_gtv_wp", S.wp); radarWp();
+    setTimeout(closeBig, 350); hint("Destinazione segnata: segui la colonna viola");
+  });
+  radarWp();
+  return radar;
+}
 function radarWp(){
-  if (S.wp){ if (!wpMk) wpMk = new maplibregl.Marker({ element: wpEl, anchor: "bottom-left" }); wpMk.setLngLat([S.wp.lng, S.wp.lat]).addTo(radar); $("#wpbox").style.display = "flex"; }
-  else { if (wpMk) wpMk.remove(); $("#wpbox").style.display = "none"; }
+  if (radar){ if (S.wp){ if (!wpMk) wpMk = new maplibregl.Marker({ element: wpEl, anchor: "bottom-left" }); wpMk.setLngLat([S.wp.lng, S.wp.lat]).addTo(radar); } else if (wpMk) wpMk.remove(); }
+  $("#wpbox").style.display = S.wp ? "flex" : "none";
 }
 radarWp();
-let big = false;
 function radarTick(){
-  meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg);
-  if (!big) radar.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw, zoom: 16.6 });
-  $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
+  if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } return; }
+  drawRadar(); $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
 }
 function openBig(){
   big = true; RAD.classList.add("big"); S.jx = S.jy = 0; S.keys = {};
-  radar.resize(); radar.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 15.2 });
-  ["dragPan", "scrollZoom", "touchZoomRotate", "doubleClickZoom", "keyboard"].forEach(h => radar[h].enable());
-  try{ radar.touchZoomRotate.disableRotation(); }catch(e){}
+  const r = bigMap(); requestAnimationFrame(() => { r.resize(); r.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 15.2 }); meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); });
 }
-function closeBig(){
-  big = false; RAD.classList.remove("big");
-  ["dragPan", "scrollZoom", "touchZoomRotate", "doubleClickZoom", "keyboard"].forEach(h => radar[h].disable());
-  radar.resize(); radarTick();
-}
+function closeBig(){ big = false; RAD.classList.remove("big"); radarTick(); }
 $("#rtap").addEventListener("click", () => { if (!big && playing) openBig(); });
 $("#rclose").addEventListener("click", e => { e.stopPropagation(); closeBig(); });
-$("#rme").addEventListener("click", e => { e.stopPropagation(); radar.easeTo({ center: [S.lng, S.lat], zoom: 16, duration: 500 }); });
+$("#rme").addEventListener("click", e => { e.stopPropagation(); if (radar) radar.easeTo({ center: [S.lng, S.lat], zoom: 16, duration: 500 }); });
 $("#rwpx").addEventListener("click", e => { e.stopPropagation(); S.wp = null; store.set("ln_gtv_wp", null); radarWp(); });
-radar.on("click", e => {
-  if (!big) return;
-  S.wp = { lat: e.lngLat.lat, lng: e.lngLat.lng }; S.wpT = 0; store.set("ln_gtv_wp", S.wp); radarWp();
-  setTimeout(closeBig, 350); hint("Destinazione segnata: segui la colonna viola");
-});
 addEventListener("keydown", e => { if (e.code === "KeyM"){ big ? closeBig() : openBig(); } if (e.code === "Escape" && big) closeBig(); });
+
+/* ---------- 3D di Naviga solo vicino al personaggio (distanza visiva) ---------- */
+function cull3d(){
+  if (!EMB) return;
+  try{
+    if (typeof SAL === "undefined" || !SAL.site || typeof salAll !== "function") return;
+    const k = gmM(S.lat);
+    salAll().forEach(z => { const st = SAL.site[z.id]; if (!st || !st.group || !z.box) return;
+      const cx = (z.box[0] + z.box[2]) / 2, cy = (z.box[1] + z.box[3]) / 2, rx = (z.box[2] - z.box[0]) / 2 * k.x, ry = (z.box[3] - z.box[1]) / 2 * k.y;
+      const d = Math.max(0, Math.hypot((cx - S.lng) * k.x, (cy - S.lat) * k.y) - Math.hypot(rx, ry));
+      st.group.visible = d < 450; });
+  }catch(e){}
+}
+if (EMB) setInterval(cull3d, 700);
+
+/* ---------- la darsena della Misericordia con le barche 3D di meBarca ---------- */
+const FLEET = [
+  { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
+  { name: "Tullio Abbate Ritmo Mare", bbBrand: "Tullio Abbate", model: "Ritmo Mare", colorHull: "#1d3f8a", colorStripe: "#ffffff", engType: "Fuoribordo", engBrand: "Mercury", engModel: "90 2 tempi", hp: 90, parts: {} },
+  { name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} },
+  { name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
+  { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
+];
+const boats = [];   // { g, lat, lng, h, ph }
+function boatModel(b){
+  if (typeof mbModel !== "function") return null;
+  const keep = (typeof MB !== "undefined") ? MB.env : null;
+  try{ if (typeof MB !== "undefined") MB.env = null;
+    const m = mbModel(THREE, Object.assign({ id: "gtv" + Math.random(), bb: 1 }, b));
+    // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
+    m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
+      if (x.metalness > .5){ x.metalness = .5; x.roughness = Math.max(x.roughness, .3); } x.needsUpdate = true; }); });
+    const box = new THREE.Box3().setFromObject(m); m.userData.len = box.max.x - box.min.x; m.userData.beam = box.max.z - box.min.z;
+    return m;
+  }catch(e){ console.warn("barca", b.name, e); return null; }
+  finally{ if (typeof MB !== "undefined") MB.env = keep; }
+}
+// trova la riva vicino al personaggio e ormeggia le barche in fila nell'acqua, parallele alla fondamenta
+function moorBoats(){
+  if (boats.length || !EMB) return true;
+  const k = gmM(S.lat); let best = null;
+  for (let a = 0; a < 360; a += 6) for (let r = 1; r <= 40; r += 1){ const q = gmOff(S, a, r), b = bits(q); if (b === null) return false; if ((b & 1) && !(b & 4)){ if (!best || r < best.r) best = { a, r }; break; } }
+  if (!best) return true;
+  S.hdg = S.yaw = best.a;   // si parte guardando l'acqua e le barche
+  const out = best.a, along = (best.a + 90) % 360;
+  const models = FLEET.map(boatModel).filter(Boolean); if (!models.length) return true;
+  const gap = 1.2 * MAN_K, w = Math.max(...models.map(m => m.userData.beam)) * MAN_K;
+  const total = models.reduce((s, m) => s + m.userData.len * MAN_K + gap, 0);
+  let x = -total / 2;
+  models.forEach((m, i) => {
+    const L = m.userData.len * MAN_K; x += L / 2;
+    let c = gmOff(gmOff(S, out, best.r + w / 2 + .6), along, x);
+    // se la barca toccherebbe terra, la si allontana dalla riva
+    for (let t = 0; t < 12; t++){ const ok = [-.5, 0, .5].every(f => { const q = gmOff(c, along, f * L), b = bits(q); return b !== null && (b & 1); }); if (ok) break; c = gmOff(c, out, 1); }
+    const g = new THREE.Group(); m.scale.setScalar(MAN_K); g.add(m); scene.add(g);
+    boats.push({ g, lat: c.lat, lng: c.lng, h: i % 2 ? (along + 180) % 360 : along, ph: i * 1.7 });
+    x += L / 2 + gap;
+  });
+  return true;
+}
+function boatsTick(t){
+  if (!boats.length) return;
+  const k = gmM(S.lat);
+  boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
+    B.g.visible = d < 400; if (!B.g.visible) return;
+    B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05, -n);   // dondolano sull'acqua
+    B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025, "YXZ"); });
+}
 
 if (EMB){
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}

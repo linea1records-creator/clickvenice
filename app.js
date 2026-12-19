@@ -13753,7 +13753,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=9").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=10").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16748,7 +16748,8 @@ function salTryBuild(){
     catch(e){ SAL.site[z.id] = { fail: true }; } });
   if (fast){ SAL.any = true; SAL.built = salAll().every(z => SAL.site[z.id]); salHideBase(); map.triggerRepaint(); }
   if (map.getZoom() < 14.6) return;
-  const src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles";
+  // il nome della fonte si cerca una volta sola: getStyle() copia tutto lo stile e qui si passa ogni 1,5 s
+  const src = SAL.src || (SAL.src = Object.keys(map.getStyle().sources).find(s => map.getStyle().sources[s].type === "vector" && /openmaptiles|openfreemap|omt/i.test(s)) || "openmaptiles");
   // solo con le tessere al massimo dettaglio (z14) già arrivate: quelle di z13 hanno edifici fusi in blocchi e senza altezze,
   // e costruire con quelle spostava la chiesa e lasciava sotto gli edifici rossi veri
   try{ if (!map.isSourceLoaded(src)) return; }catch(e){ return; }
