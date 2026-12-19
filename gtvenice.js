@@ -977,7 +977,11 @@ function boatDrive(B, dt, ix, iy){
   if (B.thr >= 0 && B.v > vt && vt >= 0) B.v -= (B.v - vt) * Math.min(1, dt * .8);
   // timone: gira di più in velocità, poco da fermo
   B.steer += (Math.max(-1, Math.min(1, ix)) - B.steer) * Math.min(1, dt * 5);
-  const sv = Math.abs(B.v), rate = B.steer * (14 + 46 * Math.min(1, sv / 6)) * Math.min(1, .25 + sv / 3) * (1 - .35 * Math.min(1, sv / vmax)) * Math.sign(B.v || 1);
+  // virata come un fuoribordo vero: da ferma col gas il getto dell'elica gira la barca quasi sul posto (fino a ~80°/s),
+  // in velocità gira solo l'acqua che scorre sullo scafo e la virata si allarga (~18°/s a tutta)
+  const sv = Math.abs(B.v), thrA = Math.abs(B.thr), slow = Math.max(0, 1 - sv / (.4 * vmax));
+  const wash = 80 * thrA * slow * slow, flow = 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vmax));
+  const rate = B.steer * (wash + flow) * (B.v < -.2 || (sv <= .2 && B.thr < 0) ? -1 : 1);
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
