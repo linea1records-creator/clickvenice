@@ -3892,7 +3892,7 @@ const BR_NPC_COL = [["#c9c9c4", "#d0302a"], ["#2a6a46", "#f2efe6"], ["#8c2d19", 
 const brXY = p => [(p.lng - BR_C.lng) * BR_K.x, (p.lat - BR_C.lat) * BR_K.y];
 const brNode = i => ({ lat: G.la[i], lng: G.lo[i] });
 const brWet = p => { const b = bits(p); return b === null || !!(b & 1); };   // tessera non pronta = acqua (lontano non si sa)
-function brSetKind(o, kind){ o.kind = kind; o.L = BR.dim[kind].L; o.Bw = BR.dim[kind].Bw; o.vmax = BR_VMAX[kind] * (.84 + .16 * o.sk); o.cruise = o.vmax * (.6 + .15 * Math.random()); }
+function brSetKind(o, kind){ o.kind = kind; o.L = BR.dim[kind].L; o.Bw = BR.dim[kind].Bw; o.vmax = BR_VMAX[kind] * (.78 + .14 * o.sk); o.cruise = o.vmax * (.6 + .15 * Math.random()); }
 async function brPrep(){
   document.documentElement.classList.add("gtvBR");
   const h1 = $("#load h1"); if (h1) h1.innerHTML = "Battle<b>Royale</b>";
@@ -3924,7 +3924,7 @@ async function brPrep(){
   for (let i = 1; i < BR_ZR.length; i++){ const prev = BR.zones[i - 1], maxd = (BR_ZR[i - 1] - BR_ZR[i]) * .85;
     const ok = good.filter(c => distOf(prev, brNode(c[0])) < maxd); const c = ok.length ? ok[Math.floor(Math.random() * ok.length)] : null; BR.zones.push(c ? brNode(c[0]) : prev); }
   const hdgOf = i => { const e = G.adj[i][0]; return e ? bearOf(brNode(i), brNode(e[0])) : Math.random() * 360; };
-  BR.me = { i: spawns[0][0], h: hdgOf(spawns[0][0]) };
+  BR.me = { i: spawns[0][0], h: hdgOf(spawns[0][0]), kind: Math.random() < .5 ? "cof" : "pat" };   // metà dei giocatori parte in patana, metà in cofano (tu a sorte)
   BR.cofAt = cofs.map(s => ({ i: s[0], h: hdgOf(s[0]) }));
   $("#lt").textContent = "Preparo patane e cofani…"; await new Promise(r => setTimeout(r, 30));
   BR.patT = boatModel(BR_PAT); BR.cofT = boatModel(BR_COF);
@@ -3939,8 +3939,8 @@ async function brPrep(){
   BR.npcs = spawns.slice(1).map((sp, n) => { const i = sp[0], e = G.adj[i][Math.floor(Math.random() * G.adj[i].length)];
     const o = { id: n, a: i, b: e[0], s: 0, len: Math.max(.5, e[4] || distOf(brNode(i), brNode(e[0]))), lat: G.la[i], lng: G.lo[i], h: bearOf(brNode(i), brNode(e[0])),
       v: 0, col: n % BR_NPC_COL.length, ph: Math.random() * 6, g: null, m: null, st: "boat", hp: 100, alive: true, hitT: 0,
-      sk: .25 + .75 * Math.random(), wantCof: Math.random() < .5, mode: "roam", thinkT: Math.random() * 1500 };
-    brSetKind(o, "pat"); return o; });
+      sk: .1 + .55 * Math.random(), wantCof: Math.random() < .5, mode: "roam", thinkT: Math.random() * 1500 };   // NPC meno forti: abilità 0,1-0,65
+    brSetKind(o, (n + (BR.me.kind === "cof" ? 1 : 0)) % 2 ? "cof" : "pat"); return o; });
   BR.alive = BR_N; BR.hp = 100; BR.ready = true; BR.wrecks = [];
   BR.Z = { c: BR.zones[0], R: BR_ZR[0], nc: BR.zones[1], nR: BR_ZR[1], ph: 0, shr: false, left: BR_ZT[0][0] };
   // la telecamera va subito alla tua partenza, così la mappa carica le tessere giuste
@@ -3962,7 +3962,7 @@ const brIM = (geo, n) => { if (!geo) return null; const im = new THREE.Instanced
 function brPlace(){
   if (!BR.ready) return false; if (BR.placed) return true; BR.placed = true;
   const me = brWater(brNode(BR.me.i), 60);
-  const P = brBoat(BR.patT, BR_PAT, 1, me, BR.me.h, "pat");
+  const P = BR.me.kind === "cof" ? brBoat(BR.cofT, BR_COF, 0, me, BR.me.h, "cof") : brBoat(BR.patT, BR_PAT, 1, me, BR.me.h, "pat");
   BR.cof = BR.cofAt.map(c => brBoat(BR.cofT, BR_COF, 0, brNode(c.i), c.h, "cof"));
   // copie leggere: 0 = cofani, 1 = patane libere (la tua + 120 posti per quelle che verranno lasciate)
   LOD.g = new THREE.Group(); scene.add(LOD.g); LOD.lists = [[], []];
@@ -3984,7 +3984,8 @@ function brPlace(){
   S.lat = P.lat; S.lng = P.lng; S.hdg = S.yaw = P.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   boardNear = P; boardToggle(); P.trim = P.dv.trim; try{ trimShow(); }catch(e){}
   brHud();
-  setTimeout(() => hint("BATTLE ROYALE: 100 in gara. Sei in patana 40/60 (60 km/h, pesante: vince gli urti). I cofani 40/70 (80 km/h, più leggeri) sono gialli sul radar. Fra un minuto la Bora comincia a stringersi", 7500), 600);
+  setTimeout(() => hint(BR.me.kind === "cof" ? "BATTLE ROYALE: 100 in gara, metà in patana e metà in cofano. Sei in cofano 40/70 (80 km/h, leggero: scappa dalle patane, colpisci le poppe). Fra un minuto la Bora comincia a stringersi"
+    : "BATTLE ROYALE: 100 in gara, metà in patana e metà in cofano. Sei in patana 40/60 (60 km/h, pesante: vince gli urti). I cofani liberi sono gialli sul radar. Fra un minuto la Bora comincia a stringersi", 7500), 600);
   return true;
 }
 // una patana lasciata libera entra nelle copie leggere
@@ -4063,7 +4064,7 @@ function brThink(o, now){
   if (distOf(o, Z.c) > Z.R * .97 || (distOf(o, Z.nc) > Z.nR * .85 && (Z.shr || Z.left < 15 + 40 * sk))){ o.prey = null; return brGoal(o, "zone", Z.nc, now); }
   const others = brOthers(o);
   // 2) pericoli: chi è più pesante e mi viene incontro, o una barca uguale e più veloce che mi punta la poppa
-  let threat = null, td = 90 + 130 * sk;
+  let threat = null, td = 60 + 100 * sk;
   for (const t of others){ const d = distOf(o, t); if (d > td) continue; const toMe = Math.abs(angDiff(t.h, bearOf(t, o))) < 45;
     const heavier = BR_KG[t.kind] > BR_KG[o.kind], stern = BR_KG[t.kind] === BR_KG[o.kind] && d < 60 && toMe && Math.abs(angDiff(t.h, o.h)) < 70 && t.v > o.v + .5;
     if ((heavier && toMe) || stern){ td = d; threat = t; } }
@@ -4074,7 +4075,7 @@ function brThink(o, now){
     if (best){ if (o.tgtB && o.tgtB !== best && o.tgtB.claim === o) o.tgtB.claim = null; o.tgtB = best; best.claim = o; o.prey = null; return brGoal(o, "steal", best, now); } }
   if (o.tgtB && o.tgtB.claim === o){ o.tgtB.claim = null; o.tgtB = null; }
   // 4) caccia: il più vicino che posso battere (più leggero, o uguale ma più lento di me)
-  let prey = null, pd = 160 + 380 * sk;
+  let prey = null, pd = Math.random() < .35 + .5 * sk ? 100 + 220 * sk : 0;   // cacciano meno spesso e da meno lontano
   for (const t of others){ const d = distOf(o, t); if (d > pd) continue; const kw = BR_KG[o.kind], tw = BR_KG[t.kind]; if (kw < tw) continue;
     if (kw === tw && !(t.v < o.vmax - 1.5 || t.v < 2)) continue; pd = d; prey = t; }
   if (prey){ o.prey = prey.ref; return brGoal(o, "hunt", prey, now); }
@@ -4101,7 +4102,7 @@ function brTick(dt, now){
     for (const o of BR.npcs){ if (!o.alive) continue;
       brStorm(o, dt); if (!o.alive) continue;
       if (o.st === "swim"){ brSwimTick(o, dt, now); continue; }
-      if (now >= o.thinkT){ o.thinkT = now + 600 + 1000 * (1 - o.sk) + Math.random() * 300; brThink(o, now); }
+      if (now >= o.thinkT){ o.thinkT = now + 1100 + 1600 * (1 - o.sk) + Math.random() * 500; brThink(o, now); }   // NPC più lenti a decidere
       if (o.mode === "steal" && o.tgtB && brFree(o.tgtB) && distOf(o, o.tgtB) < 22){ brNpcSteal(o, o.tgtB); continue; }
       const vt = (o.mode === "roam" ? o.cruise : o.vmax) * Math.max(.3, 1 - (o.herr || 0) / 100); brAccel(o, vt, dt);   // per girare stretto si rallenta
       // ultimo tratto della caccia, libero sull'acqua (solo dove ci sono le tessere): dritto sulla poppa della preda
@@ -4148,7 +4149,7 @@ function brTick(dt, now){
   if (me) BR.meV = Math.max(0, me.v);
 }
 // fuori dalla Bora si perde salute (NPC)
-function brStorm(o, dt){ if (!brOutside(o)) return; o.hp -= BR_DPS[Math.min(BR.Z.ph, BR_DPS.length - 1)] * dt; if (o.hp > 0) return;
+function brStorm(o, dt){ if (!brOutside(o)) return; o.hp -= 1.5 * BR_DPS[Math.min(BR.Z.ph, BR_DPS.length - 1)] * dt; if (o.hp > 0) return;
   o.alive = false; if (o.g){ scene.remove(o.g); o.g = null; o.m = null; } if (o.tgtB && o.tgtB.claim === o) o.tgtB.claim = null; if (o.tgt && o.tgt.claim === o) o.tgt.claim = null;
   BR.alive--; brHud(); }
 // fuori dalla Bora: tu perdi salute, nebbia a schermo, il vento da nord-est ti spinge verso sud-ovest
@@ -4212,7 +4213,7 @@ const brKindName = k => k === "cof" ? "Cofano" : "Patana";
 // rimbalzo: l'NPC torna indietro (sul suo tratto, o girandosi se era fuori rete) e riparte piano
 function brBounce(o){ o.v = 1.5; if (o.free){ o.free = false; o.h = (o.h + 180) % 360; brRejoin(o); return; } if (o.pre) o.pre = null; [o.a, o.b] = [o.b, o.a]; o.s = Math.max(0, o.len - o.s); o.path = null; }
 function brSinkNpc(o, now){
-  o.hp -= 50; o.st = "swim"; o.v = 0; o.pre = null; o.tgt = null; o.tgtT = 0; o.free = false; o.path = null; o.mode = "roam"; o.prey = null;
+  o.hp -= 100; o.st = "swim";   // NPC: un affondamento e sono fuori o.v = 0; o.pre = null; o.tgt = null; o.tgtT = 0; o.free = false; o.path = null; o.mode = "roam"; o.prey = null;
   if (o.tgtB && o.tgtB.claim === o) o.tgtB.claim = null; o.tgtB = null;
   if (o.g){ BR.wrecks.push({ g: o.g, lat: o.lat, lng: o.lng, h: o.h, t0: now }); o.g = null; o.m = null; o.full = false; }
   if (o.hp <= 0){ o.alive = false; BR.alive--; brHud(); }
