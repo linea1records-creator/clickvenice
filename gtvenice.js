@@ -147,6 +147,8 @@ const UI_CSS = `
   #bBoard.off{background:#c0392b}
   #trim{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(30px + var(--safe-b));display:none;flex-direction:column;align-items:stretch;width:52px;border-radius:26px;border:2px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);backdrop-filter:blur(4px);overflow:hidden}
   html.gtvBoat #trim{display:flex}
+  #camB{position:fixed;z-index:4;right:calc(21px + var(--safe-r));bottom:calc(200px + var(--safe-b));width:46px;height:46px;display:none}
+  html.gtvBoat #camB{display:grid;place-items:center} #camB.on{background:#12A361;border-color:#fff} html.gtvBR #camB{bottom:calc(200px + var(--safe-b))}
   html.gtvBoat #bTalk{bottom:calc(220px + var(--safe-b));background:#2f6b5a}
   #bTalk.pump,html.gtvBoat #bTalk.pump{background:#d9822b}
   #shop .shH{margin:14px 4px 4px;font:800 11px/1.2 system-ui;letter-spacing:.08em;color:#8aa;opacity:.9}
@@ -263,6 +265,7 @@ const UI_HTML = `
 <path d="M100 100 Q118 104 124 120" fill="none" stroke="#7a5236" stroke-width="3"/>
 <svg id="fpFlash" viewBox="0 0 60 60" x="8" y="20" width="60" height="60"><path d="M30 2 L36 22 L58 18 L40 32 L56 50 L32 40 L22 58 L22 38 L2 40 L18 28 L4 10 L26 20 Z" fill="#ffd35a"/><circle cx="30" cy="30" r="9" fill="#fff6c4"/></svg>
 </svg></div>
+<button class="rb" id="camB" aria-label="Visuale di guida"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <div id="btns" class="hud">
   <button class="rb" id="cam" aria-label="Cambia visuale"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="ab sm" id="bPunch">Pugno</button>
@@ -2815,6 +2818,8 @@ addEventListener("mousedown", e => { if (FP.on && e.button === 0 && e.target && 
 addEventListener("keydown", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keyup", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); });
+S.bview = store.get("ln_gtv_bview", 0); $("#camB").classList.toggle("on", !!S.bview);
+$("#camB").addEventListener("click", () => { S.bview = S.bview ? 0 : 1; store.set("ln_gtv_bview", S.bview); $("#camB").classList.toggle("on", !!S.bview); hint(S.bview ? "Visuale di guida vicina" : "Visuale di guida normale", 1600); });
 $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; const V = VIEWS[S.view].fp ? VIEWS[0] : VIEWS[S.view]; S.zoom = V.z; S.pitch = V.p; store.set("ln_gtv_view2", S.view);
   if (VIEWS[S.view].fp) hint(S.gun ? "Prima persona · tocca SPARA" : "Prima persona · prendi la pistola a un vigile per sparare", 2200); });
 $("#bInfo").addEventListener("click", e => { e.stopPropagation(); $("#info").style.display = "flex"; });
@@ -3010,6 +3015,13 @@ function step(now){
   { const fz = feetZ(), falling = !S.boat && !S.cl && S.y * MAN_K > 2, tgt = S.boat ? 0 : falling ? fz : S.fl;   // cadendo dall'alto la telecamera scende insieme al personaggio
     S.camE = (S.camE || 0) + (tgt - (S.camE || 0)) * Math.min(1, dt * (falling ? 14 : 4)); }
   { let c = [S.cam.lng, S.cam.lat], z = S.zoom + S.cam.z;
+    // in barca, visuale vicina (tasto occhio sopra il trim): telecamera al 30% della distanza (70% più vicina); lo zoom sale al massimo a 21
+    // (più su la mappa di base sul telefono non si disegna), il resto si guadagna allargando l'obiettivo (fov)
+    if (FP.on){ S.bk = 0; S.bfov = 0; } else { const want = S.boat && S.bview ? 1 : 0; S.bk = (S.bk || 0) + (want - (S.bk || 0)) * Math.min(1, dt * 4); if (Math.abs(S.bk - want) < .002) S.bk = want;
+      if (S.bk > 0 || S.bfov){ const zw = z + Math.log2(1 / .3) * S.bk, zc = Math.min(21, zw), rem = 2 ** (zc - zw);   // rem ≤ 1: quanto manca da avvicinare
+        const fov = S.bk > 0 ? 2 * Math.atan(Math.tan(36.87 / 2 * Math.PI / 180) / rem) * 180 / Math.PI : 36.87; z = zc;
+        if (Math.abs((S.bfov || 36.87) - fov) > .05){ S.bfov = fov; try{ map.transform.fov = fov; }catch(e){} }
+        if (S.bk === 0 && S.bfov){ S.bfov = 0; try{ map.transform.fov = 36.87; }catch(e){} } } }
     if (S.camE > .05){ const pr = S.pitch * Math.PI / 180, q = gmOff(S.cam, S.yaw, S.camE * Math.tan(pr)); c = [q.lng, q.lat];
       const tr = map.transform, ppm = 512 * 2 ** z / (40075016.7 * Math.cos(S.lat * Math.PI / 180)), D0 = (tr.cameraToCenterDistance || 1000) / ppm;
       z -= Math.log2(1 + S.camE / (Math.cos(pr) * D0)); }
