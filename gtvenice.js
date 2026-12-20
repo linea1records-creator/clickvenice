@@ -1881,6 +1881,9 @@ function npcBoatTick(dt, now){
       const P = Math.max(10, Math.min(30, B.v * 2.5 + 8)), ray = h => [.33, .66, 1].every(f => waterOk(gmOff(B, h, P * f))) && [-1, 1].every(s => waterOk(gmOff(gmOff(B, h, P * .5), h + 90 * s, B.Bw)));
       let pick = null; for (const a of [0, 15, -15, 35, -35, 60, -60, 90, -90, 140, -140, 180]){ const h = (B.h + a + Math.sin(t * .3 + B.ph) * 6 + 360) % 360; if (ray(h)){ pick = a; break; } }
       B.want = pick ?? 180; B.vt = Math.abs(B.want) >= 60 ? 1.5 : B.cruise;
+      // come le barche vere: il limite del canale dove sono (5 km/h nei rii, 7 Canal Grande, 11 attorno alla città, 20 in laguna), qualcuno un po' sopra
+      if (!B.gond){ if (!B.over) B.over = 1 + ((B.ph * 7.3) % 1) * .25; let lim = 11; try{ lim = typeof nearKmh === "function" ? nearKmh(B.lat, B.lng) : 11; }catch(e){}
+        B.vt = Math.min(B.vt, lim / 3.6 * B.over); }
       // barche davanti: rallenta e scansa
       for (const o of others(B)){ const dd = boatDistP(o, gmOff(B, B.h, Math.min(14, 4 + B.v * 1.5))); if (dd < 3){ B.vt = Math.min(B.vt, 1); B.want = 40; break; } } }
     const turn = Math.max(-1, Math.min(1, B.want / 30)) * (22 + 20 * Math.min(1, B.v / 3)) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
