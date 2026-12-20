@@ -536,7 +536,7 @@ function bits(p){ if (BASIN && basinHas(p)) return 1; const t = tileOf(p.lat, p.
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
 // si passa camminando o nuotando: bloccano solo le case e gli scafi delle barche
 function passable(p){ if (onPier(p)) return true; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return false; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 2) || !!(b & 1); }
-function inWater(p){ if (HOUSE.in) return false; if (onPier(p)) return false; const b = bits(p); return b !== null && !!(b & 1) && !(b & 4); }
+function inWater(p){ if (HOUSE.in || BIA.in) return false; if (onPier(p)) return false; const b = bits(p); return b !== null && !!(b & 1) && !(b & 4); }
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
@@ -722,7 +722,8 @@ function shopTick(dt, now){
     if (d < 3 && !S.boat && !S.cl) near = sh; }
   const sv = selvaTick(dt); if (!near && sv) near = SELVA;
   const pm = pumpTick(now); if (!near && pm) near = pm; homeTick(); const hs = houseTick(); if (HOUSE.in) near = hs; else if (!near && hs) near = hs;
-  const lab = near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const bs = biaTick(); if (BIA.in) near = bs; else if (bs && (!near || bs.bia === "boat")) near = bs;
+  const lab = near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
@@ -1277,11 +1278,8 @@ function selvaModel(){
     const s2 = new THREE.Shape(); s2.moveTo(0, h); s2.lineTo(w, h); s2.lineTo(w / 2, h + rise - .08); const g2 = new THREE.ShapeGeometry(s2); g2.translate(x0, 0, .01); G.add(new THREE.Mesh(uvm(g2), wall)); };
   const flat = (x, y, w, h, c, z = .04) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .06), cm(c)); m.position.set(x, y + h / 2, z); G.add(m); return m; };
   // zoccolo di pietra con la riga scura dell'acqua alta
-  box(0, 131, .25, .55, cm(0xcfc8b8), 0, .25); box(0, 131, .27, .14, cm(0x3d4a3c), 0, .27);
-  // 1) casa vecchia in mattoni a sinistra (0-29 m): finestra bianca con l'inferriata, tetto a quattro falde basso
-  box(0, 29, 12, 6.4, M.brick); roofLong(0, 29, 12, 6.4, 2.3);
-  flat(18, 1.6, 2.1, 2.4, 0xf2f0ea); flat(18, 1.8, 1.6, 2, 0x2b2b2b, .07); for (let i = 0; i < 4; i++) flat(17.4 + i * .4, 1.8, .05, 2, 0x777777, .1);
-  flat(7, 1.7, 1, .5, 0xe8e8e8); flat(24.5, 1.4, .8, .45, 0xe8e8e8);
+  box(29, 131, .25, .55, cm(0xcfc8b8), 0, .25); box(29, 131, .27, .14, cm(0x3d4a3c), 0, .27);
+  // 1) la testa est (0-29 m) è il Cantiere Biasin: lo disegna biaModel
   // 2) capannone lungo e basso (29-80 m): muro di mattoni, tetto di coppi verso l'acqua, porta grigia, porta scura del rimessaggio con la gru
   box(29, 80, 14, 4.7, M.brick); roofLong(29, 80, 14, 4.7, 1.9);
   flat(45, 0, 1.6, 2.6, 0x9aa1a5); flat(CRM, 0, 4.4, 4.5, 0x141414, .05); flat(CRM, 4.2, 4.8, .35, 0x3a2d22, .08);
@@ -1300,7 +1298,6 @@ function selvaModel(){
   const wood = cm(0x6e5338), pole = cm(0x7d6a55), dk = new THREE.Mesh(new THREE.BoxGeometry(131 - 34, .14, 1.8), wood); dk.position.set((34 + 131) / 2, .03, 1.1); G.add(dk);
   const pg = new THREE.CylinderGeometry(.11, .13, 2.2, 7); for (let x = 34; x <= 131; x += 2.2) [.3, 1.9].forEach(z => { const p = new THREE.Mesh(pg, pole); p.position.set(x, -.95, z); G.add(p); });
   const tg = new THREE.CylinderGeometry(.1, .13, 3.6, 7); for (let x = 36; x <= 131; x += 6.6){ const p = new THREE.Mesh(tg, pole); p.position.set(x + (x % 3), .3, 2.15); G.add(p); }
-  [8, 12.5, 22].forEach(x => { const p = new THREE.Mesh(tg, pole); p.position.set(x, .3, 1.2); G.add(p); });
   // la gru del rimessaggio: colonna e braccio azzurri sulla porta, braccio sopra l'acqua, carrucola e gancio gialli
   const blu = cm(0x2a62b8), gr = new THREE.Group(); gr.position.set(CRM - 2.7, 0, .35);
   const col = new THREE.Mesh(new THREE.BoxGeometry(.28, 5.8, .28), blu); col.position.y = 2.9; gr.add(col);
@@ -1320,7 +1317,10 @@ function selvaModel(){
   // tutto lungo quanto la facciata vera (il disegno è fatto su 131 m); dietro, il resto del cantiere con la sua pianta di OSM (way 138804109), più basso
   const OUT = new THREE.Group(); G.scale.x = SELVA.K; OUT.add(G);
   const k = gmM(SELVA.A.lat), ro = SELVA.out * Math.PI / 180, rw = SELVA.water * Math.PI / 180, sh = new THREE.Shape();
-  SELVA_FP.forEach(([la, lo], i) => { const e = (lo - SELVA.A.lng) * k.x, n = (la - SELVA.A.lat) * k.y, x = e * Math.sin(ro) + n * Math.cos(ro), z = e * Math.sin(rw) + n * Math.cos(rw); i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
+  // la testa est (34 m dalla punta A, 57 m verso terra) è il Cantiere Biasin: la pianta qui si ferma al suo muro destro e al suo fondo
+  const fpP = SELVA_FP.map(([la, lo]) => { const e = (lo - SELVA.A.lng) * k.x, n = (la - SELVA.A.lat) * k.y; return [e * Math.sin(ro) + n * Math.cos(ro), e * Math.sin(rw) + n * Math.cos(rw)]; });
+  const iA = SELVA_FP.findIndex(([la, lo]) => la === 45.446748 && lo === 12.334731); if (iA > 0) fpP.splice(iA - 1, 3, [34.2, .1], [34.2, -57.4]);
+  fpP.forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z));
   const fg = new THREE.ExtrudeGeometry(sh, { depth: 4.2, bevelEnabled: false }); fg.rotateX(Math.PI / 2); fg.translate(0, 4.2, 0);
   const p = fg.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++){ uv[i * 2] = (p.getX(i) + p.getZ(i)) / 2.5; uv[i * 2 + 1] = (p.getY(i) + p.getZ(i) * .3) / 2.5; } fg.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   OUT.add(new THREE.Mesh(fg, [new THREE.MeshLambertMaterial({ map: TX.coppi }), M.brick]));
@@ -1362,6 +1362,275 @@ function selvaCowl(m){ m.traverse(o => { if (!o.userData || !o.userData.ob) retu
   o.traverse(x => { if (!x.isMesh || !x.material) return; const mt = Array.isArray(x.material) ? x.material[0] : x.material;
     if (mt.map){ kill.push(x); return; } if (x.geometry && x.geometry.type === "ExtrudeGeometry" && n < 2){ x.material = mt.clone(); x.material.color = new THREE.Color(n ? "#2f6b5a" : "#f1f1f1"); n++; } });
   kill.forEach(x => x.parent && x.parent.remove(x)); }); }
+
+/* ---------- Cantieri Biasin (Fondamenta Gasparo Contarini 3535, sulla laguna nord, dalle foto di Pietro): è la testa est del blocco del Cantiere Selva
+   (dall'angolo A della facciata, 34 m verso 298°, 58 m verso terra a 208°, il muro sinistro lungo il lato OSM della way 138804109).
+   Fuori: facciata d'intonaco ocra con lo zoccolo di mattoni, scritta CANTIERI BIASIN a sinistra, tetto a padiglione di coppi, tre campate:
+   la bocca scura della darsena interna con le rotaie del paranco, due grandi vetrate coi telai grigi; pali in acqua, pontiletto di legno, barchetta bianca.
+   Dentro (si entra dalle vetrate a piedi o ormeggiandosi davanti alla darsena): darsena interna con banchina e bordo d'acciaio, paranco rosso con le fasce,
+   parete di tavole con lo striscione YAMAHA, la bandiera di San Marco, porta, finestra, estintore, tavolo e sedia; porta verde con l'USCITA e panca;
+   salone del rimessaggio con capriate d'acciaio, lamiera coi lucernari, colonne, carroponte rosso coi comandi gialli, barche coperte coi teloni blu e bianchi,
+   fuoribordi Yamaha e Mercury; capannone lungo con capriate di legno, pilastri di mattoni, finestroni a destra, barche sui carrelli (la rossa col Selva,
+   la bianca con la riga rossa). Coordinate locali: x lungo la facciata da A (rotta 298), d verso terra (rotta 208); nel modello X = x, Z = −d. ---------- */
+const BIA = { in: false, g: null, roof: null, A: { lat: 45.446748, lng: 12.334730 }, out: 298, inl: 208, water: 28, W: 34, D: 58, walls: [], solid: [], v0: null };
+const biaXl = d => 5.5 * d / 58;   // il muro sinistro segue il lato della pianta OSM
+function biaLocal(p){ const k = gmM(BIA.A.lat), e = (p.lng - BIA.A.lng) * k.x, n = (p.lat - BIA.A.lat) * k.y, ro = BIA.out * Math.PI / 180, ri = BIA.inl * Math.PI / 180;
+  return { x: e * Math.sin(ro) + n * Math.cos(ro), d: e * Math.sin(ri) + n * Math.cos(ri) }; }
+const biaWorld = (x, d) => gmOff(gmOff(BIA.A, BIA.out, x), BIA.inl, d);
+BIA.walls = [[0, 0, 34, 0], [0, 0, 5.5, 58], [34, 0, 34, 58], [5.5, 58, 34, 58], [13, 0, 13, 11.4], [13, 12.6, 13, 24],
+  [biaXl(24), 24, 6, 24], [7.2, 24, 13, 24], [13, 24, 18, 24], [29, 24, 34, 24]];
+function biaBlocked(p){ const { x, d } = biaLocal(p), r = .26;
+  if (d < r || d > BIA.D - r || x < biaXl(d) + r || x > BIA.W - r) return true;
+  for (const [x0, z0, x1, z1] of BIA.walls){ const dx = x1 - x0, dz = z1 - z0, L = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - x0) * dx + (d - z0) * dz) / L));
+    if (Math.hypot(x - (x0 + t * dx), d - (z0 + t * dz)) < r + .12) return true; }
+  for (const [a, b, c, e] of BIA.solid) if (x > a - .2 && x < c + .2 && d > b - .2 && d < e + .2) return true;
+  return false; }
+function biaTex(kind){
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); let s = kind.length * 4241 + 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "ocra"){ x.fillStyle = "#d3a25a"; x.fillRect(0, 0, 256, 256);   // intonaco ocra un po' scrostato e dilavato
+    for (let i = 0; i < 1400; i++){ const v = r(); x.fillStyle = v < .5 ? `rgba(236,190,118,${.15 + r() * .2})` : `rgba(160,110,50,${.08 + r() * .14})`; x.fillRect(r() * 256, r() * 256, 2 + r() * 14, 2 + r() * 10); }
+    for (let i = 0; i < 10; i++){ x.fillStyle = `rgba(120,85,45,${.06 + r() * .08})`; x.fillRect(r() * 256, 0, 4 + r() * 10, 256); } }
+  else if (kind === "cemento"){ x.fillStyle = "#a9a7a1"; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++){ const v = 140 + r() * 60; x.fillStyle = `rgba(${v},${v},${v - 6},.35)`; x.fillRect(r() * 256, r() * 256, 2 + r() * 6, 2 + r() * 6); }
+    for (let i = 0; i < 6; i++){ x.fillStyle = `rgba(70,66,58,${.08 + r() * .1})`; x.beginPath(); x.ellipse(r() * 256, r() * 256, 10 + r() * 40, 6 + r() * 26, r() * 3, 0, 7); x.fill(); }
+    x.strokeStyle = "rgba(60,60,60,.45)"; x.lineWidth = 2; x.strokeRect(0, 0, 256, 256); }
+  else if (kind === "assi"){ for (let i = 0; i < 8; i++){ x.fillStyle = `hsl(${24 + r() * 8} ${32 + r() * 14}% ${30 + r() * 12}%)`; x.fillRect(i * 32, 0, 32, 256);
+      x.fillStyle = "rgba(25,14,6,.55)"; x.fillRect(i * 32 + 30, 0, 2, 256); x.strokeStyle = "rgba(30,18,8,.25)"; for (let j = 0; j < 4; j++){ x.beginPath(); x.moveTo(i * 32 + 5 + j * 6 + r() * 3, 0); x.lineTo(i * 32 + 5 + j * 6 + r() * 3, 256); x.stroke(); } } }
+  else if (kind === "lamiera"){ x.fillStyle = "#b8bcbf"; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 16; i++){ const g = x.createLinearGradient(i * 16, 0, i * 16 + 16, 0); g.addColorStop(0, "#8f9599"); g.addColorStop(.5, "#d2d6d8"); g.addColorStop(1, "#8f9599"); x.fillStyle = g; x.fillRect(i * 16, 0, 16, 256); } }
+  else if (kind === "pietra"){ x.fillStyle = "#c9c2b2"; x.fillRect(0, 0, 256, 256); for (let y = 0; y < 256; y += 64) for (let i = -1; i < 3; i++){ x.strokeStyle = "rgba(90,85,75,.5)"; x.lineWidth = 2; x.strokeRect(i * 128 + (y / 64 % 2) * 64, y, 128, 64); }
+    for (let i = 0; i < 500; i++){ x.fillStyle = `rgba(120,115,100,${r() * .2})`; x.fillRect(r() * 256, r() * 256, 3, 3); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
+const biaLabelCache = {};
+function biaLabel(txt, bg, fg, w = 256, h = 64, font = "900 40px system-ui"){ const key = [txt, bg, fg, w, h, font].join("|"); if (biaLabelCache[key]) return biaLabelCache[key];
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); if (bg){ x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+  x.fillStyle = fg; x.font = font; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(txt, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (biaLabelCache[key] = t); }
+// barca semplice: pianta a punta estrusa (opera viva più stretta), riga, telone, fuoribordo con la scritta; poppa in x = 0, prua verso +x, chiglia a y = 0
+function biaBoat(o){
+  const G = new THREE.Group(), L = o.L, B = o.B, H = o.H || .95, cm = c => new THREE.MeshLambertMaterial({ color: c });
+  const plan = (l, b) => { const s = new THREE.Shape(); s.moveTo(0, -b / 2); s.lineTo(l * .55, -b / 2); s.quadraticCurveTo(l * .92, -b * .42, l, 0); s.quadraticCurveTo(l * .92, b * .42, l * .55, b / 2); s.lineTo(0, b / 2); s.lineTo(0, -b / 2); return s; };
+  const ext = (l, b, h, y, col, sx = 0) => { const g = new THREE.ExtrudeGeometry(plan(l, b), { depth: h, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 2 }); g.rotateX(-Math.PI / 2); g.translate(sx, y, 0);
+    const m = new THREE.Mesh(g, typeof col === "number" ? cm(col) : col); G.add(m); return m; };
+  ext(L * .9, B * .72, H * .42, 0, o.bottom || o.col, L * .03); ext(L, B, H * .58, H * .4, o.col);
+  if (o.stripe) ext(L * 1.002, B * 1.02, .12, H * .72, o.stripe, -.001);
+  if (o.cover){ const g = new THREE.ExtrudeGeometry(plan(L * .97, B * .98), { depth: .34, bevelEnabled: true, bevelSize: .12, bevelThickness: .16, bevelSegments: 3 }); g.rotateX(-Math.PI / 2); g.translate(L * .015, H + .04, 0); G.add(new THREE.Mesh(g, cm(o.cover)));
+    for (let i = 1; i < 4; i++){ const t = new THREE.Mesh(new THREE.BoxGeometry(.03, .05, B * 1.08), cm(0xe8e2d2)); t.position.set(L * i / 4.2, H + .42, 0); G.add(t); } }
+  else { const dk = new THREE.Mesh(new THREE.BoxGeometry(L * .55, .06, B * .82), cm(o.deck || 0xe9e6dc)); dk.position.set(L * .38, H + .03, 0); G.add(dk);
+    const cs = new THREE.Mesh(new THREE.BoxGeometry(.5, .7, B * .5), cm(o.col)); cs.position.set(L * .55, H + .35, 0); G.add(cs);
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(.06, .35, B * .52), new THREE.MeshLambertMaterial({ color: 0x5d7480, transparent: true, opacity: .55 })); ws.position.set(L * .61, H + .85, 0); ws.rotation.z = -.5; G.add(ws); }
+  if (o.eng) biaOutboard(G, o.eng, H, o.engScale || 1);
+  return G; }
+function biaOutboard(G, e, H, k = 1, standing){
+  const cm = c => new THREE.MeshLambertMaterial({ color: c }), E = new THREE.Group(), col = e === "mercury" ? 0x16181a : e === "selva" ? 0xf1f1f1 : 0x3f4448;
+  const cowl = new THREE.Mesh(new THREE.BoxGeometry(.5, .55, .42), cm(col)); cowl.position.set(0, .28, 0); E.add(cowl);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(.46, .1, .38), cm(col)); cap.position.set(-.02, .6, 0); E.add(cap);
+  const txt = e === "mercury" ? "MERCURY" : e === "selva" ? "SELVA" : "YAMAHA", tex = biaLabel(txt, null, e === "selva" ? "#2f6b5a" : "#ffffff", 256, 64, "900 46px system-ui");
+  [1, -1].forEach(sd => { const p = new THREE.Mesh(new THREE.PlaneGeometry(.44, .11), new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: .98 })); p.position.set(0, .34, sd * .215); if (sd < 0) p.rotation.y = Math.PI; E.add(p); });
+  if (e === "yamaha"){ const b = new THREE.Mesh(new THREE.BoxGeometry(.5, .05, .425), cm(0x1d3f8f)); b.position.set(0, .14, 0); E.add(b); }
+  const sh = new THREE.Mesh(new THREE.BoxGeometry(.14, .75 * k, .12), cm(e === "mercury" ? 0x22252a : 0x6c7378)); sh.position.set(.05, -.38 * k, 0); E.add(sh);
+  const lo = new THREE.Mesh(new THREE.BoxGeometry(.34, .14, .1), cm(e === "mercury" ? 0x22252a : 0x6c7378)); lo.position.set(.08, -.78 * k, 0); E.add(lo);
+  const pr = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, .03, 3), cm(0x9aa0a4)); pr.rotation.z = Math.PI / 2; pr.position.set(-.12, -.8 * k, 0); E.add(pr);
+  E.scale.setScalar(k); E.position.set(standing ? 0 : -.28, standing ? .8 * k + .1 : H + .02, 0); G.add(E); return E; }
+function biaModel(){
+  const G = new THREE.Group(), R = new THREE.Group(), cm = c => new THREE.MeshLambertMaterial({ color: c }), solid = BIA.solid; solid.length = 0;
+  const T = { ocra: biaTex("ocra"), cem: biaTex("cemento"), assi: biaTex("assi"), lam: biaTex("lamiera"), pietra: biaTex("pietra"), brick: selvaTex("brick"), coppi: selvaTex("coppi") };
+  const M = {}; Object.keys(T).forEach(k => M[k] = new THREE.MeshLambertMaterial({ map: T[k] }));
+  const U = 2.5;
+  // scatola da x0..x1, d0..d1 (d verso terra), y0..y0+h, UV in metri
+  const box = (x0, x1, d0, d1, y0, h, mat, par = G, tile = U) => { const w = x1 - x0, dd = d1 - d0, g = new THREE.BoxGeometry(w, h, dd), uv = g.attributes.uv;
+    const f = [[dd, h], [dd, h], [w, dd], [w, dd], [w, h], [w, h]]; for (let i = 0; i < 24; i++){ const [a, b] = f[i >> 2]; uv.setXY(i, uv.getX(i) * a / tile, uv.getY(i) * b / tile); }
+    const m = new THREE.Mesh(g, typeof mat === "number" ? cm(mat) : mat); m.position.set((x0 + x1) / 2, y0 + h / 2, -(d0 + d1) / 2); par.add(m); return m; };
+  // muro lungo un segmento (x0,d0)-(x1,d1)
+  const seg = (x0, d0, x1, d1, y0, h, th, mat, par = G, tile = U) => { const L = Math.hypot(x1 - x0, d1 - d0), g = new THREE.BoxGeometry(L, h, th), uv = g.attributes.uv;
+    const f = [[th, h], [th, h], [L, th], [L, th], [L, h], [L, h]]; for (let i = 0; i < 24; i++){ const [a, b] = f[i >> 2]; uv.setXY(i, uv.getX(i) * a / tile, uv.getY(i) * b / tile); }
+    const m = new THREE.Mesh(g, typeof mat === "number" ? cm(mat) : mat); m.position.set((x0 + x1) / 2, y0 + h / 2, -(d0 + d1) / 2); m.rotation.y = Math.atan2(d1 - d0, x1 - x0); par.add(m); return m; };
+  const plane = (x0, x1, d0, d1, y, mat, down, par = G, tile = U) => { const g = new THREE.PlaneGeometry(x1 - x0, d1 - d0); g.rotateX(down ? Math.PI / 2 : -Math.PI / 2); const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / tile, uv.getY(i) * (d1 - d0) / tile); const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2, y, -(d0 + d1) / 2); par.add(m); return m; };
+  // cartello verticale su un muro: piano rivolto verso −d (verso la laguna) o verso ±x
+  const sign = (x, d, y, w, h, tex, face, par = G) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: .98 }));
+    m.position.set(x, y, -d); m.rotation.y = face === "-d" ? 0 : face === "+d" ? Math.PI : face === "+x" ? Math.PI / 2 : -Math.PI / 2; par.add(m); return m; };
+  const EH = 7.6, SH = 6.2, red = 0xc8201e, steel = 0x8d969c, grey = 0x8d949a, glass = new THREE.MeshLambertMaterial({ color: 0x3e525c, transparent: true, opacity: .55 }), wood = cm(0x6e5338), yel = 0xf2c230;
+
+  /* ===== pavimenti, acqua della darsena interna ===== */
+  { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(34, 0); sh.lineTo(34, -58); sh.lineTo(5.5, -58); sh.lineTo(0, 0);
+    const hole = new THREE.Path(); hole.moveTo(3.5, 0); hole.lineTo(3.5, -19); hole.lineTo(9.5, -19); hole.lineTo(9.5, 0); hole.lineTo(3.5, 0);
+    // il pavimento lascia il buco della darsena: la forma dalla bocca va dentro, quindi si fa il contorno esterno passando dalla darsena
+    const fl = new THREE.Shape(); fl.moveTo(0, 0); fl.lineTo(3.5, 0); fl.lineTo(3.5, -19); fl.lineTo(9.5, -19); fl.lineTo(9.5, 0); fl.lineTo(34, 0); fl.lineTo(34, -58); fl.lineTo(5.5, -58); fl.lineTo(0, 0);
+    const g = new THREE.ShapeGeometry(fl); g.rotateX(Math.PI / 2); const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++){ uv[i * 2] = p.getX(i) / 3; uv[i * 2 + 1] = p.getZ(i) / 3; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, M.cem); m.position.y = .03; G.add(m); }
+  plane(3.5, 9.5, -1.5, 19, -.4, new THREE.MeshLambertMaterial({ color: 0x2f7177 }));   // acqua (anche appena fuori dalla bocca)
+  // muri della darsena (pietra) giù fino all'acqua e bordo d'acciaio della banchina
+  [[3.5, 0, 3.5, 19], [9.5, 0, 9.5, 19], [3.5, 19, 9.5, 19]].forEach(([a, b, c, d]) => { seg(a, b, c, d, -1.1, 1.13, .12, M.pietra); seg(a, b, c, d, -.02, .07, .2, 0x3c4146); });
+  for (let d = 2; d < 19; d += 4){ [3.62, 9.38].forEach(x => { const f = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .5, 10), cm(0x1b1b1b)); f.rotation.x = Math.PI / 2; f.position.set(x, -.2, -d); G.add(f); }); }   // parabordi
+  [[9.9, 4], [9.9, 12], [3.1, 8]].forEach(([x, d]) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(.09, .12, .35, 8), cm(0x2a2a2a)); b.position.set(x, .2, -d); G.add(b); });   // bitte
+  { const lad = new THREE.Group(); for (let i = 0; i < 6; i++){ const r = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, .5), cm(0xb8b8b8)); r.position.set(0, -.15 - i * .28, 0); lad.add(r); }
+    [-.25, .25].forEach(z => { const s = new THREE.Mesh(new THREE.BoxGeometry(.05, 2, .05), cm(0xb8b8b8)); s.position.set(0, -.4, z); lad.add(s); }); lad.position.set(3.58, 0, -1.4); G.add(lad); }   // scaletta sulla bocca
+  BIA.solid.push([3.5, -2, 9.5, 19]);
+
+  /* ===== facciata sulla laguna (d = 0): intonaco ocra sopra lo zoccolo di mattoni, tre campate ===== */
+  const fa = (x0, x1, y0, y1) => { if (y0 < 1.2){ seg(x0, .17, x1, .17, y0, Math.min(1.2, y1) - y0, .35, M.brick); } if (y1 > 1.2) seg(x0, .17, x1, .17, Math.max(1.2, y0), y1 - Math.max(1.2, y0), .35, M.ocra); };
+  fa(0, 3.5, 0, EH); fa(9.5, 15, 0, EH); fa(21, 25, 0, EH); fa(31, 34, 0, EH); fa(3.5, 9.5, 6.0, EH); fa(15, 21, 5.0, EH); fa(25, 31, 5.0, EH);
+  seg(-.15, -.05, 34.15, -.05, EH - .25, .3, .25, 0xe6dfcf);   // cornicione di pietra
+  seg(3.3, -.03, 9.7, -.03, 4.25, .18, .2, 0x6a6e72);   // trave sopra la bocca della darsena
+  // vetrata sopra la bocca: telai grigi
+  { const gg = new THREE.Mesh(new THREE.BoxGeometry(6, 1.6, .04), glass); gg.position.set(6.5, 5.15, -.12); G.add(gg); for (let x = 3.5; x <= 9.51; x += 1.5) seg(x - .04, .1, x + .04, .1, 4.35, 1.65, .08, grey); seg(3.5, .1, 9.5, .1, 5.1, .07, .08, grey); }
+  // due vetrate grandi coi telai grigi (porte scorrevoli)
+  [15, 25].forEach(x0 => { const gg = new THREE.Mesh(new THREE.BoxGeometry(6, 5, .04), glass); gg.position.set(x0 + 3, 2.5, -.12); G.add(gg);
+    for (let x = x0; x <= x0 + 6.01; x += 1.5) seg(x - .05, .1, x + .05, .1, 0, 5, .1, grey);
+    [0, 2.3, 4.0, 4.95].forEach(y => seg(x0, .1, x0 + 6, .1, y, .07, .1, grey)); seg(x0 - .1, .05, x0 + 6.1, .05, 4.95, .12, .2, 0x6a6e72);
+    [x0 + 2.9, x0 + 3.1].forEach(x => seg(x, -.02, x + .04, -.02, 1.0, .6, .04, 0xd8d8d8)); });   // maniglioni
+  // scritta CANTIERI BIASIN a sinistra, dipinta sull'intonaco
+  sign(6.7, -.02, 6.75, 12.4, 1.15, biaLabel("CANTIERI BIASIN", null, "#3b2a1c", 1024, 96, "700 78px Georgia, serif"), "-d");
+  // lati e fondo: intonaco sul corpo davanti, mattoni sul capannone lungo
+  seg(0, 0, biaXl(24), 24, 0, EH, .3, M.ocra); seg(34, 0, 34, 24, 0, EH, .3, M.ocra);
+  seg(biaXl(24), 24, 5.5, 58, 0, SH, .3, M.brick); seg(34, 24, 34, 58, 0, SH, .3, M.brick); seg(5.5, 58, 34, 58, 0, SH, .3, M.brick);
+  // finestroni del capannone lungo, sul lato destro (anche da fuori si vedono i telai)
+  for (let d = 29.5; d < 56; d += 5){ const gg = new THREE.Mesh(new THREE.BoxGeometry(.06, 3.1, 3.4), new THREE.MeshLambertMaterial({ color: 0xcfe3ea, transparent: true, opacity: .6 })); gg.position.set(34, 3.0, -(d + 2.5)); G.add(gg);
+    [d + .8, d + 2.5, d + 4.2].forEach(dd => seg(34, dd - .04, 34, dd + .04, 1.45, 3.1, .14, 0x55606a)); [1.45, 3.0, 4.55].forEach(y => seg(34, d + .8, 34, d + 4.2, y, .07, .14, 0x55606a)); }
+
+  /* ===== tramezzi interni ===== */
+  seg(13, 0, 13, 11.4, 0, EH - .2, .22, M.ocra); seg(13, 12.6, 13, 24, 0, EH - .2, .22, M.ocra); seg(13, 11.4, 13, 12.6, 2.3, EH - 2.5, .22, M.ocra);
+  // parete di tavole in fondo alla darsena (con la porta verso il capannone lungo)
+  seg(biaXl(24), 24, 6, 24, 0, EH - .2, .14, M.assi, G, 1.6); seg(7.2, 24, 13, 24, 0, EH - .2, .14, M.assi, G, 1.6); seg(6, 24, 7.2, 24, 2.2, EH - 2.4, .14, M.assi, G, 1.6);
+  seg(13, 24, 18, 24, 0, EH - .2, .22, M.ocra); seg(29, 24, 34, 24, 0, EH - .2, .22, M.ocra); seg(18, 24, 29, 24, 4.6, EH - 4.8, .22, M.ocra);
+  seg(17.8, 24, 18.2, 24, 0, 4.6, .3, 0x6a6e72); seg(28.8, 24, 29.2, 24, 0, 4.6, .3, 0x6a6e72); seg(17.8, 24, 29.2, 24, 4.45, .25, .3, 0x6a6e72);
+
+  /* ===== darsena interna (foto 3 e 5) ===== */
+  // porta verde nel tramezzo, con l'USCITA verde sopra, e panca di legno
+  seg(12.86, 11.4, 12.86, 12.6, 0, 2.25, .06, 0x2f6a3e); seg(13.14, 11.4, 13.14, 12.6, 0, 2.25, .06, 0x2f6a3e);
+  sign(12.85, 12, 2.6, .6, .22, biaLabel("USCITA ⇨", "#17914a", "#ffffff", 256, 96, "900 52px system-ui"), "-x");
+  box(12.35, 12.85, 2.5, 6.5, .42, .06, 0x8a6236); [[2.7], [6.3]].forEach(([d]) => box(12.4, 12.8, d - .06, d + .06, 0, .42, 0x5a3e22)); box(12.78, 12.86, 2.5, 6.5, .5, .4, 0x8a6236); BIA.solid.push([12.35, 2.5, 12.9, 6.5]);
+  // parete di tavole: striscione YAMAHA blu, bandiera di San Marco, porta, finestra, estintore
+  { const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#1d3f8f"; x.fillRect(0, 0, 512, 160);
+    x.strokeStyle = "#fff"; x.lineWidth = 7; x.beginPath(); x.arc(84, 80, 46, 0, 7); x.stroke(); for (let i = 0; i < 3; i++){ const a = -Math.PI / 2 + i * 2.094; x.beginPath(); x.moveTo(84 + Math.cos(a) * 12, 80 + Math.sin(a) * 12); x.lineTo(84 + Math.cos(a) * 40, 80 + Math.sin(a) * 40); x.stroke(); }
+    x.fillStyle = "#fff"; x.font = "italic 900 78px system-ui"; x.textBaseline = "middle"; x.fillText("YAMAHA", 150, 84);
+    sign(9.6, 23.9, 3.4, 4.2, 1.3, new THREE.CanvasTexture(c), "-d"); }
+  { const c = document.createElement("canvas"); c.width = 256; c.height = 192; const x = c.getContext("2d"); x.fillStyle = "#a3161a"; x.fillRect(0, 0, 256, 192); x.fillStyle = "#e2b23a"; x.beginPath(); x.arc(110, 84, 50, 0, 7); x.fill();
+    x.fillStyle = "#a3161a"; x.font = "900 50px serif"; x.textAlign = "center"; x.fillText("S M", 110, 100); x.fillStyle = "#e2b23a"; for (let i = 0; i < 6; i++) x.fillRect(12 + i * 40, 158, 22, 34);
+    sign(3.9, 23.9, 3.3, 1.6, 1.2, new THREE.CanvasTexture(c), "-d"); }
+  seg(6, 23.86, 7.2, 23.86, 2.15, .1, .1, 0x4a321d); { const lf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.1, .05), cm(0x5b3d22)); lf.position.set(6.05, 1.05, -23.4); lf.rotation.y = -1.25; G.add(lf); }   // porta aperta
+  { const gg = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, .03), new THREE.MeshLambertMaterial({ color: 0xbfd8e2, transparent: true, opacity: .6 })); gg.position.set(10, 1.75, -23.88); G.add(gg); seg(9.1, 23.86, 10.9, 23.86, 1.22, .07, .08, 0xe8e8e8); seg(9.1, 23.86, 10.9, 23.86, 2.25, .07, .08, 0xe8e8e8); seg(9.96, 23.86, 10.04, 23.86, 1.22, 1.08, .08, 0xe8e8e8); }
+  { const e = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .5, 10), cm(0xd01c1c)); e.position.set(12.4, 1.15, -23.8); G.add(e); const h = new THREE.Mesh(new THREE.BoxGeometry(.1, .08, .1), cm(0x222222)); h.position.set(12.4, 1.44, -23.8); G.add(h);
+    sign(12.4, 23.85, 1.85, .3, .3, biaLabel("🧯", "#d01c1c", "#ffffff", 64, 64, "40px system-ui"), "-d"); }
+  // tavolo e sedia sulla banchina in fondo
+  box(10.4, 11.8, 21.3, 22.3, .74, .05, 0xd9d2c3); [[10.48, 21.38], [11.72, 21.38], [10.48, 22.22], [11.72, 22.22]].forEach(([x, d]) => box(x - .03, x + .03, d - .03, d + .03, 0, .74, 0x6e6e6e)); BIA.solid.push([10.4, 21.3, 11.8, 22.3]);
+  box(10.9, 11.35, 20.5, 20.95, .45, .05, 0x2a62b8); box(10.9, 11.35, 20.45, 20.52, .45, .5, 0x2a62b8); [[10.93, 20.53], [11.32, 20.53], [10.93, 20.92], [11.32, 20.92]].forEach(([x, d]) => box(x - .02, x + .02, d - .02, d + .02, 0, .45, 0x777777));
+  box(10.6, 11.0, 21.6, 22.0, .79, .02, 0xfafafa);   // fogli sul tavolo
+  // paranco rosso sopra la darsena: due vie di corsa lungo l'acqua (escono anche dalla bocca), trave rossa, carrello e fasce rosse
+  [3.2, 9.8].forEach(x => { box(x - .12, x + .12, -1.8, 18.5, 5.2, .32, 0x4f565c); for (let d = 0; d < 19; d += 6) box(x - .1, x + .1, d - .1, d + .1, 0, 5.2, x < 5 ? 0x4f565c : 0x4f565c); });
+  BIA.solid.push([3.0, 5.9, 3.4, 6.1], [9.6, 5.9, 10.0, 6.1], [9.6, 11.9, 10.0, 12.1], [9.6, 17.9, 10.0, 18.1], [3.0, 11.9, 3.4, 12.1], [3.0, 17.9, 3.4, 18.1]);
+  box(2.95, 10.05, 6.75, 7.25, 5.52, .45, red); [2.95, 9.6].forEach(x => box(x, x + .45, 6.55, 7.45, 5.45, .35, yel));
+  [5.4, 7.6].forEach(x => { box(x - .25, x + .25, 6.7, 7.3, 5.05, .45, red); box(x - .03, x + .03, 6.97, 7.03, 2.6, 2.45, 0x2b2b2b); box(x - .12, x + .12, 6.9, 7.1, 2.4, .25, yel);
+    box(x - .05, x + .05, 6.4, 6.5, .55, 1.9, red); box(x - .05, x + .05, 7.5, 7.6, .55, 1.9, red); box(x - .05, x + .05, 6.4, 7.6, .5, .08, red); });   // fasce che pendono sull'acqua
+  box(6.4, 6.55, 7.6, 7.72, 1.1, .32, yel); box(6.46, 6.49, 7.63, 7.69, 1.42, 3.6, 0x222222);   // pulsantiera gialla
+
+  /* ===== salone del rimessaggio (foto 2) ===== */
+  const cols = []; for (const d of [6, 12, 18]) for (const x of [13.45, 33.55]) cols.push([x, d]);
+  cols.forEach(([x, d]) => { box(x - .15, x + .15, d - .15, d + .15, 0, 6.3, steel); BIA.solid.push([x - .15, d - .15, x + .15, d + .15]); box(x - .3, x + .3, d - .3, d + .3, 5.25, .12, steel); });
+  // vie di corsa e carroponte rosso coi comandi gialli
+  [13.9, 33.1].forEach(x => box(x - .16, x + .16, .4, 23.6, 5.4, .38, 0x5b6268));
+  box(13.8, 33.2, 8.7, 9.3, 5.82, .55, red); [13.8, 32.6].forEach(x => box(x, x + .6, 8.4, 9.6, 5.7, .4, yel));
+  box(20.2, 33.1, 8.82, 8.9, 6.4, .03, 0xffd400);
+  [23.3, 27.3].forEach(x => { box(x - .3, x + .3, 8.65, 9.35, 5.3, .5, red); box(x - .03, x + .03, 8.97, 9.03, 2.75, 2.6, 0x2b2b2b); box(x - .15, x + .15, 8.85, 9.15, 2.55, .25, yel); });
+  box(23.0, 27.6, 8.95, 9.05, 2.45, .1, yel);   // bilancino
+  // barca bianca sollevata dalle fasce rosse
+  { const b = biaBoat({ L: 6.4, B: 2.25, H: 1, col: 0xf4f4f0, bottom: 0xe9e9e3, stripe: 0x1d3f8f, eng: "yamaha" }); b.position.set(22.0, 1.15, -9); G.add(b);
+    [23.3, 27.3].forEach(x => { box(x - .07, x + .07, 7.8, 7.9, 1.05, 1.45, red); box(x - .07, x + .07, 10.1, 10.2, 1.05, 1.45, red); box(x - .07, x + .07, 7.8, 10.2, 1.0, .06, red); }); }
+  box(21.4, 21.62, 7.6, 7.8, 1.2, .3, yel); box(21.48, 21.54, 7.67, 7.73, 1.5, 4.3, 0x222222);   // pulsantiera
+  BIA.solid.push([21.6, 7.8, 28.6, 10.2]);
+  // barche coperte coi teloni, sui cavalletti
+  const stand = (x, d0, d1) => { [d0 + .8, d1 - .8].forEach(d => { box(x - .9, x + .9, d - .12, d + .12, 0, .35, 0x7a5a3a); }); };
+  const parked = (x, d0, L, B, o) => { const b = biaBoat(Object.assign({ L, B }, o)); b.rotation.y = Math.PI / 2; b.position.set(x, .38, -d0); G.add(b); stand(x, d0, d0 + L); BIA.solid.push([x - B / 2 - .1, d0 - .5, x + B / 2 + .1, d0 + L + .1]); };
+  parked(31.2, 2.2, 6.4, 2.2, { col: 0xf1f1ee, cover: 0x1f4f9c, eng: "yamaha" });
+  parked(31.2, 13.0, 6.2, 2.2, { col: 0xf1f1ee, cover: 0xeeeeea, eng: "mercury" });
+  parked(16.4, 12.6, 6.0, 2.1, { col: 0xe9e9e4, cover: 0x2a5aa8, eng: "yamaha" });
+  parked(19.4, 15.2, 5.4, 2.0, { col: 0xf4f4f0, cover: 0xf2f2ef, eng: "mercury" });
+  // fuoribordi sui cavalletti lungo il muro destro e il tramezzo
+  const rack = (x, d, e, k = 1.1) => { box(x - .35, x + .35, d - .35, d + .35, 0, .8 * k, 0x6b4a2a); const g = new THREE.Group(); biaOutboard(g, e, 0, k, true); g.position.set(x, .02, -d); g.rotation.y = Math.PI; G.add(g); BIA.solid.push([x - .4, d - .4, x + .4, d + .4]); };
+  rack(33.2, 20.2, "yamaha"); rack(33.2, 21.4, "mercury"); rack(33.2, 22.6, "yamaha", 1.3); rack(13.8, 20.6, "mercury"); rack(13.8, 21.9, "yamaha");
+  // capriate d'acciaio e lampade (col tetto: nella visuale dall'alto dentro il cantiere coprirebbero tutto)
+  for (const d of [3, 6, 9, 12, 15, 18, 21]){ box(13.1, 33.9, d - .06, d + .06, 6.3, .14, 0x9aa3aa, R);
+    const tr = (xa, ya, xb, yb) => { const L = Math.hypot(xb - xa, yb - ya), m = new THREE.Mesh(new THREE.BoxGeometry(L, .1, .1), cm(0x9aa3aa)); m.position.set((xa + xb) / 2, (ya + yb) / 2, -d); m.rotation.z = Math.atan2(yb - ya, xb - xa); R.add(m); };
+    tr(13.1, 6.4, 23.5, 7.5); tr(23.5, 7.5, 33.9, 6.4); for (let i = 1; i < 6; i++){ const xa = 13.1 + i * 10.4 / 6, ya = 6.4 + 1.1 * i / 6; tr(xa, 6.4, xa, ya); tr(xa, 6.4, 13.1 + (i + 1) * 10.4 / 6, 6.4 + 1.1 * (i + 1) / 6); tr(33.9 - (xa - 13.1), 6.4, 33.9 - (xa - 13.1), ya); } }
+  // lampade industriali
+  for (const d of [4.5, 13.5, 19.5]) for (const x of [18, 28]){ const l = new THREE.Mesh(new THREE.ConeGeometry(.3, .25, 12, 1, true), cm(0x3a4046)); l.position.set(x, 6.0, -d); R.add(l); const b = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d8 })); b.position.set(x, 5.86, -d); R.add(b); }
+
+  /* ===== capannone lungo (foto 4) ===== */
+  for (let d = 29; d < 57; d += 5){ const xl = biaXl(d) + .3; [xl, 33.55].forEach(x => { box(x - .3, x + .3, d - .3, d + .3, 0, SH, M.brick); BIA.solid.push([x - .3, d - .3, x + .3, d + .3]); });
+    // capriata di legno: catena, puntoni, monaco e saette
+    const xa = biaXl(d), w = 34 - xa, mx = xa + w / 2, top = SH + 2.6;
+    const tr = (x0, y0, x1, y1, th = .2) => { const L = Math.hypot(x1 - x0, y1 - y0), m = new THREE.Mesh(new THREE.BoxGeometry(L, th, .2), cm(0x7a5634)); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, -d); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); R.add(m); };
+    tr(xa, SH, 34, SH, .26); tr(xa, SH, mx, top); tr(mx, top, 34, SH); tr(mx, SH, mx, top, .18); tr(mx, SH + .3, mx - w / 4, SH + 1.3, .14); tr(mx, SH + .3, mx + w / 4, SH + 1.3, .14); }
+  // barche sui carrelli, in due file con il corridoio in mezzo
+  const trolley = (x, d0, L) => { box(x - .45, x - .35, d0, d0 + L * .9, .28, .1, 0x7d868c); box(x + .35, x + .45, d0, d0 + L * .9, .28, .1, 0x7d868c);
+    [d0 + .4, d0 + L * .5, d0 + L * .85].forEach(d => box(x - .45, x + .45, d - .05, d + .05, .28, .1, 0x7d868c));
+    [[-.5, d0 + .6], [.5, d0 + .6], [-.5, d0 + L * .8], [.5, d0 + L * .8]].forEach(([dx, d]) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .1, 12), cm(0x151515)); w.rotation.z = Math.PI / 2; w.position.set(x + dx, .16, -d); G.add(w); });
+    box(x - .05, x + .05, d0 + L * .9, d0 + L * 1.05, .28, .1, 0x7d868c); };
+  const onTrolley = (x, d0, L, B, o, back) => { const b = biaBoat(Object.assign({ L, B }, o)); b.rotation.y = back ? -Math.PI / 2 : Math.PI / 2; b.position.set(x, .4, back ? -(d0 + L) : -d0); G.add(b); trolley(x, d0, L); BIA.solid.push([x - B / 2 - .1, d0 - .5, x + B / 2 + .1, d0 + L + .4]); };
+  onTrolley(10.2, 26.6, 5.6, 2.05, { col: 0xc0221d, bottom: 0xb51e1a, stripe: 0xf1f1f1, eng: "selva", deck: 0xe6e1d4 });   // la barca rossa col Selva
+  onTrolley(10.6, 35.4, 5.8, 2.1, { col: 0xf6f6f2, stripe: 0xc8201e, eng: "yamaha" });   // bianca con la riga rossa
+  onTrolley(11.2, 44.2, 6.0, 2.15, { col: 0xf2f2ee, cover: 0x1f4f9c, eng: "mercury" });
+  onTrolley(11.6, 52.0, 5.0, 1.95, { col: 0xe6e8ea, stripe: 0x1d3f8f, eng: "yamaha" });
+  onTrolley(27.4, 26.6, 6.2, 2.2, { col: 0xf3f3ef, cover: 0xefefeb, eng: "yamaha" }, true);
+  onTrolley(27.4, 35.4, 5.6, 2.05, { col: 0xdfe4e6, stripe: 0x2a62b8, eng: "mercury" }, true);
+  onTrolley(27.4, 44.2, 6.4, 2.25, { col: 0x24476f, bottom: 0xf0f0ec, stripe: 0xf1f1f1, eng: "yamaha" }, true);
+  onTrolley(27.4, 52.0, 4.8, 1.9, { col: 0xf6f6f2, cover: 0x2a5aa8, eng: "selva" }, true);
+  for (let d = 30; d < 57; d += 8) for (const x of [12, 25]){ const l = new THREE.Mesh(new THREE.BoxGeometry(1.4, .06, .22), new THREE.MeshBasicMaterial({ color: 0xf6f8ff })); l.position.set(x, 5.9, -d); R.add(l); }   // neon
+
+  /* ===== tetti (si vedono da fuori e in prima persona; nella visuale dall'alto dentro il cantiere spariscono) ===== */
+  // padiglione di coppi sul corpo davanti
+  { const x0 = -.6, x1 = 34.6, d0 = -.6, d1 = 24.6, h = EH, rise = 3, dm = (d0 + d1) / 2, half = (d1 - d0) / 2, ra = x0 + half, rb = x1 - half, pos = [], uv = [];
+    const tri = (a, b, c, ax) => [a, b, c].forEach(p => { pos.push(p[0], p[1], -p[2]); uv.push((ax ? p[2] : p[0]) / 2.5, (ax ? p[0] : p[2]) / 2.5); });
+    const F0 = [x0, h, d0], F1 = [x1, h, d0], B0 = [x0, h, d1], B1 = [x1, h, d1], Ra = [ra, h + rise, dm], Rb = [rb, h + rise, dm];
+    tri(F0, F1, Rb); tri(F0, Rb, Ra); tri(B1, B0, Ra); tri(B1, Ra, Rb); tri(B0, F0, Ra, 1); tri(F1, B1, Rb, 1);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); R.add(new THREE.Mesh(g, M.coppi)); }
+  // tetto a capanna del capannone lungo, colmo lungo il capannone
+  { const x0 = 1.8, x1 = 34.5, w = x1 - x0, sh = new THREE.Shape(); sh.moveTo(0, SH); sh.lineTo(w, SH); sh.lineTo(w / 2, SH + 2.8); sh.lineTo(0, SH);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 34.6, bevelEnabled: false }); const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++){ uv[i * 2] = p.getZ(i) / 2.5; uv[i * 2 + 1] = (p.getX(i) + p.getY(i)) / 2.5; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.translate(x0, 0, -58.3); R.add(new THREE.Mesh(g, M.coppi)); const tg = new THREE.ShapeGeometry(sh); tg.translate(x0, 0, -58.02); R.add(new THREE.Mesh(tg, M.brick)); }
+  // soffitti visti da dentro: lamiera coi lucernari nel salone, travetti di legno sulla darsena e nel capannone lungo
+  plane(13.1, 33.9, .2, 23.9, 7.45, M.lam, true, R, 1.2);
+  for (let d = 2; d < 23; d += 4){ const s = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 1.2), new THREE.MeshBasicMaterial({ color: 0xe9f3f6 })); s.rotation.x = Math.PI / 2; s.position.set(23.5, 7.43, -d); R.add(s); }
+  plane(biaXl(12), 12.9, .2, 23.9, 7.2, M.assi, true, R, 1.6); for (let d = 1.5; d < 24; d += 1.4) box(.3, 12.9, d - .07, d + .07, 7.0, .2, 0x5d4128, R);
+  [8, 16].forEach(d => box(.3, 12.9, d - .08, d + .08, 6.5, .16, 0x8d969c, R));
+  plane(5, 33.8, 24.3, 57.7, SH + 2.55, M.assi, true, R, 1.6);
+  return { G: bake(G), R: bake(R) };
+}
+function biaBuild(){
+  const m = biaModel(); BIA.g = m.G; BIA.roof = m.R; [BIA.g, BIA.roof].forEach(o => { o.rotation.y = (90 - BIA.out) * Math.PI / 180; scene.add(o); });
+  // pontiletto di legno davanti alle vetrate, che si attacca al pontile del Selva
+  const c = biaWorld(26, -.95); PIERS.push({ lat: c.lat, lng: c.lng, out: BIA.out, hl: 14.2, hw: .85 });
+  const D = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6e5338 }), pole = new THREE.MeshLambertMaterial({ color: 0x7d6a55 });
+  const dk = new THREE.Mesh(new THREE.BoxGeometry(28.4, .14, 1.7), wood); dk.position.set(26, .03, .95); D.add(dk);
+  const pg = new THREE.CylinderGeometry(.11, .13, 2.2, 7); for (let x = 12; x <= 40; x += 2.4) [.2, 1.7].forEach(z => { const p = new THREE.Mesh(pg, pole); p.position.set(x, -.95, z); D.add(p); });
+  const tg = new THREE.CylinderGeometry(.11, .14, 4.2, 7); [[1.2, 3], [10.8, 3.2], [12.4, 2.6], [19.6, 4.3], [25.8, 4.3], [33, 3]].forEach(([x, z]) => { const p = new THREE.Mesh(tg, pole); p.position.set(x, .4, z); D.add(p); });
+  const bb = biaBoat({ L: 5.2, B: 1.95, H: .9, col: 0xf6f6f2, stripe: 0x1d3f8f, eng: "yamaha" }); bb.position.set(20.1, -.55, 3.3); D.add(bb);   // barchetta bianca ormeggiata davanti
+  BIA.dock = bake(D); BIA.dock.rotation.y = BIA.g.rotation.y; scene.add(BIA.dock);
+}
+function biaTick(){
+  const k = gmM(S.lat), e = (BIA.A.lng - S.lng) * k.x, n = (BIA.A.lat - S.lat) * k.y, dd = Math.hypot(e, n);
+  if (!BIA.g){ if (dd < 500) try{ biaBuild(); }catch(err){ console.warn("biasin", err); BIA.g = BIA.g || new THREE.Group(); } return null; }
+  const vis = dd < 650; [BIA.g, BIA.roof, BIA.dock].forEach(o => { if (!o) return; o.position.set(e, 0, -n); o.visible = vis; });
+  if (BIA.roof) BIA.roof.visible = vis && (!BIA.in || FP.on);
+  const L = biaLocal(S);
+  if (BIA.in) return ((L.x > 14.5 && L.x < 21.5 && L.d < 1.7) || (L.x > 9.6 && L.x < 12.6 && L.d < 1.6)) ? (BIA.outObj = BIA.outObj || { bia: "out" }) : null;
+  if (S.boat){ const mo = biaWorld(6.5, -3.2), bd = Math.hypot((S.boat.lat - mo.lat) * k.y, (S.boat.lng - mo.lng) * k.x); return bd < 5 && Math.abs(S.boat.v) < 1.3 ? (BIA.boatObj = BIA.boatObj || { bia: "boat" }) : null; }
+  if (S.cl || S.swim) return null;
+  return L.d > -2.2 && L.d < .2 && ((L.x > 14.6 && L.x < 21.4) || (L.x > 24.6 && L.x < 31.4)) ? (BIA.inObj = BIA.inObj || { bia: "in" }) : null;
+}
+function biaEnter(mode){
+  if (!BIA.g || !BIA.solid.length) return;
+  let p;
+  if (mode === "boat" && S.boat){ const B = S.boat, mo = biaWorld(6.5, -3.2); B.v = B.thr = 0; B.lat = mo.lat; B.lng = mo.lng; B.h = BIA.inl; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = biaWorld(11, -1);
+    boardToggle(); p = biaWorld(11.2, 2.2); }
+  else p = biaWorld(18, 1.9);
+  BIA.in = true; BIA.v0 = { z: S.zoom, p: S.pitch }; S.zoom = 20.6; S.pitch = 46; S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.cruise = null; S.swim = false; S.cl = null;
+  S.hdg = S.yaw = BIA.inl; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+  hint("Cantieri Biasin: darsena interna e rimessaggio coperto", 2600); }
+function biaExit(){ BIA.in = false; if (BIA.v0){ S.zoom = BIA.v0.z; S.pitch = BIA.v0.p; } const L = biaLocal(S), p = L.x < 13 ? biaWorld(12.2, -1.0) : biaWorld(Math.max(15.5, Math.min(30.5, L.x)), -1.0);
+  S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = BIA.water; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } saveGame(); }
 
 /* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
    sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
@@ -1427,7 +1696,7 @@ function occTick(now){ if (/[?&]noocc=1/.test(location.search)) return;
   if (now - OCC.chk < 180 || !BLD.O || typeof salHideBase !== "function") return; OCC.chk = now;
   let cam = null; try{ cam = map.transform.getCameraPosition(); }catch(e){}
   const hits = new Map();
-  if (cam && cam.lngLat && !HOUSE.in){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
+  if (cam && cam.lngLat && !HOUSE.in && !BIA.in){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
     const Ha = feetZ() + 1.7 * MAN_K, alt = cam.altitude || 60;
     for (let d = .8; d < Lh; d += 1){ const p = { lat: S.lat + cn * d / Lh / k.y, lng: S.lng + ce * d / Lh / k.x }, b = bldFind(p); if (!b || hits.has(b)) continue;
       if (b.h > Ha + (alt - Ha) * d / Lh) hits.set(b, [p.lng, p.lat]); } }
@@ -1846,6 +2115,7 @@ function misStart(){
   $("#misCard").style.display = "none"; if (MIS.done.rimozione || MIS.on) return;
   if (S.boat){ hint("Scendi dalla barca per iniziare la missione", 2400); return; }
   if (HOUSE.in) houseExit();
+  if (BIA.in) biaExit();
   if (typeof taxiCancel === "function") try{ taxiCancel(); }catch(e){}
   MIS.on = true; MIS.st = "load"; MIS.t0 = performance.now(); S.cl = null; S.swim = false; S.fl = 0; S.y = S.vy = 0; S.cruise = null;
   S.lat = MIS_BAR.lat; S.lng = MIS_BAR.lng; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
@@ -1975,7 +2245,7 @@ function misTick(dt, now){
    Durante il tragitto: «Pugno» butta in acqua il barcaiolo e la barca diventa tua da guidare; «Salta il tragitto» ti porta subito a destinazione. */
 const RESC = { st: null, B: null, dest: null, t: 0 };
 function rescStart(){
-  if (RESC.st || !NPC.boats.length || HOUSE.in) return;
+  if (RESC.st || !NPC.boats.length || HOUSE.in || BIA.in) return;
   const k = gmM(S.lat); let best = null, bd = 1e9;
   for (const B of NPC.boats){ if (!B.placed || B.sink || B.gond) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < bd){ bd = d; best = B; } }
   if (!best){ best = NPC.boats.find(B => !B.sink && !B.gond); if (!best) return; npcBoatSpawn(best); if (!best.placed) return; }
@@ -2184,13 +2454,14 @@ function aliTick(dt, now){
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
-function floorAt(p, Z){ if (HOUSE.in) return 0; let f = 0; const b = bits(p);
+function floorAt(p, Z){ if (HOUSE.in || BIA.in) return 0; let f = 0; const b = bits(p);
   if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
   for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
   return f; }
 // qualcosa blocca il corpo a questa altezza?
 function blockedAt(p, Z){
   if (HOUSE.in) return houseBlocked(p);
+  if (BIA.in) return biaBlocked(p);
   if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; if (NPC.boats.some(B => B.placed && boatDistP(B, p) < .15)) return true; }
   for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
   const b = bits(p); if (b === null) return false;
@@ -2222,7 +2493,7 @@ function corniceFor(o, Z){ for (let c = FLOOR * Math.floor((Z + REACH + .4) / FL
 // attaccati al muro: posizione a DW dal muro, girato verso il muro
 function clAttach(o){ const p = gmOff(o.C, o.nb, DW); S.lat = p.lat; S.lng = p.lng; S.hdg = (o.nb + 180) % 360; S.v = 0; S.y = 0; S.vy = 0; }
 function tryGrab(fromWater){
-  if (HOUSE.in) return false;
+  if (HOUSE.in || BIA.in) return false;
   if (S.cl || S.boat) return false; const Z = feetZ(), o = obstacle(Z); if (!o) return false;
   const dh = o.top - Z;
   if (o.climb === "ladder" || o.climb === "pole"){ clStart("ladder", o, { Zb: Math.max(Z, o.slab.bot + .2) }); return true; }
@@ -3367,7 +3638,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "out" ? biaExit() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop") shopClose(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
@@ -3551,7 +3822,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
