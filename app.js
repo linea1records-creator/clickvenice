@@ -16938,12 +16938,131 @@ function stzBuild(T, pieces){
   SAL.dbg_stazione = { found: !!big, Lf: Math.round(Lf), out: Math.round(out) };
   return { group: G, hide: hide.map(p => p) };
 }
+/* ---------- Ca' Vendramin Calergi, Casinò di Venezia, in 3D (dalla foto di Pietro, vista dal Canal Grande) ----------
+   Facciata rinascimentale in pietra d'Istria di 27,6 m sul Canal Grande (way OSM 835241186, lato sud, rotta 107°, fuori = 197°):
+   tre piani divisi da semicolonne (coppie ai lati della campata centrale), al piano nobile e al secondo cinque bifore ad arco con l'oculo,
+   balcone continuo con la balaustra al piano nobile e balconcini al secondo, cornicione pesante col fregio a tondi, portale d'acqua ad arco
+   al centro con le bifore e le finestre quadre ai lati; stendardo rosso «CASINÒ DI VENEZIA», pontile coi tendaggio rosso e i pali a strisce,
+   giardino a destra con la cancellata nera sui pilastri di pietra e gli alberi, muretto di mattoni a sinistra.
+   Coordinate locali: x da sinistra (capo ovest B) a destra (capo est A) guardando dal canale, z verso il canale, y in alto. */
+const CVC = { A: { lat: 45.442400, lng: 12.329856 }, B: { lat: 45.442472, lng: 12.329518 }, H: 24, D: 25.8 };
+const CVC_BOX = [12.32933, 45.44233, 12.33048, 45.44282];
+const CVC_BAYS = [4.0, 9.8, 13.8, 17.8, 22.7];                       // assi delle bifore (m da sinistra)
+const CVC_COLS = [0.35, 7.0, 7.75, 11.8, 15.8, 19.85, 20.6, 27.25];  // semicolonne dei piani alti
+function cvcFacade(T, Lf){
+  const P = 40, Wc = Math.round(Lf * P), Hc = CVC.H * P, c = document.createElement("canvas"); c.width = Wc; c.height = Hc; const x = c.getContext("2d");
+  const X = m => m * P, Y = h => (CVC.H - h) * P, ST = "#ece7dc", ST2 = "#d9d2c3", SH = "rgba(90,80,65,.28)", GL = "#26292c";
+  x.fillStyle = ST; x.fillRect(0, 0, Wc, Hc);
+  for (let i = 0; i < 2200; i++){ x.fillStyle = `rgba(${Math.random() < .5 ? "255,255,250" : "150,140,120"},${Math.random() * .06})`; x.fillRect(Math.random() * Wc, Math.random() * Hc, 4 + Math.random() * 30, 2 + Math.random() * 8); }
+  const band = (h0, h1, col) => { x.fillStyle = col; x.fillRect(0, Y(h1), Wc, Y(h0) - Y(h1)); x.fillStyle = SH; x.fillRect(0, Y(h0) - 3, Wc, 3); };
+  const col = (cx, h0, h1, w = .62) => { const g = x.createLinearGradient(X(cx - w / 2), 0, X(cx + w / 2), 0); g.addColorStop(0, "#cfc7b6"); g.addColorStop(.45, "#f6f2ea"); g.addColorStop(1, "#bdb4a2");
+    x.fillStyle = g; x.fillRect(X(cx - w / 2), Y(h1 - .45), X(w), Y(h0 + .3) - Y(h1 - .45));
+    x.fillStyle = "#e2dbcc"; x.fillRect(X(cx - w * .8), Y(h1), X(w * 1.6), X(.45)); x.fillStyle = "#cfc6b4"; for (let k = 0; k < 4; k++) x.fillRect(X(cx - w * .7 + k * w * .45), Y(h1 - .05), 3, X(.35));   // capitello
+    x.fillStyle = "#ddd5c5"; x.fillRect(X(cx - w * .75), Y(h0 + .3), X(w * 1.5), X(.3)); };
+  const archPath = (cx, base, w, h) => { const r = w / 2; x.beginPath(); x.moveTo(X(cx - r), Y(base)); x.lineTo(X(cx - r), Y(base + h - r)); x.arc(X(cx), Y(base + h - r), X(r), Math.PI, 0); x.lineTo(X(cx + r), Y(base)); x.closePath(); };
+  const light = (cx, base, w, h) => { archPath(cx, base, w + .22, h + .11); x.fillStyle = "#f7f3ec"; x.fill(); archPath(cx, base, w, h); const g = x.createLinearGradient(0, Y(base + h), 0, Y(base)); g.addColorStop(0, "#3c4448"); g.addColorStop(1, GL); x.fillStyle = g; x.fill();
+    x.strokeStyle = "rgba(220,215,200,.55)"; x.lineWidth = 2; x.beginPath(); x.moveTo(X(cx), Y(base + h)); x.lineTo(X(cx), Y(base)); x.moveTo(X(cx - w / 2), Y(base + h * .55)); x.lineTo(X(cx + w / 2), Y(base + h * .55)); x.stroke(); };
+  const bifora = (cx, base, h) => { const W2 = 3.1; archPath(cx, base, W2 + .5, h + .9); x.fillStyle = "#e3dccd"; x.fill(); x.strokeStyle = "#b9af9b"; x.lineWidth = 3; x.stroke();
+    archPath(cx, base, W2, h + .65); x.fillStyle = "#f3eee5"; x.fill();
+    light(cx - .78, base, 1.18, h - .55); light(cx + .78, base, 1.18, h - .55);
+    x.fillStyle = "#cfc6b4"; x.fillRect(X(cx - .09), Y(base + h - .9), X(.18), X(h - .9));                       // colonnina
+    x.beginPath(); x.arc(X(cx), Y(base + h + .05), X(.42), 0, 7); x.fillStyle = "#cdc4b2"; x.fill(); x.beginPath(); x.arc(X(cx), Y(base + h + .05), X(.3), 0, 7); x.fillStyle = GL; x.fill();   // oculo
+    x.strokeStyle = "#cdc4b2"; x.lineWidth = 3; for (let k = 0; k < 4; k++){ const a = k * Math.PI / 2 + .78; x.beginPath(); x.moveTo(X(cx), Y(base + h + .05)); x.lineTo(X(cx) + Math.cos(a) * X(.3), Y(base + h + .05) + Math.sin(a) * X(.3)); x.stroke(); } };
+  const balusters = (x0, x1, base, hh) => { x.fillStyle = "#f1ece2"; x.fillRect(X(x0), Y(base + hh), X(x1 - x0), X(.16)); x.fillRect(X(x0), Y(base + .14), X(x1 - x0), X(.14));
+    for (let bx = x0 + .12; bx < x1 - .05; bx += .26){ x.fillStyle = "#e4ddcf"; x.beginPath(); x.ellipse(X(bx), Y(base + hh * .45), X(.08), X(hh * .36), 0, 0, 7); x.fill(); x.fillStyle = "rgba(70,60,50,.18)"; x.fillRect(X(bx) + 3, Y(base + hh - .15), 2, X(hh - .3)); } };
+  // --- piano terra (0-7,2): bugnato liscio leggero, portale d'acqua, bifore e finestre quadre con le grate
+  x.strokeStyle = "rgba(150,140,120,.25)"; x.lineWidth = 2; for (let h = .6; h < 7; h += .6){ x.beginPath(); x.moveTo(0, Y(h)); x.lineTo(Wc, Y(h)); x.stroke(); }
+  [0.5, 7.35, 20.25, 27.1].forEach(cx => { x.fillStyle = "#f4f0e8"; x.fillRect(X(cx - .45), Y(7.2), X(.9), Y(0) - Y(7.2)); x.fillStyle = SH; x.fillRect(X(cx + .4), Y(7.2), 4, Y(0) - Y(7.2)); });
+  archPath(13.8, .3, 3.6, 6.2); x.fillStyle = "#f4efe6"; x.fill(); archPath(13.8, .3, 3.0, 5.85); x.fillStyle = "#2d2522"; x.fill();   // portale
+  x.fillStyle = "#4a3426"; x.fillRect(X(12.45), Y(4.3), X(2.7), Y(.3) - Y(4.3)); x.strokeStyle = "#2a1d16"; x.lineWidth = 3; x.strokeRect(X(12.45), Y(4.3), X(1.35), Y(.3) - Y(4.3)); x.strokeRect(X(13.8), Y(4.3), X(1.35), Y(.3) - Y(4.3));
+  [9.8, 17.8].forEach(cx => { light(cx - .65, 2.2, 1.0, 3.4); light(cx + .65, 2.2, 1.0, 3.4); x.fillStyle = "#e0d8c8"; x.fillRect(X(cx - .08), Y(5.2), X(.16), X(3)); });
+  [4.0, 22.7].forEach(cx => [-.7, .7].forEach(o => { x.fillStyle = "#f6f2ea"; x.fillRect(X(cx + o - .62), Y(5.0), X(1.24), X(2.4)); x.fillStyle = GL; x.fillRect(X(cx + o - .5), Y(4.9), X(1.0), X(2.2));
+    x.strokeStyle = "#7d7a72"; x.lineWidth = 2; for (let k = 1; k < 4; k++){ x.beginPath(); x.moveTo(X(cx + o - .5 + k * .25), Y(4.9)); x.lineTo(X(cx + o - .5 + k * .25), Y(2.7)); x.stroke(); } }));
+  // fascia sopra il piano terra
+  band(7.2, 8.0, ST2); x.fillStyle = "rgba(120,110,95,.35)"; x.fillRect(0, Y(7.6), Wc, 2);
+  // --- piano nobile (8,0-14,6) e secondo piano (15,4-21,2)
+  [[8.0, 14.6, 8.9, 4.2], [15.4, 21.2, 16.1, 3.9]].forEach(([h0, h1, wb, wh]) => {
+    CVC_BAYS.forEach(cx => bifora(cx, wb, wh));
+    CVC_COLS.forEach(cx => col(cx, h0, h1));
+    if (h0 > 9) CVC_BAYS.forEach(cx => balusters(cx - 1.9, cx + 1.9, h0, .95)); });
+  band(14.6, 15.4, ST2); x.fillStyle = "rgba(120,110,95,.35)"; x.fillRect(0, Y(15.0), Wc, 2);
+  // --- fregio coi tondi e cornicione
+  band(21.2, 23.0, "#e6e0d3");
+  for (let k = 0; k < 14; k++){ const cx = .9 + k * (Lf - 1.8) / 13; x.beginPath(); x.arc(X(cx), Y(22.1), X(.42), 0, 7); x.fillStyle = "#d6cdbb"; x.fill(); x.beginPath(); x.arc(X(cx), Y(22.1), X(.28), 0, 7); x.fillStyle = "#b9ad97"; x.fill(); }
+  band(23.0, 24, "#f1ece2"); x.fillStyle = "#c9c0ad"; for (let k = 0; k < Wc; k += 10) x.fillRect(k, Y(23.35), 5, X(.25));   // dentelli
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function cvcText(T, lines, bg, fg, w, h){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  x.strokeStyle = "#e7c46a"; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = fg; x.textAlign = "center"; x.textBaseline = "middle";
+  lines.forEach((l, i) => { x.font = l[1]; x.fillText(l[0], w / 2, h * l[2]); }); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+function cvcStripes(T){ const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x = c.getContext("2d"); x.fillStyle = "#f2c23c"; x.fillRect(0, 0, 64, 256);
+  x.fillStyle = "#c8281e"; for (let k = -2; k < 10; k++){ x.beginPath(); x.moveTo(0, k * 32); x.lineTo(64, k * 32 - 24); x.lineTo(64, k * 32 - 8); x.lineTo(0, k * 32 + 16); x.fill(); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t; }
+function cvcBuild(T, pieces){
+  const O = SAL_O, a = salEN(O, CVC.B.lng, CVC.B.lat), b = salEN(O, CVC.A.lng, CVC.A.lat), Lf = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u = [(b[0] - a[0]) / Lf, (b[1] - a[1]) / Lf], n = [u[1], -u[0]];
+  const W = (lx, lz) => [a[0] + u[0] * lx + n[0] * lz, a[1] + u[1] * lx + n[1] * lz], loc = p => [(p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1], (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]];
+  const G = new T.Group(), L = new T.Group(); G.add(L); L.position.set(a[0], 0, -a[1]); L.rotation.y = Math.atan2(u[1], u[0]);
+  const cm = c => new T.MeshLambertMaterial({ color: c }), H = CVC.H, D = CVC.D, stone = new T.MeshLambertMaterial({ color: 0xe4ded2, emissive: 0x2a2722 });
+  const box = (x0, x1, y0, y1, z0, z1, mat, par = L) => { const m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), typeof mat === "number" ? cm(mat) : mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); par.add(m); return m; };
+  // corpo del palazzo e facciata dipinta
+  box(0, Lf, 0, H, -D, 0, stone);
+  { const m = new T.Mesh(new T.PlaneGeometry(Lf, H), new T.MeshLambertMaterial({ map: cvcFacade(T, Lf), emissive: 0x1e1c18 })); m.position.set(Lf / 2, H / 2, .03); L.add(m); }
+  // tetto a padiglione basso in coppi e altana/abbaino al centro
+  { const g = new T.ConeGeometry(1, 1, 4, 1, false, Math.PI / 4); g.scale(Math.SQRT1_2 * (Lf + .6), 3.2, Math.SQRT1_2 * (D + .6)); const m = new T.Mesh(g, cm(0xa65a3e)); m.position.set(Lf / 2, H + 1.6, -D / 2); L.add(m); }
+  box(Lf / 2 - 1.6, Lf / 2 + 1.6, H, H + 2.4, -3.6, -1.2, 0xe8e2d6); box(Lf / 2 - 1.8, Lf / 2 + 1.8, H + 2.4, H + 2.7, -3.8, -1.0, 0xa65a3e);
+  // aggetti in 3D: cornicione, fasce marcapiano, balcone del piano nobile con la balaustra, balconcini del secondo piano, semicolonne
+  box(-.4, Lf + .4, 23.0, 23.6, -.1, .95, 0xefe9dd); box(-.5, Lf + .5, 23.6, 24.05, -.1, 1.15, 0xf3eee4);
+  box(-.15, Lf + .15, 7.25, 7.6, 0, .35, 0xe3dccd); box(-.15, Lf + .15, 14.65, 15.0, 0, .3, 0xe3dccd); box(-.2, Lf + .2, 21.2, 21.5, 0, .35, 0xe3dccd);
+  const balT = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d"); x.clearRect(0, 0, 256, 64); x.fillStyle = "#f1ece2"; x.fillRect(0, 0, 256, 8); x.fillRect(0, 56, 256, 8);
+    for (let i = 0; i < 8; i++){ x.beginPath(); x.ellipse(16 + i * 32, 32, 7, 22, 0, 0, 7); x.fill(); } const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t; })();
+  const balMat = len => { const m = new T.MeshLambertMaterial({ map: balT.clone(), transparent: true, alphaTest: .4, side: T.DoubleSide }); m.map.repeat.set(len / 1.1, 1); m.map.needsUpdate = true; return m; };
+  box(-.1, Lf + .1, 7.6, 8.0, 0, .95, 0xebe5d9);
+  { const m = new T.Mesh(new T.PlaneGeometry(Lf, 1.0), balMat(Lf)); m.position.set(Lf / 2, 8.5, .9); L.add(m); [[0, .1], [Lf - .1, Lf]].forEach(([p, q]) => box(p, q, 8.0, 9.0, 0, .95, 0xf1ece2)); }
+  CVC_BAYS.forEach(cx => { box(cx - 1.9, cx + 1.9, 15.0, 15.4, 0, .6, 0xebe5d9); const m = new T.Mesh(new T.PlaneGeometry(3.8, .9), balMat(3.8)); m.position.set(cx, 15.85, .58); L.add(m); });
+  CVC_COLS.forEach(cx => [[8.0, 14.6], [15.4, 21.2]].forEach(([h0, h1]) => { const m = new T.Mesh(new T.CylinderGeometry(.3, .32, h1 - h0 - .7, 12, 1, false, 0, Math.PI), cm(0xf0ebe1)); m.rotation.y = -Math.PI / 2; m.position.set(cx, (h0 + h1) / 2, .04); L.add(m); }));
+  // stendardo rosso appeso al balcone, al centro
+  { const m = new T.Mesh(new T.PlaneGeometry(2.4, 2.5), new T.MeshLambertMaterial({ map: cvcText(T, [["CASINÒ", "900 64px Georgia, serif", .4], ["DI VENEZIA", "700 34px Georgia, serif", .68]], "#b3161c", "#f6e7c4", 256, 268), side: T.DoubleSide }));
+    m.position.set(13.8, 6.75, .96); L.add(m); }
+  // pontile davanti al portale con la tenda rossa e i pali a strisce
+  box(11.3, 16.3, -.5, .35, .2, 6.2, 0x3b3631); box(11.3, 16.3, .35, .45, .2, 6.2, 0x5a4a3a);
+  { const g = new T.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(2.2, 1.0, 1.7); const m = new T.Mesh(g, cm(0xa3171d)); m.position.set(13.8, 3.25, 3.4); L.add(m);
+    const v = new T.Mesh(new T.CylinderGeometry(2.25, 2.25, .45, 24, 1, true), new T.MeshLambertMaterial({ color: 0x9a1419, side: T.DoubleSide })); v.scale.set(1, 1, 1.7 / 2.2); v.position.set(13.8, 3.05, 3.4); L.add(v);
+    [[-1.9, 2.0], [1.9, 2.0], [-1.9, 4.8], [1.9, 4.8]].forEach(([dx, z]) => box(13.8 + dx - .04, 13.8 + dx + .04, .45, 3.1, z - .04, z + .04, 0xd4b25a));
+    const s = new T.Mesh(new T.PlaneGeometry(1.4, .3), new T.MeshLambertMaterial({ map: cvcText(T, [["CASINÒ", "900 40px Georgia, serif", .55]], "#a3171d", "#f6e7c4", 256, 56) })); s.position.set(13.8, 3.3, 5.12); L.add(s); }
+  const sm = new T.MeshLambertMaterial({ map: cvcStripes(T) });
+  [[11.1, 6.4], [16.5, 6.4], [21.5, 2.6], [23.0, 2.6], [25.5, 2.6], [5.0, 2.6], [30, 3.5], [36, 3.5]].forEach(([px, pz]) => { const m = new T.Mesh(new T.CylinderGeometry(.13, .15, 5.2, 10), sm); m.position.set(px, 1.6, pz); L.add(m);
+    const ball = new T.Mesh(new T.SphereGeometry(.16, 10, 8), cm(0xd8b04a)); ball.position.set(px, 4.3, pz); L.add(ball); });
+  // giardino a destra: cancellata nera tra pilastri di pietra con le urne, alberi, ala bianca in fondo
+  { const len = 32, x0 = Lf + .2; box(x0, x0 + len, 0, .7, -.4, .4, 0xe2dccf);
+    const bars = (() => { const c = document.createElement("canvas"); c.width = 128; c.height = 128; const x = c.getContext("2d"); x.strokeStyle = "#1c1f1d"; x.lineWidth = 5;
+      for (let i = 4; i < 128; i += 14){ x.beginPath(); x.moveTo(i, 128); x.lineTo(i, 10); x.stroke(); x.beginPath(); x.moveTo(i - 4, 14); x.lineTo(i, 2); x.lineTo(i + 4, 14); x.fill(); } x.fillRect(0, 30, 128, 5); x.fillRect(0, 110, 128, 5);
+      const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.repeat.set(len / 1.3, 1); return t; })();
+    const f = new T.Mesh(new T.PlaneGeometry(len, 1.9), new T.MeshLambertMaterial({ map: bars, transparent: true, alphaTest: .4, side: T.DoubleSide })); f.position.set(x0 + len / 2, 1.65, 0); L.add(f);
+    for (let k = 0; k <= 8; k++){ const px = x0 + k * len / 8; box(px - .4, px + .4, 0, 2.9, -.4, .4, 0xebe6db); const urn = new T.Mesh(new T.SphereGeometry(.3, 10, 8), cm(0xe8e2d6)); urn.scale.y = 1.3; urn.position.set(px, 3.3, 0); L.add(urn); }
+    [[x0 + 6, -6, 4.2], [x0 + 15, -9, 5], [x0 + 25, -5, 4.5]].forEach(([px, pz, r]) => { const tr = new T.Mesh(new T.CylinderGeometry(.25, .35, 4, 8), cm(0x5b4636)); tr.position.set(px, 2, pz); L.add(tr);
+      const fo = new T.Mesh(new T.IcosahedronGeometry(r, 1), cm(0x5f8a3a)); fo.scale.y = .85; fo.position.set(px, 4 + r * .7, pz); L.add(fo); });
+    const gl = new T.Mesh(new T.PlaneGeometry(len + .8, 12), cm(0x6b8a4a)); gl.rotation.x = -Math.PI / 2; gl.position.set(x0 + len / 2, .04, -6); L.add(gl); }
+  // a sinistra il muretto di mattoni con la porta
+  box(-12, -.2, 0, 2.2, -.6, .2, 0xa9634c); box(-12, -.2, 2.2, 2.4, -.7, .3, 0xd9d2c4); box(-7.5, -6.3, 0, 1.9, .21, .25, 0x4a3a2c);
+  // il resto del palazzo dietro il corpo principale: pianta OSM tagliata a z < −D, alzata a 16 m
+  const hp = W(Lf / 2, -D / 2), hide = [hp];
+  const host = pieces.find(p => salInPoly(p.rings, hp[0], hp[1]));
+  if (host){ const R = host.rings[0].map(loc), clip = [], inside = q => q[1] <= -D;
+    for (let i = 0; i < R.length; i++){ const P0 = R[i], P1 = R[(i + 1) % R.length], i0 = inside(P0), i1 = inside(P1);
+      if (i0) clip.push(P0); if (i0 !== i1){ const t = (-D - P0[1]) / (P1[1] - P0[1]); clip.push([P0[0] + (P1[0] - P0[0]) * t, -D]); } }
+    if (clip.length > 2){ const sh = new T.Shape(); clip.forEach(([lx, lz], i) => i ? sh.lineTo(lx, -lz) : sh.moveTo(lx, -lz));
+      const g = new T.ExtrudeGeometry(sh, { depth: 16, bevelEnabled: false }); g.rotateX(-Math.PI / 2); L.add(new T.Mesh(g, cm(0xe2d6c2))); } }
+  SAL.dbg_casino = { found: !!host, Lf: Math.round(Lf) };
+  return { group: G, hide };
+}
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
 ].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
  .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })))   // altre zone
  .concat([{ id: "stazione", box: SLU_BOX, min: 1, build: (T, P) => stzBuild(T, P) }])   // stazione di Santa Lucia
+ .concat([{ id: "casino", box: CVC_BOX, min: 1, build: (T, P) => cvcBuild(T, P) }])   // Ca' Vendramin Calergi, Casinò
  .concat([{ id: "nicelli", box: [NIC.lng - NIC.dx, NIC.lat - NIC.dy, NIC.lng + NIC.dx, NIC.lat + NIC.dy], aeroway: true, min: 1, build: (T, P, Ls) => nicBuild(T, P, Ls) }]);   // aeroporto Nicelli
 const salAll = () => SAL_SITES.concat(SAL_DYN);
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
