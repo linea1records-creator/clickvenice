@@ -1187,7 +1187,8 @@ function pumpModel(P){
 }
 // ogni 0,5 s: modelli dei distributori entro 350 m, e quello a cui puoi fare rifornimento (barca ferma entro 16 m)
 function pumpTick(now){
-  if (now - (PUMP.t2 || 0) < 500) return PUMP.near; PUMP.t2 = now;
+  // i distributori si riposizionano a ogni fotogramma (la scena è centrata su di te): solo così stanno fermi
+  if (now - (PUMP.t2 || 0) < 500){ if (PUMP.L){ const k = gmM(S.lat); for (const P of PUMP.L) if (P.g) P.g.position.set((P.lng - S.lng) * k.x, 0, -(P.lat - S.lat) * k.y); } return PUMP.near; } PUMP.t2 = now;
   const L = pumpList(), k = gmM(S.lat); let best = null, bd = 1e9;
   for (const P of L){ const e = (P.lng - S.lng) * k.x, n = (P.lat - S.lat) * k.y, d = Math.hypot(e, n); P.d = d;
     if (d < 350 && !P.g){ try{ P.g = pumpModel(P); P.g.rotation.y = Math.random() * 6.28; }catch(err){} }
