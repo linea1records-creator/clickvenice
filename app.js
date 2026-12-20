@@ -16408,12 +16408,15 @@ function smkBuild(T, pieces){
 const BR_DEFS = {
   rialto:    { lat: 45.43799, lng: 12.33591, L: 48, W: 22, b: 60 },
   accademia: { lat: 45.43159, lng: 12.32892, L: 48, W: 8.5, b: 345 },
-  calatrava: { lat: 45.43902, lng: 12.32098, L: 94, W: 7.5, b: 25 },
-  scalzi:    { lat: 45.44108, lng: 12.32237, L: 46, W: 9, b: 345 },
+  // estremi veri (e) dalla pianta OSM man_made=bridge: niente stima dalle linee (vicino ci sono i pontili ACTV segnati bridge)
+  calatrava: { lat: 45.438845, lng: 12.319435, L: 102, W: 7.5, b: 37, e: [[45.43848, 12.31904], [45.43921, 12.31983]] },
+  scalzi:    { lat: 45.441145, lng: 12.322725, L: 51, W: 9, b: 328, e: [[45.44134, 12.32255], [45.44095, 12.32290]] },
 };
 const brBox = k => { const d = BR_DEFS[k]; return [d.lng - 0.0012, d.lat - 0.0009, d.lng + 0.0012, d.lat + 0.0009]; };
 // asse del ponte dalle linee "bridge" entro 45 m dal punto noto: estremi = proiezioni minima e massima sull'asse principale
 function brAxis(def, lines, O){
+  if (def.e){ const p = salEN(O, def.e[0][1], def.e[0][0]), q = salEN(O, def.e[1][1], def.e[1][0]), dx = q[0] - p[0], dy = q[1] - p[1];
+    return { c: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], L: Math.hypot(dx, dy), b: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, found: true }; }
   const a = salEN(O, def.lng, def.lat), pts = [];
   const dseg = (p, u, v) => { const dx = v[0] - u[0], dy = v[1] - u[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dy) / L)); return Math.hypot(p[0] - u[0] - t * dx, p[1] - u[1] - t * dy); };
   lines.forEach(l => { let near = false; for (let i = 1; i < l.length; i++) if (dseg(a, l[i - 1], l[i]) < 45){ near = true; break; } if (near) l.forEach(p => pts.push(p)); });
@@ -17066,7 +17069,7 @@ const SAL_SITES = [
  .concat([{ id: "nicelli", box: [NIC.lng - NIC.dx, NIC.lat - NIC.dy, NIC.lng + NIC.dx, NIC.lat + NIC.dy], aeroway: true, min: 1, build: (T, P, Ls) => nicBuild(T, P, Ls) }]);   // aeroporto Nicelli
 const salAll = () => SAL_SITES.concat(SAL_DYN);
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
-const SAL3D_V = 1, SAL3D_TTL = 45 * 864e5;
+const SAL3D_V = 2, SAL3D_TTL = 45 * 864e5;
 const sal3dKey = id => "ln_3d_" + id;
 function sal3dLoad(id){ try{ const d = JSON.parse(localStorage.getItem(sal3dKey(id)) || "null"); if (d && d.v === SAL3D_V && Date.now() - d.t < SAL3D_TTL) return d; }catch(e){} return null; }
 function sal3dSave(id, pieces, lines){ try{

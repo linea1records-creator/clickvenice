@@ -82,7 +82,7 @@
 
 ## Ponti in 3D (`BR_DEFS`, `brBuild` in app.js; zone in `SAL_SITES` con `lines: true`)
 - Rialto (`brRialto`: arco in pietra, due file di botteghe con tetti di piombo, portico centrale col timpano), Accademia (`brAccademia`: arco in legno con travi e montanti), Costituzione/Calatrava (`brCalatrava`: archi rossi, gradini pietra/vetro, parapetti di vetro), Scalzi (`brScalzi`: arco in pietra d'Istria con balaustra).
-- Posizione: linee dello strato `transportation` con `brunnel = bridge` entro 45 m dal punto noto → asse principale, estremi e direzione (`brAxis`); se non le trova usa lunghezza e direzione di `BR_DEFS`. `SAL.dbg_<ponte>` dice se le ha trovate. Gli edifici della mappa che toccano la sagoma del ponte (42% della lunghezza per lato, 45% della larghezza) si nascondono (`shapes`).
+- Scalzi e Costituzione hanno gli estremi veri nella voce `e` di `BR_DEFS` (presi dalla pianta OSM man_made=bridge): `brAxis` li usa senza stimare niente, perché vicino ci sono i pontili ACTV «Ferrovia» segnati bridge che storcevano l'asse. Gli altri: linee dello strato `transportation` con `brunnel = bridge` entro 45 m dal punto noto → asse principale, estremi e direzione (`brAxis`); se non le trova usa lunghezza e direzione di `BR_DEFS`. `SAL.dbg_<ponte>` dice se le ha trovate. Gli edifici della mappa che toccano la sagoma del ponte (42% della lunghezza per lato, 45% della larghezza) si nascondono (`shapes`).
 
 ## Velocità della mappa e dei 3D
 - Piante dei 3D salvate sul telefono (`sal3dSave`/`sal3dLoad`, localStorage `ln_3d_<zona>`, versione `SAL3D_V`, valide 45 giorni): dalla seconda volta ogni zona si costruisce subito da zoom 13,8 senza aspettare le tessere z14. Se cambia il formato dei pezzi, alzare `SAL3D_V`.
