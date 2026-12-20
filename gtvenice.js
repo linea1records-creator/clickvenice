@@ -4109,8 +4109,16 @@ function brTick(dt, now){
       brStorm(o, dt); if (!o.alive) continue;
       if (o.st === "swim"){ brSwimTick(o, dt, now); continue; }
       if (now >= o.thinkT){ o.thinkT = now + 1100 + 1600 * (1 - o.sk) + Math.random() * 500; brThink(o, now); }   // NPC più lenti a decidere
-      if (o.mode === "steal" && o.tgtB && brFree(o.tgtB) && distOf(o, o.tgtB) < 22){ brNpcSteal(o, o.tgtB); continue; }
-      const vt = (o.mode === "roam" ? o.cruise : o.vmax) * Math.max(.3, 1 - (o.herr || 0) / 100); brAccel(o, vt, dt);   // per girare stretto si rallenta
+      if (o.mode === "steal" && o.tgtB && brFree(o.tgtB)){ const B = o.tgtB, d = distOf(o, B);
+        if (d < 40 && !o.pre && bits(o) !== null && bits(B) !== null){   // vicino a te (tessere pronte): guida libera fino ad affiancarsi
+          const want = bearOf(o, B); brSteer(o, want, dt); brAccel(o, Math.min(o.vmax, Math.max(1, (d - 3) * .45)) * Math.max(.08, 1 - (o.herr || 0) / 75), dt);
+          if (d < B.L * .5 + 2.2 && o.v < 3){ brNpcSteal(o, B); continue; }
+          const nx = gmOff(o, o.h, o.v * dt); if (brWet(gmOff(nx, o.h, o.L / 2 + .8))){ o.lat = nx.lat; o.lng = nx.lng; } else o.v *= .3;
+          o.sfree = true; continue; }
+        if (o.sfree){ o.sfree = false; brRejoin(o); }
+        if (d < 22 && bits(o) === null){ brNpcSteal(o, B); continue; } }   // lontano da te (niente tessere) come prima
+      else if (o.sfree){ o.sfree = false; brRejoin(o); }
+      const vt = (o.mode === "roam" ? o.cruise : o.vmax) * Math.max(.08, 1 - (o.herr || 0) / 75); brAccel(o, vt, dt);   // per girare stretto si rallenta
       // ultimo tratto della caccia, libero sull'acqua (solo dove ci sono le tessere): dritto sulla poppa della preda
       if (o.mode === "hunt" && !o.pre){ const T = brTarget(o), d = T ? distOf(o, T) : 1e9;
         if (!o.free && T && d < 45 && bits(o) !== null){ o.free = true; o.path = null; }
@@ -4204,7 +4212,7 @@ function brCrashes(now){
     if (now - (o.hitT || 0) < 1500) continue;
     let att = null, def = null; if (tipHits(me, o) && me.v > .5){ att = me; def = o; } else if (tipHits(o, me)){ att = o; def = me; } if (!att) continue;
     o.hitT = now; const res = brResolve(att, def, closing(att, def));
-    if (res === "botta" || res === "rimbalzo"){ brBounce(o); if (res === "rimbalzo") hint("Urto alla pari: nessuno affonda. Per vincere tra barche uguali colpisci la poppa", 2600); continue; }
+    if (res === "botta" || res === "rimbalzo"){ if (att === me) brBounce(o, me); else brBounce(o); if (res === "rimbalzo") hint("Urto alla pari: nessuno affonda. Per vincere tra barche uguali colpisci la poppa", 2600); continue; }
     const loser = res === "def" ? def : att;
     if (loser.me) brSinkMe(o);
     else { const nm = brKindName(o.kind); brSinkNpc(o, now); hint(nm + " affondata! " + (o.alive ? "Il pilota è in acqua con metà salute" : "Pilota eliminato: ora siete " + BR.alive), 2800); if (navigator.vibrate) try{ navigator.vibrate([40, 30, 80]); }catch(e){} } }
@@ -4212,12 +4220,14 @@ function brCrashes(now){
   for (const a of list){ if (!a.alive || a.st !== "boat") continue;
     for (const b of around(a)){ if (b === a || !b.alive || b.st !== "boat" || now - (a.hitT || 0) < 1500 || now - (b.hitT || 0) < 1500) continue; if (!tipHits(a, b)) continue;
       a.hitT = b.hitT = now; const res = brResolve(a, b, closing(a, b));
-      if (res === "botta" || res === "rimbalzo"){ brBounce(a); brBounce(b); continue; }
+      if (res === "botta" || res === "rimbalzo"){ const va = { h: a.h, v: a.v }; brBounce(b, va); brBounce(a); continue; }
       brSinkNpc(res === "def" ? b : a, now); } }
 }
 const brKindName = k => k === "cof" ? "Cofano" : "Patana";
 // rimbalzo: l'NPC torna indietro (sul suo tratto, o girandosi se era fuori rete) e riparte piano
-function brBounce(o){ o.v = 1.5; if (o.free){ o.free = false; o.h = (o.h + 180) % 360; brRejoin(o); return; } if (o.pre) o.pre = null; [o.a, o.b] = [o.b, o.a]; o.s = Math.max(0, o.len - o.s); o.path = null; }
+// urto senza affondare, come in acqua vera: niente inversioni né salti di posizione. Preso da dietro da chi va più forte = spinto avanti;
+// preso di fianco o di fronte = frenato quasi del tutto, poi riparte col suo spunto
+function brBounce(o, by){ if (by && Math.abs(angDiff(by.h, o.h)) < 60 && by.v > o.v) o.v = Math.max(o.v, by.v * .7); else o.v *= .25; o.path = null; o.planT = 0; }
 function brSinkNpc(o, now){
   o.hp -= 100; o.st = "swim";   // NPC: un affondamento e sono fuori o.v = 0; o.pre = null; o.tgt = null; o.tgtT = 0; o.free = false; o.path = null; o.mode = "roam"; o.prey = null;
   if (o.tgtB && o.tgtB.claim === o) o.tgtB.claim = null; o.tgtB = null;
