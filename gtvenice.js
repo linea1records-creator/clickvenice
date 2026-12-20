@@ -3834,7 +3834,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { BRX: () => BR, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -3875,6 +3875,16 @@ const BR_COF = Object.assign({}, FLEET_NPC[4], { name: "Cofano MT 530", colorHul
   drive: { kg: 700, C: 253, hp: 70, trim: 6, snd: DRIVE["Cofano MT 530|70"].snd } });          // Yamaha 40/70: C·√(70/700) = 80 km/h
 const BR_KG = { pat: 800, cof: 600 };   // peso negli urti: la patana vince sul cofano
 const BR_VMAX = { pat: 16.6, cof: 22.2 };   // m/s: 60 e 80 km/h
+// spunto degli NPC = quello della tua barca (boatDrive): 0,8 + 12·CV/kg m/s² a tutto gas, che cala avvicinandosi alla velocità voluta;
+// per rallentare chiudono il gas (l'acqua frena) e al massimo danno retromarcia come te: niente scatti né frenate impossibili
+const BR_ACC = { pat: .8 + 12 * BR_PAT.drive.hp / BR_PAT.drive.kg, cof: .8 + 12 * BR_COF.drive.hp / BR_COF.drive.kg };
+// virata come la tua barca a tutto gas (boatDrive): da ferma il getto dell'elica gira quasi sul posto, in velocità solo ~18°/s
+function brSteer(o, want, dt){ const sv = Math.abs(o.v), vm = BR_VMAX[o.kind] || 16.6, slow = Math.max(0, 1 - sv / (.4 * vm));
+  const rate = (80 * slow * slow + 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vm))) * dt, d = angDiff(o.h, want);
+  o.h = (o.h + Math.max(-rate, Math.min(rate, d)) + 360) % 360; o.herr = Math.abs(angDiff(o.h, want)); }
+function brAccel(o, vt, dt){ const a = BR_ACC[o.kind] || 1.9, v = o.v;
+  if (v < vt) o.v = Math.min(vt, v + a * Math.max(.3, 1 - v / Math.max(vt, .1)) * dt);
+  else if (v > vt) o.v = Math.max(vt, v - (1.6 + (.35 + .045 * v) * 2.2) * dt); }
 const BR_ZR = [2600, 1700, 1000, 550, 250, 0];           // raggi della Bora: partenza e fine di ogni fase (m); alla fine 0: tutti nella Bora, vince chi resiste
 const BR_ZT = [[60, 60], [60, 60], [60, 60], [60, 60], [50, 70]];   // per fase: secondi di attesa, secondi di chiusura (10 minuti)
 const BR_DPS = [1, 2, 3, 5, 8, 12];                     // salute persa al secondo fuori dal cerchio, per fase
@@ -4083,20 +4093,20 @@ function brTick(dt, now){
       if (o.st === "swim"){ brSwimTick(o, dt, now); continue; }
       if (now >= o.thinkT){ o.thinkT = now + 600 + 1000 * (1 - o.sk) + Math.random() * 300; brThink(o, now); }
       if (o.mode === "steal" && o.tgtB && brFree(o.tgtB) && distOf(o, o.tgtB) < 22){ brNpcSteal(o, o.tgtB); continue; }
-      const vt = o.mode === "roam" ? o.cruise : o.vmax; o.v += Math.max(-6 * dt, Math.min(3 * dt, vt - o.v));
+      const vt = (o.mode === "roam" ? o.cruise : o.vmax) * Math.max(.3, 1 - (o.herr || 0) / 100); brAccel(o, vt, dt);   // per girare stretto si rallenta
       // ultimo tratto della caccia, libero sull'acqua (solo dove ci sono le tessere): dritto sulla poppa della preda
       if (o.mode === "hunt" && !o.pre){ const T = brTarget(o), d = T ? distOf(o, T) : 1e9;
         if (!o.free && T && d < 45 && bits(o) !== null){ o.free = true; o.path = null; }
         if (o.free && (!T || d > 80)){ brRejoin(o); } }
       if (o.free){ const T = brTarget(o); if (!T || o.mode !== "hunt"){ brRejoin(o); continue; }
-        const aim = BR_KG[T.kind] === BR_KG[o.kind] ? gmOff(T, T.h + 180, T.L * .35) : T, want = bearOf(o, aim), rate = (70 + 90 * o.sk) * dt;
-        o.h = (o.h + Math.max(-rate, Math.min(rate, angDiff(o.h, want))) + 360) % 360;
+        const aim = BR_KG[T.kind] === BR_KG[o.kind] ? gmOff(T, T.h + 180, T.L * .35) : T, want = bearOf(o, aim);
+        brSteer(o, want, dt);
         const nx = gmOff(o, o.h, o.v * dt); if (!brWet(gmOff(nx, o.h, o.L / 2 + 1.5))){ o.v *= .3; brRejoin(o); continue; } o.lat = nx.lat; o.lng = nx.lng; continue; }
       if (o.pre){ const P = o.pre; P.s += o.v * dt; const f = Math.min(1, P.s / P.len); o.lat = P.a.lat + (G.la[o.a] - P.a.lat) * f; o.lng = P.a.lng + (G.lo[o.a] - P.a.lng) * f;
-        o.h = (o.h + angDiff(o.h, bearOf(P.a, brNode(o.a))) * Math.min(1, dt * 5) + 360) % 360; if (f >= 1) o.pre = null; continue; }
+        brSteer(o, bearOf(P.a, brNode(o.a)), dt); if (f >= 1) o.pre = null; continue; }
       o.s += o.v * dt; let guard = 0; while (o.s >= o.len && guard++ < 6){ const r = o.s - o.len; brNext(o); o.s = r; }
       const f = Math.min(1, o.s / o.len); o.lat = G.la[o.a] + (G.la[o.b] - G.la[o.a]) * f; o.lng = G.lo[o.a] + (G.lo[o.b] - G.lo[o.a]) * f;
-      o.h = (o.h + angDiff(o.h, bearOf(brNode(o.a), brNode(o.b))) * Math.min(1, dt * 5) + 360) % 360; }
+      brSteer(o, bearOf(brNode(o.a), brNode(o.b)), dt); }
     brCrashes(now); brStormMe(dt);
     if (!BR.out && BR.alive <= 1) brCheckWin();
   }
