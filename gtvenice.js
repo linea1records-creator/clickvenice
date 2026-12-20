@@ -727,12 +727,12 @@ function shopTick(dt, now){
   const sv = selvaTick(dt); if (!near && sv) near = SELVA;
   const pm = pumpTick(now); if (!near && pm) near = pm; homeTick(); const hs = houseTick(); if (HOUSE.in) near = hs; else if (!near && hs) near = hs;
   const bs = biaTick(); if (BIA.in) near = bs; else if (bs && (!near || bs.bia === "boat")) near = bs;
-  const lab = near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const lab = near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
 function boatSpecs(B, hp, kg){ const D = B.dv, kgAll = D.kg - (B.engKg || 0) + kg + (B.fuel || 0) * .74 + tankKg(B.tank || 22);
-  const vmax = D.C * Math.sqrt(hp / kgAll) / 3.6, acc = .8 + 12 * hp / kgAll; let v = 0, t = 0; const tgt = Math.min(40 / 3.6, vmax * .98);
+  const vmax = D.C * Math.sqrt(hp / kgAll) / 3.6, acc = 1.3 * (.8 + 12 * hp / kgAll); let v = 0, t = 0; const tgt = Math.min(40 / 3.6, vmax * .98);
   while (v < tgt && t < 60){ v += acc * Math.max(.3, 1 - v / vmax) * .05; t += .05; }
   return { vmax: vmax * 3.6, t40: vmax * 3.6 < 40 ? null : t, kg: Math.round(kgAll) }; }
 function shopOpen(sh){
@@ -1619,21 +1619,27 @@ function biaTick(){
   const vis = dd < 650; [BIA.g, BIA.roof, BIA.dock].forEach(o => { if (!o) return; o.position.set(e, 0, -n); o.visible = vis; });
   if (BIA.roof) BIA.roof.visible = vis && (!BIA.in || FP.on);
   const L = biaLocal(S);
-  if (BIA.in) return ((L.x > 14.5 && L.x < 21.5 && L.d < 1.7) || (L.x > 9.6 && L.x < 12.6 && L.d < 1.6)) ? (BIA.outObj = BIA.outObj || { bia: "out" }) : null;
-  if (S.boat){ const mo = biaWorld(6.5, -3.2), bd = Math.hypot((S.boat.lat - mo.lat) * k.y, (S.boat.lng - mo.lng) * k.x); return bd < 5 && Math.abs(S.boat.v) < 1.3 ? (BIA.boatObj = BIA.boatObj || { bia: "boat" }) : null; }
+  if (BIA.in){ if (BIA.boat && L.d > 2 && L.d < 13 && ((L.x > 9.4 && L.x < 13) || (L.x < 3.6 && L.x > biaXl(L.d)))) return (BIA.brdObj = BIA.brdObj || { bia: "board" });   // banchina sotto la gru
+    return ((L.x > 14.5 && L.x < 21.5 && L.d < 1.7) || (L.x > 9.6 && L.x < 12.6 && L.d < 1.6)) ? (BIA.outObj = BIA.outObj || { bia: "out" }) : null; }
+  // in barca: ferma (sotto ~6 km/h) davanti al cantiere, dalla punta del Selva al Casino degli Spiriti, fino a 16 m dalla facciata
+  if (S.boat){ const b = biaLocal(S.boat); return b.x > -5 && b.x < 40 && b.d > -16 && b.d < .5 && Math.abs(S.boat.v) < 1.7 ? (BIA.boatObj = BIA.boatObj || { bia: "boat" }) : null; }
   if (S.cl || S.swim) return null;
   return L.d > -2.2 && L.d < .2 && ((L.x > 14.6 && L.x < 21.4) || (L.x > 24.6 && L.x < 31.4)) ? (BIA.inObj = BIA.inObj || { bia: "in" }) : null;
 }
 function biaEnter(mode){
   if (!BIA.g || !BIA.solid.length) return;
   let p;
-  if (mode === "boat" && S.boat){ const B = S.boat, mo = biaWorld(6.5, -3.2); B.v = B.thr = 0; B.lat = mo.lat; B.lng = mo.lng; B.h = BIA.inl; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = biaWorld(11, -1);
-    boardToggle(); p = biaWorld(11.2, 2.2); }
+  if (mode === "boat" && S.boat){ const B = S.boat, mo = biaWorld(6.5, 8); B.v = B.thr = 0; B.lat = mo.lat; B.lng = mo.lng; B.h = BIA.water; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = biaWorld(11.2, 8);
+    boardToggle(); BIA.boat = B; p = biaWorld(11.2, 8); }   // la barca entra nella darsena interna, sotto la gru, con la prua verso la laguna; tu scendi in banchina
   else p = biaWorld(18, 1.9);
   BIA.in = true; BIA.v0 = { z: S.zoom, p: S.pitch }; S.zoom = 20.6; S.pitch = 46; S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.cruise = null; S.swim = false; S.cl = null;
   S.hdg = S.yaw = BIA.inl; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-  hint("Cantieri Biasin: darsena interna e rimessaggio coperto", 2600); }
-function biaExit(){ BIA.in = false; if (BIA.v0){ S.zoom = BIA.v0.z; S.pitch = BIA.v0.p; } const L = biaLocal(S), p = L.x < 13 ? biaWorld(12.2, -1.0) : biaWorld(Math.max(15.5, Math.min(30.5, L.x)), -1.0);
+  hint(BIA.boat ? "Cantieri Biasin: la tua barca è nella darsena interna. Per ripartire torna in banchina sotto la gru rossa" : "Cantieri Biasin: darsena interna e rimessaggio coperto", 3200); }
+// dalla banchina sotto la gru: risali in barca e la barca esce dalla bocca della darsena, prua verso la laguna
+function biaBoard(){ const B = BIA.boat; if (!B) return; BIA.in = false; BIA.boat = null; if (BIA.v0){ S.zoom = BIA.v0.z; S.pitch = BIA.v0.p; }
+  const o = biaWorld(6.5, -4.5); B.lat = o.lat; B.lng = o.lng; B.h = BIA.water; B.v = B.thr = 0; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = biaWorld(12.2, -1);
+  S.lat = B.lat; S.lng = B.lng; boardNear = B; boardToggle(); if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
+function biaExit(){ BIA.in = false; if (BIA.boat){ const B = BIA.boat, o = biaWorld(6.5, -4.5); B.lat = o.lat; B.lng = o.lng; B.h = BIA.water; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = biaWorld(12.2, -1); BIA.boat = null; } if (BIA.v0){ S.zoom = BIA.v0.z; S.pitch = BIA.v0.p; } const L = biaLocal(S), p = L.x < 13 ? biaWorld(12.2, -1.0) : biaWorld(Math.max(15.5, Math.min(30.5, L.x)), -1.0);
   S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = BIA.water; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } saveGame(); }
 
 /* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
@@ -1887,7 +1893,7 @@ function npcBoatTick(dt, now){
       // barche davanti: rallenta e scansa
       for (const o of others(B)){ const dd = boatDistP(o, gmOff(B, B.h, Math.min(14, 4 + B.v * 1.5))); if (dd < 3){ B.vt = Math.min(B.vt, 1); B.want = 40; break; } } }
     const turn = Math.max(-1, Math.min(1, B.want / 30)) * (22 + 20 * Math.min(1, B.v / 3)) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
-    B.v += Math.max(-2.5 * dt, Math.min(1.4 * dt, B.vt - B.v));
+    B.v += Math.max(-2.5 * dt, Math.min(1.82 * dt, B.vt - B.v));
     const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
     const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || SLABS.some(s => s.climb === "pole" && inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
     if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
@@ -3375,7 +3381,7 @@ function moorBoats_(){
 }
 // barche vere vicino a te (al massimo 12 entro 26 m, più quella che guidi), le altre copie leggere ferme al loro posto
 function boatEnsure(B){
-  if (B.m || !B.tpl) return; const tpl = B.tpl, m = tpl.clone(true); m.scale.setScalar(BOAT_K); B.g.add(m); B.m = m;
+  if (!B || B.m || !B.tpl) return; const tpl = B.tpl, m = tpl.clone(true); m.scale.setScalar(BOAT_K); B.g.add(m); B.m = m;
   const eng = m.getObjectByName("engPiv"); if (eng && tpl.userData.eng && tpl.userData.eng.userData.grip) eng.userData.grip = tpl.userData.eng.userData.grip.clone(); B.eng = eng;
 }
 function lodTick(now){
@@ -3430,7 +3436,7 @@ function boardTick(){
     const lab = Math.abs(B.v) < 1.5 ? "Scendi dalla barca" : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
-  if (playing && !S.cl && S.fl < .5 && !BR.out) boats.forEach(B => { if (B.sink || B.gone) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  if (playing && !S.cl && S.fl < .5 && !BR.out && !BIA.in) boats.forEach(B => { if (B.sink || B.gone) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   const want = boardNear ? "on:" + boats.indexOf(boardNear) : "";
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
@@ -3591,7 +3597,7 @@ function boatDrive(B, dt, ix, iy){
   // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
   const tf = B.trim <= opt ? .9 + .1 * B.trim / opt : 1 - .035 * (B.trim - opt);
   B.thr += ((iy > .08 ? iy : iy < -.08 ? iy : 0) - B.thr) * Math.min(1, dt * 2.2);   // la manetta si apre e si chiude con dolcezza
-  const acc = .8 + 12 * D.hp / (B.kgNow || D.kg);   // m/s² a tutto gas: più CV e meno peso = più spunto
+  const acc = 1.3 * (.8 + 12 * D.hp / (B.kgNow || D.kg));   // m/s² a tutto gas (+30% richiesto da Pietro): più CV e meno peso = più spunto
   const vt = B.thr >= 0 ? vmax * B.thr * tf : 2.2 * B.thr;   // in retro al massimo ~8 km/h
   if (B.thr > .02 && B.v < vt) B.v += acc * Math.max(.3, 1 - B.v / Math.max(vt, .1)) * dt;
   else if (B.thr < -.02 && B.v > vt) B.v -= 1.6 * dt;
@@ -3650,7 +3656,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "out" ? biaExit() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop") shopClose(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
@@ -3877,7 +3883,7 @@ const BR_KG = { pat: 800, cof: 600 };   // peso negli urti: la patana vince sul 
 const BR_VMAX = { pat: 16.6, cof: 22.2 };   // m/s: 60 e 80 km/h
 // spunto degli NPC = quello della tua barca (boatDrive): 0,8 + 12·CV/kg m/s² a tutto gas, che cala avvicinandosi alla velocità voluta;
 // per rallentare chiudono il gas (l'acqua frena) e al massimo danno retromarcia come te: niente scatti né frenate impossibili
-const BR_ACC = { pat: .8 + 12 * BR_PAT.drive.hp / BR_PAT.drive.kg, cof: .8 + 12 * BR_COF.drive.hp / BR_COF.drive.kg };
+const BR_ACC = { pat: 1.3 * (.8 + 12 * BR_PAT.drive.hp / BR_PAT.drive.kg), cof: 1.3 * (.8 + 12 * BR_COF.drive.hp / BR_COF.drive.kg) };
 // virata come la tua barca a tutto gas (boatDrive): da ferma il getto dell'elica gira quasi sul posto, in velocità solo ~18°/s
 function brSteer(o, want, dt){ const sv = Math.abs(o.v), vm = BR_VMAX[o.kind] || 16.6, slow = Math.max(0, 1 - sv / (.4 * vm));
   const rate = (80 * slow * slow + 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vm))) * dt, d = angDiff(o.h, want);
