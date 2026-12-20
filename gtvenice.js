@@ -833,8 +833,11 @@ function hullSpec(H){ const E = INV.engs.find(e => e.on === "h:" + H.id), sp = O
   if (E) Object.assign(sp, { engType: "Fuoribordo", engBrand: E.brand, engModel: E.name, hp: E.hp, drive: Object.assign({}, H.drive, { kg: H.kg + E.kg, hp: E.hp, snd: E.snd }) });
   else sp.drive = Object.assign({}, H.drive, { kg: H.kg, hp: .01 });
   return sp; }
-const boatKey = B => B.hullId ? "h:" + B.hullId : "d:" + boats.indexOf(B);
-const boatByKey = k => !k ? null : k[0] === "h" ? boats.find(B => B.hullId === k.slice(2)) || null : boats[+k.slice(2)] || null;
+// chiave di una barca: h: = tua (magazzino), d: = della darsena (posto fisso), n: = rubata e non salvata (missione, soccorso…): chiave a caso,
+// così dopo un riavvio il motore montato lì torna in magazzino invece di finire su un'altra barca con lo stesso indice
+const boatKey = B => B.hullId ? "h:" + B.hullId : B.noSave ? (B.nkey || (B.nkey = "n:" + Math.random().toString(36).slice(2, 9))) : "d:" + boats.indexOf(B);
+const boatByKey = k => !k ? null : k[0] === "h" ? boats.find(B => B.hullId === k.slice(2)) || null : k[0] === "n" ? boats.find(B => B.nkey === k) || null : boats[+k.slice(2)] || null;
+const canMount = B => !!B && !B.gond && !/Taxi|Vizianello/i.test(B.name || "") && !B.sink && !B.gone;   // gondole a remi e taxi entrobordo no
 function myBoat(){ return boatByKey(S.myKey) || boats[S.myBoat ?? -1] || boats[0] || null; }
 function hullBoat(H, at){ const sp = hullSpec(H), E = INV.engs.find(e => e.on === "h:" + H.id);
   const B = addBoat(sp, at, at.h ?? 0, H.pier || { lat: at.lat, lng: at.lng }, { hullId: H.id, hullKg: H.kg, engKg: E ? E.kg : 0, noEng: !E, tank: H.tank || 22, fuel: H.fuel ?? H.tank ?? 22 });
@@ -889,14 +892,17 @@ function magOpen(){
   $("#shopTabs").innerHTML = "";
   const paint = () => { const B = myBoat(), where = E => { if (!E.on) return "in magazzino"; const b = boatByKey(E.on); if (!b) return "in magazzino"; return E.on[0] === "h" ? "sulla tua " + (b.name || "barca").replace(" (mio)", "") : "sulla barca rubata (" + (b.name || "barca") + ")"; };
     body.innerHTML = `<p class="shNote">Quello che compri non si perde mai: se affondi torna qui. Le barche rimesse in acqua le trovi nel rio davanti a casa.</p>` +
-      `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = B && E.on !== boatKey(B) && S.boat !== B;
+      `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = canMount(B) && E.on !== boatKey(B) && (S.boat !== B || Math.abs(B.v) < 1.5);
         return `<div class="shRow"><div class="shN"><b>${esc2((E.brand || "").replace(" / Mariner", "") + " " + E.name)}</b><small>${E.hp} CV · ${E.kg} kg · ${where(E)}</small></div>
         <button class="shBuy" data-e="${i}" ${can ? "" : "disabled"}>Monta</button></div>`; }).join("") : `<p class="shNote">Nessun motore: comprali da Donà (Mercury) o da Selva.</p>`) +
       `<h4 class="shH">BARCHE (${INV.hulls.length})</h4>` + (INV.hulls.length ? INV.hulls.map((H, i) => { const E = INV.engs.find(e => e.on === "h:" + H.id);
         return `<div class="shRow"><div class="shN"><b>${esc2((H.spec.name || "barca").replace(" (mio)", ""))}</b><small>scafo ${H.kg} kg · ${E ? E.name + " " + E.hp + " CV" : "senza motore"} · ${H.at ? (INV.lv >= 2 ? "in acqua" : "in acqua") : "in magazzino"}</small></div>
         ${H.at ? "" : `<button class="shBuy" data-h="${i}">In acqua</button>`}</div>`; }).join("") : `<p class="shNote">Nessuna barca: i cofani MT da Mardegan, tutte le Selva al Cantiere Selva.</p>`) +
-      (B ? `<p class="shNote">«Monta» mette il motore sulla barca che stai usando: <b>${esc2(B.name || "barca")}</b> (scendi a terra prima di montarlo).</p>` : "");
-    body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!B2 || S.boat === B2) return; mountEngine(B2, E); hint("Montato il " + E.name + " su " + (B2.name || "barca"), 2600); paint(); });
+      (B ? `<p class="shNote">«Monta» mette il motore sulla barca che stai usando, anche rubata: <b>${esc2(B.name || "barca")}</b>${canMount(B) ? " (anche a bordo, da fermo)" : " — a questa non si può montare un fuoribordo"}.</p>` : "");
+    body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!canMount(B2) || (S.boat === B2 && Math.abs(B2.v) >= 1.5)) return;
+      mountEngine(B2, E);
+      if (S.boat === B2){ seatMan(B2); try{ SND.stop(); SND.start(B2).catch(() => {}); }catch(e){} try{ trimShow(); }catch(e){} }   // a bordo: ti risiedi al posto di guida del motore nuovo
+      hint("Montato il " + E.name + " su " + (B2.name || "barca"), 2600); paint(); });
     body.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { const H = INV.hulls[+b.dataset.h]; if (hullLaunch(H)) hint("La tua barca è nel rio davanti a casa (" + HOME.civ + ")", 3000); paint(); });
   };
   paint(); box.style.display = "flex";
@@ -3465,6 +3471,7 @@ function boardToggle(){ S.cruise = null; if (boardNear) boatEnsure(boardNear);
     if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
     hint(inWater(S) ? "Ti sei tuffato dalla barca" : "Sei sceso dalla barca"); boardShown = ""; boardTick(); saveGame(); return; }
   if (!boardNear) return;
+  if (!boardNear.hullId && canMount(boardNear) && INV.engs.some(E => E.on !== boatKey(boardNear))) setTimeout(() => { if (S.boat && !S.boat.hullId) hint("Barca rubata: puoi montarci un tuo motore (mappa grande → MAGAZZINO → Monta)", 3800); }, 4200);
   S.boat = boardNear; S.myBoat = boats.indexOf(boardNear); S.myKey = boatKey(boardNear); if (boardNear.noEng) hint("Questa barca non ha motore: montane uno dal magazzino (mappa grande → MAGAZZINO)", 4000); S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
   seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow(); radioBoard(true);
@@ -3839,7 +3846,7 @@ function loadGame(){
     if (typeof b.eng === "string" && !INV.engs.some(e => e.on === "d:" + i)){ const m = MERC.find(x => x.name === b.eng) || SELVA_ENG.find(x => x.name === b.eng);
       if (m){ const E = engItem(Object.assign({ brand: SELVA_ENG.includes(m) ? "Selva Marine" : "Mercury / Mariner" }, m)); E.on = "d:" + i; INV.engs.push(E); invSave(); } }
     if (b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
-  INV.engs.forEach(E => { if (E.on && E.on[0] === "d"){ const B = boatByKey(E.on); if (B) try{ rebuildBoat(B); }catch(e){} else E.on = null; } });
+  INV.engs.forEach(E => { if (E.on && E.on[0] === "n" && !boatByKey(E.on)) E.on = null; if (E.on && E.on[0] === "d"){ const B = boatByKey(E.on); if (B) try{ rebuildBoat(B); }catch(e){} else E.on = null; } });
   if (sv.my != null) S.myBoat = sv.my; if (sv.myKey) S.myKey = sv.myKey;
   homeStart(); return true;   // tutti hanno la casa: ogni partita comincia da casa
   S.lat = sv.lat; S.lng = sv.lng; S.fl = sv.fl || 0; S.cl = null; S.hdg = S.yaw = sv.hdg || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
