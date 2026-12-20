@@ -3903,10 +3903,20 @@ async function brPrep(){
   // candidati: nodi con almeno un collegamento dentro il cerchio iniziale (un po' più stretto, così nessuno parte sul bordo)
   const cand = []; for (let i = 0; i < G.la.length; i++){ if (!G.adj[i] || !G.adj[i].length) continue; const [x, y] = brXY(brNode(i)); if (Math.hypot(x, y) < BR_R0 * .9) cand.push([i, x, y]); }
   for (let i = cand.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
-  const pool = cand.slice(0, 4000), md = pool.map(() => 1e12), pick = [];
-  const take = n => { for (let c = 0; c < n && pool.length; c++){ let bi = 0; if (pick.length) for (let i = 1; i < pool.length; i++) if (md[i] > md[bi]) bi = i;
-    const p = pool[bi]; pick.push(p); pool.splice(bi, 1); md.splice(bi, 1); for (let i = 0; i < pool.length; i++){ const d = (pool[i][1] - p[1]) ** 2 + (pool[i][2] - p[2]) ** 2; if (d < md[i]) md[i] = d; } } };
-  take(BR_N); const spawns = pick.slice(); take(BR_COFN); const cofs = pick.slice(BR_N);
+  // partenze solo in laguna, mai nei canali del centro: fuori dai riquadri dei centri (ZTL di Naviga: centro storico con Giudecca, Murano, Burano, Lido)
+  // e delle isole con le darsene (Certosa, Vignole, Sant'Elena); se in laguna i nodi non bastano, i più lontani dal centro
+  const boxes = (typeof ZTL_AREAS !== "undefined" ? ZTL_AREAS : []).concat(typeof SPD_ISOLE !== "undefined" ? SPD_ISOLE : []);
+  const inside = c => { const q = brNode(c[0]); let m = -1e9; for (const b of boxes) if (q.lat > b[0] && q.lat < b[1] && q.lng > b[2] && q.lng < b[3]) m = Math.max(m, Math.min(q.lat - b[0], b[1] - q.lat, (q.lng - b[2]) * .7, (b[3] - q.lng) * .7)); return m; };
+  const lag = cand.filter(c => inside(c) < 0); let spPool = lag;
+  if (lag.length < BR_N * 2) spPool = lag.concat(cand.filter(c => inside(c) >= 0).sort((a, b) => inside(a) - inside(b)).slice(0, BR_N * 2 - lag.length));
+  const pick = [];
+  const take = (src, n) => { const pool = src.slice(0, 4000), md = pool.map(() => 1e12), got = [];
+    for (let c = 0; c < n && pool.length; c++){ let bi = 0; if (pick.length) for (let i = 1; i < pool.length; i++) if (md[i] > md[bi]) bi = i;
+      if (pick.length && got.length === 0) for (let i = 0; i < pool.length; i++) for (const p of pick){ const d = (pool[i][1] - p[1]) ** 2 + (pool[i][2] - p[2]) ** 2; if (d < md[i]) md[i] = d; }
+      if (pick.length && got.length === 0){ bi = 0; for (let i = 1; i < pool.length; i++) if (md[i] > md[bi]) bi = i; }
+      const p = pool[bi]; pick.push(p); got.push(p); pool.splice(bi, 1); md.splice(bi, 1); for (let i = 0; i < pool.length; i++){ const d = (pool[i][1] - p[1]) ** 2 + (pool[i][2] - p[2]) ** 2; if (d < md[i]) md[i] = d; } }
+    return got; };
+  const spawns = take(spPool, BR_N), cofs = take(cand, BR_COFN);   // i cofani da rubare restano ovunque nel cerchio
   if (spawns.length < 10) throw new Error("pochi canali");
   // centri della Bora: ogni cerchio nuovo sta tutto dentro il precedente, centrato su un nodo d'acqua (nodi con almeno 2 collegamenti: canali veri)
   BR.zones = [{ lat: BR_C.lat, lng: BR_C.lng }];
