@@ -665,7 +665,8 @@ function sinkTick(now){
   for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000;
     if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-      boardShown = ""; boardTick(); S.sankT = now; hint(B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca torna in darsena", 2600); }
+      boardShown = ""; boardTick(); S.sankT = now; hint(BR.on ? (BR.out ? "Sei stato eliminato" : "Sei in acqua con metà salute: nuota fino a una barca libera (gialli e azzurri sul radar)") : B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca torna in darsena", 4200); }
+    if (t > 9 && S.boat !== B && B.br){ B.sink = null; B.gone = true; B.lat = 0; B.lng = 0; B.g.visible = false; continue; }   // Battle Royale: la barca affondata non torna
     if (t > 9 && S.boat !== B && B.toMag){ scene.remove(B.g); boats.splice(boats.indexOf(B), 1); continue; }
     if (t > 9 && S.boat !== B && B.restore){ B.restore = false; try{ rebuildBoat(B); }catch(e){} }
     if (t > 9 && S.boat !== B){ B.sink = null; B.lat = B.home.lat; B.lng = B.home.lng; if (B.home.h != null) B.h = B.home.h; B.v = 0; B.thr = 0; B.lift = 0; B.pitch = 0; B.roll = 0; } }
@@ -3382,7 +3383,7 @@ function lodTick(now){
     if (B.full && !B.m && B.tpl && (B === S.boat || mk++ < 2)) boatEnsure(B); if (B.full && !B.m) B.full = false;
     if (B.lodI == null || !LOD.im[B.lodV]) return;
     const kk = DARS_K, x = (B.lng - DARS_O.lng) * kk.x, y = (B.lat - DARS_O.lat) * kk.y;
-    q.setFromAxisAngle(up, (90 - B.h) * Math.PI / 180); P.set(x, .02, -y); M.compose(P, q, B.full ? z0 : sc); LOD.im[B.lodV].setMatrixAt(B.lodI, M); });
+    q.setFromAxisAngle(up, (90 - B.h) * Math.PI / 180); P.set(x, .02, -y); M.compose(P, q, B.full || B.gone ? z0 : sc); LOD.im[B.lodV].setMatrixAt(B.lodI, M); });
   LOD.im.forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
 }
 function lodPos(){ if (!LOD.g) return; const k = gmM(S.lat); LOD.g.position.set((DARS_O.lng - S.lng) * k.x, 0, -(DARS_O.lat - S.lat) * k.y); }
@@ -3426,7 +3427,7 @@ function boardTick(){
     const lab = Math.abs(B.v) < 1.5 ? "Scendi dalla barca" : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
-  if (playing && !S.cl && S.fl < .5) boats.forEach(B => { const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  if (playing && !S.cl && S.fl < .5 && !BR.out) boats.forEach(B => { if (B.sink || B.gone) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   const want = boardNear ? "on:" + boats.indexOf(boardNear) : "";
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
@@ -3836,7 +3837,7 @@ function boatsTick(t){
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
-    B.g.visible = d < 400 && B.full !== false; if (!B.g.visible) return;
+    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return;
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
     const sk = B.sink ? Math.min(1, (performance.now() - B.sink.t0) / 6000) : 0;
     B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + (B.lift || 0) - sk * 2.6; B.g.position.set(e, B.bob, -n); if (sk) B.roll = sk * .5;   // dondolano sull'acqua
@@ -3853,22 +3854,24 @@ if (EMB){
 }
 
 /* ---------- Battle Royale (clickvenice.com/battle → ?modo=gtv&br=1) ----------
-   Tappa 1: 100 partecipanti (tu + 99 NPC) in patana Yamaha 40/60 (60 km/h) da punti diversi della laguna, 60 cofani MT Yamaha 40/70 (80 km/h)
-   ormeggiati da rubare (affiancati, sotto ~9 km/h, e tieni premuto «Ruba il cofano» 2 s). Partenze e cofani sui nodi della rete dei canali
-   di Naviga (`G`, loadGraph) dentro il cerchio iniziale (`BR_C`, `BR_R0`), distanziati col campionamento del punto più lontano.
-   NPC: seguono la rete dei canali (lontano senza tessere, vicino evitando i tratti che la mappa delle collisioni dà su terra), copie leggere
-   (InstancedMesh per colore) e al massimo 6 modelli veri col pilota entro 140 m. Benzina infinita, niente salvataggi, missioni, soccorso, Alilaguna.
-   Prossime tappe: collisioni (vince la più pesante: patana; uguali = chi prende la poppa) con affondamento e −50% salute, NPC intelligenti, Bora. */
+   100 partecipanti (tu + 99 NPC) in patana Yamaha 40/60 (60 km/h) da punti diversi della laguna, 60 cofani MT Yamaha 40/70 (80 km/h) ormeggiati
+   da rubare (affiancati sotto ~9 km/h e tieni premuto «Ruba il cofano» 2 s). Partenze e cofani sui nodi della rete dei canali di Naviga (`G`).
+   Collisioni (tappa 2): vince la barca più pesante (patana 800 kg, cofano 600 kg: la patana è lenta ma vince gli urti); tra barche uguali vince
+   chi colpisce la poppa dell'altra (terzo di poppa, rotte entro 75°), negli altri urti tra uguali si rimbalza. Sotto 11 km/h di avvicinamento
+   solo una botta. Chi perde: la barca affonda, −50% di salute, in acqua a nuoto fino a una barca libera; al secondo affondamento è eliminato.
+   NPC: lungo la rete dei canali (lontano senza tessere); a nuoto vanno dritti alla barca libera più vicina (entro 500 m) e ripartono da lì.
+   Disegno: copie leggere (InstancedMesh: patane per colore, cofani, teste di chi nuota), al massimo 6 modelli veri col pilota entro 140 m. */
 const BR_C = { lat: 45.4372, lng: 12.3346 }, BR_R0 = 2600, BR_N = 100, BR_COFN = 60, BR_K = gmM(45.4372);
 const BR_PAT = Object.assign({}, FLEET_NPC[3], { name: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engModel: "F40", hp: 60,
   drive: { kg: 650, C: 197, hp: 60, trim: 5, snd: DRIVE["Patana Studioplast|40"].snd } });   // Yamaha 40/60: C·√(60/650) = 60 km/h
 const BR_COF = Object.assign({}, FLEET_NPC[4], { name: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", engModel: "F40", hp: 70,
   drive: { kg: 700, C: 253, hp: 70, trim: 6, snd: DRIVE["Cofano MT 530|70"].snd } });          // Yamaha 40/70: C·√(70/700) = 80 km/h
+const BR_KG = { pat: 800, cof: 600 };   // peso negli urti: la patana vince sul cofano
 const BR_NPC_COL = [["#c9c9c4", "#d0302a"], ["#2a6a46", "#f2efe6"], ["#8c2d19", "#f2b738"], ["#141516", "#ffffff"]];
 const brXY = p => [(p.lng - BR_C.lng) * BR_K.x, (p.lat - BR_C.lat) * BR_K.y];
-const brLL = (x, y) => ({ lat: BR_C.lat + y / BR_K.y, lng: BR_C.lng + x / BR_K.x });
 const brNode = i => ({ lat: G.la[i], lng: G.lo[i] });
 const brWet = p => { const b = bits(p); return b === null || !!(b & 1); };   // tessera non pronta = acqua (lontano non si sa)
+const brCruise = kind => kind === "cof" ? 16 + Math.random() * 6 : 11 + Math.random() * 5.5;
 async function brPrep(){
   document.documentElement.classList.add("gtvBR");
   const h1 = $("#load h1"); if (h1) h1.innerHTML = "Battle<b>Royale</b>";
@@ -3886,20 +3889,22 @@ async function brPrep(){
   if (spawns.length < 10) throw new Error("pochi canali");
   const hdgOf = i => { const e = G.adj[i][0]; return e ? bearOf(brNode(i), brNode(e[0])) : Math.random() * 360; };
   BR.me = { i: spawns[0][0], h: hdgOf(spawns[0][0]) };
-  BR.spawnNpc = spawns.slice(1).map(s => s[0]);
   BR.cofAt = cofs.map(s => ({ i: s[0], h: hdgOf(s[0]) }));
   $("#lt").textContent = "Preparo patane e cofani…"; await new Promise(r => setTimeout(r, 30));
   BR.patT = boatModel(BR_PAT); BR.cofT = boatModel(BR_COF);
   BR.npcT = BR_NPC_COL.map(([h, s]) => boatModel(Object.assign({}, BR_PAT, { noAvatar: false, colorHull: h, colorStripe: s })));
+  BR.npcCofT = boatModel(Object.assign({}, BR_COF, { noAvatar: false }));
   if (!BR.patT || !BR.cofT) throw new Error("modelli");
   try{ await MeshoptSimplifier.ready; }catch(e){}
-  BR.geo = { pat: lodGeo(BR.patT), cof: lodGeo(BR.cofT), npc: BR.npcT.map(t => t ? lodGeo(t) : null) };
+  BR.geo = { pat: lodGeo(BR.patT), cof: lodGeo(BR.cofT), npc: BR.npcT.map(t => t ? lodGeo(t) : null), npcCof: BR.npcCofT ? lodGeo(BR.npcCofT) : null };
+  const dim = t => ({ L: t.userData.len * BOAT_K, Bw: t.userData.beam * BOAT_K });
+  BR.dim = { pat: dim(BR.patT), cof: dim(BR.cofT) };
   // NPC: partono dal loro nodo verso un vicino
-  BR.npcs = BR.spawnNpc.map((i, n) => { const e = G.adj[i][Math.floor(Math.random() * G.adj[i].length)];
-    const o = { id: n, a: i, b: e[0], s: 0, len: Math.max(.5, e[4] || distOf(brNode(i), brNode(e[0]))), lat: G.la[i], lng: G.lo[i], h: bearOf(brNode(i), brNode(e[0])),
-      v: 0, cruise: 11 + Math.random() * 5.5, col: n % BR_NPC_COL.length, ph: Math.random() * 6, g: null, m: null, L: BR.patT.userData.len * BOAT_K, Bw: BR.patT.userData.beam * BOAT_K, alive: true };
-    return o; });
-  BR.alive = BR_N; BR.ready = true;
+  BR.npcs = spawns.slice(1).map((sp, n) => { const i = sp[0], e = G.adj[i][Math.floor(Math.random() * G.adj[i].length)];
+    return { id: n, a: i, b: e[0], s: 0, len: Math.max(.5, e[4] || distOf(brNode(i), brNode(e[0]))), lat: G.la[i], lng: G.lo[i], h: bearOf(brNode(i), brNode(e[0])),
+      v: 0, kind: "pat", cruise: brCruise("pat"), col: n % BR_NPC_COL.length, ph: Math.random() * 6, g: null, m: null, L: BR.dim.pat.L, Bw: BR.dim.pat.Bw,
+      st: "boat", hp: 100, alive: true, hitT: 0 }; });
+  BR.alive = BR_N; BR.hp = 100; BR.ready = true; BR.wrecks = [];
   // la telecamera va subito alla tua partenza, così la mappa carica le tessere giuste
   const p = brNode(BR.me.i); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = BR.me.h; S.placed = false; S.moored = false; S.wp = null;
   if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } try{ map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw }); }catch(e){}
@@ -3915,27 +3920,32 @@ function brBoat(tpl, spec, v, p, h, kind){
     v: 0, thr: 0, steer: 0, trim: dv.trim, pitch: 0, roll: 0, porp: 0, lodV: v, full: false, tank: 22, fuel: 22, br: kind, noSave: true };
   boats.push(B); return B;
 }
+const brIM = (geo, n) => { if (!geo) return null; const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n); im.frustumCulled = false; BR.ng.add(im); return im; };
 function brPlace(){
   if (!BR.ready) return false; if (BR.placed) return true; BR.placed = true;
   const me = brWater(brNode(BR.me.i), 60);
   const P = brBoat(BR.patT, BR_PAT, 1, me, BR.me.h, "pat");
+  // cofani + 40 posti vuoti per le patane che verranno lasciate (copie leggere: 0 = cofani, 1 = patane libere)
   BR.cof = BR.cofAt.map(c => brBoat(BR.cofT, BR_COF, 0, brNode(c.i), c.h, "cof"));
-  // copie leggere: 0 = cofani, 1 = patane libere (la tua e quelle lasciate)
   LOD.g = new THREE.Group(); scene.add(LOD.g); LOD.lists = [[], []];
   boats.forEach(B => { if (B.lodV != null) LOD.lists[B.lodV].push(B); });
   LOD.im = [BR.geo.cof, BR.geo.pat].map((geo, v) => { const n = LOD.lists[v].length; if (!geo || !n) return null;
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n); im.frustumCulled = false; LOD.g.add(im); LOD.lists[v].forEach((B, i) => { B.lodI = i; }); return im; });
-  // NPC: una copia leggera per colore
-  BR.ng = new THREE.Group(); scene.add(BR.ng);
-  BR.nim = BR.geo.npc.map((geo, c) => { const list = BR.npcs.filter(o => o.col === c); if (!geo || !list.length) return null;
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), list.length); im.frustumCulled = false; BR.ng.add(im); list.forEach((o, i) => { o.li = i; }); return im; });
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n + (v ? 40 : 0)); im.frustumCulled = false; LOD.g.add(im);
+    LOD.lists[v].forEach((B, i) => { B.lodI = i; }); im.count = n; return im; });
+  // NPC: patane per colore, cofani, teste di chi nuota (un posto per NPC in ognuno, scala 0 = nascosto)
+  BR.ng = new THREE.Group(); scene.add(BR.ng); const N = BR.npcs.length;
+  BR.nim = BR.geo.npc.map(geo => brIM(geo, N)); BR.ncof = brIM(BR.geo.npcCof, N);
+  { const hg = new THREE.SphereGeometry(.16, 8, 6), cols = new Float32Array(hg.attributes.position.count * 3); for (let i = 0; i < cols.length; i += 3){ cols[i] = 1; cols[i + 1] = .45; cols[i + 2] = .1; }
+    hg.setAttribute("color", new THREE.BufferAttribute(cols, 3)); BR.nswim = brIM(hg, N); }
   // a bordo della tua patana, assetto già giusto
   S.lat = P.lat; S.lng = P.lng; S.hdg = S.yaw = P.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   boardNear = P; boardToggle(); P.trim = P.dv.trim; try{ trimShow(); }catch(e){}
   BR.t0 = performance.now(); brHud();
-  setTimeout(() => hint("BATTLE ROYALE: 100 in gara. Sei in patana 40/60 (60 km/h). Sul radar i cofani 40/70 (80 km/h) sono gialli: affiancati e tieni premuto «Ruba il cofano»", 7000), 600);
+  setTimeout(() => hint("BATTLE ROYALE: 100 in gara. Sei in patana 40/60 (60 km/h, pesante: vince gli urti). I cofani 40/70 (80 km/h, più leggeri) sono gialli sul radar: affiancati e tieni premuto «Ruba il cofano»", 7000), 600);
   return true;
 }
+// una patana lasciata libera (quando rubi un cofano) entra nelle copie leggere
+function brFreeLod(B){ if (B.lodI != null) return; const im = LOD.im && LOD.im[1]; if (!im || im.count >= im.instanceMatrix.count) return; B.lodV = 1; B.lodI = im.count++; LOD.lists[1].push(B); }
 // cofano ormeggiato: quando le tessere attorno ci sono, si sposta in acqua accanto alla riva più vicina (entro 16 m), parallelo a lei
 function brSnap(B){
   if (bits(B) === null) return false; let q = B;
@@ -3956,40 +3966,114 @@ function brNext(o){
   if (!best) best = E.find(e => e[0] === a) || E[0];
   o.a = b; o.b = best[0]; o.s = 0; o.len = Math.max(.5, best[4] || distOf(brNode(b), brNode(best[0])));
 }
+// barche libere: cofani e patane lasciate, non affondate e non guidate da te
+const brFree = B => B.br && !B.gone && !B.sink && B !== S.boat;
 function brTick(dt, now){
   if (!BR.placed) return; const k = gmM(S.lat), t = now / 1000, me = S.boat;
   // cofani da sistemare vicino alla riva
   if (now - (BR.snapT || 0) > 700){ BR.snapT = now; let n = 0;
-    for (const B of BR.cof){ if (B.snapped || n > 3) continue; if (distOf(S, B) > 260) continue; if (brSnap(B)){ B.snapped = true; n++; } } }
-  // NPC lungo i canali
+    for (const B of BR.cof){ if (B.snapped || n > 3 || B.gone) continue; if (distOf(S, B) > 260) continue; if (brSnap(B)){ B.snapped = true; n++; } } }
+  // NPC
   for (const o of BR.npcs){ if (!o.alive) continue;
-    let vt = o.cruise; const dMe = Math.hypot((o.lng - S.lng) * k.x, (o.lat - S.lat) * k.y);
-    if (me && dMe < 40){ const ahead = gmOff(o, o.h, Math.min(14, 4 + o.v * .8)); if (boatDistP(me, ahead) < 3) vt = 0; }   // non ti passano attraverso
-    o.v += Math.max(-6 * dt, Math.min(3 * dt, vt - o.v));
+    if (o.st === "swim"){ brSwimTick(o, dt, now); continue; }
+    o.v += Math.max(-6 * dt, Math.min(3 * dt, o.cruise - o.v));
+    if (o.pre){ const P = o.pre; P.s += o.v * dt; const f = Math.min(1, P.s / P.len); o.lat = P.a.lat + (G.la[o.a] - P.a.lat) * f; o.lng = P.a.lng + (G.lo[o.a] - P.a.lng) * f;
+      o.h = (o.h + angDiff(o.h, bearOf(P.a, brNode(o.a))) * Math.min(1, dt * 5) + 360) % 360; if (f >= 1) o.pre = null; continue; }
     o.s += o.v * dt; let guard = 0; while (o.s >= o.len && guard++ < 6){ const r = o.s - o.len; brNext(o); o.s = r; }
-    const f = Math.min(1, o.s / o.len), la = G.la[o.a] + (G.la[o.b] - G.la[o.a]) * f, lo = G.lo[o.a] + (G.lo[o.b] - G.lo[o.a]) * f;
-    o.lat = la; o.lng = lo; const ht = bearOf(brNode(o.a), brNode(o.b)); o.h = (o.h + angDiff(o.h, ht) * Math.min(1, dt * 5) + 360) % 360; }
+    const f = Math.min(1, o.s / o.len); o.lat = G.la[o.a] + (G.la[o.b] - G.la[o.a]) * f; o.lng = G.lo[o.a] + (G.lo[o.b] - G.lo[o.a]) * f;
+    o.h = (o.h + angDiff(o.h, bearOf(brNode(o.a), brNode(o.b))) * Math.min(1, dt * 5) + 360) % 360; }
+  brCrashes(now);
   // i più vicini (al massimo 6 entro 140 m) col modello vero e il pilota
   if (now - (BR.nearT || 0) > 300){ BR.nearT = now;
-    const near = BR.npcs.filter(o => o.alive).map(o => [Math.hypot((o.lng - S.lng) * k.x, (o.lat - S.lat) * k.y), o]).filter(x => x[0] < 140).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
-    BR.npcs.forEach(o => { const f = near.includes(o); if (f && !o.g){ const tp = BR.npcT[o.col] || BR.patT; o.m = tp.clone(true); o.m.scale.setScalar(BOAT_K); o.g = new THREE.Group(); o.g.add(o.m); scene.add(o.g); }
+    const near = BR.npcs.filter(o => o.alive && o.st === "boat").map(o => [Math.hypot((o.lng - S.lng) * k.x, (o.lat - S.lat) * k.y), o]).filter(x => x[0] < 140).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
+    BR.npcs.forEach(o => { const f = near.includes(o); if (f && o.g && o.gk !== o.kind){ scene.remove(o.g); o.g = null; o.m = null; }
+      if (f && !o.g){ const tp = o.kind === "cof" ? BR.npcCofT || BR.cofT : BR.npcT[o.col] || BR.patT; o.m = tp.clone(true); o.m.scale.setScalar(BOAT_K); o.g = new THREE.Group(); o.g.add(o.m); scene.add(o.g); o.gk = o.kind; }
       if (!f && o.g){ scene.remove(o.g); o.g = null; o.m = null; } o.full = f; }); BR.near = near; }
   // disegno: modelli veri e copie leggere (posizioni rispetto a BR_C; il gruppo segue te)
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), Pv = new THREE.Vector3();
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), one = new THREE.Vector3(1, 1, 1), Pv = new THREE.Vector3();
   BR.ng.position.set((BR_C.lng - S.lng) * k.x, 0, -(BR_C.lat - S.lat) * k.y);
+  const hide = (im, i) => { if (im){ M.compose(Pv.set(0, -50, 0), q.identity(), z0); im.setMatrixAt(i, M); } };
   for (const o of BR.npcs){ const e = (o.lng - S.lng) * k.x, n = (o.lat - S.lat) * k.y, d = Math.hypot(e, n), pl = Math.min(1, Math.max(0, (o.v - 5) / 5));
     if (o.g){ o.g.position.set(e, Math.sin(t * 1.1 + o.ph) * .04 + pl * .1, -n); o.g.rotation.set(Math.sin(t * .9 + o.ph) * .02, (90 - o.h) * Math.PI / 180, pl * .06 + Math.sin(t * 1.3 + o.ph) * .02, "YXZ"); }
-    const im = BR.nim[o.col]; if (!im || o.li == null) continue; const [x, y] = brXY(o);
-    q.setFromAxisAngle(up, (90 - o.h) * Math.PI / 180); Pv.set(x, .02 + pl * .1, -y); M.compose(Pv, q, o.full || !o.alive || d > 900 ? z0 : sc); im.setMatrixAt(o.li, M); }
-  BR.nim.forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
-  brStealTick(dt, now);
+    const [x, y] = brXY(o), boat = o.alive && o.st === "boat" && !o.full && d < 900;
+    BR.nim.forEach((im, c) => { if (!im) return; if (boat && o.kind === "pat" && o.col === c){ q.setFromAxisAngle(up, (90 - o.h) * Math.PI / 180); M.compose(Pv.set(x, .02 + pl * .1, -y), q, sc); im.setMatrixAt(o.id, M); } else hide(im, o.id); });
+    if (BR.ncof){ if (boat && o.kind === "cof"){ q.setFromAxisAngle(up, (90 - o.h) * Math.PI / 180); M.compose(Pv.set(x, .02 + pl * .1, -y), q, sc); BR.ncof.setMatrixAt(o.id, M); } else hide(BR.ncof, o.id); }
+    if (BR.nswim){ if (o.alive && o.st === "swim" && d < 200 && brWet(o)){ M.compose(Pv.set(x, .08 + Math.sin(t * 2 + o.ph) * .03, -y), q.identity(), one); BR.nswim.setMatrixAt(o.id, M); } else hide(BR.nswim, o.id); } }
+  BR.nim.concat([BR.ncof, BR.nswim]).forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
+  // relitti che affondano (modelli veri degli NPC battuti vicino a te)
+  BR.wrecks = BR.wrecks.filter(W => { const st = (now - W.t0) / 1000, sk = Math.min(1, st / 6); if (st > 8){ scene.remove(W.g); return false; }
+    W.g.position.set((W.lng - S.lng) * k.x, -sk * 2.6, -(W.lat - S.lat) * k.y); W.g.rotation.set(sk * .55, (90 - W.h) * Math.PI / 180, sk * .25, "YXZ"); return true; });
+  brStealTick(dt, now); brHpTick(dt);
+  if (me) BR.meV = Math.max(0, me.v);
 }
-// le barche NPC vicine fermano la tua (le collisioni vere arrivano nella prossima tappa)
-function brHit(q){ for (const o of (BR.near || [])) if (o.alive && boatDistP(o, q) < .05) return true; return false; }
+// NPC a nuoto: dritto verso la barca libera più vicina (entro 500 m), sale e riparte dal nodo dei canali più vicino
+function brSwimTick(o, dt, now){
+  if (now - (o.tgtT || 0) > 1500){ o.tgtT = now; let best = null, bd = 500; for (const B of boats){ if (!brFree(B) || (B.claim && B.claim !== o)) continue; const d = distOf(o, B); if (d < bd){ bd = d; best = B; } }
+    if (o.tgt && o.tgt !== best && o.tgt.claim === o) o.tgt.claim = null; o.tgt = best; if (best) best.claim = o; }
+  const B = o.tgt; if (!B || !brFree(B)){ o.tgt = null; return; }
+  const d = distOf(o, B); o.h = bearOf(o, B);
+  if (d > 1.5){ const q = gmOff(o, o.h, Math.min(d, 1.7 * dt)); o.lat = q.lat; o.lng = q.lng; return; }
+  // sale: la barca libera sparisce dal mondo e diventa la sua
+  B.claim = null; B.gone = true; B.g.visible = false; B.lat = 0; B.lng = 0;
+  o.kind = B.br; o.L = BR.dim[o.kind].L; o.Bw = BR.dim[o.kind].Bw; o.st = "boat"; o.v = 0; o.cruise = brCruise(o.kind); o.tgt = null;
+  const nb = typeof gNear === "function" ? gNear(o.lat, o.lng, 400) : null;
+  if (nb){ const e = G.adj[nb.n][0]; o.a = nb.n; o.b = e ? e[0] : nb.n; o.s = 0; o.len = Math.max(.5, e ? (e[4] || 1) : 1); o.pre = { a: { lat: o.lat, lng: o.lng }, s: 0, len: Math.max(.5, nb.d) }; }
+}
+// le barche NPC vicine fermano la tua (l'urto vero si decide in brCrashes un attimo prima)
+function brHit(q){ for (const o of (BR.near || [])) if (o.alive && o.st === "boat" && boatDistP(o, q) < .05) return true; return false; }
+/* ---------- urti ----------
+   att colpisce def con la prua. Più pesante vince; uguali: poppa colpita = affonda def, altrimenti si rimbalza. */
+function brHitSide(att, def){ const tip = gmOff(att, att.h, att.L / 2), k = gmM(def.lat), e = (tip.lng - def.lng) * k.x, n = (tip.lat - def.lat) * k.y, r = def.h * Math.PI / 180;
+  const u = e * Math.sin(r) + n * Math.cos(r); return u < -def.L / 6 && Math.abs(angDiff(att.h, def.h)) < 75 ? "poppa" : "altro"; }
+function brResolve(att, def, rel){
+  if (rel < 3){ return "botta"; }
+  const ka = BR_KG[att.kind], kd = BR_KG[def.kind];
+  if (ka > kd) return "def"; if (ka < kd) return "att";
+  return brHitSide(att, def) === "poppa" ? "def" : "rimbalzo";
+}
+// partecipante per il calcolo: tu (con la barca che guidi) o un NPC
+const brMe = () => { const B = S.boat; return B ? { lat: B.lat, lng: B.lng, h: B.h, L: B.L, Bw: B.Bw, v: Math.max(B.v, BR.meV || 0), kind: B.br || "pat", me: true, B } : null; };
+function brCrashes(now){
+  const me = brMe(), list = BR.npcs.filter(o => o.alive && o.st === "boat"), cell = new Map(), C = 25, key = (x, y) => x + "," + y;
+  list.forEach(o => { const [x, y] = brXY(o), kk = key(Math.floor(x / C), Math.floor(y / C)); let a = cell.get(kk); if (!a) cell.set(kk, a = []); a.push(o); });
+  const around = p => { const [x, y] = brXY(p), cx = Math.floor(x / C), cy = Math.floor(y / C), out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (cell.get(key(cx + i, cy + j)) || []).forEach(o => out.push(o)); return out; };
+  const tipHits = (a, b) => boatDistP(b, gmOff(a, a.h, a.L / 2 + .6)) < .3;
+  const closing = (a, b) => a.v - b.v * Math.cos(angDiff(a.h, b.h) * Math.PI / 180);
+  // tu contro gli NPC
+  if (me && !me.B.sink && !BR.out) for (const o of around(me)){
+    if (now - (o.hitT || 0) < 1500) continue;
+    let att = null, def = null; if (tipHits(me, o) && me.v > .5){ att = me; def = o; } else if (tipHits(o, me)){ att = o; def = me; } if (!att) continue;
+    o.hitT = now; const res = brResolve(att, def, closing(att, def));
+    if (res === "botta" || res === "rimbalzo"){ brBounce(o); if (res === "rimbalzo") hint("Urto alla pari: nessuno affonda. Per vincere tra barche uguali colpisci la poppa", 2600); continue; }
+    const loser = res === "def" ? def : att; if (loser.me) brSinkMe(o); else { const nm = brKindName(o.kind); brSinkNpc(o, now); hint(nm + " affondata! " + (o.alive ? "Il pilota è in acqua con metà salute" : "Pilota eliminato: ora siete " + BR.alive), 2800); if (navigator.vibrate) try{ navigator.vibrate([40, 30, 80]); }catch(e){} } }
+  // NPC contro NPC
+  for (const a of list){ if (!a.alive || a.st !== "boat") continue;
+    for (const b of around(a)){ if (b === a || !b.alive || b.st !== "boat" || now - (a.hitT || 0) < 1500 || now - (b.hitT || 0) < 1500) continue; if (!tipHits(a, b)) continue;
+      a.hitT = b.hitT = now; const res = brResolve(a, b, closing(a, b));
+      if (res === "botta" || res === "rimbalzo"){ brBounce(a); brBounce(b); continue; }
+      brSinkNpc(res === "def" ? b : a, now); } }
+}
+const brKindName = k => k === "cof" ? "Cofano" : "Patana";
+// rimbalzo: l'NPC torna indietro sul suo tratto e riparte piano
+function brBounce(o){ o.v = 1.5; if (o.pre){ o.pre = null; } [o.a, o.b] = [o.b, o.a]; o.s = Math.max(0, o.len - o.s); }
+function brSinkNpc(o, now){
+  o.hp -= 50; o.st = "swim"; o.v = 0; o.pre = null; o.tgt = null; o.tgtT = 0;
+  if (o.g){ BR.wrecks.push({ g: o.g, lat: o.lat, lng: o.lng, h: o.h, t0: now }); o.g = null; o.m = null; o.full = false; }
+  if (o.hp <= 0){ o.alive = false; BR.alive--; brHud(); brCheckWin(); }
+}
+function brSinkMe(o){
+  const B = S.boat; if (!B || B.sink) return; BR.hp -= 50; B.sink = { t0: performance.now() }; B.v = 0; B.thr = 0;
+  brBounce(o); hurt(.6, "barca"); if (navigator.vibrate) try{ navigator.vibrate([80, 40, 160]); }catch(e){}
+  const why = BR_KG[o.kind] > BR_KG[B.br] ? "La " + brKindName(o.kind).toLowerCase() + " è più pesante" : "Ti hanno preso di poppa";
+  if (BR.hp <= 0){ BR.out = true; hint(why + ": sei stato eliminato", 3000); const pos = BR.alive; BR.alive--; brHud(); setTimeout(() => brEnd(false, pos), 2200); }
+  else hint(why + ": la tua barca affonda! Ti resta metà salute", 3400);
+  brHpShow();
+}
+function brCheckWin(){ if (!BR.out && BR.alive <= 1) setTimeout(() => brEnd(true, 1), 800); }
 /* ---------- rubare un cofano: affiancato (entro ~2,5 m dallo scafo), sotto ~9 km/h, tieni premuto 2 s ---------- */
 function brStealTick(dt, now){
   const me = S.boat; let C = null;
-  if (me && Math.abs(me.v) < 2.5 && !me.sink){ let bd = me.Bw / 2 + 2.5; for (const B of BR.cof){ if (B === me || B.sink || B.taken) continue; const d = boatDistP(B, me); if (d < bd){ bd = d; C = B; } } }
+  if (me && Math.abs(me.v) < 2.5 && !me.sink && !BR.out){ let bd = me.Bw / 2 + 2.5; for (const B of BR.cof){ if (B === me || B.sink || B.gone) continue; const d = boatDistP(B, me); if (d < bd){ bd = d; C = B; } } }
   BR.stealC = C; const el = $("#bSteal"); if (!el) return;
   if (!C){ BR.hold = 0; if (el.style.display !== "none") el.style.display = "none"; return; }
   if (el.style.display !== "flex") el.style.display = "flex";
@@ -4000,38 +4084,67 @@ function brStealTick(dt, now){
 function brSwap(C){
   const old = S.boat; if (!old) return;
   try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; old.thr = 0; old.v = 0; old.lift = 0; old.pitch = 0; old.roll = 0; document.documentElement.classList.remove("gtvBoat");
+  brFreeLod(old); if (C.claim){ C.claim.tgt = null; C.claim = null; }
   S.lat = C.lat; S.lng = C.lng; boardNear = C; boardShown = ""; boardToggle(); C.trim = C.dv.trim; try{ trimShow(); }catch(e){}
-  hint(C.br === "cof" ? "Cofano rubato! Yamaha 40/70, fino a 80 km/h. La patana resta lì: chiunque può prenderla" : "Sei a bordo", 4200);
+  hint(C.br === "cof" ? "Cofano rubato! 80 km/h, ma negli urti perde contro le patane. La tua patana resta lì: chiunque può prenderla" : "Sei a bordo", 4500);
   if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){}
 }
+// salendo da nuotatore su una barca libera: se un NPC ci stava andando, cambia idea
+function brHpTick(){ const B = S.boat; if (B && B.claim){ B.claim.tgt = null; B.claim = null; } if (B && B.br === "pat") brFreeLod(B); }
 /* ---------- interfaccia della Battle Royale ---------- */
 function brUI(){
   if ($("#brHud")) return;
   const st = document.createElement("style"); st.textContent = `
   html.gtvBR #gs, html.gtvBR #gsRes, html.gtvBR #schei, html.gtvBR #lvl, html.gtvBR #fuel, html.gtvBR #bMis{display:none!important}
-  #brHud{position:fixed;z-index:6;top:calc(14px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;justify-content:center;pointer-events:none}
+  #brHud{position:fixed;z-index:6;top:calc(14px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
   #brHud b{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;border-radius:20px;background:rgba(5,7,6,.68);border:2px solid rgba(255,255,255,.85);color:#fff;font:italic 900 14px/1 system-ui;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
   #brHud i{font-style:normal;color:#ffd54a}
+  #brHp{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 7px;border-radius:99px;background:rgba(5,7,6,.6)}
+  #brHp svg{width:15px;height:15px;fill:#ff4d4d;flex:none}
+  #brHp u{display:block;width:110px;height:8px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden}
+  #brHp u s{display:block;height:100%;width:100%;background:#12A361;transition:width .4s,background .4s}
+  #brHp em{font:italic 900 12px/1 system-ui;color:#fff;font-style:italic;min-width:26px}
   #bSteal{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:56px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;
     background:linear-gradient(90deg,#ffc400 var(--p,0%),#c99a06 var(--p,0%));color:#111;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none;user-select:none;-webkit-user-select:none}
   #bSteal i{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.18);display:grid;place-items:center}
   #bSteal svg{width:22px;height:22px;stroke:#111;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-  #bSteal small{display:block;font:700 10px/1 system-ui;letter-spacing:.06em;margin-top:3px;opacity:.75;font-style:normal}`;
+  #bSteal small{display:block;font:700 10px/1 system-ui;letter-spacing:.06em;margin-top:3px;opacity:.75;font-style:normal}
+  #brEnd{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,7,6,.78);color:#fff;text-align:center;padding:24px}
+  #brEnd h2{margin:0;font:italic 900 44px/1 system-ui;letter-spacing:.02em;text-transform:uppercase}
+  #brEnd h2.win{color:#ffd54a}
+  #brEnd p{margin:0;font:italic 900 22px/1.2 system-ui}
+  #brEnd small{opacity:.75;font:600 13px/1.4 system-ui}
+  #brEnd div{display:flex;gap:10px;margin-top:8px}
+  #brEnd button{min-width:130px;height:50px;border-radius:25px;border:2px solid #fff;background:#fff;color:#111;font:italic 900 16px/1 system-ui;text-transform:uppercase}
+  #brEnd button+button{background:transparent;color:#fff}`;
   document.head.appendChild(st);
   const box = document.querySelector(".gtvUI") || document.body;
-  box.insertAdjacentHTML("beforeend", `<div id="brHud" class="hud"><b>Battle Royale · <i id="brAlive">100</i> vivi</b></div>
-  <button id="bSteal" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17h13l4-5H7z"/><path d="M16 17l2 3M8 12V8h5"/></svg></i><span>Ruba il cofano<small>Tieni premuto</small></span></button>`);
+  box.insertAdjacentHTML("beforeend", `<div id="brHud" class="hud"><b>Battle Royale · <i id="brAlive">100</i> vivi</b>
+    <span id="brHp"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><u><s id="brHpBar"></s></u><em id="brHpV">100</em></span></div>
+  <button id="bSteal" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17h13l4-5H7z"/><path d="M16 17l2 3M8 12V8h5"/></svg></i><span>Ruba il cofano<small>Tieni premuto</small></span></button>
+  <div id="brEnd"><h2 id="brEndT">Eliminato</h2><p id="brEndP"></p><small id="brEndS"></small><div><button id="brAgain">Rigioca</button><button id="brExit">Esci</button></div></div>`);
   const b = $("#bSteal"), on = e => { e.preventDefault(); e.stopPropagation(); try{ b.setPointerCapture(e.pointerId); }catch(_){} BR.holding = true; }, off = e => { if (e) e.stopPropagation(); BR.holding = false; };
   b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => b.addEventListener(ev, off));
   addEventListener("keydown", e => { if (e.code === "KeyY" && BR.stealC && !e.repeat) BR.holding = true; });   // da computer: tieni premuto Y
   addEventListener("keyup", e => { if (e.code === "KeyY") BR.holding = false; });
+  $("#brAgain").addEventListener("click", () => location.reload());
+  $("#brExit").addEventListener("click", () => { location.href = "./"; });
 }
-function brHud(){ const a = $("#brAlive"); if (a) a.textContent = BR.alive; }
-// radar: cofani liberi in giallo (il più vicino anche sul bordo se lontano), patane NPC in rosso
+function brHud(){ const a = $("#brAlive"); if (a) a.textContent = Math.max(1, BR.alive); }
+function brHpShow(){ const v = Math.max(0, BR.hp), bar = $("#brHpBar"); if (!bar) return; bar.style.width = v + "%"; bar.style.background = v > 60 ? "#12A361" : v > 25 ? "#ffc400" : "#ff4d4d"; $("#brHpV").textContent = v; }
+function brEnd(win, pos){
+  const el = $("#brEnd"); if (!el || el.style.display === "flex") return; el.style.display = "flex";
+  $("#brEndT").textContent = win ? "Vittoria!" : "Eliminato"; $("#brEndT").classList.toggle("win", win);
+  $("#brEndP").textContent = "#" + pos + " su " + BR_N;
+  const m = Math.round((performance.now() - (BR.t0 || performance.now())) / 1000); $("#brEndS").textContent = "Partita di " + Math.floor(m / 60) + " min " + (m % 60) + " s";
+  try{ SND.stop(); }catch(e){}
+}
+// radar: cofani liberi gialli (il più vicino anche sul bordo se lontano), patane libere azzurre, patane NPC rosse, cofani NPC arancioni, chi nuota bianco
 function brRadar(s, k, cy, sy){
   const dot = (p, col, r, edge) => { const e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const rr = Math.hypot(u, v);
     if (rr > .9){ if (!edge) return; u *= .86 / rr; v *= .86 / rr; } const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; RG.fillStyle = col; RG.strokeStyle = "#111"; RG.lineWidth = s / 110; RG.beginPath(); RG.arc(x, y, r, 0, 7); RG.fill(); RG.stroke(); };
-  for (const o of BR.npcs) if (o.alive) dot(o, "#ff3b30", s / 34, false);
-  let best = null, bd = 1e9; for (const B of BR.cof){ if (B === S.boat || B.sink || B.taken) continue; const d = distOf(S, B); dot(B, "#ffc400", s / 26, false); if (d < bd){ bd = d; best = B; } }
+  for (const o of BR.npcs) if (o.alive) dot(o, o.st === "swim" ? "#ffffff" : o.kind === "cof" ? "#ff9500" : "#ff3b30", s / (o.st === "swim" ? 44 : 34), false);
+  let best = null, bd = 1e9;
+  for (const B of boats){ if (!brFree(B)) continue; const d = distOf(S, B); dot(B, B.br === "cof" ? "#ffc400" : "#5bc0eb", s / 26, false); if (B.br === "cof" && d < bd){ bd = d; best = B; } }
   if (best && bd > RR * .9) dot(best, "#ffc400", s / 30, true);
 }
