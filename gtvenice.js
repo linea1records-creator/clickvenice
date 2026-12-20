@@ -4021,8 +4021,8 @@ function brUI(){
   const box = document.querySelector(".gtvUI") || document.body;
   box.insertAdjacentHTML("beforeend", `<div id="brHud" class="hud"><b>Battle Royale · <i id="brAlive">100</i> vivi</b></div>
   <button id="bSteal" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17h13l4-5H7z"/><path d="M16 17l2 3M8 12V8h5"/></svg></i><span>Ruba il cofano<small>Tieni premuto</small></span></button>`);
-  const b = $("#bSteal"), on = e => { e.preventDefault(); e.stopPropagation(); BR.holding = true; }, off = e => { if (e) e.stopPropagation(); BR.holding = false; };
-  b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "pointerleave"].forEach(ev => b.addEventListener(ev, off));
+  const b = $("#bSteal"), on = e => { e.preventDefault(); e.stopPropagation(); try{ b.setPointerCapture(e.pointerId); }catch(_){} BR.holding = true; }, off = e => { if (e) e.stopPropagation(); BR.holding = false; };
+  b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => b.addEventListener(ev, off));
   addEventListener("keydown", e => { if (e.code === "KeyY" && BR.stealC && !e.repeat) BR.holding = true; });   // da computer: tieni premuto Y
   addEventListener("keyup", e => { if (e.code === "KeyY") BR.holding = false; });
 }
