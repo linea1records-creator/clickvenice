@@ -3,8 +3,8 @@
 // - libreria della mappa e mappa di base (OpenFreeMap): dalla memoria, scaricate una volta sola
 // - dati lenti (canali, ponti, fondali, pontili, bricole, locali, negozi, civici): subito dalla memoria, aggiornati in sottofondo
 // - tutto il resto (tabelloni, marea, voli, posizioni, ordini): sempre dalla rete
-const C = "unclick-v450", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
-const SHELL = ["index.html", "servizi.html", "food.html", "barketplace.html", "manutenzione.html", "officina.js", "installa.html", "gtvenice.html", "gtvenice.js", "officina.webmanifest", "officina-192.png", "officina-512.png", "officina-apple.png", "app.js", "vendor/three.module.min.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json", "dati/velocita-laguna.png"];
+const C = "unclick-v451", LIB = "cv-lib-1", MAP = "cv-map-1", DATA = "cv-data-1";
+const SHELL = ["index.html", "servizi.html", "food.html", "barketplace.html", "manutenzione.html", "officina.js", "installa.html", "gtvenice.html", "battle.html", "gtvenice.js", "officina.webmanifest", "officina-192.png", "officina-512.png", "officina-apple.png", "app.js", "vendor/three.module.min.js", "app.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "logo.webp", "logo-mark.webp", "barketplace.webp", "logo-tab.png", "food-tab.png", "food-smoke.png", "food-logo.webp", "srv-phone.png", "srv-hand.png", "logo-word.webp", "ta-logo.webp", "catalogo-barche.json", "splash.jpg", "apple-touch-icon.png", "icon-maskable.png", "assist.json", "fermate.json", "velox.json", "cantieri.json", "stadio.json", "rotte-lavoro.json", "rive-diporto.json", "civici.json", "dati/velocita-laguna.png"];
 const KEEP = [C, LIB, MAP, DATA];
 // installazione tollerante: ogni file si salva da solo (con addAll bastava un file non scaricato, per esempio con la rete debole del telefono,
 // per far fallire tutta la versione nuova e restare bloccati su quella vecchia); quelli mancanti li prende dalla rete la fetch qui sotto
@@ -28,7 +28,7 @@ self.addEventListener("fetch", e => {
   if (u.origin === location.origin){
     // l'app stessa: dalla memoria (nuova versione = nuovo service worker che riscarica tutto)
     // ogni app ha la sua pagina: clickvenice.com/servizi → servizi.html; tutto il resto → index.html (Naviga)
-    if (req.mode === "navigate") { const pg = (u.pathname.split("/").pop() || "").replace(/\.html$/, ""), file = ["servizi", "food", "barketplace", "manutenzione", "installa", "gtvenice"].includes(pg) ? pg + ".html" : "index.html";
+    if (req.mode === "navigate") { const pg = (u.pathname.split("/").pop() || "").replace(/\.html$/, ""), file = ["servizi", "food", "barketplace", "manutenzione", "installa", "gtvenice", "battle"].includes(pg) ? pg + ".html" : "index.html";
       e.respondWith(caches.match(file, { cacheName: C }).then(r => r || fetch(req))); return; }
     const name = u.pathname.split("/").pop();
     if (SHELL.includes(name)) { e.respondWith(caches.open(C).then(c => c.match(name)).then(r => r || fetch(req).then(n => { if (n.ok) caches.open(C).then(c => c.put(name, n.clone())); return n; }))); return; }
