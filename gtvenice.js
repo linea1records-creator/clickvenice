@@ -711,6 +711,9 @@ function shopSign(sh){ const c = document.createElement("canvas"); c.width = 512
   [-1.1, 1.1].forEach(x0 => { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, 2.3, .08), new THREE.MeshLambertMaterial({ color: 0x555555 })); p.position.set(x0, 1.15, 0); g.add(p); });
   scene.add(g); return g; }
 function shopTick(dt, now){
+  // lastre dei 3D di Naviga da poter calpestare (gradini della stazione di Santa Lucia, `SAL_SLABS` di app.js)
+  if (window.SAL_SLABS && SLABS.salN !== window.SAL_SLABS.length){ for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].sal) SLABS.splice(i, 1);
+    window.SAL_SLABS.forEach(x => SLABS.push(Object.assign({ sal: 1 }, x))); SLABS.salN = window.SAL_SLABS.length; }
   const k = gmM(S.lat); let near = null;
   for (const sh of SHOPS){ const e0 = (sh.lng - S.lng) * k.x, n0 = (sh.lat - S.lat) * k.y, d0 = Math.hypot(e0, n0);
     // si sistema sulla riva più vicina quando le tessere ci sono

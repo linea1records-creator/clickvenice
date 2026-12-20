@@ -13827,7 +13827,7 @@ function gtvBoot(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=83").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=84").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16798,11 +16798,152 @@ function salDynSync(known){
 }
 
 // zone con edifici rifatti in 3D: ognuna si costruisce una volta sola, quando è in vista e le tessere z14 sono arrivate
+/* ---------- Stazione di Venezia Santa Lucia in 3D (dalle foto di Pietro) ----------
+   Facciata lunga ~114 m sulla Fondamenta Santa Lucia (way OSM 138841071, lato verso il Canal Grande, rotta 38°, fuori = 128°):
+   corpo alto in pietra d'Istria a grandi lastre con la riga scura in alto e lo stemma FS alato in bronzo al centro, pensilina a sbalzo
+   con la fascia color rame e il soffitto a cassettoni scuri, vetrate scure coi montanti, pilastri quadrati in marmo rosso bruno a coppie,
+   scalinata larga su tutta la facciata coi corrimano, piazzale in trachite con le righe bianche, lampioni verdi veneziani, e in acqua
+   gli imbarcaderi ACTV «Ferrovia» A e B (cabine bianche e gialle). Il resto della stazione (verso i binari) è la pianta OSM alzata.
+   Coordinate locali: x lungo la facciata da A (capo sud-ovest), z verso il canale, y in alto; FL = piano della stazione sopra il piazzale. */
+const SLU = { A: { lat: 45.440597, lng: 12.320774 }, B: { lat: 45.441428, lng: 12.321630 }, FL: 1.9, D: 48 };
+const SLU_BOX = [12.32060, 45.44047, 12.32235, 45.44128];
+function stzTex(T, kind){
+  const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d"); let s = kind.length * 977 + 13; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "pietra"){   // pietra d'Istria a grandi lastre, chiara, giunti appena visibili
+    x.fillStyle = "#e4ded1"; x.fillRect(0, 0, 512, 512);
+    for (let y = 0, row = 0; y < 512; y += 64, row++) for (let i = -1; i < 5; i++){ const w = 128 + (row % 3) * 21, x0 = i * w + (row % 2) * 60;
+      const v = 228 + r() * 8; x.fillStyle = `rgb(${v},${v - 4},${v - 12})`; x.fillRect(x0 + 1, y + 1, w - 2, 62);
+      for (let k = 0; k < 18; k++){ x.fillStyle = `rgba(160,150,130,${r() * .08})`; x.fillRect(x0 + r() * w, y + r() * 64, 2 + r() * 10, 1 + r() * 3); }
+      x.fillStyle = "rgba(150,140,125,.35)"; x.fillRect(x0, y, 1, 64); }
+    x.strokeStyle = "rgba(150,140,125,.3)"; x.lineWidth = 1; for (let y = 0; y <= 512; y += 64){ x.beginPath(); x.moveTo(0, y); x.lineTo(512, y); x.stroke(); } }
+  else if (kind === "marmo"){   // pilastri in marmo rosso bruno venato
+    x.fillStyle = "#8a4a34"; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 70; i++){ x.strokeStyle = `rgba(${r() < .5 ? "190,120,90" : "70,30,20"},${.2 + r() * .3})`; x.lineWidth = 1 + r() * 3;
+      x.beginPath(); let px = r() * 512, py = 0; x.moveTo(px, py); while (py < 512){ px += (r() - .5) * 40; py += 20 + r() * 30; x.lineTo(px, py); } x.stroke(); } }
+  else if (kind === "cassettoni"){   // soffitto della pensilina: cassettoni scuri tra travetti chiari
+    x.fillStyle = "#d8d2c6"; x.fillRect(0, 0, 512, 512); x.fillStyle = "#3a3d40"; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) x.fillRect(i * 128 + 10, j * 256 + 16, 108, 224); }
+  else if (kind === "vetro"){   // vetrate scure coi montanti
+    x.fillStyle = "#2b3236"; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 8; i++){ const g = x.createLinearGradient(i * 64, 0, i * 64 + 64, 512); g.addColorStop(0, "rgba(120,140,150,.25)"); g.addColorStop(1, "rgba(20,25,28,0)"); x.fillStyle = g; x.fillRect(i * 64, 0, 64, 512); }
+    x.fillStyle = "#14171a"; for (let i = 0; i <= 8; i++) x.fillRect(i * 64 - 3, 0, 6, 512); x.fillRect(0, 300, 512, 8); x.fillRect(0, 0, 512, 6);
+    for (let i = 0; i < 14; i++){ x.fillStyle = `rgba(${200 + r() * 55},${150 + r() * 80},${80 + r() * 60},.45)`; x.fillRect(r() * 500, 330 + r() * 150, 6 + r() * 20, 20 + r() * 40); } }   // gente e negozi dietro i vetri
+  else if (kind === "trachite"){   // piazzale: masegni grigio-bruni con le fasce bianche in pietra d'Istria
+    x.fillStyle = "#857a72"; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 900; i++){ const v = 110 + r() * 40; x.fillStyle = `rgba(${v + 10},${v},${v - 5},.5)`; x.fillRect(r() * 512, r() * 512, 10 + r() * 26, 6 + r() * 14); }
+    x.strokeStyle = "rgba(60,55,50,.25)"; x.lineWidth = 1; for (let y = 0; y < 512; y += 18){ x.beginPath(); x.moveTo(0, y); x.lineTo(512, y); x.stroke(); }
+    x.fillStyle = "#ece6da"; x.fillRect(0, 0, 512, 12); x.fillRect(0, 0, 12, 512); x.fillRect(0, 250, 512, 10); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t;
+}
+function stzEmblem(T){   // stemma FS alato in bronzo
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 256; const x = c.getContext("2d");
+  const br = x.createLinearGradient(0, 40, 0, 220); br.addColorStop(0, "#d9b36a"); br.addColorStop(.5, "#a98042"); br.addColorStop(1, "#6e5028");
+  x.fillStyle = br; x.strokeStyle = "#5a4020"; x.lineWidth = 4;
+  [-1, 1].forEach(sd => { x.beginPath(); x.moveTo(512 + sd * 70, 96); x.lineTo(512 + sd * 470, 52); x.lineTo(512 + sd * 430, 86); x.lineTo(512 + sd * 470, 92); x.lineTo(512 + sd * 410, 124);
+    x.lineTo(512 + sd * 440, 132); x.lineTo(512 + sd * 360, 160); x.lineTo(512 + sd * 380, 168); x.lineTo(512 + sd * 300, 186); x.lineTo(512 + sd * 70, 168); x.closePath(); x.fill(); x.stroke();
+    for (let k = 1; k < 5; k++){ x.beginPath(); x.moveTo(512 + sd * (90 + k * 15), 110 + k * 12); x.lineTo(512 + sd * (420 - k * 30), 70 + k * 26); x.stroke(); } });
+  x.beginPath(); x.arc(512, 128, 92, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.arc(512, 128, 72, 0, 7); x.strokeStyle = "#5a4020"; x.lineWidth = 8; x.stroke();
+  x.fillStyle = "#5a4020"; x.font = "italic 900 92px Georgia, serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("FS", 512, 134);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+function stzText(T, txt, bg, fg, w, h, font){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  x.fillStyle = fg; x.font = font; x.textBaseline = "middle"; x.fillText(txt, 14, h / 2 + 2); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+function stzBuild(T, pieces){
+  const O = SAL_O, a = salEN(O, SLU.A.lng, SLU.A.lat), b = salEN(O, SLU.B.lng, SLU.B.lat), Lf = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u = [(b[0] - a[0]) / Lf, (b[1] - a[1]) / Lf], n = [u[1], -u[0]];   // u lungo la facciata (verso nord-est), n verso il canale
+  const W = (lx, lz) => [a[0] + u[0] * lx + n[0] * lz, a[1] + u[1] * lx + n[1] * lz], loc = p => [(p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1], (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]];
+  const G = new T.Group(), L = new T.Group(); G.add(L); L.position.set(a[0], 0, -a[1]); L.rotation.y = Math.atan2(u[1], u[0]);
+  const cm = c => new T.MeshLambertMaterial({ color: c }), tx = { pietra: stzTex(T, "pietra"), marmo: stzTex(T, "marmo"), cass: stzTex(T, "cassettoni"), vetro: stzTex(T, "vetro"), trach: stzTex(T, "trachite") };
+  const M = { pietra: new T.MeshLambertMaterial({ map: tx.pietra, emissive: 0x3a362e }), marmo: new T.MeshLambertMaterial({ map: tx.marmo }), cass: new T.MeshLambertMaterial({ map: tx.cass }), vetro: new T.MeshLambertMaterial({ map: tx.vetro }), trach: new T.MeshLambertMaterial({ map: tx.trach }) };
+  // scatola in coordinate locali con UV in metri (tile = metri per ripetizione)
+  const box = (x0, x1, y0, y1, z0, z1, mat, tile = 6, par = L) => { const w = x1 - x0, h = y1 - y0, d = z1 - z0, g = new T.BoxGeometry(w, h, d), uv = g.attributes.uv;
+    const f = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++){ const [p, q] = f[i >> 2]; uv.setXY(i, uv.getX(i) * p / tile, uv.getY(i) * q / tile); }
+    const m = new T.Mesh(g, typeof mat === "number" ? cm(mat) : mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); par.add(m); return m; };
+  const FL = SLU.FL, D = SLU.D, GL = FL + 5.0, CY = GL + 1.0, TOP = CY + 7.2;   // vetrate fino a GL, pensilina GL..CY, corpo in pietra fino a TOP
+  // corpo: basamento, piano terra arretrato dietro la pensilina, corpo alto in pietra
+  box(0, Lf, 0, FL, -D, 0, 0xcfc8ba);
+  box(0, Lf, FL, GL, -D, -3.2, 0x8f8a80);                                       // interno (dietro le vetrate)
+  box(0, Lf, CY, TOP, -D + 4, 0, M.pietra, 8);                                  // corpo alto in pietra d'Istria
+  box(-.15, Lf + .15, TOP - .25, TOP + .25, -D + 3.8, .25, 0xece7dc);           // coronamento
+  box(0, Lf, TOP - 1.8, TOP - 1.62, .01, .06, 0x3d3a35);                        // riga scura in alto
+  box(0, Lf, TOP - 3.1, TOP - 3.0, .01, .05, 0x6d665c);
+  // testate in pietra ai due capi del piano terra (a sinistra con la porta)
+  box(0, 7, FL, GL, -3.2, 0, M.pietra, 8); box(Lf - 4, Lf, FL, GL, -3.2, 0, M.pietra, 8);
+  box(2.4, 4.6, FL, FL + 2.6, .01, .08, 0x3a3027);
+  // vetrate scure coi montanti
+  { const g = new T.PlaneGeometry(Lf - 11, GL - FL), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Lf - 11) / 12, uv.getY(i)); const m = new T.Mesh(g, M.vetro); m.position.set(7 + (Lf - 11) / 2, (FL + GL) / 2, -3.15); L.add(m); }
+  // pensilina a sbalzo: soletta, fascia color rame, bordo chiaro, soffitto a cassettoni
+  box(-.3, Lf + .3, GL, CY, -3.2, 4.6, 0xe2dccf);
+  box(-.32, Lf + .32, GL + .05, GL + .7, 4.6, 4.75, 0xa0583a); box(-.32, Lf + .32, GL + .7, CY, 4.6, 4.75, 0xe8e2d6);
+  [-.32, Lf + .17].forEach(x0 => box(x0, x0 + .15, GL + .05, GL + .7, -3.2, 4.75, 0xa0583a));
+  { const g = new T.PlaneGeometry(Lf + .6, 7.8), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Lf + .6) / 8, uv.getY(i) * 7.8 / 8); g.rotateX(Math.PI / 2);
+    const m = new T.Mesh(g, M.cass); m.position.set(Lf / 2, GL - .01, .7); L.add(m); }
+  // pilastri in marmo rosso bruno, a coppie
+  [11, 14.2, 37, 40.2, 70, 73.2, 96, 99.2, Lf - 7].forEach(x => box(x - .8, x + .8, FL, GL, -1.6, 0, M.marmo, 3));
+  // stemma FS alato al centro del corpo in pietra
+  { const m = new T.Mesh(new T.PlaneGeometry(10, 2.5), new T.MeshLambertMaterial({ map: stzEmblem(T), transparent: true, opacity: .99 })); m.position.set(Lf / 2, CY + 4.6, .08); L.add(m); }
+  // orologio sul fianco nord-est (foto dall'acqua)
+  { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); x.fillStyle = "#f4f4f0"; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill(); x.lineWidth = 6; x.strokeStyle = "#222"; x.stroke();
+    x.lineWidth = 5; x.beginPath(); x.moveTo(64, 64); x.lineTo(64, 22); x.moveTo(64, 64); x.lineTo(92, 70); x.stroke(); const t = new T.CanvasTexture(c);
+    const m = new T.Mesh(new T.CircleGeometry(.7, 24), new T.MeshLambertMaterial({ map: t })); m.position.set(Lf - 2, GL + 1.4, 4.9); L.add(m); box(Lf - 2.05, Lf - 1.95, GL, GL + .75, 4.7, 4.9, 0x333333); }
+  // scalinata su tutta la facciata: pianerottolo sotto la pensilina, poi 13 gradini fino al piazzale
+  const ST = 13, Z0 = 4.6, Z1 = 9.1, dz = (Z1 - Z0) / ST, rise = FL / ST;
+  box(1, Lf - 1, 0, FL, -.01, Z0, 0xd6d0c4, 4);
+  for (let k = 0; k < ST; k++){ box(1, Lf - 1, 0, (ST - k) * rise, Z0, Z1 - k * dz, k % 2 ? 0xcfc9bd : 0xd9d3c7, 4); }
+  // corrimano d'acciaio (due, nel mezzo)
+  [Lf * .47, Lf * .56].forEach(x => { const len = Math.hypot(Z1 - Z0, FL), m = new T.Mesh(new T.CylinderGeometry(.03, .03, len, 6), cm(0xb8bcc0)); m.position.set(x, FL / 2 + .9, (Z0 + Z1) / 2); m.rotation.x = Math.atan2(Z1 - Z0, FL); L.add(m);
+    for (let k = 0; k <= 4; k++){ const zz = Z0 + (Z1 - Z0) * k / 4, yy = FL * (1 - k / 4); box(x - .025, x + .025, yy, yy + .9, zz - .025, zz + .025, 0xb8bcc0); } });
+  // piazzale in trachite con le fasce bianche
+  { const g = new T.PlaneGeometry(Lf + 20, 34), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Lf + 20) / 9, uv.getY(i) * 34 / 9); g.rotateX(-Math.PI / 2);
+    const m = new T.Mesh(g, M.trach); m.position.set(Lf / 2, .03, Z1 + 17); L.add(m); }
+  // lampioni verdi veneziani
+  const lamp = (x, z) => { const P = new T.Group(), gr = cm(0x2c5a44);
+    const base = new T.Mesh(new T.CylinderGeometry(.28, .36, .6, 8), gr); base.position.y = .3; P.add(base);
+    const col = new T.Mesh(new T.CylinderGeometry(.09, .14, 3.6, 8), gr); col.position.y = 2.4; P.add(col);
+    const cap = new T.Mesh(new T.SphereGeometry(.16, 8, 6), gr); cap.position.y = 4.25; P.add(cap);
+    [0, 1, 2].forEach(i => { const ang = i * 2.094 + .5, arm = new T.Mesh(new T.BoxGeometry(.7, .05, .05), gr); arm.position.set(Math.cos(ang) * .35, 4.05, Math.sin(ang) * .35); arm.rotation.y = -ang; P.add(arm);
+      const lan = new T.Mesh(new T.CylinderGeometry(.16, .11, .42, 6), new T.MeshBasicMaterial({ color: 0xfff0c8 })); lan.position.set(Math.cos(ang) * .7, 4.25, Math.sin(ang) * .7); P.add(lan);
+      const hat = new T.Mesh(new T.ConeGeometry(.2, .18, 6), gr); hat.position.set(Math.cos(ang) * .7, 4.55, Math.sin(ang) * .7); P.add(hat); });
+    const top = new T.Mesh(new T.CylinderGeometry(.16, .11, .45, 6), new T.MeshBasicMaterial({ color: 0xfff0c8 })); top.position.y = 4.65; P.add(top);
+    P.position.set(x, 0, z); L.add(P); };
+  [[6, 13], [Lf * .32, 14], [Lf * .66, 14], [Lf - 6, 13]].forEach(([x, z]) => lamp(x, z));
+  // imbarcaderi ACTV «Ferrovia» A e B in acqua, e la tettoia d'accesso verso la riva
+  const stop = (cx, cz, lw, lab) => { const P = new T.Group(); P.position.set(cx, 0, cz); L.add(P);
+    box(-lw / 2, lw / 2, -.6, .35, -2.7, 2.7, 0x55595c, 4, P);                                                     // pontone
+    box(-lw / 2 + .3, lw / 2 - .3, .35, 3.1, -1.9, 1.9, 0xf2f2ee, 4, P);                                           // cabina bianca
+    box(-lw / 2 + .28, lw / 2 - .28, 2.4, 2.9, -1.92, 1.92, 0xf2c22e, 4, P);                                       // fascia gialla
+    box(-lw / 2 + .5, lw / 2 - 2.2, 1.0, 2.3, 1.91, 1.93, 0x5f7480, 4, P); box(-lw / 2 + .5, lw / 2 - 2.2, 1.0, 2.3, -1.93, -1.91, 0x5f7480, 4, P);   // vetrate
+    box(-lw / 2, lw / 2, 3.1, 3.3, -2.5, 2.5, 0x8d9296, 4, P);                                                     // tetto in lamiera
+    const t = stzText(T, lab, "#f2c22e", "#1b1b1b", 512, 96, "800 50px system-ui"); [-1, 1].forEach(sd => { const m = new T.Mesh(new T.PlaneGeometry(3.6, .66), new T.MeshLambertMaterial({ map: t })); m.position.set(lw / 2 - 2.3, 2.65, sd * 1.94); if (sd < 0) m.rotation.y = Math.PI; P.add(m); });
+    return P; };
+  stop(92, 56, 13, "Ferrovia  A"); stop(107, 60.5, 13, "Ferrovia  B");
+  { const P = new T.Group(); P.position.set(108, 0, 48.5); L.add(P); box(-6, 6, -.4, .35, -3.5, 3.5, 0x55595c, 4, P);   // tettoia d'accesso grigia su pali
+    for (const px of [-5.5, -1.8, 1.8, 5.5]) for (const pz of [-3, 3]) box(px - .08, px + .08, .35, 3.4, pz - .08, pz + .08, 0x9aa0a4, 4, P);
+    box(-6.3, 6.3, 3.4, 3.65, -3.8, 3.8, 0x8d9296, 4, P); box(-6, 6, .35, 1.4, 3.42, 3.48, 0xc9cdd0, 4, P); }
+  // il resto della stazione verso i binari: la pianta OSM alzata a 9 m, tagliata dietro il corpo principale
+  const big = pieces.map(p => ({ p, a: Math.abs(p.rings[0].reduce((s, q, i, r) => { const t = r[(i + 1) % r.length]; return s + q[0] * t[1] - t[0] * q[1]; }, 0) / 2) }))
+    .filter(x => x.a > 4000 && x.p.rings[0].some(q => Math.abs(loc(q)[1]) < 6)).sort((x, y) => y.a - x.a)[0];
+  const hide = [W(Lf / 2, -20)];
+  if (big){ const clip = []; const R = big.p.rings[0].map(loc), inside = q => q[1] <= -D + 4;
+    for (let i = 0; i < R.length; i++){ const P0 = R[i], P1 = R[(i + 1) % R.length], i0 = inside(P0), i1 = inside(P1);
+      if (i0) clip.push(P0); if (i0 !== i1){ const t = (-D + 4 - P0[1]) / (P1[1] - P0[1]); clip.push([P0[0] + (P1[0] - P0[0]) * t, -D + 4]); } }
+    if (clip.length > 2){ const sh = new T.Shape(); clip.forEach(([lx, lz], i) => i ? sh.lineTo(lx, -lz) : sh.moveTo(lx, -lz));
+      const g = new T.ExtrudeGeometry(sh, { depth: Math.max(9, big.p.rh || 0), bevelEnabled: false }); g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++){ uv[i * 2] = (p.getX(i) + p.getZ(i)) / 8; uv[i * 2 + 1] = p.getY(i) / 8; } g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+      L.add(new T.Mesh(g, M.pietra)); } }
+  // gli imbarcaderi della mappa (pianta OSM) si nascondono: li sostituiscono quelli in 3D
+  [[92, 56], [107, 60.5], [108, 48.5]].forEach(([x, z]) => hide.push(W(x, z)));
+  // gradini percorribili nel gioco: una lastra per gradino (rotta verso il canale), più il pianerottolo
+  const out = (Math.atan2(n[0], n[1]) * 180 / Math.PI + 360) % 360, sl = [];
+  const slab = (z0, z1, top) => { const c = W(Lf / 2, (z0 + z1) / 2), ll = salLL(O, c[0], c[1]); sl.push({ lat: ll[1], lng: ll[0], out, hl: (z1 - z0) / 2, hw: (Lf - 2) / 2, bot: 0, top }); };
+  slab(0, Z0, FL); for (let k = 0; k < ST; k++) slab(Z0, Z1 - k * dz, (ST - k) * rise);
+  window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => !s.stz).concat(sl.map(s => Object.assign(s, { stz: 1 })));
+  SAL.dbg_stazione = { found: !!big, Lf: Math.round(Lf), out: Math.round(out) };
+  return { group: G, hide: hide.map(p => p) };
+}
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
 ].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
  .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })))   // altre zone
+ .concat([{ id: "stazione", box: SLU_BOX, min: 1, build: (T, P) => stzBuild(T, P) }])   // stazione di Santa Lucia
  .concat([{ id: "nicelli", box: [NIC.lng - NIC.dx, NIC.lat - NIC.dy, NIC.lng + NIC.dx, NIC.lat + NIC.dy], aeroway: true, min: 1, build: (T, P, Ls) => nicBuild(T, P, Ls) }]);   // aeroporto Nicelli
 const salAll = () => SAL_SITES.concat(SAL_DYN);
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
