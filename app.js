@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=164").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=165").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17470,7 +17470,7 @@ function salTryBuild(){
   const GP = CV_GTV && window.CV_GTV && window.CV_GTV.pos, now = Date.now();
   if (GP){ if (now - (SAL.gtvT || 0) < 2000) return; SAL.gtvT = now; }
   if (!SAL.retry) SAL.retry = {};
-  const near = z => { if (!GP) return true; const k = Math.cos(GP.lat * Math.PI / 180), dx = Math.max(z.box[0] - GP.lng, 0, GP.lng - z.box[2]) * 111320 * k, dy = Math.max(z.box[1] - GP.lat, 0, GP.lat - z.box[3]) * 111320; return Math.hypot(dx, dy) < Math.min(700, window.GTV_Q ? window.GTV_Q.cull : 700); };
+  const near = z => { if (z.pronta && !z.pronta()) return false; if (!GP) return true; const k = Math.cos(GP.lat * Math.PI / 180), dx = Math.max(z.box[0] - GP.lng, 0, GP.lng - z.box[2]) * 111320 * k, dy = Math.max(z.box[1] - GP.lat, 0, GP.lat - z.box[3]) * 111320; return Math.hypot(dx, dy) < Math.min(700, window.GTV_Q ? window.GTV_Q.cull : 700); };
   const b = map.getBounds(), todo = salAll().filter(z => !SAL.site[z.id] && !(GP && SAL.retry[z.id] && SAL.retry[z.id].t > now) && near(z) && (GP || !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3])));
   if (!todo.length && map.getZoom() < 14.6) return;
   // prima le zone già salvate sul telefono
@@ -18712,6 +18712,37 @@ function sspBuild(T, pieces){
   return { group: G, hide };
 }
 SAL_SITES.push({ id: "simeon", box: SSP.box, min: 4, casa: SSP.casa.map(p => [SSP.O[1] + p[0] / (111320 * Math.cos(SSP.O[0] * Math.PI / 180)), SSP.O[0] + p[1] / 111320]), build: (T, P) => sspBuild(T, P) });
+/* ---------- Chiesa dei Gesuiti (Santa Maria Assunta) in 3D (dalle 6 foto di Pietro) ----------
+   Modello già pronto in gtvenice/gesuiti-fuori.glb (fatto da strumenti/gesuiti: pianta e basamenti delle colonne da OpenStreetMap 138803921, campanile 138804232),
+   nodi «base» (edificio) e «det» (statue, capitelli: solo da vicino). Riferimento locale: x lungo la facciata (0 = asse del portale), z verso il campo, piano della facciata a z ~0,4.
+   Si scarica solo avvicinandosi (`gesTick`); la zona `gesuiti` è in SAL_SITES da subito (per `casa`) ma si costruisce solo quando il modello c'è (`pronta`).
+   L'interno sta in gtvenice.js (`CHI`). */
+const GES = { O: [45.4432, 12.3392], C: [-34.15, 22.15], rt: 195.5, ax: -.22, box: [12.33845, 45.44325, 12.33985, 45.44385],
+  fp: [[11.77, -57.51], [11.61, -46.03], [16.29, -45.79], [16.29, -15.8], [13.62, -15.87], [13.56, -11.48], [12.8, -11.5], [12.8, 2.2], [-13.2, 2.2], [-13.2, -9.25], [-15.14, -9.19], [-15.14, -30.02], [-20.9, -29.97], [-21.04, -40.87], [-23.37, -40.95], [-23.65, -59.44]] };
+// metri locali (x, z) → [lng, lat]
+function gesLL(x, z){ const r = GES.rt * Math.PI / 180, e = GES.C[0] + Math.sin(r) * (x + GES.ax) + Math.cos(r) * z, n = GES.C[1] + Math.cos(r) * (x + GES.ax) - Math.sin(r) * z; return [GES.O[1] + e / (111320 * Math.cos(GES.O[0] * Math.PI / 180)), GES.O[0] + n / 111320]; }
+function gesTick(){
+  if (GES.gl || GES.loading || !map || !SAL.T || !SAL.scene) return;
+  const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || map.getCenter(), d = Math.hypot((c.lng - 12.3391) * 78100, (c.lat - 45.4435) * 111320);
+  if (P ? d > Math.min(560, window.GTV_Q ? window.GTV_Q.cull : 560) : (map.getZoom() < 15 || d > 600 || !LY.d3)) return;
+  GES.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/gesuiti-fuori.glb?v=1")).then(gl => {
+    const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: m0.side }); if (m0.map) m0.map.anisotropy = 4; });
+    GES.gl = gl.scene; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("gesuiti", e); setTimeout(() => { GES.loading = false; }, 30000); }); }
+// statue e capitelli solo da vicino
+function gesDet(){ if (!GES.det) return; const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || map.getCenter(), d = Math.hypot((c.lng - 12.3388) * 78100, (c.lat - 45.4434) * 111320), v = P ? d < (window.GTV_Q ? 130 : 260) : map.getZoom() > 16; if (GES.det.visible !== v){ GES.det.visible = v; try{ map.triggerRepaint(); }catch(e){} } }
+function gesBuild(T, pieces){
+  const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "ges"), F = K.fr(gesLL(0, 0), 90 - GES.rt), M = GES.gl;
+  M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M); GES.det = M.getObjectByName("det"); GES.g = G;
+  // gioco: gradini del portale calpestabili, basamenti delle colonne solidi
+  [[4.35, 3.55], [3.95, 3.18], [3.55, 2.82], [3.15, 2.46]].forEach(([w, z], i) => K.lastra(F, -w, w, -.5, z, 0, .155 * (i + 1)));
+  [[3.77, 1.22], [7.24, 1.22], [8.73, -.2], [11.86, .17]].forEach(([u, z]) => [-1, 1].forEach(S => { K.lastra(F, S * u - .72, S * u + .72, z - .8, z + .78, 0, 1.9); K.lastra(F, S * u - .5, S * u + .5, z - .5, z + .5, 1.9, 15); }));
+  K.fine(new T.Group());
+  const fp = [GES.fp.map(q => { const l = gesLL(q[0], q[1]); return salEN(SAL_O, l[0], l[1]); })], hide = [];
+  pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .6) hide.push(c); });
+  SAL.dbg_ges = { nascosti: hide.length }; return { group: G, hide }; }
+SAL_SITES.push({ id: "gesuiti", box: GES.box, min: 1, pronta: () => !!GES.gl, fp: GES.fp.concat([GES.fp[0]]).map(q => gesLL(q[0], q[1])), casa: [gesLL(0, -20), gesLL(-16.5, -34), gesLL(8, -50), gesLL(-10, -50), gesLL(-9, -20)], build: (T, P) => gesBuild(T, P) });
 /* ---------- San Pietro di Castello, cantieri e ingresso nord dell'Arsenale in 3D (dalle 5 foto di Pietro) ----------
    Piante e altezze da OpenStreetMap, in metri da `SPC.O`: basilica 138800730 (navata 26 m, tamburo e cupola fino a 40), campanile 138802522 (46 m), ponte 173629661,
    capannoni 138801552/138803589/138803785/138804184, torri 138803774/138800782/138803778, Torre di Porta Nuova 138804157, mura 138998975. A occhio dalle foto: facciate, finestre, gru, cabina, barche a secco, bricole. */
