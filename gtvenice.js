@@ -297,7 +297,10 @@ const UI_CSS = `
   .ws small{font:italic 900 8px/1 system-ui;letter-spacing:.06em;opacity:.85}
   .ws.sel{border-color:#fff;background:linear-gradient(#2f6fd6,#1b3f86);transform:translateY(-4px);box-shadow:0 4px 12px rgba(0,0,0,.45)}
   .ws.no{display:none}
-  #ammo{right:auto;left:calc(50% + 100px);bottom:calc(20px + var(--safe-b));font-size:26px}
+  html.gtvMany #wbar{gap:3px} html.gtvMany .ws{width:40px;height:46px} html.gtvMany .ws svg{width:26px;height:20px} html.gtvMany .ws small{font-size:6.5px;letter-spacing:0}
+  html.gtvMelee #ammo, html.gtvMelee #bReload, html.gtvMelee #bAds{display:none!important}
+  .dnum{position:fixed;left:0;top:0;z-index:4;pointer-events:none;color:#fff;font:italic 900 24px/1 system-ui;-webkit-text-stroke:4px rgba(0,0,0,.75);paint-order:stroke fill;will-change:transform} .dnum.head{color:#ffd83a;font-size:29px}
+  #ammo{right:auto;left:calc(50% + var(--wb,180px) / 2 + 12px);bottom:calc(20px + var(--safe-b));font-size:26px} html.gtvMany #ammo{left:calc(50% + var(--wb,180px) / 2 - 76px);bottom:calc(68px + var(--safe-b));font-size:22px}
   /* mappa rettangolare (più lontana), angoli tondi */
   #radar{width:172px;height:118px;border-radius:12px;border:2px solid rgba(255,255,255,.85)}
   #rcv{inset:auto;left:0;top:50%;width:100%;height:auto;aspect-ratio:1;transform:translateY(-50%)}
@@ -373,7 +376,7 @@ const UI_HTML = `
 <div id="ammo" class="hud"><b>12</b><span>/ 36</span></div>
 <button class="ab ic" id="bAds" aria-label="Mira"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6" fill="none"/><circle cx="12" cy="12" r="1.3"/></svg></button>
 <button class="ab" id="bWpn">Cecchino</button>
-<div id="wbar" class="hud"><button class="ws" data-w="pugni" aria-label="Pugni"><svg viewBox="0 0 24 24"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10M10 9.5V6.5a1.5 1.5 0 0 1 3 0v3M13 9.5V7a1.5 1.5 0 0 1 3 0v3.5M16 10.5V9a1.5 1.5 0 0 1 3 0v4.5c0 4-2.5 6.5-6.5 6.5H12c-3 0-5-2-5.5-4.5L5.5 12A1.6 1.6 0 0 1 8 10.5l1 1.5"/></svg><small>PUGNI</small></button><button class="ws" data-w="pistola" aria-label="Pistola"><svg viewBox="0 0 24 24"><path d="M3 7.5h16.5l.8 3H14l-1 2h-2.6l-1.2 5.5H5.8L7 12.5H3z"/></svg><small>PISTOLA</small></button><button class="ws" data-w="cecchino" aria-label="Cecchino"><svg viewBox="0 0 24 24"><path d="M1.5 13.5h4l1.5-2h9.5l6-1v2l-6 .8-2 1.7h-3l-1 3.5H8l.8-3.5H1.5z"/><path d="M9 9.5h5v2H9z"/></svg><small>CECCHINO</small></button></div>
+<div id="wbar" class="hud"><button class="ws" data-w="pugni" aria-label="Pugni"><svg viewBox="0 0 24 24"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10M10 9.5V6.5a1.5 1.5 0 0 1 3 0v3M13 9.5V7a1.5 1.5 0 0 1 3 0v3.5M16 10.5V9a1.5 1.5 0 0 1 3 0v4.5c0 4-2.5 6.5-6.5 6.5H12c-3 0-5-2-5.5-4.5L5.5 12A1.6 1.6 0 0 1 8 10.5l1 1.5"/></svg><small>PUGNI</small></button><button class="ws" data-w="coltello" aria-label="Coltello"><svg viewBox="0 0 24 24"><path d="M2 14.5h7v-2h1.2v1L22 10.5c-2 3-5 4.500-8 4.500h-3.800v1.500H9v-1H2z"/></svg><small>COLTELLO</small></button><button class="ws" data-w="pistola" aria-label="Pistola"><svg viewBox="0 0 24 24"><path d="M3 7.5h16.5l.8 3H14l-1 2h-2.6l-1.2 5.5H5.8L7 12.5H3z"/></svg><small>PISTOLA</small></button><button class="ws" data-w="pompa" aria-label="Pompa"><svg viewBox="0 0 24 24"><path d="M1.500 14.500l5-4L8 9h14.500v1.600H20v2.200h-6v-1H9.500L7.500 13l-5.500 4z"/></svg><small>POMPA</small></button><button class="ws" data-w="mitra" aria-label="Mitra"><svg viewBox="0 0 24 24"><path d="M1.500 8.500h5L7.500 7h10v2h5v1.500h-5V12H16l2 5.500h-1.200L15 13.500l-1.500 4h-6v-5H5l-3.500 1.500z"/></svg><small>MITRA</small></button><button class="ws" data-w="fucile" aria-label="Assalto"><svg viewBox="0 0 24 24"><path d="M1.500 9.500h5l1-1.500h9v1.500h6v1.500h-6V12.500h-3.500l1 5h-2.600l-1.400-5H9.500L8.500 16H6.300L7 12.500H5L1.500 14z"/></svg><small>ASSALTO</small></button><button class="ws" data-w="cecchino" aria-label="Cecchino"><svg viewBox="0 0 24 24"><path d="M1.5 13.5h4l1.5-2h9.5l6-1v2l-6 .8-2 1.7h-3l-1 3.5H8l.8-3.5H1.5z"/><path d="M9 9.5h5v2H9z"/></svg><small>CECCHINO</small></button><button class="ws" data-w="razzi" aria-label="Razzi"><svg viewBox="0 0 24 24"><path d="M1.500 8l2 1h12l3-1.500 4 2.500-4 2.500-3-1.500h-3.500V15h-1.800v-4H8.500v4.500H6.700V11H3.500l-2 1z"/></svg><small>RAZZI</small></button></div>
 <div id="scope"><svg id="scopeSvg"></svg></div>
 <div id="snZ"><button id="snIn" aria-label="Più zoom">+</button><div id="snTrack"><i id="snThumb"></i></div><button id="snOut" aria-label="Meno zoom">−</button><span id="snLab">4,0×</span></div>
 <button class="ab ic" id="bReload" aria-label="Ricarica"><svg viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 6" fill="none"/><path d="M20 3v5h-5"/></svg></button>
@@ -402,7 +405,7 @@ const UI_HTML = `
   <div id="bar"><i></i></div>
   <button id="go">GIOCA</button>
   <button id="cred">CREDITI</button>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0. Traghetto «Viking Line M/S Viking Grace (2013)» di <a href="https://sketchfab.com/3d-models/viking-line-ms-viking-grace-2013-b111f1e11fd842cfbe7d4504964242b4" target="_blank" rel="noopener">FHA_studios</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0. Traghetto «Viking Line M/S Viking Grace (2013)» di <a href="https://sketchfab.com/3d-models/viking-line-ms-viking-grace-2013-b111f1e11fd842cfbe7d4504964242b4" target="_blank" rel="noopener">FHA_studios</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; scritte della compagnia tolte, interni fatti per il gioco.</small>
 </div>
 
 <div id="info"><div>
@@ -413,7 +416,7 @@ const UI_HTML = `
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
     <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library 1 e 2 di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0. Traghetto «Viking Line M/S Viking Grace (2013)» di <a href="https://sketchfab.com/3d-models/viking-line-ms-viking-grace-2013-b111f1e11fd842cfbe7d4504964242b4" target="_blank" rel="noopener">FHA_studios</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library 1 e 2 di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0. Traghetto «Viking Line M/S Viking Grace (2013)» di <a href="https://sketchfab.com/3d-models/viking-line-ms-viking-grace-2013-b111f1e11fd842cfbe7d4504964242b4" target="_blank" rel="noopener">FHA_studios</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; scritte della compagnia tolte, interni fatti per il gioco.</small>
   <button id="bClose">Torna a giocare</button>
 </div></div>
 
@@ -1553,15 +1556,15 @@ function skyCam(){
   return { center: [ctr.lng, ctr.lat], bearing: S.yaw, pitch: 90 - dl / d2r, zoom: z };
 }
 /* ---------- Inizio della partita sul traghetto (richiesta di Pietro; il paracadute resta solo in Battle Royale) ----------
-   Il traghetto (`NAVE2` di app.js) entra dalla bocca di porto davanti a San Nicolò e va da solo alla Marittima, sempre per la stessa rotta, già calcolata
+   Il traghetto (`NAVE2` di app.js) parte all'altezza di Sant'Elena e va da solo alla Marittima, sempre per la stessa rotta, già calcolata
    e salvata in gtvenice/inizio.json (`p`: lat, lng, rotta, secondi; `tappe`: nomi dei posti; `tetto`: altezze del tetto del modello, celle di 1 m):
    in gioco si interpola tra due punti e basta. Il personaggio cammina sul tetto (coordinate della nave, x verso prua, z verso dritta) e la nave se lo porta dietro.
    «Scendi dalla nave» (`#bBoard`, sempre attivo): sali sul tender (Cofano MT appeso alla gru di dritta), la gru lo cala in acqua e lo guidi da lì.
    La nave prosegue da sola e si ormeggia al suo posto; dopo, si sale dalla passerella come prima. */
 const CRO = { D: null, H: null, on: false, done: false, mv: false, t: 0, i: 0, lat: 0, lng: 0, h: 0, v: 0, L: null, low: 0, B: null, g: null,
-  X: 40, Z: 20, Y: 27.2, START: [60, 4], VY: 5 };   // gru: x del tender, z fuori bordo, altezza da appeso; partenza sul tetto; m/s della calata
+  T0: 145.7, K: 2, X: 40, Z: 20, Y: 27.2, START: [60, 4], VY: 5 };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va al doppio della velocità registrata; gru: x del tender, z fuori bordo, altezza da appeso; partenza sul tetto; m/s della calata
 async function croLoad(){
-  try{ const D = await (await fetch("gtvenice/inizio.json?v=1")).json(), b = atob(D.tetto.b); CRO.H = Uint8Array.from(b, c => c.charCodeAt(0)); CRO.D = D; croAt(0); }catch(e){ console.warn("inizio sul traghetto", e); return; }
+  try{ const D = await (await fetch("gtvenice/inizio.json?v=1")).json(), b = atob(D.tetto.b); CRO.H = Uint8Array.from(b, c => c.charCodeAt(0)); CRO.D = D; croAt(CRO.T0); }catch(e){ console.warn("inizio sul traghetto", e); return; }
   try{ CRO.tpl = boatModel(CRO_SPEC); }catch(e){ console.warn("tender", e); }
   // il modello della nave (2 MB) si carica adesso, non a gioco iniziato
   const t0 = performance.now(); while (performance.now() - t0 < 12000 && typeof NAVE2 !== "undefined" && !NAVE2.g){ try{ nave2Tick(); }catch(e){} await new Promise(r => setTimeout(r, 200)); }
@@ -1571,7 +1574,7 @@ function croAt(t){
   const P = CRO.D.p, n = P.length; let i = CRO.i; if (P[i][3] > t) i = 0; while (i < n - 2 && P[i + 1][3] <= t) i++; CRO.i = i;
   const a = P[i], b = P[i + 1], f = Math.max(0, Math.min(1, (t - a[3]) / Math.max(.01, b[3] - a[3])));
   CRO.lat = a[0] + (b[0] - a[0]) * f; CRO.lng = a[1] + (b[1] - a[1]) * f; CRO.h = (a[2] + angDiff(a[2], b[2]) * f + 360) % 360;
-  CRO.v = t >= P[n - 1][3] ? 0 : distOf({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }) / Math.max(.01, b[3] - a[3]);
+  CRO.v = t >= P[n - 1][3] ? 0 : distOf({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }) / Math.max(.01, b[3] - a[3]) * CRO.K;
 }
 function croLocal(p){ const k = gmM(CRO.lat), e = (p.lng - CRO.lng) * k.x, n = (p.lat - CRO.lat) * k.y, r = CRO.h * Math.PI / 180;
   return { x: e * Math.sin(r) + n * Math.cos(r), z: e * Math.cos(r) - n * Math.sin(r) }; }
@@ -1594,7 +1597,7 @@ const CRO_SPEC = { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBra
   engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 70, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" };
 function croStart(){
   if (!CRO.D || !CRO.tpl || CRO.on) return false;
-  CRO.t = 0; CRO.i = 0; croAt(0);
+  CRO.t = CRO.T0; CRO.i = 0; croAt(CRO.t);
   const w = croWorld(CRO.X, CRO.Z), B = CRO.B = addBoat(CRO_SPEC, w, CRO.h, w, { noSave: true, cro: true, croL: true, croY: CRO.Y, tplCro: CRO.tpl }); if (!B) return false;
   CRO.on = CRO.mv = true; CRO.low = 0; CRO.g = croCrane(); scene.add(CRO.g);
   const p = croWorld(...CRO.START); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = CRO.h; S.fl = croTop(p) ?? 29.2; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.swim = false; S.cl = null; S.camT = 0; S.camE = S.fl; S.tpA = -2; S.chMode = null;
@@ -1624,7 +1627,7 @@ function croTick(dt){
   if (!CRO.D || !CRO.g) return;
   // chi è a bordo si muove con la nave (posizione, visuale e telecamera)
   const ride = CRO.on && !CRO.low, L = ride ? croLocal(S) : null, C = ride && S.cam ? croLocal(S.cam) : null, h0 = CRO.h, B = CRO.B;
-  if (CRO.mv){ CRO.t += dt; croAt(CRO.t); if (CRO.t >= CRO.D.p[CRO.D.p.length - 1][3]){ CRO.mv = false; if (CRO.on) hint("Stazione Marittima, ultima fermata: scendi col tender", 5000); } }
+  if (CRO.mv){ CRO.t += dt * CRO.K; croAt(CRO.t); if (CRO.t >= CRO.D.p[CRO.D.p.length - 1][3]){ CRO.mv = false; if (CRO.on) hint("Stazione Marittima, ultima fermata: scendi col tender", 5000); } }
   if (ride){ const p = croWorld(L.x, L.z), dh = angDiff(h0, CRO.h); S.lat = p.lat; S.lng = p.lng; S.hdg = (S.hdg + dh + 360) % 360; S.yaw = (S.yaw + dh + 360) % 360; if (C){ const c = croWorld(C.x, C.z); S.cam.lat = c.lat; S.cam.lng = c.lng; } }
   // tender appeso o in calata
   if (B && B.croL){ if (CRO.low) B.croY = Math.max(0, B.croY - CRO.VY * Math.min(1, .25 + (CRO.Y - B.croY) / 6, .3 + B.croY / 4) * dt);
@@ -1637,7 +1640,7 @@ function croTick(dt){
   for (const s of SLABS) if (s.nave2){ s.lat = CRO.lat; s.lng = CRO.lng; s.out = CRO.h; }
   const k = gmM(S.lat), e = (CRO.lng - S.lng) * k.x, n = (CRO.lat - S.lat) * k.y; CRO.g.visible = Math.hypot(e, n) < 900 && !SHIP.in;
   if (CRO.g.visible){ CRO.g.position.set(e, 0, -n); CRO.g.rotation.y = (90 - CRO.h) * Math.PI / 180; const y = B && B.croL ? B.croY + .5 : Math.min(29, (CRO.cy = (CRO.cy ?? 1) + dt * 3)), l = 30.2 - y; CRO.cab.forEach(c => { c.scale.y = l; c.position.y = 30.2 - l / 2; }); }
-  if (CRO.on && performance.now() - (CRO.uiT || 0) > 500){ CRO.uiT = performance.now(); const T = CRO.D.tappe, a = T.filter(x => x[0] <= CRO.t + .1).pop() || T[0], m = Math.ceil((CRO.D.p[CRO.D.p.length - 1][3] - CRO.t) / 60);
+  if (CRO.on && performance.now() - (CRO.uiT || 0) > 500){ CRO.uiT = performance.now(); const T = CRO.D.tappe, a = T.filter(x => x[0] <= CRO.t + .1).pop() || T[0], m = Math.ceil((CRO.D.p[CRO.D.p.length - 1][3] - CRO.t) / 60 / CRO.K);
     CRO.el.style.display = CRO.low ? "none" : "block"; CRO.el.children[0].textContent = a[1]; CRO.el.children[1].textContent = CRO.mv ? "Marittima tra " + m + " min" : "Ultima fermata"; }
 }
 /* ---------- Traghetto ormeggiato alla Stazione Marittima, vicino alla nave da crociera (modello «Viking Line M/S Viking Grace (2013)»
@@ -2869,7 +2872,8 @@ function npcTick(dt, now){
         if (!flee && Math.random() < dt * .04){ n.st = "idle"; n.t = 0; n.idleT = 2 + Math.random() * 4; }
         n.spd = v; } }
     e = (n.lng - S.lng) * k.x; nn = (n.lat - S.lat) * k.y; d = Math.hypot(e, nn);
-    n.root.visible = d < Q.npc && !(Q.l && d > 5 && !S.pass && Math.abs(angDiff(S.yaw, Math.atan2(e, nn) * 180 / Math.PI)) > 100); if (!n.root.visible) continue;   // sui telefoni Android chi è alle spalle non si anima
+    { const lw = S.gun && ARMI[curW()].rate !== 1 && curW() !== "pompa" ? [160, 120, 110, 95][Q.l] : 0;   // con un'arma da lontano le persone si vedono (e si colpiscono) più in là
+      n.root.visible = d < Math.max(Q.npc, lw) && !(Q.l && d > 5 && !S.pass && Math.abs(angDiff(S.yaw, Math.atan2(e, nn) * 180 / Math.PI)) > 100); } if (!n.root.visible) continue;   // sui telefoni Android chi è alle spalle non si anima
     { const fy = brSlabY(n); n.y = (n.y || 0) + (fy - (n.y || 0)) * Math.min(1, dt * 10); }   // sui ponti 3D camminano sull'arco, non sulla linea a terra
     n.root.position.set(e, n.y, -nn); n.root.rotation.y = Math.PI - n.hdg * Math.PI / 180;
     npcW(n, want, dt);
@@ -2880,18 +2884,18 @@ function npcTick(dt, now){
   // pistola per terra: «Prendi la pistola»
   const G = NPC.gunDrop; let near = false;
   if (G){ const ge = (G.lng - S.lng) * k.x, gn = (G.lat - S.lat) * k.y; G.m.position.set(ge, .03, -gn); near = Math.hypot(ge, gn) < 1.6 && !S.boat && !CRO.on && S.fl < 1.5; }
-  NPC.gunNear = near; const W = WLOOT.near, lab = W ? (W.kind === "cecchino" ? (SNIPE.own ? "Prendi i colpi" : "Prendi il cecchino") : S.pist ? "Prendi i caricatori" : "Prendi la pistola") : near ? (S.pist ? "Prendi i caricatori" : "Prendi la pistola") : "";
+  NPC.gunNear = near; const W = WLOOT.near, lab = W ? (owns(W.kind) && !ARMI[W.kind].melee ? "Prendi i colpi" : "Prendi " + ARMI[W.kind].un.replace(/^una /, "la ").replace(/^un /, "il ")) : near ? (S.pist ? "Prendi i colpi" : "Prendi la pistola") : "";
   if (lab !== NPC.gunShown){ NPC.gunShown = lab; $("#bGun span").textContent = lab; $("#bGun").style.display = lab ? "flex" : "none"; }
 }
 function npcPunch(){
-  const k = gmM(S.lat); let best = null, bd = 1.15;
+  const kn = S.gun && ARM().melee, k = gmM(S.lat); let best = null, bd = kn ? 1.4 : 1.15;
   for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; const e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
     const a = Math.atan2(e, nn) * 180 / Math.PI; if (d < bd && Math.abs(angDiff(S.hdg, a)) < 55){ bd = d; best = n; } }
   if (!best) return; const n = best;
   if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
-  npcDamage(n, 100);
+  const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(npcDamage(n, ARMI.coltello.dmg)); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
 }
-/* punti vita degli NPC: 100; pugno −100, pistola −25 sul corpo e −100 alla testa */
+/* punti vita degli NPC: 100, come in Fortnite; danni nella tabella ARMI (pugno e coltello 20) */
 function npcDamage(n, dmg){
   n.hp = Math.max(0, (n.hp ?? 100) - dmg); if (n.hp <= 0){ npcKill(n); return true; }
   n.st = "hit"; n.t = 0; if (n.acts.hit){ n.acts.hit.reset(); n.acts.hit.play(); }
@@ -2910,19 +2914,21 @@ function cashTick(now){ if (!CASH.list.length) return; const k = gmM(S.lat), bas
     if (!S.boat && Math.hypot(e, nn) < 1.6 && Math.abs(base - c.y) < 1.2){ scene.remove(c.g); CASH.list.splice(i, 1); const got = addSchei(c.amt); hint("Hai raccolto " + got + " schei", 1800); } } }
 function npcKill(n){
   n.hp = 0; n.alive = false; try{ cashDrop(n); }catch(e){} n.t = 0; n.st = "dead"; if (n.acts.death){ n.acts.death.reset(); n.acts.death.play(); }
-  if (n.kind === "cop") hint(NPC.gunDrop || S.gun ? "Il vigile è a terra" : "Il vigile è a terra: prendi la sua pistola", 2600);
   if (n.gun && !NPC.gunDrop){ const m = n.gun; m.parent && m.parent.remove(m); const g = new THREE.Group(); m.position.set(0, 0, 0); m.rotation.set(Math.PI / 2, 0, Math.random() * 6); g.add(m); g.scale.setScalar(MAN_K); scene.add(g);
     m.scale.set(1, 1, 1); const p = gmOff(n, (n.hdg + 70) % 360, .6); NPC.gunDrop = { lat: p.lat, lng: p.lng, m: g, gun: m, from: n }; }
 }
 /* ---------- Armi sparse per la mappa (richiesta di Pietro; non in BR, dove gli avversari sono solo in barca) ----------
-   Pistole (luce azzurra) e cecchini (luce dorata) sui tetti, nelle calli e nelle piazze. Posti sempre uguali, scelti dalla posizione: la mappa è divisa in celle
+   Tutte le armi di `ARMI`, ognuna con la sua luce colorata (`col`), sui tetti, nelle calli e nelle piazze. Posti sempre uguali, scelti dalla posizione: la mappa è divisa in celle
    di `WL_C` m e ogni cella ha, a sorte fissa, al massimo un'arma in calle, una in piazza e una su un tetto. Le celle si guardano una volta sola, quando gli edifici attorno
    sono pronti (`BLD`), quindi niente elenco da scaricare. Presa un'arma, lì ricompare dopo 5 minuti (`WL_BACK`). */
 const WL_C = 55, WL_BACK = 3e5, WL_K = gmM(45.4371), WLOOT = { cells: new Map(), list: [], near: null, T: 0, pool: null, vis: [] };
 const wlRnd = (a, b, c) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647 ^ 0x5bd1e995); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// che arma c'è: sui tetti di più quelle da lontano, a terra di più quelle da vicino
+const WL_MIX = { tetto: [["cecchino", .3], ["fucile", .22], ["mitra", .14], ["razzi", .14], ["pompa", .1], ["pistola", .1]], terra: [["pistola", .22], ["fucile", .2], ["pompa", .18], ["coltello", .15], ["mitra", .1], ["cecchino", .08], ["razzi", .07]] };
+const wlKind = (where, r) => { const L = WL_MIX[where] || WL_MIX.terra; for (const [k, p] of L){ if (r < p) return k; r -= p; } return L[0][0]; };
 function wlCell(ci, cj){
   const out = [], O = { lat: 45.4 + (cj + .5) * WL_C / WL_K.y, lng: 12.2 + (ci + .5) * WL_C / WL_K.x }, at = i => ({ lat: O.lat + (wlRnd(ci, cj, i) - .5) * WL_C / WL_K.y, lng: O.lng + (wlRnd(ci, cj, i + 50) - .5) * WL_C / WL_K.x });
-  const add = (where, p, y, vy) => out.push({ kind: wlRnd(ci, cj, where === "tetto" ? 901 : where === "piazza" ? 902 : 903) < (where === "tetto" ? .5 : .22) ? "cecchino" : "pistola", where, lat: p.lat, lng: p.lng, y, vy, back: 0 });
+  const add = (where, p, y, vy) => out.push({ kind: wlKind(where, wlRnd(ci, cj, where === "tetto" ? 901 : where === "piazza" ? 902 : 903)), where, lat: p.lat, lng: p.lng, y, vy, back: 0 });
   // a terra: calle = muro entro 2 m, piazza = niente muri entro 5 m ma case entro 22 m
   const wantC = wlRnd(ci, cj, 1) < .5, wantP = wlRnd(ci, cj, 2) < .6; let c = !wantC, q = !wantP;
   for (let i = 10; i < 42 && !(c && q); i++){ const p = at(i); if (!landOk(p) || bldFind(p) || slabAt(p).length) continue;
@@ -2935,23 +2941,23 @@ function wlCell(ci, cj){
       const r = wlRnd(Math.round(p.lat * 2e4), Math.round(p.lng * 2e4), 7); if (r < br){ br = r; best = { p, b }; } }
     if (best) add("tetto", best.p, bldTop(best.b, best.p), .35); }
   return out; }
-// disegni pronti da riusare: 14 pistole e 14 cecchini al massimo, i più vicini
-function wlPool(){ if (WLOOT.pool || !GUN.glb) return WLOOT.pool; const mk = (kind, col) => {
-    const src = kind === "cecchino" ? rifleModel() : pistolMesh(), g0 = new THREE.Group(); src.rotation.set(0, 0, 0); g0.add(src); const m = bake(g0); m.scale.setScalar(kind === "cecchino" ? 1.15 : 1.9);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.16, .3, 2.6, 12, 1, true).translate(0, 1.1, 0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false }));
-    return Array.from({ length: 14 }, () => { const g = new THREE.Group(), a = m.clone(true), b = beam.clone(); a.name = "arma"; g.add(a, b); g.visible = false; scene.add(g); return g; }); };
-  return WLOOT.pool = { pistola: mk("pistola", 0x4fc3ff), cecchino: mk("cecchino", 0xffb52e) }; }
+// disegni pronti da riusare: 8 per arma al massimo, i più vicini
+function wlPool(){ if (WLOOT.pool || !GUN.glb || !GUN.armi) return WLOOT.pool; const bg = new THREE.CylinderGeometry(.16, .3, 2.6, 12, 1, true).translate(0, 1.1, 0), O = {};
+  for (const kind in ARMI){ let m = armModel(kind); if (kind === "pistola" || kind === "cecchino") m = bake(m); m.scale.setScalar(kind === "pistola" ? 1.9 : kind === "coltello" ? 2 : 1.15);
+    const bm = new THREE.MeshBasicMaterial({ color: ARMI[kind].col, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false });
+    O[kind] = Array.from({ length: 8 }, () => { const g = new THREE.Group(), a = m.clone(true); a.name = "arma"; g.add(a, new THREE.Mesh(bg, bm)); g.visible = false; scene.add(g); return g; }); }
+  return WLOOT.pool = O; }
 function wlTick(now){
   if (BR.on || !playing) return; const P = wlPool(); if (!P) return; const k = gmM(S.lat), busy = CRO.on || S.boat || S.car || S.pass || S.cl || HOUSE.in || BIA.in || SHIP.in;
   if (now - WLOOT.T > 400){ WLOOT.T = now;
     // celle nuove attorno (al massimo 3 per giro)
     if (!CRO.on && bldReady(S)){ const ci = Math.floor((S.lng - 12.2) * WL_K.x / WL_C), cj = Math.floor((S.lat - 45.4) * WL_K.y / WL_C); let n = 0;
       for (let r = 0; r <= 2 && n < 3; r++) for (let i = -r; i <= r && n < 3; i++) for (let j = -r; j <= r && n < 3; j++){ if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const key = (ci + i) + "," + (cj + j); if (WLOOT.cells.has(key)) continue;
-        const q = { lat: 45.4 + (cj + j + .5) * WL_C / WL_K.y, lng: 12.2 + (ci + i + .5) * WL_C / WL_K.x }; if (Math.abs(q.lat - BLD.O.lat) * BLD.k.y > 90 || Math.abs(q.lng - BLD.O.lng) * BLD.k.x > 90 || bits(q) === null) continue;
+        const q = { lat: 45.4 + (cj + j + .5) * WL_C / WL_K.y, lng: 12.2 + (ci + i + .5) * WL_C / WL_K.x }; if (Math.abs(q.lat - BLD.O.lat) * BLD.k.y > (Q.bld < 200 ? 75 : 90) || Math.abs(q.lng - BLD.O.lng) * BLD.k.x > (Q.bld < 200 ? 75 : 90) || bits(q) === null) continue;
         n++; const L = wlCell(ci + i, cj + j); WLOOT.cells.set(key, L); WLOOT.list.push(...L); } }
     // le più vicine entro 95 m
     const near = WLOOT.list.filter(w => now >= w.back).map(w => [Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y), w]).filter(x => x[0] < 95).sort((a, b) => a[0] - b[0]);
-    WLOOT.vis = []; const c = { pistola: 0, cecchino: 0 }; for (const [, w] of near){ if (c[w.kind] >= 14) continue; WLOOT.vis.push([w, P[w.kind][c[w.kind]++]]); }
+    WLOOT.vis = []; const c = {}; for (const kd in P) c[kd] = 0; for (const [, w] of near){ if (c[w.kind] >= 8) continue; WLOOT.vis.push([w, P[w.kind][c[w.kind]++]]); }
     for (const kd in P) P[kd].forEach((g, i) => { g.visible = i < c[kd] && !HOUSE.in && !BIA.in && !SHIP.in; }); }
   const base = S.fl + (S.y || 0) * MAN_K; let best = null, bd = 1.7;
   for (const [w, g] of WLOOT.vis){ const e = (w.lng - S.lng) * k.x, n = (w.lat - S.lat) * k.y, d = Math.hypot(e, n); if (now < w.back){ g.visible = false; continue; } g.position.set(e, w.y + w.vy, -n); const a = g.children[0]; a.rotation.y = now / 900; a.position.y = .3 + Math.sin(now / 450) * .06;
@@ -2959,19 +2965,16 @@ function wlTick(now){
   WLOOT.near = best; }
 // prende l'arma: chi ce l'ha già prende le munizioni
 function wlTake(){ const w = WLOOT.near; if (!w) return false; w.back = performance.now() + WL_BACK; WLOOT.near = null;
-  if (w.kind === "pistola"){ if (S.pist){ GUN.res += 24; gunHud(); hint("Hai preso due caricatori (+24 colpi)", 2000); }
-    else { armPistol(pistolMesh()); hint("Hai preso una pistola: 12 colpi + 36", 2400); } }
-  else if (SNIPE.own){ if (!GUN.inf) SNIPE.ammo += 5; gunHud(); hint("Hai preso 5 colpi da cecchino", 2000); }
-  else { S.gun = S.gunOwn = true; if (!S.pist){ GUN.mag = 0; GUN.res = 0; } SNIPE.ammo = 10; snipeArm(); wpnSet("cecchino", true); hint("Hai preso un cecchino: 10 colpi", 2400); }
+  armTake(w.kind);
   gunSnd("rack"); if (navigator.vibrate) try{ navigator.vibrate([15, 40, 15]); }catch(e){} return true; }
 // mette la pistola nella mano destra
-function armPistol(m){ S.pist = S.gun = S.gunOwn = true; GUN.mag = GUN.cap; GUN.res = 36; GUN.rl = 0; const hand = npcBone(model, /CC_Base_R_Hand_?\d*$/);
+function armPistol(m){ S.pist = S.gun = S.gunOwn = true; ARMI.pistola.mag = ARMI.pistola.cap; ARMI.pistola.res = ARMI.pistola.res0; GUN.rl = 0; const hand = npcBone(model, /CC_Base_R_Hand_?\d*$/);
   if (hand){ man.updateMatrixWorld(true); const P = new THREE.Vector3(); hand.getWorldPosition(P); man.worldToLocal(P); m.position.set(P.x - .02, P.y - .03, P.z + .06); m.rotation.set(0, 0, 0); man.add(m); man.updateMatrixWorld(true); hand.attach(m); }
-  GUN.hand = m; if (SNIPE.own) wpnSet("pistola", true); setTimeout(gunHud, 0); }
+  GUN.hand = m; wpnSet("pistola", true); setTimeout(gunHud, 0); }
 function takeGun(){ if (wlTake()) return; const G = NPC.gunDrop; if (!G || !NPC.gunNear) return;
   scene.remove(G.m); NPC.gunDrop = null; NPC.gunNear = false;
-  if (S.pist){ GUN.res += 24; gunHud(); hint("Hai preso due caricatori (+24 colpi)", 2000); return; }
-  G.from.gun = pistolMesh(); armPistol(G.gun); hint("Hai preso la pistola del vigile: 12 colpi + 36", 2400); if (navigator.vibrate) try{ navigator.vibrate([15, 40, 15]); }catch(e){}
+  if (S.pist){ armTake("pistola"); return; }
+  G.from.gun = pistolMesh(); armPistol(G.gun); hint("Hai preso la pistola del vigile", 2400); if (navigator.vibrate) try{ navigator.vibrate([15, 40, 15]); }catch(e){}
 }
 /* barche NPC: girano da sole dove c'è acqua (sonde davanti a ventaglio), rallentano in curva, evitano rive, bricole e altre barche */
 function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search)) return; (NPC.preBoats || []).forEach((m, i) => { if (!m) return;
@@ -3993,6 +3996,7 @@ pad.addEventListener("pointerdown", e => {
   if (e.pointerType !== "mouse" && e.clientX < innerWidth * .45 && !T.move){ T.move = { id: e.pointerId, x: e.clientX, y: e.clientY }; stick.style.left = e.clientX + "px"; stick.style.top = e.clientY + "px"; stick.style.display = "block"; knob.style.transform = ""; }
   else if (!T.look){ T.look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() };
     if (e.pointerType === "mouse" && e.button === 2 && FP.on && S.gun) GUN.adsOn = true; }
+  else if (S.gun && !T.fire && T.look.id !== e.pointerId && e.clientX > innerWidth * .45){ T.fire = { id: e.pointerId }; tapAction(); }   // secondo dito: spara mentre l'altro mira
   if (T.move && T.move.id === e.pointerId){ T.move.x0 = e.clientX; T.move.y0 = e.clientY; T.move.t0 = performance.now(); T.move.far = false; }
 });
 pad.addEventListener("pointermove", e => {
@@ -4009,10 +4013,10 @@ pad.addEventListener("pointermove", e => {
     T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
   }
 });
-const up = e => { P.delete(e.pointerId); const tap = e.type === "pointerup";
+const up = e => { P.delete(e.pointerId); const tap = e.type === "pointerup"; if (T.fire && T.fire.id === e.pointerId) T.fire = null;
   if (T.move && T.move.id === e.pointerId){ const M = T.move; T.move = null; S.jx = S.jy = 0; stick.style.display = "none"; if (tap && !M.far && performance.now() - M.t0 < 350) tapAction(); }
   if (T.look && T.look.id === e.pointerId){ const L = T.look; T.look = null; if (e.pointerType === "mouse" && e.button === 2){ GUN.adsOn = false; return; }
-    if (tap && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) < 12 && performance.now() - L.t0 < 350) tapAction(); } };
+    if (tap && !L.fire && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) < 12 && performance.now() - L.t0 < 350) tapAction(); } };
 pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
 pad.addEventListener("wheel", e => { e.preventDefault(); if (document.documentElement.classList.contains("gtvScope")){ snipeZoom(SNIPE.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); return; } S.zoom = Math.max(19.5, Math.min(21.5, S.zoom - e.deltaY * .002)); }, { passive: false });
 pad.addEventListener("contextmenu", e => e.preventDefault());
@@ -4027,20 +4031,22 @@ $("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); }
 const punchNow = () => { if (playing && rig && S.y <= 0 && !S.cl){ rig.dancing = false; rig.doPunch(); setTimeout(npcPunch, 260); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); if (FP.on) S.hdg = S.yaw; punchNow(); });
 $("#bShoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); shoot(); });
-addEventListener("keydown", e => { if (e.code === "KeyX" || e.code === "Enter" && FP.on) shoot(); if (e.code === "KeyR" && !S.boat) gunReload(); if (e.code === "KeyZ" && S.gun) aimToggle(); });
+addEventListener("keydown", e => { if (e.code === "KeyX") GUN.keyF = true; if (e.code === "KeyX" || e.code === "Enter" && FP.on) shoot(); if (e.code === "KeyR" && !S.boat) gunReload(); if (e.code === "KeyZ" && S.gun) aimToggle(); });
 addEventListener("mousedown", e => { if (FP.on && S.gun && e.button === 2 && e.target && e.target.tagName === "CANVAS"){ GUN.adsOn = true; e.preventDefault(); } });
 addEventListener("mouseup", e => { if (e.button === 2) GUN.adsOn = false; });
+addEventListener("keyup", e => { if (e.code === "KeyX") GUN.keyF = false; });
 addEventListener("contextmenu", e => { if (FP.on && e.target && e.target.tagName === "CANVAS") e.preventDefault(); });
 $("#bReload").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); gunReload(); });
 $("#bAds").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); aimToggle(); });
 /* Mira (al posto del vecchio tasto visuale): dalla terza persona passa in prima persona e mira; di nuovo = torna alla visuale alle spalle */
-function aimToggle(){ if (!S.gun || S.boat || S.car || S.cl || S.pass) return; const fi = VIEWS.findIndex(v => v.fp);
+function aimToggle(){ if (!S.gun || ARM().melee || S.boat || S.car || S.cl || S.pass) return; const fi = VIEWS.findIndex(v => v.fp);
   if (!snipOn() && !FP.on){ GUN.adsOn = !GUN.adsOn; return; }   // pistola: mira dalla spalla, la visuale resta quella alle spalle
   if (!FP.on){ S.aimPrev = S.view; S.view = fi; S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; GUN.adsOn = true; return; }
   if (GUN.adsOn){ GUN.adsOn = false; const p = S.aimPrev != null && VIEWS[S.aimPrev] && !VIEWS[S.aimPrev].fp ? S.aimPrev : 0; S.view = p; S.zoom = VIEWS[p].z; S.pitch = VIEWS[p].p; S.aimPrev = null; }
   else GUN.adsOn = true; }
 document.querySelectorAll("#wbar .ws").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); wslot(b.dataset.w); }));
 $("#bWpn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); wpnSet(S.wpn === "cecchino" ? "pistola" : "cecchino"); });
+window.addEventListener("blur", () => { GUN.keyF = false; });
 $("#snIn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); snipeZoom(SNIPE.zoom + .5); });
 $("#snOut").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); snipeZoom(SNIPE.zoom - .5); });
 { const tr = $("#snTrack"); const set = e => { const r = tr.getBoundingClientRect(), u = 1 - Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); snipeZoom(SNIPE.Z0 + u * (SNIPE.Z1 - SNIPE.Z0)); };
@@ -4158,8 +4164,29 @@ function shotSnd(){ const c = SND.ensure(); if (!c || !SND.on) return; const out
    Modello «Pistol» di loafbrr (OpenGameArt, CC0): gtvenice/pistola.glb (texture webp 512, 2,4 mila triangoli), canna lungo +x, impugnatura in basso.
    Colpo istantaneo (hitscan) dagli occhi lungo il mirino in prima persona; in terza persona dal petto con mira assistita sul più vicino davanti.
    Prima persona: pistola vera in mano in una scena a parte (VM) disegnata sopra tutto dopo clearDepth, con rinculo, carrello che arretra,
-   bossolo, vampata, mira di precisione (tasto MIRA) e ricarica animata. Caricatore 12 colpi + riserva (GUN.mag/GUN.res). */
-const GUN = { glb: null, cap: 12, mag: 12, res: 36, rl: 0, RL: 1.5, kick: 0, slide: 0, ads: 0, adsOn: false, shotT: 0, last: 0, fx: [], hand: null, vm: null };
+   bossolo, vampata, mira di precisione (tasto MIRA) e ricarica animata. Caricatore e riserva di ogni arma in ARMI (GUN.mag/GUN.res = quelli dell'arma in uso). */
+/* ---------- Arsenale con i numeri di Fortnite (richiesta di Pietro: niente valori inventati) ----------
+   Tutte in versione Rara (blu), 100 punti vita come in Fortnite. Fonti: fortnite.gg (danno, cadenza, caricatore, ricarica, testa), fortnite.weirdgloop.org
+   (pompa v42.10, cecchino, lanciarazzi v42.00), note della patch 3.4 (calo con la distanza di pistola e fucile d'assalto).
+   `fall` = [metri, frazione del danno], in mezzo si interpola; senza `fall` il danno non cala mai (mitragliatrice, cecchino e lanciarazzi in Fortnite sono così).
+   Il coltello è il «Combat Knife» di Fortnite, che è un piccone: 20 a colpo, uno al secondo, niente testa; anche il pugno fa 20.
+   Raggio dell'esplosione 3 m = quello del lanciarazzi quadruplo (300 unità, PC Gamer): per il lanciarazzi normale non è pubblicato.
+   NON di Fortnite (non pubblicati): velocità del razzo `V`, apertura dei colpi `sp`, scorte trovate per terra `res0`/`more`. */
+const ARMI = {
+  coltello: { nome: "Coltello", un: "un coltello", dmg: 20, head: 1, rate: 1, melee: true, cap: 0, RL: 0, col: 0xd9dee3 },
+  pistola: { nome: "Pistola", un: "una pistola", dmg: 26, head: 2, rate: 6.75, cap: 16, RL: 1.4, sp: 1, res0: 48, more: 32, col: 0x4fc3ff, fall: [[28, 1], [47.5, .85], [70, .75]] },
+  pompa: { nome: "Fucile a pompa", un: "un fucile a pompa", dmg: 103, head: 2, rate: .7, cap: 5, RL: 4.5, sp: 6, pal: 10, min: 3, max: 185, res0: 15, more: 10, col: 0xff7a45, y: .058, z: -.69,
+    fall: [[6, 1], [10, .8], [13, .6], [15, .49], [18, .35], [28.5, .14], [31, 0]] },
+  mitra: { nome: "Mitragliatrice", un: "una mitragliatrice leggera", dmg: 22, head: 1.75, rate: 7, cap: 60, RL: 4, sp: 1.5, auto: true, res0: 60, more: 60, col: 0x9be15d, y: .08, z: -.7 },
+  fucile: { nome: "Fucile d'assalto", un: "un fucile d'assalto", dmg: 33, head: 1.5, rate: 5.5, cap: 30, RL: 2.5, sp: .8, auto: true, res0: 90, more: 60, col: 0xc78bff, y: .09, z: -.56, fall: [[50, 1], [75, .8], [95, .66]] },
+  cecchino: { nome: "Cecchino", un: "un cecchino", dmg: 110, head: 2.5, rate: .75, cap: 1, RL: 3, res0: 10, more: 5, col: 0xffb52e },
+  razzi: { nome: "Lanciarazzi", un: "un lanciarazzi", dmg: 105, head: 1, rate: .75, cap: 1, RL: 3.5, sp: .3, struct: 300, R: 3, V: 35, res0: 4, more: 2, col: 0xff4d5e, y: .057, z: -.63 } };
+for (const k in ARMI) Object.assign(ARMI[k], { own: false, mag: ARMI[k].cap, res: 0, hand: null });
+const owns = w => w === "pistola" ? !!S.pist : w === "cecchino" ? SNIPE.own : !!(ARMI[w] && ARMI[w].own);
+const curW = () => S.swim ? "pistola" : owns(S.wpn) ? S.wpn : Object.keys(ARMI).find(owns) || "pistola";   // l'arma in uso (a nuoto solo la pistola)
+const ARM = () => ARMI[curW()];
+const dmgAt = (A, t) => { const F = A.fall; if (!F || t <= F[0][0]) return A.dmg; for (let i = 1; i < F.length; i++) if (t < F[i][0]) return A.dmg * (F[i - 1][1] + (F[i][1] - F[i - 1][1]) * (t - F[i - 1][0]) / (F[i][0] - F[i - 1][0])); return A.dmg * F[F.length - 1][1]; };
+const GUN = { glb: null, get cap(){ return ARM().cap; }, get RL(){ return ARM().RL; }, get mag(){ return ARM().mag; }, set mag(v){ ARM().mag = v; }, get res(){ return ARM().res; }, set res(v){ ARM().res = v; }, rl: 0, bloom: 0, kick: 0, slide: 0, ads: 0, adsOn: false, shotT: 0, last: 0, fx: [], hand: null, vm: null };
 const VM = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(54, 1, .01, 20) };
 VM.scene.add(new THREE.HemisphereLight(0xfff6ea, 0x40362e, 1.5)); { const l = new THREE.DirectionalLight(0xffffff, 1.6); l.position.set(-.6, 1, .5); VM.scene.add(l); }
 VM.flashL = new THREE.PointLight(0xffb84a, 0, 2, 2); VM.scene.add(VM.flashL);
@@ -4181,6 +4208,75 @@ const PART = [];   // { a: ancoraggio lat/lng, p, v, life, t, s, c }
 function gunMats(root){ root.traverse(o => { if (!o.isMesh) return; const m = o.material;
   o.material = new THREE.MeshPhongMaterial({ map: m.map, normalMap: m.normalMap, color: 0xffffff, specular: 0x5a5a5a, shininess: 70 }); o.castShadow = false; }); }
 new GLTFLoader().load("gtvenice/pistola.glb?v=1", g => { GUN.glb = g.scene; gunMats(GUN.glb); }, undefined, () => {});
+/* le altre armi in un file solo (gtvenice/armi.glb): fucile d'assalto e pompa del Low Poly Guns Pack di Quaternius, mitragliatrice di Harrison1, RPG7 di Lucian Pavel,
+   coltello di AlexanderZotov (tutti OpenGameArt, CC0). Canna verso −z, origine sull'impugnatura. */
+new GLTFLoader().load("gtvenice/armi.glb?v=1", g => { const M = new Map(); g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; if (!M.has(m)) M.set(m, new THREE.MeshPhongMaterial({ map: m.map, vertexColors: !m.map, color: 0xffffff, specular: 0x4a4a4a, shininess: 45 })); o.material = M.get(m); });
+  GUN.armi = g.scene; }, undefined, () => {});
+function armModel(w){ if (w === "cecchino") return rifleModel(); if (w === "pistola"){ const g = new THREE.Group(), p = pistolMesh(); p.rotation.y = Math.PI; g.add(p); return g; }
+  if (!GUN.armi) return null; const g = new THREE.Group(), o = GUN.armi.getObjectByName(w); if (o) g.add(o.clone());
+  if (w === "razzi"){ const r = GUN.armi.getObjectByName("razzo"); if (r){ const c = r.clone(); c.name = "testata"; g.add(c); } }
+  if (w === "mitra"){ // cassetta dei colpi e bipiede
+    const m = new THREE.MeshPhongMaterial({ color: 0x3a3d22, shininess: 12 }), k = new THREE.MeshPhongMaterial({ color: 0x1b1c1e, shininess: 40 });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(.085, .13, .15), m); b.position.set(-.012, -.095, -.15); g.add(b);
+    [-1, 1].forEach(s => { const l = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .24, 6), k); l.position.set(s * .045, -.04, -.45); l.rotation.z = s * .38; g.add(l); }); }
+  if (ARMI[w].z){ const mz = new THREE.Object3D(); mz.name = "muzzle"; mz.position.set(0, ARMI[w].y, ARMI[w].z); g.add(mz); } return g; }
+// arma nella mano destra del personaggio (come il fucile da cecchino)
+function armHand(w){ const A = ARMI[w]; if (A.hand || !model) return; const R = armModel(w); if (!R) return; R.rotation.y = Math.PI; const h = npcBone(model, /CC_Base_R_Hand_?\d*$/);
+  if (h){ man.updateMatrixWorld(true); const P = new THREE.Vector3(); h.getWorldPosition(P); man.worldToLocal(P); R.position.set(P.x - .02, P.y - .02, P.z + .05); man.add(R); man.updateMatrixWorld(true); h.attach(R); }
+  R.visible = false; A.hand = R; }
+/* l'arma punta sempre dove guarda il personaggio (la mano dà solo la posizione): in mira segue il mirino, altrimenti canna un po' in basso */
+const HQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], HX = new THREE.Vector3(1, 0, 0);
+function handAim(dt){ if (!S.gun || FP.on || S.boat || S.car || !man) return; const w = curW(), H = w === "pistola" ? GUN.hand : w === "cecchino" ? SNIPE.hand : ARMI[w].hand; if (!H || !H.parent) return;
+  const to = rig && rig.aiming ? (S.tpA ?? -2) : ARMI[w].melee ? -12 : -32; GUN.hp = (GUN.hp ?? to) + (to - (GUN.hp ?? to)) * Math.min(1, dt * 10); const a = GUN.hp * Math.PI / 180;
+  H.parent.updateWorldMatrix(true, false); H.parent.getWorldQuaternion(HQ[0]).invert(); man.getWorldQuaternion(HQ[1]); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
+  if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); }
+/* prende un'arma: nuova = piena con la scorta e subito in mano, già posseduta = colpi in più */
+function armTake(w){ const A = ARMI[w], had = owns(w);
+  if (had){ if (w === "cecchino"){ if (!GUN.inf) SNIPE.ammo += A.more; } else A.res += A.more || 0; gunHud(); if (A.melee) wslot(w); else hint(A.nome + ": +" + A.more + (A.more === 1 ? " colpo" : " colpi"), 1800); return; }
+  if (w === "pistola") armPistol(pistolMesh()); else { S.gun = S.gunOwn = true; if (w === "cecchino"){ SNIPE.ammo = A.res0; snipeArm(); } else { A.own = true; A.mag = A.cap; A.res = A.res0 || 0; armHand(w); } }
+  wpnSet(w, true); hint("Hai preso " + A.un + (A.auto ? ": tieni premuto lo schermo per la raffica" : ""), 2400); }
+/* numero del danno sul bersaglio, come Fortnite: bianco sul corpo, giallo alla testa. Nient'altro (richiesta di Pietro). */
+const DNUM = [];
+function dmgNum(P, dmg, head){ const v = Math.round(dmg); if (!(v > 0)) return; const e = document.createElement("div"); e.className = "dnum" + (head ? " head" : ""); e.textContent = v; (document.querySelector(".gtvUI") || document.body).appendChild(e);
+  DNUM.push({ e, a: { lat: S.lat, lng: S.lng }, p: P.clone(), t: 0, dx: (Math.random() - .5) * 44 }); if (DNUM.length > 14) DNUM.shift().e.remove(); }
+function dmgTick(dt){ if (!DNUM.length) return; const k = gmM(S.lat), cv = map.getCanvas(), W = cv.clientWidth || innerWidth, H = cv.clientHeight || innerHeight;
+  for (let i = DNUM.length - 1; i >= 0; i--){ const D = DNUM[i]; D.t += dt; if (D.t > .95){ D.e.remove(); DNUM.splice(i, 1); continue; }
+    const q = new THREE.Vector4(D.p.x + (D.a.lng - S.lng) * k.x, D.p.y + .25, D.p.z - (D.a.lat - S.lat) * k.y, 1).applyMatrix4(cam.projectionMatrix); if (!(q.w > 0)){ D.e.style.opacity = 0; continue; }
+    const x = (q.x / q.w + 1) / 2 * W + D.dx, y = (1 - q.y / q.w) / 2 * H - 18 - 46 * (1 - Math.pow(1 - D.t / .95, 2)), s = D.t < .1 ? .6 + D.t * 7 : Math.max(1, 1.3 - (D.t - .1) * 2);
+    D.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${s.toFixed(2)})`; D.e.style.opacity = D.t > .65 ? (.95 - D.t) / .3 : 1; } }
+/* ---------- razzi: volano dritti e lenti senza cadere, scoppiano dove toccano; danno uguale in tutto il raggio (in Fortnite non cala) e anche a chi spara se è vicino ---------- */
+const RKT = [];
+function rocketFire(mz, d){ const g = new THREE.Group(), r = GUN.armi && GUN.armi.getObjectByName("razzo"); if (r){ const c = r.clone(); c.position.z += .45; c.position.y -= ARMI.razzi.y; g.add(c); }
+  const f = new THREE.Sprite(gunFlashMat); f.scale.setScalar(.5); f.position.z = .35; g.add(f); g.scale.setScalar(MAN_K); scene.add(g);
+  const k = gmM(S.lat); RKT.push({ g, f, lat: S.lat - mz.z / k.y, lng: S.lng + mz.x / k.x, y: mz.y, d: d.clone(), t: 0, sm: 0 }); rocketSnd(); }
+function rocketTick(dt){ for (let i = RKT.length - 1; i >= 0; i--){ const R = RKT[i], A = ARMI.razzi, k = gmM(S.lat), o = new THREE.Vector3((R.lng - S.lng) * k.x, R.y, -(R.lat - S.lat) * k.y), L = A.V * Math.min(dt, .1), h = gunTrace(o, R.d, L);
+    R.t += dt; const hit = h.npc || h.pilot || h.kind, p = o.clone().addScaledVector(R.d, hit ? h.t : L);
+    if (hit || R.t > 12){ scene.remove(R.g); RKT.splice(i, 1); rocketBoom(p, h); continue; }
+    R.lat = S.lat - p.z / k.y; R.lng = S.lng + p.x / k.x; R.y = p.y; R.g.position.copy(p); R.g.lookAt(p.clone().sub(R.d)); R.f.material.rotation = Math.random() * 6;
+    R.sm += dt; if (R.sm > .035 && PART.length < PART_N - 50){ R.sm = 0; const c = .55 + Math.random() * .3; PART.push({ a: { lat: S.lat, lng: S.lng }, p: p.clone().addScaledVector(R.d, -.5), v: new THREE.Vector3((Math.random() - .5) * .5, .3, (Math.random() - .5) * .5), life: .9, t: 0, s: .16, c: new THREE.Color(c, c, c), g: -.4 }); } } }
+const BOOM = new THREE.Sprite(gunFlashMat.clone()); BOOM.visible = false; BOOM.renderOrder = 9; scene.add(BOOM);
+function rocketBoom(P, h){ const A = ARMI.razzi, k = gmM(S.lat), a = { lat: S.lat, lng: S.lng }; let any = false, dead = false;
+  for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; const x = (n.lng - S.lng) * k.x, z = -(n.lat - S.lat) * k.y, y = n.y || 0, H = FP.NPC_H * MAN_K, q = new THREE.Vector3(x, Math.max(y, Math.min(y + H, P.y)), z), dd = q.distanceTo(P);
+    if (n === h.npc || dd < A.R){ if (npcDamage(n, A.dmg)) dead = true; any = true; dmgNum(new THREE.Vector3(x, y + H, z), A.dmg); }
+    else if (dd < 120 && n.st !== "aim" && n.st !== "flee"){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+  for (const B of [...boats, ...NPC.boats]){ if (!B || B.sink || B.gone || B.placed === false || !B.lat || !B.L || (B.croL && B === CRO.B)) continue; const e = (B.lng - S.lng) * k.x - P.x, n = (B.lat - S.lat) * k.y + P.z; if (Math.hypot(e, n) > A.R + B.L) continue;
+    const r = B.h * Math.PI / 180, u = Math.max(0, Math.abs(e * Math.sin(r) + n * Math.cos(r)) - B.L / 2), w = Math.max(0, Math.abs(e * Math.cos(r) - n * Math.sin(r)) - B.Bw / 2);
+    if (Math.hypot(u, w, Math.max(0, P.y - WL - 1.2)) < A.R || B === h.boat || B === h.pilot){ dmgNum(new THREE.Vector3(P.x + e, 1, P.z - n), A.struct); boatShot(B, false, A.struct); any = true; } }
+  if (any) hitMark(dead);
+  { const my = S.fl + (S.y || 0) * MAN_K, dd = Math.hypot(P.x, P.z, P.y - Math.max(my, Math.min(my + 1.5, P.y))); if (dd < A.R) hurt(1, "razzo"); boomSnd(Math.hypot(P.x, P.y, P.z)); }
+  const C = [0xfff0b0, 0xffb347, 0xff7a1a, 0xd8450c], G = [0x3a3632, 0x57514a, 0x6f6860];
+  for (let i = 0; i < 46 && PART.length < PART_N; i++){ const fire = i < 24, v = new THREE.Vector3(Math.random() - .5, Math.random() * .8 + .05, Math.random() - .5).normalize().multiplyScalar(fire ? 3 + Math.random() * 7 : 1 + Math.random() * 3);
+    PART.push({ a, p: P.clone(), v, life: fire ? .3 + Math.random() * .35 : .9 + Math.random() * .8, t: 0, s: fire ? .22 + Math.random() * .2 : .4 + Math.random() * .35, c: new THREE.Color((fire ? C : G)[i % (fire ? 4 : 3)]), g: fire ? 5 : -.8 }); }
+  if (h.kind === "acqua") gunBurst(P, "acqua"); BOOM.userData = { t: 0, a, p: P.clone() }; BOOM.visible = true; gunLight.position.copy(P); gunLight.intensity = 160; GUN.flashT = .14; if (navigator.vibrate) try{ navigator.vibrate([60, 30, 40]); }catch(e){} }
+function boomTick(dt){ if (!BOOM.visible) return; const U = BOOM.userData, k = gmM(S.lat); U.t += dt; if (U.t > .28){ BOOM.visible = false; return; }
+  BOOM.position.set(U.p.x + (U.a.lng - S.lng) * k.x, U.p.y, U.p.z - (U.a.lat - S.lat) * k.y); BOOM.scale.setScalar(ARMI.razzi.R * (.8 + U.t * 4.5)); BOOM.material.opacity = 1 - U.t / .28; }
+// rumore a scoppio per le armi nuove: v = volume, f = quanto è acuto, d = durata, b = colpo basso
+function blastSnd(v, f, d, b){ const c = SND.ensure(); if (!c || !SND.on) return; const out = stepFx(), t = c.currentTime, n = Math.floor(c.sampleRate * d * 3), bf = c.createBuffer(1, n, c.sampleRate), x = bf.getChannelData(0); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * d * .45));
+  const s = c.createBufferSource(); s.buffer = bf; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(f, t); lp.frequency.exponentialRampToValueAtTime(Math.max(120, f * .1), t + d * 1.6); const g = c.createGain(); g.gain.value = v; s.connect(lp); lp.connect(g); g.connect(out); s.start(t);
+  const o = c.createOscillator(), og = c.createGain(); o.frequency.setValueAtTime(b, t); o.frequency.exponentialRampToValueAtTime(b * .3, t + d); og.gain.setValueAtTime(v * .8, t); og.gain.exponentialRampToValueAtTime(.001, t + d * 1.3); o.connect(og); og.connect(out); o.start(t); o.stop(t + d * 1.4); }
+const rocketSnd = () => { blastSnd(.9, 2600, .3, 90); setTimeout(() => blastSnd(.35, 1500, .6, 60), 60); };
+const boomSnd = d => setTimeout(() => blastSnd(1.9 / (1 + d / 60), 3200, .55, 70), Math.min(1500, d / 340 * 1000));
+const wpnSnd = w => w === "pistola" ? shotSnd() : w === "fucile" ? blastSnd(.85, 6200, .1, 150) : w === "mitra" ? blastSnd(.9, 4600, .11, 120) : blastSnd(1.3, 4200, .2, 85);
 /* pistola da tenere in mano (personaggio, vigili, per terra): canna verso +z, impugnatura al centro come la vecchia scatola; "muzzle" = volata */
 function pistolGLB(){ if (!GUN.glb) return null; const w = new THREE.Group(), c = GUN.glb.clone(); c.rotation.y = -Math.PI / 2; c.position.set(0, -.09, .035); w.add(c);
   const mz = new THREE.Object3D(); mz.name = "muzzle"; mz.position.set(0, .058, .19); w.add(mz); return w; }
@@ -4203,9 +4299,10 @@ function gunSnd(kind){ const c = SND.ensure(); if (!c || !SND.on) return; const 
   if (kind === "shell"){ tick(.35, 5200, .03, .18); tick(.45, 4600, .03, .1); return; } }
 function gunHud(){ const a = $("#ammo"); if (!a) return; if (!GUN.inf && snipOn()){ a.querySelector("b").textContent = SNIPE.ammo; a.querySelector("span").textContent = "colpi"; a.classList.toggle("low", SNIPE.ammo <= 3); $("#bReload").classList.add("off"); return; }
   a.querySelector("b").textContent = GUN.inf ? "∞" : GUN.rl > 0 ? "··" : GUN.mag; a.querySelector("span").textContent = GUN.inf ? "" : "/ " + GUN.res;
-  a.classList.toggle("low", GUN.mag <= 3); $("#bReload").classList.toggle("off", GUN.mag >= GUN.cap || !GUN.res || GUN.rl > 0); }
-function gunReload(){ if (!S.gun || GUN.inf || GUN.rl > 0 || GUN.mag >= GUN.cap || snipOn()) return; if (!GUN.res){ hint("Niente caricatori: cerca una pistola sui tetti, nelle calli o da un vigile", 2200); return; }
-  GUN.rl = GUN.RL; GUN.adsOn = false; gunSnd("out"); setTimeout(() => gunSnd("in"), 700); setTimeout(() => gunSnd("rack"), 1150); gunHud(); }
+  a.classList.toggle("low", !GUN.inf && GUN.mag <= GUN.cap * .2);
+  { const H = ARMI.razzi.hand, t = H && H.getObjectByName("testata"); if (t) t.visible = GUN.inf || ARMI.razzi.mag > 0; } $("#bReload").classList.toggle("off", GUN.mag >= GUN.cap || !GUN.res || GUN.rl > 0); }
+function gunReload(){ if (!S.gun || GUN.inf || GUN.rl > 0 || GUN.mag >= GUN.cap || snipOn() || ARM().melee) return; if (!GUN.res){ hint("Colpi finiti: cercane altri sui tetti, nelle calli e nelle piazze", 2200); return; }
+  GUN.rl = GUN.RL; GUN.adsOn = false; gunSnd("out"); setTimeout(() => GUN.rl > 0 && gunSnd("in"), GUN.RL * 470); setTimeout(() => S.gun && gunSnd("rack"), GUN.RL * 800); gunHud(); }
 function hitMark(kill){ const h = $("#hitm"); if (!h) return; h.className = kill ? "on kill" : "on"; h.style.top = ((FP.on ? FP.yS ?? .45 : TP.yS ?? .5) * 100).toFixed(2) + "%";
   clearTimeout(hitMark.t); hitMark.t = setTimeout(() => h.className = "", kill ? 320 : 170); }
 /* schegge: tipo «muro» (polvere di intonaco), «metallo» (scintille), «sangue», «acqua» (spruzzo) */
@@ -4215,7 +4312,7 @@ function gunBurst(at, kind, nrm){ const k = gmM(S.lat), A = { lat: S.lat, lng: S
   for (let i = 0; i < n && PART.length < PART_N; i++){ const sp = kind === "metallo" ? 6 : kind === "acqua" ? 2.2 : 2.6;
     const v = new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (kind === "acqua" ? 1.8 : .9), (Math.random() - .5) * sp); if (nrm) v.addScaledVector(nrm, sp * .6);
     PART.push({ a: A, p: at.clone(), v, life: (kind === "metallo" ? .25 : .55) + Math.random() * .35, t: 0, s: kind === "metallo" ? .02 : kind === "acqua" ? .06 : .035 + Math.random() * .03, c: new THREE.Color(C[i % C.length]), g: kind === "metallo" ? 6 : 9.8 }); } }
-function gunFxTick(dt){ const k = gmM(S.lat), M = new THREE.Matrix4(), q = new THREE.Quaternion();
+function gunFxTick(dt){ rocketTick(dt); boomTick(dt); dmgTick(dt); const k = gmM(S.lat), M = new THREE.Matrix4(), q = new THREE.Quaternion();
   let j = 0; for (let i = PART.length - 1; i >= 0; i--){ const P = PART[i]; P.t += dt; if (P.t > P.life){ PART.splice(i, 1); continue; } }
   for (const P of PART){ P.v.y -= P.g * dt; P.p.addScaledVector(P.v, dt); if (P.p.y < 0){ P.p.y = 0; P.v.set(0, 0, 0); }
     const ox = (P.a.lng - S.lng) * k.x, oz = -(P.a.lat - S.lat) * k.y, s = P.s * (1 - P.t / P.life * .7);
@@ -4282,27 +4379,25 @@ function gunScreenRay(fx, fy){ try{ const inv = cam.projectionMatrixInverse, nx 
   return { o, d: d.normalize() }; }catch(e){ return null; } }
 /* tropss: pistola con colpi infiniti fin dall'inizio */
 const isTropss = () => { try{ const p = store.get("ln_profile", null); return !!(p && /^tropss$/i.test(p.clickname || "")); }catch(e){ return false; } };
-function adminGun(){ if (!isTropss() || !model || BR.on) return; GUN.inf = true; if (S.pist){ snipeGive(); return gunHud(); }
-  const hand = npcBone(model, /CC_Base_R_Hand_?\d*$/), m = pistolMesh(); S.pist = S.gun = S.gunOwn = true;
-  if (hand){ man.updateMatrixWorld(true); const Pp = new THREE.Vector3(); hand.getWorldPosition(Pp); man.worldToLocal(Pp); m.position.set(Pp.x - .02, Pp.y - .03, Pp.z + .06); man.add(m); man.updateMatrixWorld(true); hand.attach(m); }
-  GUN.hand = m; gunHud(); snipeGive(); hint("Pistola e cecchino di tropss: colpi infiniti", 2400); }
+function adminGun(){ if (!isTropss() || !model || BR.on) return; GUN.inf = true;
+  if (!S.pist) armPistol(pistolMesh()); snipeArm(); for (const w in ARMI) if (w !== "pistola" && w !== "cecchino"){ const A = ARMI[w]; A.own = true; A.mag = A.cap; armHand(w); if (!A.hand) setTimeout(() => { armHand(w); wpnVis(); }, 4000); }
+  const w = store.get("ln_gtv_wpn", "pistola"); wpnSet(ARMI[w] ? w : "pistola", true); gunHud(); hint("Armi di tropss: colpi infiniti", 2400); }
 /* ---------- cecchino di tropss: fucile a otturatore girevole, colpi infiniti, cannocchiale con zoom regolabile ----------
-   Fisica: proiettile a 850 m/s (calibro .308) con caduta (g) e un po' di resistenza dell'aria, cannocchiale tarato a 100 m: oltre i 100 m il colpo
-   scende (a 300 m ~0,5 m, a 500 m ~1,6 m sotto la croce, volo 0,65 s) e arriva dopo il tempo di volo; reticolo a mil-dot in primo piano focale (1 mil = 10 cm a 100 m,
+   Fisica di Fortnite (Bolt-Action Sniper): proiettile a 450 m/s, gravità × 0,12, nessun calo del danno; un colpo in canna, ricarica 3 s. Arriva dopo il tempo di volo; reticolo a mil-dot in primo piano focale (1 mil = 10 cm a 100 m,
    la scala si allarga con lo zoom). Respiro: la croce ondeggia, meno dopo un secondo fermo col cannocchiale, di più camminando. Otturatore a mano:
    un colpo ogni 1,25 s. Zoom 1,5×-6× (barra a destra, + e −, rotella): oltre ~6× MapLibre 4 non riesce a mostrare l'orizzonte (inclinazione max 85°). */
-const SNIPE = { own: false, zoom: Math.max(1.5, Math.min(6, +store.get("ln_gtv_snz", 4) || 4)), Z0: 1.5, Z1: 6, V0: 850, CYC: 1.25, shotT: -1e9, swX: 0, swY: 0, steady: 0, vm: null, hand: null, svgK: "", ammo: 0 };
+const SNIPE = { own: false, zoom: Math.max(1.5, Math.min(6, +store.get("ln_gtv_snz", 4) || 4)), Z0: 1.5, Z1: 6, V0: 450, G: 9.81 * .12, get CYC(){ return GUN.inf ? 1 / ARMI.cecchino.rate : ARMI.cecchino.RL; }, shotT: -1e9, swX: 0, swY: 0, steady: 0, vm: null, hand: null, svgK: "", ammo: 0 };
 const snipOn = () => S.wpn === "cecchino" && SNIPE.own && S.gun && !S.swim;   // a nuoto solo la pistola
-function wpnVis(){ const sn = snipOn(); document.documentElement.classList.toggle("gtvSnip", sn); document.documentElement.classList.toggle("gtvSwim", !!S.swim);
-  if (GUN.hand) GUN.hand.visible = !!S.gun && !sn; if (SNIPE.hand) SNIPE.hand.visible = sn && !FP.on; wbarUpd(); }
+function wpnVis(){ const sn = snipOn(), w = curW(), C = document.documentElement.classList; C.toggle("gtvSnip", sn); C.toggle("gtvSwim", !!S.swim); C.toggle("gtvMelee", !!S.gun && !!ARMI[w].melee);
+  if (GUN.hand) GUN.hand.visible = !!S.gun && w === "pistola" && !!S.pist; if (SNIPE.hand) SNIPE.hand.visible = sn && !FP.on; for (const k in ARMI) if (ARMI[k].hand) ARMI[k].hand.visible = !!S.gun && k === w && !FP.on; wbarUpd(); }
 /* scelta delle armi in basso al centro (come Fortnite): pugni = arma in tasca (S.gun falso, S.gunOwn resta vero) */
 let WBK = "";
-function wbarUpd(){ const own = !!(S.gun || S.gunOwn), sel = !S.gun ? "pugni" : snipOn() || (S.wpn === "cecchino" && SNIPE.own) ? "cecchino" : "pistola", k = own + sel + !!SNIPE.own + !!S.swim + !!S.pist;
-  if (k === WBK) return; WBK = k; document.documentElement.classList.toggle("gtvHasGun", own);
-  document.querySelectorAll("#wbar .ws").forEach(b => { const w = b.dataset.w; b.classList.toggle("sel", w === sel); b.classList.toggle("no", (w === "cecchino" && (!SNIPE.own || S.swim)) || (w === "pistola" && !S.pist)); }); }
+function wbarUpd(){ const own = !!(S.gun || S.gunOwn), sel = S.gun ? curW() : "pugni", L = Object.keys(ARMI).filter(w => owns(w) && (!S.swim || w === "pistola")), k = own + sel + L;
+  if (k === WBK) return; WBK = k; const n = L.length + 1, C = document.documentElement; C.classList.toggle("gtvHasGun", own); C.classList.toggle("gtvMany", n > 4); C.style.setProperty("--wb", (n > 4 ? n * 40 + (n - 1) * 3 : n * 62 - 6) + "px");
+  document.querySelectorAll("#wbar .ws").forEach(b => { const w = b.dataset.w; b.classList.toggle("sel", w === sel); b.classList.toggle("no", w !== "pugni" && !L.includes(w)); }); }
 function wslot(w){ if (!(S.gun || S.gunOwn) || S.boat || S.car || S.pass) return;
   if (w === "pugni"){ if (!S.gun) return; S.gun = false; S.gunOwn = true; GUN.adsOn = false; if (VIEWS[S.view].fp){ S.view = 0; S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; } wpnVis(); hint("Pugni", 900); return; }
-  if ((w === "cecchino" && (!SNIPE.own || S.swim)) || (w === "pistola" && !S.pist)) return;
+  if (!owns(w) || (S.swim && w !== "pistola")) return;
   const was = S.gun; S.gun = true; S.gunOwn = true; if (!was || w !== S.wpn) wpnSet(w, was && w === S.wpn); else wpnVis(); }
 // fucile: origine sull'impugnatura, canna verso −z, asse della canna a y .04, asse del cannocchiale a y .105
 function rifleModel(){ const g = new THREE.Group();
@@ -4333,16 +4428,14 @@ function rifleModel(){ const g = new THREE.Group();
     const k = new THREE.Mesh(new THREE.SphereGeometry(.011, 12, 10), metal); k.position.x = .056; bolt.add(k); }
   const mz = new THREE.Object3D(); mz.name = "muzzle"; mz.position.set(0, .04, -.86); g.add(mz);
   g.userData.bolt = bolt; g.userData.mz = mz; return g; }
-function snipeGive(){ if (!isTropss() || BR.on) return; snipeArm(); wpnSet(store.get("ln_gtv_wpn", "pistola") === "cecchino" ? "cecchino" : "pistola", true); }
 // fucile in mano: tropss dall'inizio (colpi infiniti), gli altri quando lo trovano in giro (10 colpi)
 function snipeArm(){ SNIPE.own = true; document.documentElement.classList.add("gtvSnipOwn");
   if (!SNIPE.hand){ const R = rifleModel(); R.rotation.y = Math.PI; const h = npcBone(model, /CC_Base_R_Hand_?\d*$/);
     if (h){ man.updateMatrixWorld(true); const Pp = new THREE.Vector3(); h.getWorldPosition(Pp); man.worldToLocal(Pp); R.position.set(Pp.x - .02, Pp.y - .02, Pp.z + .05); man.add(R); man.updateMatrixWorld(true); h.attach(R); }
     R.visible = false; SNIPE.hand = R; } }
-function wpnSet(w, quiet){ if (w === "cecchino" && !SNIPE.own) w = "pistola"; if (w === "pistola" && !S.pist && SNIPE.own) w = "cecchino"; S.wpn = w; store.set("ln_gtv_wpn", w);
-  const sn = w === "cecchino"; document.documentElement.classList.toggle("gtvSnip", sn); $("#bWpn").textContent = sn ? "Pistola" : "Cecchino";
-  if (GUN.hand) GUN.hand.visible = !!S.gun && !sn; if (SNIPE.hand) SNIPE.hand.visible = sn && !!S.gun; GUN.adsOn = false;
-  wpnVis(); if (!quiet) hint(sn ? "Cecchino" : "Pistola", 1000); gunHud(); }
+function wpnSet(w, quiet){ if (!owns(w)) w = Object.keys(ARMI).find(owns) || "pistola"; S.wpn = w; store.set("ln_gtv_wpn", w); GUN.rl = 0; GUN.bloom = 0; GUN.adsOn = false;
+  if (w !== "cecchino" && VIEWS[S.view].fp){ S.view = 0; S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; }   // solo il cannocchiale è in prima persona
+  wpnVis(); if (!quiet) hint(ARMI[w].nome, 1000); gunHud(); }
 function snipeZoom(z){ SNIPE.zoom = Math.max(SNIPE.Z0, Math.min(SNIPE.Z1, Math.round(z * 10) / 10)); store.set("ln_gtv_snz", SNIPE.zoom);
   $("#snLab").textContent = SNIPE.zoom.toFixed(1).replace(".", ",") + "×"; $("#snThumb").style.top = ((1 - (SNIPE.zoom - SNIPE.Z0) / (SNIPE.Z1 - SNIPE.Z0)) * 100).toFixed(1) + "%"; }
 setTimeout(() => snipeZoom(SNIPE.zoom), 0);   // la barra dello zoom si disegna dopo che l'interfaccia c'è
@@ -4371,23 +4464,20 @@ function snipeShoot(){ const now = performance.now();
     d.applyAxisAngle(ax, (Math.random() - .5) * sp).applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp).normalize(); }
   gunLight.position.copy(mz); gunLight.intensity = 40; GUN.flashT = .07;
   // traiettoria: tarata a 100 m (la canna punta un filo in su), poi caduta e frenata dell'aria, a passi di 0,04 s (~34 m)
-  const g = 9.81, V = SNIPE.V0, zero = Math.atan(.5 * g * Math.pow(100 / V, 2) / 100), ax = new THREE.Vector3(-Math.cos(yr), 0, -Math.sin(yr));
+  const g = SNIPE.G, V = SNIPE.V0, zero = Math.atan(.5 * g * Math.pow(100 / V, 2) / 100), ax = new THREE.Vector3(-Math.cos(yr), 0, -Math.sin(yr));
   const v = d.clone().applyAxisAngle(new THREE.Vector3(-d.z, 0, d.x).normalize(), zero).multiplyScalar(V);   // gira verso l'alto
   if (!isFinite(v.x)) v.copy(d).multiplyScalar(V);
   let p = o.clone(), tf = 0, hit = null, P = null, hd = d.clone(); const DT = .04;
-  for (let i = 0; i < 45; i++){ const seg = v.clone().multiplyScalar(DT), L = seg.length(), dn = seg.clone().divideScalar(L);
+  for (let i = 0; i < 70; i++){ const seg = v.clone().multiplyScalar(DT), L = seg.length(), dn = seg.clone().divideScalar(L);
     const r = gunTrace(p, dn, L);
     if (r.npc || r.pilot || r.kind){ hit = r; P = p.clone().addScaledVector(dn, r.t); tf += DT * r.t / L; hd = dn; break; }
-    p.add(seg); tf += DT; v.y -= g * DT; v.multiplyScalar(Math.exp(-.3 * DT)); if (p.y < WL - 3) break; }
-  const end = P || p, td = end.clone().sub(mz), len = td.length(); if (len > .5) GUN.tr = { a: { lat: S.lat, lng: S.lng }, o: mz.clone(), d: td.normalize(), len, t: 0, sp: 760 };
+    p.add(seg); tf += DT; v.y -= g * DT; if (p.y < WL - 3) break; }
+  const end = P || p, td = end.clone().sub(mz), len = td.length(); if (len > .5) GUN.tr = { a: { lat: S.lat, lng: S.lng }, o: mz.clone(), d: td.normalize(), len, t: 0, sp: V };
   FP.rec = (FP.rec || 0) + (scoped ? 2.6 : 3.4); S.yaw = (S.yaw + (Math.random() - .3) * .8 + 360) % 360; GUN.kick = 1.4;
   const from = { lat: S.lat, lng: S.lng };
   // il colpo arriva dopo il tempo di volo
   setTimeout(() => { if (!hit) return; const Q = P.clone().add(new THREE.Vector3((from.lng - S.lng) * k.x, 0, -(from.lat - S.lat) * k.y));
-    if (hit.npc){ const n = hit.npc, dead = npcDamage(n, hit.head ? 100 : 150); gunBurst(Q, "sangue", hd.clone().negate()); hitMark(dead); hint((hit.head ? "Colpo alla testa · " : dead ? "A terra · " : "Colpito · ") + SNIPE.lastD + " m", 1100); }
-    else if (hit.pilot){ const B = hit.pilot; B.php = 0; gunBurst(Q, "sangue", hd.clone().negate()); hitMark(true); pilotKill(B); }
-    else { gunBurst(Q.addScaledVector(hd, -.05), hit.kind, hd.clone().negate()); if (hit.boat) boatShot(hit.boat, hit.eng, hit.eng ? 200 : 120); } }, Math.max(0, tf * 1000));
-  SNIPE.lastD = Math.round(o.distanceTo(end));
+    hitTarget(hit, ARMI.cecchino.dmg * (hit.head ? ARMI.cecchino.head : 1), Q, hd); }, Math.max(0, tf * 1000));
   // lo sparo si sente lontano: chi è entro 120 m scappa, i vigili ti puntano
   for (const n of NPC.peds){ if (!n.placed || !n.alive || n === (hit && hit.npc)) continue; const dd = Math.hypot((n.lng - S.lng) * k.x, (n.lat - S.lat) * k.y);
     if (dd < 120 && n.st !== "aim" && n.st !== "flee"){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
@@ -4436,15 +4526,22 @@ function snipeTick(dt, now, on){
 }
 /* tocco sullo schermo senza trascinare: spara (con la pistola) o pugno */
 function tapAction(){ if (!playing || SKY.on || S.boat || S.car || S.pass || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) S.hdg = S.yaw; punchNow(); } }
+/* colpito qualcosa: danno, numero, sangue o schegge */
+function hitTarget(r, dmg, P, d){ const back = d.clone().negate(); dmg = Math.round(dmg);
+  if (r.npc){ const dead = npcDamage(r.npc, dmg); gunBurst(P, "sangue", back); hitMark(dead); dmgNum(P, dmg, r.head); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){} }
+  else if (r.pilot){ const B = r.pilot; if (!(B.php > 0)) B.php = 100; B.php = Math.max(0, B.php - dmg); gunBurst(P, "sangue", back); hitMark(B.php <= 0); dmgNum(P, dmg, r.head); if (B.php <= 0) pilotKill(B); }
+  else if (r.kind){ gunBurst(P.addScaledVector(d, -.05), r.kind, back); if (r.boat && dmg > 0){ const v = r.eng ? 200 : dmg; dmgNum(P, v); boatShot(r.boat, r.eng, v); } } }
 function shoot(){
   if (!playing) return;
   if (S.boat || S.car || S.cl || RESC.st === "ride") return;
   if (!S.gun){ if (FP.on) hint("Ti serve un'arma: cercala sui tetti, nelle calli e nelle piazze", 2400); return; }
   if (snipOn()) return snipeShoot();
-  const now = performance.now(); if (now - GUN.shotT < 150 || GUN.rl > 0) return;
+  const now = performance.now(), w = curW(), A = ARMI[w]; if (!owns(w)) return;
+  if (now - GUN.shotT < 1000 / A.rate - 8 || GUN.rl > 0) return;
+  if (A.melee){ if (S.y > 0) return; GUN.shotT = now; if (FP.on) S.hdg = S.yaw; punchNow(); return; }
   if (GUN.inf) GUN.mag = GUN.cap; if (GUN.mag <= 0){ GUN.shotT = now; gunSnd("dry"); if (GUN.res) gunReload(); else hint("Caricatore vuoto", 1200); return; }
   GUN.shotT = now; GUN.last = now; if (!GUN.inf) GUN.mag--; gunHud();
-  shotSnd(); gunSnd("shell"); if (navigator.vibrate) try{ navigator.vibrate(28); }catch(e){}
+  if (w !== "razzi"){ wpnSnd(w); gunSnd("shell"); } if (w === "pompa") setTimeout(() => gunSnd("rack"), 450); if (navigator.vibrate) try{ navigator.vibrate(28); }catch(e){}
   const k = gmM(S.lat), base = S.swim ? WL - .9 * MAN_K : S.fl + (S.y || 0) * MAN_K, yr = S.yaw * Math.PI / 180;   // a nuoto si spara dal pelo dell'acqua
   let o, d, mz;
   if (FP.on){ const ar = (FP.aim + (FP.rec || 0)) * Math.PI / 180, ca = Math.cos(ar);
@@ -4462,33 +4559,32 @@ function shoot(){
     o = new THREE.Vector3(0, base + 1.3 * MAN_K, 0);
     const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; }
     else d = new THREE.Vector3(Math.sin(yr), 0, -Math.cos(yr));
-    const sp = (ta ? (GUN.adsOn ? .25 : .7 + Math.min(1.2, S.v * .3)) : as ? .6 : 1.5) * Math.PI / 180; d.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp); d.y += (Math.random() - .5) * sp; d.normalize();
-    mz = null; const m = GUN.hand && GUN.hand.getObjectByName && GUN.hand.getObjectByName("muzzle"); if (m){ man.updateMatrixWorld(true); mz = new THREE.Vector3(); m.getWorldPosition(mz); }
+    const sp = A.pal ? 0 : (ta ? (GUN.adsOn ? .25 : .7 + Math.min(1.2, S.v * .3)) : as ? .6 : 1.5) * A.sp * (1 + GUN.bloom) * Math.PI / 180; d.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp); d.y += (Math.random() - .5) * sp; d.normalize(); GUN.bloom = Math.min(2, GUN.bloom + .22);
+    mz = null; const HD = w === "pistola" ? GUN.hand : A.hand, m = HD && HD.getObjectByName("muzzle"); if (m){ man.updateMatrixWorld(true); mz = new THREE.Vector3(); m.getWorldPosition(mz); }
     if (!mz) mz = o.clone().addScaledVector(d, .6);
     gunWFlash.position.copy(mz); gunWFlash.visible = true; GUN.aimT = now; }
   gunLight.position.copy(mz); gunLight.intensity = 25; GUN.flashT = .055;
-  const r = gunTrace(o, d, 140), P = o.clone().addScaledVector(d, r.t);
-  // scia dalla volata al punto colpito
-  const td = P.clone().sub(mz), len = td.length(); if (len > .5){ GUN.tr = { a: { lat: S.lat, lng: S.lng }, o: mz.clone(), d: td.normalize(), len, t: 0 }; }
-  if (r.npc){ const n = r.npc, far = r.t > 30 ? .7 : 1, dmg = r.head ? 100 : Math.round(40 * far), dead = npcDamage(n, dmg);
-    gunBurst(P, "sangue", d.clone().negate()); hitMark(dead); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){}
-    hint(r.head ? "Colpo alla testa!" : dead ? "A terra" : "Colpito · vita " + n.hp, 1100); }
-  else if (r.pilot){ const B = r.pilot; if (!(B.php > 0)) B.php = 100; B.php = Math.max(0, B.php - (r.head ? 100 : Math.round(40 * (r.t > 30 ? .7 : 1))));
-    gunBurst(P, "sangue", d.clone().negate()); hitMark(B.php <= 0); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){}
-    if (B.php <= 0) pilotKill(B); else hint((r.head ? "Colpo alla testa! " : "Pilota colpito · vita ") + B.php, 1100); }
-  else if (r.kind){ gunBurst(P.addScaledVector(d, -.05), r.kind, d.clone().negate()); if (r.boat) boatShot(r.boat, r.eng); }
+  let r = {};
+  if (w === "razzi") rocketFire(mz, d);
+  else { // un colpo, o i 10 pallini del pompa: a ogni bersaglio un solo numero (almeno 3 pallini contati, al massimo `max`)
+    const HT = new Map(), up = new THREE.Vector3(-d.x * d.y, d.x * d.x + d.z * d.z, -d.z * d.y).normalize(), rt = new THREE.Vector3().crossVectors(d, up);
+    for (let i = 0; i < (A.pal || 1); i++){ const q = d.clone(); if (A.pal){ const a = i * 2.4, m = Math.tan(A.sp / 2 * Math.PI / 180) * Math.sqrt((i + .5) / A.pal); q.addScaledVector(rt, Math.cos(a) * m).addScaledVector(up, Math.sin(a) * m).normalize(); }
+      const h = gunTrace(o, q, A.pal ? A.fall[A.fall.length - 1][0] : 400), P = o.clone().addScaledVector(q, h.t); if (!i) r = h;
+      if (!i || (A.pal && h.npc)){ const td = P.clone().sub(mz), len = td.length(); if (len > .5) GUN.tr = { a: { lat: S.lat, lng: S.lng }, o: mz.clone(), d: td.normalize(), len, t: 0 }; }   // scia dalla volata al punto colpito
+      const key = h.npc || h.pilot || h.boat; if (!key){ if (h.kind) gunBurst(P.addScaledVector(q, -.05), h.kind, q.clone().negate()); continue; }
+      const T = HT.get(key) || { h, P, n: 0, dmg: 0 }; T.n++; T.dmg += dmgAt(A, h.t) / (A.pal || 1) * (h.head ? A.head : 1); if (h.head) T.h = h; HT.set(key, T); }
+    for (const T of HT.values()) hitTarget(T.h, A.pal ? Math.min(A.max, T.dmg * Math.max(1, A.min / T.n)) : T.dmg, T.P, d); }
   // chi sente lo sparo scappa, i vigili ti puntano
   for (const n of NPC.peds){ if (!n.placed || !n.alive || n === r.npc) continue; const dd = Math.hypot((n.lng - S.lng) * k.x, (n.lat - S.lat) * k.y);
-    if (dd < 45 && n.st !== "aim" && n.st !== "flee"){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+    if (dd < (w === "razzi" ? 120 : 45) && n.st !== "aim" && n.st !== "flee"){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
   if (!GUN.inf && !GUN.mag && GUN.res) setTimeout(gunReload, 260);
 }
-/* barche colpite dalla pistola: 200 punti vita; −80 sullo scafo, −200 sul motore (a poppa: il fuoribordo dietro lo specchio, o il vano motore degli entrobordo).
+/* barche: 200 punti vita; lo scafo perde il danno dell'arma (razzo 300), il motore −200 (a poppa: il fuoribordo dietro lo specchio, o il vano motore degli entrobordo).
    A zero affonda: le barche NPC lasciano i soldi da rubare come negli scontri; quelle della darsena tornano al posto dopo un po'; le tue vanno nel magazzino. */
 const BOAT_HP = 200;
 /* pilota delle barche NPC: 100 punti vita (corpo −40, testa −100); ucciso sparisce, la barca si ferma e si può rubare («Sali a bordo») */
 const pilotOf = B => B && B.m ? (B.pil !== undefined ? B.pil : (B.pil = B.m.getObjectByName("pilot") || null)) : null;
-function pilotKill(B){ const P = pilotOf(B); if (P) P.visible = false; B.dead = true; B.php = 0; B.vt = 0; B.want = 0;
-  hint(B.gond ? "Gondoliere a terra: la gondola va alla deriva" : "Pilota a terra: la barca si ferma, avvicinati e sali a bordo", 3000); }
+function pilotKill(B){ const P = pilotOf(B); if (P) P.visible = false; B.dead = true; B.php = 0; B.vt = 0; B.want = 0; }
 function pilotRevive(B){ const P = pilotOf(B); if (P) P.visible = true; B.dead = false; B.php = 100; }
 // salire su una barca NPC col pilota ucciso: diventa una barca da guidare (come col pugno al barcaiolo), quella NPC rinasce altrove dopo un po'
 function npcSteal(B){ const spec = Object.assign({}, B.spec, { noAvatar: true }), at = { lat: B.lat, lng: B.lng }, h = B.h;
@@ -4507,17 +4603,21 @@ function boatHitAt(ll, y, skip){ const k = gmM(S.lat);
   return null; }
 function boatShot(B, eng, dmg){
   if (B.sink || B.gone) return; if (!(B.hp > 0)) B.hp = BOAT_HP;
-  B.hp = Math.max(0, B.hp - (dmg || (eng ? 200 : 80))); hitMark(B.hp <= 0);
-  if (B.hp > 0){ hint((eng ? "Motore colpito! " : "Barca colpita · ") + B.hp + "/" + BOAT_HP, 1200); return; }
+  B.hp = Math.max(0, B.hp - dmg); hitMark(B.hp <= 0);
+  if (B.hp > 0) return;
   const now = performance.now();
-  if (NPC.boats.includes(B)){ B.sink = { t0: now }; B.v = 0; NPC.loot = { b: B, amt: lootAmount(), until: now + 25000 }; hint(eng ? "Motore distrutto: la barca affonda! Avvicinati e ruba i soldi" : "La barca affonda! Avvicinati e ruba i soldi", 3200); return; }
-  B.sink = { t0: now }; B.v = 0; B.thr = 0; hint(B.hullId ? "Hai affondato la tua barca: torna nel magazzino" : "La barca affonda", 2600);
+  if (NPC.boats.includes(B)){ B.sink = { t0: now }; B.v = 0; NPC.loot = { b: B, amt: lootAmount(), until: now + 25000 }; return; }
+  B.sink = { t0: now }; B.v = 0; B.thr = 0; if (B.hullId) hint("Hai affondato la tua barca: torna nel magazzino", 2600);
   if (B.hullId) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000);
 }
 /* ogni fotogramma: pistola in prima persona (posa dal fianco ↔ mira, passo, rinculo, carrello, ricarica), effetti, rinculo del mirino */
 function gunTick(dt, now){
   gunFxTick(dt); cashTick(now); briNight(now); FP.rec = (FP.rec || 0) * Math.exp(-dt * 6);
-  if (rig) rig.aiming = !!S.gun && !FP.on && !S.boat && !S.swim && !S.cl && (S.v < 4.5 || now - GUN.last < 2500);
+  handAim(dt);
+  // raffica: si tiene premuto lo schermo (fermi per 0,18 s), un secondo dito a destra, X o il tasto del mouse
+  GUN.bloom = Math.max(0, GUN.bloom - dt * 1.6);
+  if (S.gun && !S.boat && !S.car && ARM().auto){ const L = T.look; if (L && !L.chk && now - L.t0 > 180){ L.chk = true; L.fire = Math.hypot(L.x - L.x0, L.y - L.y0) < 12; } if ((L && L.fire) || T.fire || GUN.keyF) shoot(); }
+  if (rig) rig.aiming = !!S.gun && !ARM().melee && !FP.on && !S.boat && !S.swim && !S.cl && (S.v < 4.5 || now - GUN.last < 2500);
   if (GUN.rl > 0){ GUN.rl -= dt; if (GUN.rl <= 0){ const n = Math.min(GUN.cap - GUN.mag, GUN.res); GUN.mag += n; GUN.res -= n; GUN.rl = 0; } gunHud(); }
   const on = FP.on && S.gun; document.documentElement.classList.toggle("gtvAds", on && GUN.adsOn);
   const sn = snipOn();
@@ -4814,9 +4914,9 @@ function drawRadar_(){
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#12A361"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
     RG.fillStyle = "#111"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
-  // armi sparse: puntini azzurri (pistola) e dorati (cecchino) dentro il radar; col bordo bianco quelle sui tetti
+  // armi sparse: puntini del colore dell'arma dentro il radar; col bordo bianco quelle sui tetti
   for (const w of WLOOT.list){ if (performance.now() < w.back) continue; const e = (w.lng - S.lng) * k.x, n = (w.lat - S.lat) * k.y; if (Math.abs(e) > RR || Math.abs(n) > RR) continue;
-    const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; if (rOut(u, v)) continue; RG.fillStyle = w.kind === "cecchino" ? "#ffb52e" : "#4fc3ff"; RG.strokeStyle = w.where === "tetto" ? "#fff" : "#111"; RG.lineWidth = s / 80; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / 42, 0, 7); RG.fill(); RG.stroke(); }
+    const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; if (rOut(u, v)) continue; RG.fillStyle = "#" + ARMI[w.kind].col.toString(16).padStart(6, "0"); RG.strokeStyle = w.where === "tetto" ? "#fff" : "#111"; RG.lineWidth = s / 80; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / 42, 0, 7); RG.fill(); RG.stroke(); }
   // casa (livello 2): casetta bianca
   { const e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
@@ -5980,7 +6080,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
