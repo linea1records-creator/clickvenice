@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GTVenice · prova stili case</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a9cde6;font-family:system-ui,-apple-system,sans-serif}
+canvas{display:block;touch-action:none}
+.lab{position:fixed;transform:translate(-50%,-100%);background:rgba(15,18,22,.78);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.lab b{color:#ffd24a;font-weight:700}
+#bar{position:fixed;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+#bar button{border:0;border-radius:999px;padding:8px 12px;font:600 13px system-ui;background:#111;color:#fff}
+#bar button.on{background:#ffc400;color:#111}
+#hint{position:fixed;right:10px;bottom:10px;font-size:11px;color:#123;background:rgba(255,255,255,.7);padding:4px 8px;border-radius:6px}
+</style></head><body>
+<div id="bar"><button id="bAlt" class="on">Altana</button><button id="bFront">Di fronte</button><button id="bTop">Dall'alto</button></div>
+<div id="hint">Trascina per girare · rotella o due dita per avvicinarti</div>
+<script type="module">
+import * as THREE from "./vendor/three.module.min.js";
+import { STILI_CASE, casaModel, CASA_WL } from "./stili-case.js?v=2";
+
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(innerWidth, innerHeight); document.body.prepend(ren.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#a9cde6"); scene.fog = new THREE.Fog("#a9cde6", 120, 260);
+const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .1, 500);
+scene.add(new THREE.HemisphereLight("#dcecff", "#8b7b62", 1.6));
+const sun = new THREE.DirectionalLight("#fff1dc", 2.2); sun.position.set(-30, 45, 40); scene.add(sun);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 120), new THREE.MeshPhongMaterial({ color: "#3a7d84", shininess: 60, specular: "#8fb" }));
+water.rotation.x = -Math.PI / 2; water.position.set(0, CASA_WL, 50); scene.add(water);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 80), new THREE.MeshLambertMaterial({ color: "#b9b3a6" }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -40); scene.add(ground);
+
+const names = Object.keys(STILI_CASE), GAP = 2;
+let row = null, labs = [];
+function build(alt){
+  if (row) scene.remove(row);
+  row = new THREE.Group(); labs.forEach(l => l.remove()); labs = [];
+  const tot = names.reduce((a, n) => a + STILI_CASE[n].w, 0) + GAP * (names.length - 1);
+  let x = -tot / 2;
+  names.forEach((n, i) => { const S = STILI_CASE[n], m = casaModel(n, { altana: alt, seed: i + 1 }); m.position.x = x + S.w / 2; row.add(m);
+    const l = document.createElement("div"); l.className = "lab"; l.innerHTML = `<b>${i + 1}</b> ${n}`; document.body.appendChild(l); labs.push([l, new THREE.Vector3(m.position.x, 16.5, 0)]); x += S.w + GAP; });
+  scene.add(row);
+}
+let alt = true; build(alt);
+document.getElementById("bAlt").onclick = e => { alt = !alt; e.target.classList.toggle("on", alt); build(alt); };
+
+const T = new THREE.Vector3(0, 7, -4); let th = 0, ph = .2, rad = 58;
+document.getElementById("bFront").onclick = () => { th = 0; ph = .2; rad = 58; };
+document.getElementById("bTop").onclick = () => { th = -.55; ph = .62; rad = 62; };
+const P = new Map(); let pd = 0;
+ren.domElement.addEventListener("pointerdown", e => { ren.domElement.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); });
+ren.domElement.addEventListener("pointerup", e => P.delete(e.pointerId)); ren.domElement.addEventListener("pointercancel", e => P.delete(e.pointerId));
+ren.domElement.addEventListener("pointermove", e => { const p = P.get(e.pointerId); if (!p) return;
+  if (P.size === 1){ th -= (e.clientX - p[0]) * .005; ph = Math.max(-.05, Math.min(1.35, ph + (e.clientY - p[1]) * .004)); }
+  else { const q = [...P.values()]; const d = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]); if (pd) rad = Math.max(8, Math.min(150, rad * pd / d)); pd = d; }
+  P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size < 2) pd = 0; });
+addEventListener("wheel", e => { rad = Math.max(8, Math.min(150, rad * (1 + e.deltaY * .001))); });
+addEventListener("resize", () => { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+const v = new THREE.Vector3();
+(function loop(){
+  cam.position.set(T.x + Math.sin(th) * Math.cos(ph) * rad, T.y + Math.sin(ph) * rad, T.z + Math.cos(th) * Math.cos(ph) * rad); cam.lookAt(T);
+  ren.render(scene, cam);
+  for (const [l, p] of labs){ v.copy(p).project(cam); l.style.display = v.z < 1 ? "" : "none"; l.style.left = (v.x + 1) / 2 * innerWidth + "px"; l.style.top = (1 - v.y) / 2 * innerHeight + "px"; }
+  window.FRAMES = (window.FRAMES || 0) + 1;
+  requestAnimationFrame(loop);
+})();
+window.VIEW = (a, b, r) => { th = a; ph = b; rad = r; };
+</script>
+</body></html>

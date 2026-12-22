@@ -2704,7 +2704,7 @@ body.gm #searchBox, body.nav #searchBox{right:var(--hudw,10px)}
 #v-ship .sv5 .mini-meta{font-size:11px}
 #v-ship .sv5 .svSec{margin-top:10px;font-size:14px}
 #v-ship .sv5 .c-mezzi{--cc:#2b7bba} #v-ship .sv5 .c-auto{--cc:#14a3a3} #v-ship .sv5 .c-merci{--cc:#9a6a3f} #v-ship .sv5 .c-delivery{--cc:#d95f26}
-#v-ship .sv5 .c-feste{--cc:#8e3fd6} #v-ship .sv5 .c-pesca{--cc:#1aa39a} #v-ship .sv5 .c-pro{--cc:#d9a21b} #v-ship .sv5 .c-restauri{--cc:#b8543a} #v-ship .sv5 .c-aziende{--cc:#3d5a80}
+#v-ship .sv5 .c-feste{--cc:#8e3fd6} #v-ship .sv5 .c-pesca{--cc:#1aa39a} #v-ship .sv5 .c-gtv{--cc:#e0365a} #v-ship .sv5 .c-pro{--cc:#d9a21b} #v-ship .sv5 .c-restauri{--cc:#b8543a} #v-ship .sv5 .c-aziende{--cc:#3d5a80}
 /* Venice Card: arancio-verde */
 #v-ship .sv5 .c-card{--cc:#e8892b;background:linear-gradient(135deg,color-mix(in srgb,#f08a24 30%,var(--surface)) 0%,color-mix(in srgb,#2e9e4f 30%,var(--surface)) 100%);border-color:color-mix(in srgb,#2e9e4f 40%,var(--line))}
 #v-ship .sv5 .c-card .vc-card{height:34px;background:linear-gradient(120deg,#f08a24,#2e9e4f);border-color:transparent}

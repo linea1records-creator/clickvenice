@@ -1,0 +1,21 @@
+{
+ "name": "GTVenice",
+ "short_name": "GTVenice",
+ "description": "GTVenice: il gioco di Venezia di clickVenice. Storia e Battle Royale in laguna.",
+ "id": "./gtvenice",
+ "start_url": "./gtvenice.html?modo=gtv",
+ "scope": "./gtvenice",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#0b0d10",
+ "theme_color": "#0b0d10",
+ "lang": "it",
+ "icons": [
+  { "src": "gtvenice-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "gtvenice-512.png", "sizes": "512x512", "type": "image/png" },
+  { "src": "gtvenice-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ],
+ "shortcuts": [
+  { "name": "Battle Royale", "short_name": "Battle Royale", "url": "./gtvenice.html?modo=gtv&br=1", "icons": [{ "src": "gtvenice-192.png", "sizes": "192x192", "type": "image/png" }] }
+ ]
+}

@@ -31,5 +31,33 @@
  "display_override": [
   "fullscreen",
   "standalone"
+ ],
+ "shortcuts": [
+  {
+   "name": "GTVenice",
+   "short_name": "GTVenice",
+   "description": "Il gioco di Venezia",
+   "url": "./?modo=gtv",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Battle Royale",
+   "short_name": "Battle Royale",
+   "description": "100 barche, la Bora si stringe",
+   "url": "./?modo=gtv&br=1",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
  ]
 }
