@@ -565,6 +565,8 @@ const SLOW = { n: "", ms: 0, t: 0 };
 const LOG = { q: [], sess: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), depth: 0 };   // una sessione per partita
 const LOG_URL = "https://lzqedhmiwywrgeypivbt.supabase.co/rest/v1/rpc/gtv_log_add", LOG_KEY = "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
 function logRow(fn, ms, extra){ if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
+/* i programmi della scheda grafica (shader) si preparano durante il caricamento: su Android il primo disegno di ogni materiale nuovo costa 50-300 ms e dava scatti giocando */
+function warmUp(root){ try{ if (renderer && cam) renderer.compile(root || scene, cam, scene); }catch(e){ console.warn("preparazione", e); } }
 function slowNote(name, ms){ if (ms > 40){ logRow(name, ms, LOG.depth ? { dentro: LOG.depth } : null); if (ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = name; SLOW.ms = ms; SLOW.t = performance.now(); } } }
 function logSend(keep){ if (!LOG.q.length) return; const rows = LOG.q.splice(0, 200);
   try{ fetch(LOG_URL, { method: "POST", keepalive: !!keep, headers: { apikey: LOG_KEY, Authorization: "Bearer " + LOG_KEY, "Content-Type": "application/json" },
@@ -586,6 +588,10 @@ function slowWrap(){
 const slowMine = (name, f) => function(...a){ const t0 = performance.now(); try{ return f.apply(this, a); }finally{ const ms = performance.now() - t0; slowNote(name, ms); } };
 // misure di un secondo: mappa intera, personaggio e barche, 3D di Naviga, calcoli del gioco, lavori lunghi dell'app
 const PERF = { map: 0, me: 0, d3: 0, js: 0, long: 0 };
+// un fotogramma sopra 150 ms finisce nel registro con le sue parti; «fuori» = tutto il resto (browser, scheda grafica, altri lavori)
+const FN = { t: 0, map: 0, me: 0, d3: 0, js: 0 };
+function frameNote(t){ const d = t - FN.t, js = PERF.js - FN.js, mp = PERF.map - FN.map, me = PERF.me - FN.me, d3 = PERF.d3 - FN.d3; if (FN.t && d > 150 && d < 5000 && js >= 0 && mp >= 0 && playing) logRow("fotogramma lento", d, { gioco: Math.round(js), mappa: Math.round(mp - me - d3), tu: Math.round(me), d3: Math.round(d3), fuori: Math.round(d - js - mp) });
+  FN.t = t; FN.js = PERF.js; FN.map = PERF.map; FN.me = PERF.me; FN.d3 = PERF.d3; }
 try{ const o = map._render.bind(map); map._render = t => { const a = performance.now(); const r = o(t); PERF.map += performance.now() - a; return r; }; }catch(e){}
 try{ new PerformanceObserver(l => l.getEntries().forEach(e => { PERF.long += e.duration; if (e.duration > 80) logRow("app:lavoro lungo", e.duration); })).observe({ entryTypes: ["longtask"] }); }catch(e){}
 function perfWrap3d(){ try{ const L = map.getLayer("sal3d"), im = L && (L.implementation || L); if (!im || im._gtvW || !im.render) return; const o = im.render.bind(im);
@@ -691,19 +697,20 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
   const A = await ANIMS;
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
-  man.add(model); rig = makeRig(model, g.animations[0], A);
+  shareSkel(model); man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
   if (EMB && BR.on){ try{ await brPrep(); }catch(e){ console.warn("br", e); $("#lt").textContent = "Non riesco a preparare la Battle Royale: ricarica la pagina"; return; } }
   else if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } try{ PRE_TAXI = boatModel(TAXI_SPEC); }catch(e){ PRE_TAXI = null; }
     try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
-    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); gondNpcBuild(); }catch(e){ console.warn(e); } }
+    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); gondNpcBuild(); }catch(e){ console.warn(e); }
+    if (Q.l){ let gg = null; for (const B of NPC.boats){ if (B.gond) gg = farMake(B, gg); else farMake(B); } } }
   // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
   try{ $("#lt").textContent = "Preparo le persone…"; const lo = await new Promise(ok => new GLTFLoader().load("gtvenice/npc.glb?v=1", ok, undefined, () => ok(null)));
     NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; npcBuildAll(); }catch(e){ console.warn("npc", e); }
   if (EMB && !BR.on){ $("#lt").textContent = "Il traghetto entra in laguna…"; try{ await croLoad(); }catch(e){ console.warn("traghetto", e); } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
-  $("#go").style.display = "block";
+  warmUp(); $("#go").style.display = "block";
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
 () => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
 
@@ -2625,7 +2632,9 @@ function biaSignTex(u){ const c = document.createElement("canvas"); c.width = 51
   x.fillText(u.ore + " ore di moto", 256, 226); x.fillStyle = "#c8201e"; x.font = "900 46px system-ui"; x.fillText(u.price + " schei", 256, 292);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 function biaUsedTick(dd, now){
-  if (!BIA.g || dd > 260) return; if (!BIA.used){ BIA.used = {}; }
+  // coi livelli Android le barche in vendita (30 mila triangoli l'una, dentro i muri) si costruiscono e si disegnano solo da vicino
+  const lim = Q.l ? 70 : 260; if (Q.l && BIA.used) Object.values(BIA.used).forEach(g => { if (g) g.visible = BIA.in || dd < lim; });
+  if (!BIA.g || (dd > lim && !BIA.in)) return; if (!BIA.used){ BIA.used = {}; }
   const sold = INV.biaSold || [];
   BIA_USATO.forEach((u, i) => { const have = BIA.used[u.id];
     if (sold.includes(u.id)){ if (have){ have.parent && have.parent.remove(have); BIA.used[u.id] = null; } return; }
@@ -2697,8 +2706,9 @@ function navlTex(){ if (NAVL.tex) return NAVL.tex; const c = document.createElem
   gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   return NAVL.tex = new THREE.CanvasTexture(c); }
 function navlMake(B){ const g = new THREE.Group(); g.name = "navl"; const L = B.L || 5, W = B.Bw || 2, d = B.deck || Math.max(.6 * BOAT_K, L * .08);
-  const one = (col, x, y, z) => { const s = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), new THREE.MeshBasicMaterial({ color: col })); s.position.set(x, y, z); g.add(s);
-    const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: navlTex(), color: col, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false })); h.scale.setScalar(1.1); h.position.copy(s.position); g.add(h); };
+  const NM = NAVL.M || (NAVL.M = { geo: new THREE.SphereGeometry(.07, 8, 6), m: {}, h: {} });
+  const one = (col, x, y, z) => { if (!Q.l){ const s = new THREE.Mesh(NM.geo, NM.m[col] || (NM.m[col] = new THREE.MeshBasicMaterial({ color: col }))); s.position.set(x, y, z); g.add(s); }
+    const h = new THREE.Sprite(NM.h[col] || (NM.h[col] = new THREE.SpriteMaterial({ map: navlTex(), color: col, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }))); h.scale.setScalar(1.1); h.position.set(x, y, z); g.add(h); };
   one(0xff2a1a, L * .18, d + .25, -W * .46);   // sinistra (lato −z con la prua verso +x)
   one(0x22ff55, L * .18, d + .25, W * .46);    // dritta
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .8, 5), new THREE.MeshLambertMaterial({ color: 0xdddddd })); pole.position.set(-L * .44, d + .4, 0); g.add(pole);
@@ -2783,10 +2793,17 @@ function npcBoatDefs(){ return (() => {
   const base = [FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[2], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[2]];
   return base.map((b, i) => Object.assign({}, b, { noAvatar: false, name: (b.name || "barca") + " NPC " + (i + 1), colorHull: H[i % H.length][0], colorStripe: H[i % H.length][1] }));
 })(); }
+/* un solo scheletro per personaggio: il modello è fatto di 7 pezzi e ognuno aveva il suo scheletro da 102 ossa (stesse ossa, a meno di una scala fissa data
+   dalla quantizzazione): 7 volte gli stessi calcoli e 7 tele di matrici mandate alla scheda grafica a ogni fotogramma. La scala fissa passa nella bindMatrix. */
+function shareSkel(root){
+  const L = []; root.traverse(o => { if (o.isSkinnedMesh) L.push(o); }); if (L.length < 2) return; const A = L[0].skeleton, inv = A.boneInverses.map(m => m.clone().invert()), M = new THREE.Matrix4();
+  for (const o of L.slice(1)){ const K = o.skeleton; if (K === A || K.bones.length !== A.bones.length || K.bones.some((b, i) => b !== A.bones[i])) continue;
+    const C = inv[0].clone().multiply(K.boneInverses[0]); if (!K.boneInverses.every((b, i) => { M.multiplyMatrices(inv[i], b); return M.elements.every((v, j) => Math.abs(v - C.elements[j]) < 1e-3); })) continue;
+    o.bind(A, C.multiply(o.bindMatrix)); K.dispose(); } }
 function cloneSkinned(src){
   const c = src.clone(true), cb = {}; c.traverse(o => { if (o.isBone) cb[o.name] = o; });
   c.traverse(o => { if (o.isSkinnedMesh){ const s = o.skeleton; o.bind(new THREE.Skeleton(s.bones.map(b => cb[b.name] || b), s.boneInverses), o.bindMatrix); } });
-  return c;
+  shareSkel(c); return c;
 }
 const npcBone = (root, re) => { let b = null; root.traverse(o => { if (o.isBone && re.test(o.name)) b = o; }); return b; };
 function pistolMesh(){ const G3 = pistolGLB(); if (G3) return G3; const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x1b1b1d });
@@ -2946,7 +2963,7 @@ function wlPool(){ if (WLOOT.pool || !GUN.glb || !GUN.armi) return WLOOT.pool; c
   for (const kind in ARMI){ let m = armModel(kind); if (kind === "pistola" || kind === "cecchino") m = bake(m); m.scale.setScalar(kind === "pistola" ? 1.9 : kind === "coltello" ? 2 : 1.15);
     const bm = new THREE.MeshBasicMaterial({ color: ARMI[kind].col, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false });
     O[kind] = Array.from({ length: 8 }, () => { const g = new THREE.Group(), a = m.clone(true); a.name = "arma"; g.add(a, new THREE.Mesh(bg, bm)); g.visible = false; scene.add(g); return g; }); }
-  return WLOOT.pool = O; }
+  WLOOT.pool = O; warmUp(O.fucile[0]); warmUp(O.razzi[0]); return O; }
 function wlTick(now){
   if (BR.on || !playing) return; const P = wlPool(); if (!P) return; const k = gmM(S.lat), busy = CRO.on || S.boat || S.car || S.pass || S.cl || HOUSE.in || BIA.in || SHIP.in;
   if (now - WLOOT.T > 400){ WLOOT.T = now;
@@ -2988,11 +3005,14 @@ function npcBoatSpawn(B){
 function npcBoatTick(dt, now){
   if (!NPC.boats.length || !S.placed) return;
   const k = gmM(S.lat), t = now / 1000;
-  const allB = boats.concat(NPC.boats), others = B => ({ [Symbol.iterator]: () => othersOf(B)[Symbol.iterator](), some: f => { for (const o of allB) if (o !== B && o.placed !== false && f(o)) return true; return false; } }), othersOf = B => allB.filter(o => o !== B && o.placed !== false);
-  const hardS = SLABS.filter(s => s.climb === "pole" || s.hard);
+  // per ogni barca solo quelle entro 60 m e gli ostacoli entro 40, elenchi rifatti ogni 0,5 s (prima ~20 barche × ~150 a ogni fotogramma)
+  const others = B => { if (!B.nbL || now - B.nbT > 500){ B.nbT = now + Math.random() * 100; const la = 60 / k.y, lo = 60 / k.x, near = o => o !== B && Math.abs(o.lat - B.lat) < la && Math.abs(o.lng - B.lng) < lo;
+      B.nbL = boats.filter(near).concat(NPC.boats.filter(near)); B.nbS = SLABS.filter(s => (s.climb === "pole" || s.hard) && Math.abs(s.lat - B.lat) * k.y < 40 + s.hl + s.hw && Math.abs(s.lng - B.lng) * k.x < 40 + s.hl + s.hw); }
+    return B.nbL.filter(o => o.placed !== false); };
   for (const B of NPC.boats){
     if (!B.placed){ if (now - (B.tryT || 0) > 2000){ B.tryT = now; npcBoatSpawn(B); } continue; }
     let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
+    if (B.isFar && (B.dead || B.sink)) farShow(B, 0);
     if (B.dead){ B.v = Math.max(0, B.v - 2.2 * dt); const nx = gmOff(B, B.h, B.v * dt); if (B.v > 0 && waterOk(gmOff(nx, B.h, B.L / 2))){ B.lat = nx.lat; B.lng = nx.lng; } else B.v = 0;
       e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; pilotRevive(B); continue; }
       B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05, -n); B.g.rotation.set(Math.sin(t * .9 + B.ph) * .03, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .03, "YXZ"); continue; }
@@ -3013,9 +3033,9 @@ function npcBoatTick(dt, now){
     const turn = Math.max(-1, Math.min(1, B.want / 30)) * (22 + 20 * Math.min(1, B.v / 3)) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
     B.v += Math.max(-2.5 * dt, Math.min(1.82 * dt, B.vt - B.v));
     const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
-    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || hardS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
+    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || B.nbS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
     if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
-    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue;
+    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue; farShow(B, Math.hypot(e, n));
     const pl = Math.min(1, Math.max(0, (B.v - 4) / 4));
     B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .04 + pl * .1, -n);
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 - Math.max(-1, Math.min(1, B.want / 60)) * .06 * Math.min(1, B.v / 4), (90 - B.h) * Math.PI / 180, pl * .05 + Math.sin(t * 1.3 + B.ph) * .02, "YXZ");
@@ -4725,7 +4745,7 @@ let last = performance.now(), saveT = 0, bumpT = 0;
 function frame(now){
   requestAnimationFrame(frame);
   if (Q.cap && now - last < 1000 / Q.cap - 4) return;   // livello 3: 30 fotogrammi fissi, più regolari e il telefono scalda meno
-  const jsT0 = performance.now(); try{ step(now); }finally{ PERF.js += performance.now() - jsT0; }
+  const jsT0 = performance.now(); frameNote(jsT0); try{ step(now); }finally{ PERF.js += performance.now() - jsT0; }
 }
 function step(now){
   const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -4792,7 +4812,7 @@ function step(now){
   if (S.car){ carDrive(S.car, dt, ix, iy); try{ SND.tick(dt, S.car); }catch(e){} }
   try{ roadTick(); carTick(dt); }catch(e){ console.warn("auto", e); }
   if (S.boat || WAKE.pts.length) wakeTick(dt);
-  if (!BR.on){ try{ waveEmit(dt, now); if (S.boat && !S.boat.croL) waveBoat(S.boat, dt, now); waveDraw(); }catch(e){ console.warn("onde", e); } }
+  if (!BR.on){ try{ waveTick(dt, now); }catch(e){ console.warn("onde", e); } }
   if (S.boat || ROO.mesh) rooTick(dt);
   routeTick(now);
   // personaggio: si inclina in curva come in un gioco vero
@@ -5144,6 +5164,11 @@ function lodGeo(tpl){
     g.setIndex(new THREE.BufferAttribute(out, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
   }catch(e){ console.warn("lod", e); return null; }
 }
+// barche lontane (NPC, gondole, taxi) come copia leggera, solo coi livelli Android: il modello pieno (17-40 mila triangoli) solo entro FAR_R
+const FAR_R = 34, FAR_M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+function farMake(B, geo){ if (!Q.l || !B || !B.m || B.far) return geo; geo = geo || lodGeo(B.m); if (!geo) return null;
+  B.far = new THREE.Mesh(geo, FAR_M); B.far.scale.setScalar(BOAT_K); B.far.visible = false; B.g.add(B.far); return geo; }
+function farShow(B, d){ if (!B.far) return; const f = d > (B.isFar ? FAR_R - 4 : FAR_R) && !B.dead && !B.sink && B !== S.boat && !FP.on; B.isFar = f; B.far.visible = f; B.m.visible = !f; }
 function darsenaKiosk(){   // chiosco ottagonale col tetto a punta, come quello sulla fondamenta della darsena
   const g = new THREE.Group(), R = 2.1, W = wm(0xeae4d8), D = wm(0x4a3a2c), T = wm(0x5b4636);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(R + .25, R + .25, .25, 8), wm(0xb9b2a5)); base.position.y = .12; g.add(base);
@@ -5217,7 +5242,7 @@ function moorDars_(){
   { const F = fingers[1], p = gmOff(F.pa, F.out, 14); DARS_P = { lat: p.lat, lng: p.lng, h: F.out }; }
   // ogni partita (anche con un salvataggio) comincia qui, nello stesso punto e con la stessa visuale del tasto DARSENA (richiesta di Pietro)
   if (!BR.on && !CRO.on && !CRO.done){ S.lat = DARS_P.lat; S.lng = DARS_P.lng; S.hdg = S.yaw = DARS_P.h; S.fl = 0; S.y = S.vy = 0; S.camT = 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } WATER.lat = 1e3; WATER.tried = false; }
-  try{ gondDarsena(); }catch(e){ console.warn(e); }
+  try{ gondDarsena(); let a = null, c = null; boats.forEach(B => { if (B.gond) a = farMake(B, a); else if (B.lodI == null && /taxi/i.test(B.name || "")) c = farMake(B, c); }); }catch(e){ console.warn(e); }
   return true;
 }
 // barche vere vicino a te (al massimo 12 entro 26 m, più quella che guidi), le altre copie leggere ferme al loro posto
@@ -5254,7 +5279,7 @@ function vecGather(k, B){
   const tk = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y; return z === GMT_Z && x !== undefined ? x + "/" + y : null; };
   const lat0 = S.lat, lng0 = S.lng, loc = ([lo, la]) => [(lo - lng0) * k.x, (la - lat0) * k.y], M = B + 2;
   const seen = new Set(), polys = [], inBox = R => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of R[0]){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return !(x1 < -M || x0 > M || y1 < -M || y0 > M); };
-  for (const sl of ["water", "building"]){ let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: sl }); }catch(e){ return null; }
+  for (const sl of ["water", "building"]){ if (sl === "building" && [...need].every(t => seen.has(t))) break; let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: sl }); }catch(e){ return null; }
     for (const f of F){ const key = tk(f); if (!key || !need.has(key)) continue; seen.add(key); if (sl !== "water") continue;
       const g = f.geometry, P = g && (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : null); if (!P) continue;
       for (const rings of P){ if (!rings[0] || rings[0].length < 4) continue; const R = rings.map(r => r.map(loc)); if (inBox(R)) polys.push(R); } } }
@@ -5306,10 +5331,15 @@ function waterBuild_(){
   const VEC = waterVec(gmM(S.lat), half), O = VEC ? { lat: VEC.lat, lng: VEC.lng } : { lat: S.lat, lng: S.lng }, k = gmM(O.lat);
   // in attesa dei poligoni dal lavoratore: si tiene la maglia di prima se copre ancora (niente griglia rifatta per niente)
   if (!VEC && AQW.pend && WATER.g && Math.hypot((WATER.lng - S.lng) * k.x, (WATER.lat - S.lat) * k.y) < 70) return;
-  let any = false;
-  // acqua e «apertura» di ogni cella: distanza dalla riva (onde di laguna solo lontano dalle rive: niente nei rii né in Canal Grande)
+  // lettura veloce delle tessere attorno: la longitudine è lineare, la latitudine lo è a meno di pochi cm su 200 m (prima un logaritmo e una tangente per ognuno dei ~120 mila campioni)
+  const T0 = tileOf(O.lat, O.lng), dX = (1 << GMT_Z) / 360 / k.x, dY = tileOf(O.lat + 1e-3, O.lng).fy - T0.fy, dYm = dY / (1e-3 * k.y); let mx = null, my = null, mt = null;
+  const nearB = !!BASIN && Math.hypot((BASIN.lng - O.lng) * k.x, (BASIN.lat - O.lat) * k.y) < 700, q = { lat: 0, lng: 0 };
+  const bitF = (e, n) => { if (nearB){ q.lat = O.lat + n / k.y; q.lng = O.lng + e / k.x; if (basinHas(q)) return 1; }
+    const fx = T0.fx + e * dX, fy = T0.fy + n * dYm, tx = Math.floor(fx), ty = Math.floor(fy); if (tx !== mx || ty !== my){ mx = tx; my = ty; mt = GMT.get(tx + "/" + ty) || null; } if (!mt) return null;
+    return mt[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))]; };
+  if (!LAG.off){   // onde di laguna (spente): apertura di ogni cella
   const WET = new Uint8Array(N * N), D = new Float32Array(N * N).fill(1e9), Q = [];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const e = -half + (i + .5) * C, n = half - (j + .5) * C, b = bits({ lat: O.lat + n / k.y, lng: O.lng + e / k.x });
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const b = bitF(-half + (i + .5) * C, half - (j + .5) * C);
     const w = b !== null && (b & 1) && !(b & 4); WET[j * N + i] = w ? 1 : 0; if (b !== null && !(b & 1)){ D[j * N + i] = 0; Q.push(j * N + i); } }
   for (let q = 0; q < Q.length; q++){ const c = Q[q], i = c % N, j = (c / N) | 0, dv = D[c] + C;   // distanza a passi di 2 m (4 direzioni, poi un po' corretta)
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const cc = jj * N + ii; if (D[cc] > dv){ D[cc] = dv; Q.push(cc); } } }
@@ -5318,19 +5348,18 @@ function waterBuild_(){
   // le onde stanno su quadrati di 4 m (2 × 2 celle) tutti aperti; quelle celle escono dal piano piatto
   const SW = new Uint8Array(N * N);
   for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2){ const c = j * N + i; if (OPEN[c] && OPEN[c + 1] && OPEN[c + N] && OPEN[c + N + 1]) SW[c] = SW[c + 1] = SW[c + N] = SW[c + N + 1] = 1; }
-  if (!LAG.off) lagBuild(N, C, half, OPEN, SW); else if (SW.fill) SW.fill(0);   // onde di laguna spente (Pietro: davano lampi neri)
+  lagBuild(N, C, half, OPEN, SW); }
   // rive dritte: campo «acqua» ai vertici (media di 3 × 3 campioni a ±0,9 m, i ponti contano come acqua) e quadrati che marciano a quota 0,5
-  const V = N + 1, F = new Float32Array(V * V), q = { lat: 0, lng: 0 };
-  const wetAt = (e, n) => { q.lat = O.lat + n / k.y; q.lng = O.lng + e / k.x; const b = bits(q);
-    if (b !== null && (b & 1)) return 1; if (basinHas(q)) return 1;
-    if (BIA.A && BIA.g){ const Lb = biaLocal(q); if (Lb.x > 3.6 && Lb.x < 9.4 && Lb.d > -3 && Lb.d < 19.5) return 1; } return 0; };
-  for (let j = 0; j < V; j++) for (let i = 0; i < V; i++){ const e = -half + i * C, n = half - j * C; let a = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) a += wetAt(e + di * .9, n + dj * .9); F[j * V + i] = a / 9; }
+  const V = N + 1, F = VEC ? null : new Float32Array(V * V);
+  const wetAt = (e, n) => { const b = bitF(e, n); if (b !== null && (b & 1)) return 1;
+    if (BIA.A && BIA.g){ q.lat = O.lat + n / k.y; q.lng = O.lng + e / k.x; const Lb = biaLocal(q); if (Lb.x > 3.6 && Lb.x < 9.4 && Lb.d > -3 && Lb.d < 19.5) return 1; } return 0; };
+  if (!VEC) for (let j = 0; j < V; j++) for (let i = 0; i < V; i++){ const e = -half + i * C, n = half - j * C; let a = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) a += wetAt(e + di * .9, n + dj * .9); F[j * V + i] = a / 9; }
   const Wp = [], Lp = [], Gp = [], SG = [], X = i => -half + i * C, Z = j => -(half - j * C);
   // prati (aree verdi di app.js): lì niente masegni, resta l'erba della mappa
-  const GT = typeof window.VERDE_TEST === "function" ? window.VERDE_TEST(O.lat, O.lng, half + 20) : null, GR = new Uint8Array(N * N), BL = new Uint8Array(N * N);
+  const GT = !VEC && typeof window.VERDE_TEST === "function" ? window.VERDE_TEST(O.lat, O.lng, half + 20) : null, GR = new Uint8Array(N * N), BL = new Uint8Array(N * N);
   // e niente masegni sopra gli edifici (né dove la tessera non c'è ancora): lì si vede quello che disegna la mappa, così il pavimento non copre mai una casa
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const e = -half + (i + .5) * C, n = half - (j + .5) * C, la = O.lat + n / k.y, lo = O.lng + e / k.x;
-    q.lat = la; q.lng = lo; const b = bits(q), bld = b !== null && (b & 2) && !(b & 5); BL[j * N + i] = bld ? 1 : 0;
+    const b = bitF(e, n), bld = b !== null && (b & 2) && !(b & 5); BL[j * N + i] = bld ? 1 : 0;
     GR[j * N + i] = GT && GT(la, lo) ? 2 : (b === null || bld) ? 1 : 0; }   // 2 = prato, 1 = edificio o tessera non pronta
   const fan = (pp, out) => { for (let t = 1; t + 1 < pp.length; t++){ const A = pp[0], B = pp[t], D = pp[t + 1];
     // sempre con la faccia in su (come i rettangoli pieni): prima i triangoli delle celle sulla riva giravano al contrario, non si disegnavano e restava il fondo scuro della mappa
@@ -5858,6 +5887,14 @@ const isTaxiBoat = B => !!B && !B.gond && /taxi|vizianello/i.test(B.name || "");
 const waveMaker = B => !!B && !B.gond && !(B.dv && B.dv.oar);
 // onda in proporzione al peso: il taxi (~2,2 t) pieno, un cofano (~0,7 t) poco più della metà, una barchetta meno
 const waveK = B => { if (B.wk) return B.wk; if (isTaxiBoat(B)) return 1; const kg = (B.dv && B.dv.kg) || 800; return Math.max(.35, Math.min(1, Math.sqrt(kg / 2200))); };
+/* a piedi le onde si ricalcolano 20 volte al secondo; in barca le creste servono a ogni fotogramma (la barca ci salta sopra) ma il disegno si rifà 30 volte al secondo.
+   In mezzo il disegno si sposta soltanto. Prima si rifaceva tutto a ogni fotogramma (più di metà dei calcoli del gioco) e si rimandavano ~330 KB alla scheda grafica. */
+function waveTick(dt, now){
+  const me = S.boat && !S.boat.croL; WAVE.ac = (WAVE.ac || 0) + dt;
+  if (me || now - (WAVE.eT || 0) > 48){ WAVE.eT = now; waveEmit(WAVE.ac, now); WAVE.ac = 0; }
+  if (me) waveBoat(S.boat, dt, now);
+  if (now - (WAVE.dT || 0) > (me ? 30 : 48)){ WAVE.dT = now; waveDraw(); WAVE.at = { lat: S.lat, lng: S.lng }; if (WAVE.mesh) WAVE.mesh.position.set(0, 0, 0); }
+  else if (WAVE.mesh && WAVE.at){ const k = gmM(S.lat); WAVE.mesh.position.set((WAVE.at.lng - S.lng) * k.x, 0, -(WAVE.at.lat - S.lat) * k.y); } }
 function waveEmit(dt, now){
   const t = now / 1000, list = [];
   // tutte le barche a motore fanno onda (non le gondole): NPC, quelle della darsena/tue e gli Alilaguna
@@ -5955,7 +5992,7 @@ function waveDraw(){
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(M * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(M * 4), 4).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(M * 4), 1).setUsage(THREE.DynamicDrawUsage));
-    WAVE.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    WAVE.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     WAVE.mesh.frustumCulled = false; WAVE.mesh.renderOrder = 1; WGRP.add(WAVE.mesh); }
   const g = WAVE.mesh.geometry, P = g.attributes.position.array, C = g.attributes.color.array, I = g.index.array; let v = 0, ii = 0;
   for (const cr0 of cr){ let run = -1;
@@ -5969,7 +6006,8 @@ function waveDraw(){
         C[c4] = wht ? .95 : .55; C[c4 + 1] = wht ? .98 : .75; C[c4 + 2] = wht ? 1 : .78; C[c4 + 3] = a; });
       if (run >= 0 && ii + 12 <= I.length) for (let j = 0; j < 2; j++){ const a = run + j, b2 = a + 1, c2 = v + j, d2 = c2 + 1; I[ii++] = a; I[ii++] = c2; I[ii++] = b2; I[ii++] = b2; I[ii++] = c2; I[ii++] = d2; }
       run = v; v += 3; } }
-  g.setDrawRange(0, ii); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.index.needsUpdate = true; if (ii) g.computeVertexNormals(); WAVE.mesh.visible = ii > 0;
+  g.setDrawRange(0, ii); WAVE.mesh.visible = ii > 0; if (!ii) return;
+  for (const [a, n] of [[g.attributes.position, v * 3], [g.attributes.color, v * 4], [g.index, ii]]){ a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; }
 }
 /* ---------- navigatore: cerca la destinazione (stesse ricerche di Naviga: posti, civici veneziani, indirizzi) e indica la strada ---------- */
 const GS = { t: 0, seq: 0, list: [] };
@@ -6086,7 +6124,7 @@ function boatsTick(t){
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
-    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return;
+    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d);
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
     const sk = B.sink ? Math.min(1, Math.max(0, (performance.now() - B.sink.t0) / 6000)) : 0;
     const cap = !!B.cap; if (cap) B.roll = 0;   // ribaltata: comanda la rotazione dell'onda
