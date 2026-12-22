@@ -4678,10 +4678,41 @@ function armHand(w){ const A = ARMI[w]; if (A.hand || !model) return; const R = 
   R.visible = false; A.hand = R; }
 /* l'arma punta sempre dove guarda il personaggio (la mano dà solo la posizione): in mira segue il mirino, altrimenti canna un po' in basso */
 const HQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], HX = new THREE.Vector3(1, 0, 0);
-function handAim(dt){ if (!S.gun || FP.on || S.boat || S.car || !man) return; const w = curW(), H = w === "pistola" ? GUN.hand : w === "cecchino" ? SNIPE.hand : ARMI[w].hand; if (!H || !H.parent) return;
+/* ---------- impugnatura vera (richiesta di Pietro): l'arma sta nel palmo e le dita si chiudono attorno ----------
+   Il palmo si ricava dalle nocche (`presa`, una volta per scheletro): f = verso le dita, a = dal mignolo all'indice, n = fuori dal palmo. `IMP` = per ogni arma il punto
+   dell'impugnatura nel modello, verso della canna, e quanto si piegano le dita (gradi in più rispetto alla mano aperta; le dita non hanno animazioni). */
+const IMP_D = ["Index", "Mid", "Ring", "Pinky", "Thumb"];
+const IMP = {
+  pistola: { g: [0, -.03, -.015], z: 1, d: { Index: [16, 42, 25], Mid: [48, 82, 48], Ring: [48, 82, 44], Pinky: [46, 80, 40] }, p: [[0, 0, 22], [0, 0, 18], [0, 0, 18]], n: .17, l: .8 },
+  coltello: { g: [0, 0, 0], z: -1, lama: true, d: { Index: [66, 78, 45], Mid: [70, 78, 45], Ring: [68, 76, 38], Pinky: [66, 74, 25] }, p: [[0, 0, 30], [0, 0, 30], [0, 0, 30]], n: .3, l: .92 } };
+IMP.fucile = IMP.pompa = IMP.mitra = IMP.razzi = IMP.cecchino = { g: [0, -.03, 0], z: -1, d: IMP.pistola.d, p: IMP.pistola.p, n: .17, l: .8 };
+IMP.sinistra = { d: { Index: [20, 44, 22], Mid: [22, 46, 24], Ring: [24, 48, 24], Pinky: [26, 48, 22] }, p: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] };   // mano sinistra che avvolge la destra
+const IMV = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), IMQ = [0, 1, 2].map(() => new THREE.Quaternion()), IMM = new THREE.Matrix4(), IME = new THREE.Euler();
+function presa(root, lato = "R"){ const k = "imp" + lato; if (root.userData[k]) return root.userData[k]; const f = n => npcBone(root, new RegExp("CC_Base_" + lato + "_" + n + "_?\\d*$")), h = f("Hand"); if (!h) return null;
+  const D = {}; for (const n of IMP_D) D[n] = [1, 2, 3].map(i => { const b = f(n + i); return b && { b, q: b.quaternion.clone() }; }); if (IMP_D.some(n => D[n].some(x => !x))) return null;
+  root.updateWorldMatrix(true, true); const loc = b => h.worldToLocal(b.getWorldPosition(new THREE.Vector3())), i1 = loc(D.Index[0].b), p1 = loc(D.Pinky[0].b), m1 = loc(D.Mid[0].b), r1 = loc(D.Ring[0].b);
+  const K = i1.clone().add(p1).add(m1).add(r1).multiplyScalar(.25), L = K.length(), F = K.clone().normalize(), a = i1.clone().sub(p1); a.addScaledVector(F, -a.dot(F)).normalize(); const n = new THREE.Vector3().crossVectors(F, a).multiplyScalar(lato === "R" ? 1 : -1).normalize();
+  if (loc(D.Mid[2].b).sub(m1).dot(n) < 0) n.negate();   // le dita, anche aperte, piegano un po' verso il palmo
+  return root.userData[k] = { h, D, L, F, a, n, key: "", s: D.Mid[1].q.z < 0 ? -1 : 1 }; }   // s: verso in cui si piegano le dita (specchiato a sinistra)
+function dita(M, w){ if (!M || M.key === w) return; M.key = w; const I = IMP[w]; for (const n of IMP_D) M.D[n].forEach((x, i) => { x.b.quaternion.copy(x.q); if (!I) return;
+  const g = n === "Thumb" ? I.p[i] : [0, 0, I.d[n][i] * M.s]; x.b.quaternion.multiply(IMQ[0].setFromEuler(IME.set(g[0] * Math.PI / 180, g[1] * Math.PI / 180, g[2] * Math.PI / 180))); }); }
+// posizione (e, se `mira` < 1, direzione) dell'arma nella mano: coltello sempre nel pugno, pistola abbassata in linea con le dita, in mira dove guarda il mirino
+function impugna(root, H, w, mira, colpo = 0){ const M = presa(root), I = IMP[w]; if (!M || !I || !H || H.parent !== M.h) return; dita(M, w);
+  if (I.lama || (w === "pistola" && mira < 1)){ const [x, y, z] = IMV; if (I.lama){ z.copy(M.a).addScaledVector(M.F, .18 + 1.1 * colpo).normalize();   /* nell'affondo la lama va in avanti */ y.copy(M.F).negate(); } else { z.copy(M.F); y.copy(M.a); } z.multiplyScalar(I.z); y.addScaledVector(z, -y.dot(z)).normalize(); x.crossVectors(y, z); IMQ[1].setFromRotationMatrix(IMM.makeBasis(x, y, z)); if (I.lama) H.quaternion.copy(IMQ[1]); else H.quaternion.copy(IMQ[1].slerp(H.quaternion, mira)); }
+  const G = IMV[3].set(...I.g).multiply(H.scale).applyQuaternion(H.quaternion); H.position.copy(M.F).multiplyScalar(M.L * I.l).addScaledVector(M.n, M.L * I.n).sub(G); }
+// mano sinistra di appoggio: mirando con la pistola avvolge la destra da davanti (presa a due mani)
+function appoggio(root, L, H, w, k){ const M = presa(root, "L"); if (!M || !L || !L.u) return; if (!H || k < .02 || w !== "pistola"){ dita(M, ""); return; } dita(M, "sinistra");
+  H.updateWorldMatrix(true, false); const [b, u, rt] = IMV, Q = H.getWorldQuaternion(IMQ[0]); b.set(0, 0, IMP[w].z).applyQuaternion(Q); u.set(0, 1, 0).applyQuaternion(Q); rt.crossVectors(b, u);
+  const sc = M.h.getWorldScale(new THREE.Vector3()).x, F = new THREE.Vector3(), a = new THREE.Vector3(), T = H.localToWorld(new THREE.Vector3(...IMP[w].g));
+  F.copy(b).multiplyScalar(.74).addScaledVector(rt, .55).addScaledVector(u, -.38).normalize(); a.copy(u).addScaledVector(F, -u.dot(F)).normalize(); T.addScaledVector(rt, -.026 * MAN_K).addScaledVector(b, .036 * MAN_K).addScaledVector(u, -.012 * MAN_K);
+  const n = new THREE.Vector3().crossVectors(F, a), W = T.addScaledVector(F, -M.L * .8 * sc).addScaledVector(n, -M.L * .3 * sc);
+  limbIK(L, W, u.clone().negate().addScaledVector(rt, -.8), k);
+  IMQ[1].setFromRotationMatrix(IMM.makeBasis(F, a, n)); IMQ[2].setFromRotationMatrix(IMM.makeBasis(M.F, M.a, IMV[4].crossVectors(M.F, M.a))).invert(); IMQ[1].multiply(IMQ[2]); M.h.parent.getWorldQuaternion(IMQ[2]).invert(); M.h.quaternion.slerp(IMQ[2].multiply(IMQ[1]), k); }
+function handAim(dt){ if (model && (!S.gun || S.cl || S.swim || S.car)){ dita(presa(model), ""); dita(presa(model, "L"), ""); } if (!S.gun || FP.on || S.boat || S.car || !man) return; const w = curW(), H = w === "pistola" ? GUN.hand : w === "cecchino" ? SNIPE.hand : ARMI[w].hand; if (!H || !H.parent) return;
   const to = rig && rig.aiming ? (S.tpA ?? -2) : ARMI[w].melee ? -12 : -32; GUN.hp = (GUN.hp ?? to) + (to - (GUN.hp ?? to)) * Math.min(1, dt * 10); const a = GUN.hp * Math.PI / 180;
   H.parent.updateWorldMatrix(true, false); H.parent.getWorldQuaternion(HQ[0]).invert(); man.getWorldQuaternion(HQ[1]); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
-  if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); }
+  if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a));
+  if (!S.cl){ const k = Math.min(1, rig ? rig.aimW * 1.15 : 1); impugna(model, H, w, k, rig ? rig.punch : 0); appoggio(model, limbs().hL, H, w, k * (rig ? 1 - rig.punch : 1)); } }
 /* prende un'arma: nuova = piena con la scorta e subito in mano, già posseduta = colpi in più */
 function armTake(w){ const A = ARMI[w], had = owns(w);
   if (had){ if (w === "cecchino"){ if (!GUN.inf) SNIPE.ammo += A.more; } else A.res += A.more || 0; gunHud(); if (A.melee) wslot(w); else hint(A.nome + ": +" + A.more + (A.more === 1 ? " colpo" : " colpi"), 1800); return; }
@@ -4996,7 +5027,7 @@ function drvArm(now){ const w = curW(), H = w === "pistola" ? GUN.hand : w === "
   const y = S.yaw * Math.PI / 180, a = (S.pitch - 90) * Math.PI / 180, d = new THREE.Vector3(Math.sin(y) * Math.cos(a), Math.sin(a), -Math.cos(y) * Math.cos(a)), t = new THREE.Vector3(); L.u.getWorldPosition(t);
   limbIK(L, t.addScaledVector(d, .52 * MAN_K), new THREE.Vector3(0, -1, 0), 1);
   if (!H || !H.parent) return; H.parent.updateWorldMatrix(true, false); H.parent.getWorldQuaternion(HQ[0]).invert(); HQ[1].setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - y); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
-  if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); }
+  if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); impugna(model, H, w, 1); }
 function tapAction(e){ if (playing && e && e.clientX !== undefined && !SKY.on && !S.pass && !RESC.st) try{ if (tapWorld(e)) return; }catch(err){ console.warn("tocco", err); }
   if (!playing || SKY.on || ((S.boat || S.car) && !S.drv) || S.pass || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) S.hdg = S.yaw; punchNow(); } }
 /* colpito qualcosa: danno, numero, sangue o schegge */
@@ -6621,7 +6652,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -6655,13 +6686,15 @@ function duAvv(){
     o.frustumCulled = false; o.material = o.material.clone(); if (/Cloth|shoe|pant|shirt/i.test(mn)){ o.material.color.setHex(0xff2a2a); if (o.material.emissive) o.material.emissive.setHex(0x5a0505); } });
   scene.add(root); root.visible = false; DUG.rig = makeRig(body, NPC.src.idle, NPC.src.A);
   DUG.n = { du: true, kind: "duello", root, body, placed: false, alive: true, hp: 100, lat: 0, lng: 0, y: 0, hdg: 0, acts: {}, w: {}, st: "du" };
-  duGiacca(body); NPC.peds.push(DUG.n);
+  try{ duGiacca(body); }catch(e){ console.warn("maglietta", e); } NPC.peds.push(DUG.n);
   const f = re => { let b = null; body.traverse(o => { if (o.isBone && re.test(o.name)) b = o; }); return b; }, L = s => ({ u: f(new RegExp("CC_Base_" + s + "_Upperarm_\\d*$")), f: f(new RegExp("CC_Base_" + s + "_Forearm_\\d*$")), h: f(new RegExp("CC_Base_" + s + "_Hand_\\d*$")) }), G = s => ({ u: f(new RegExp("CC_Base_" + s + "_Thigh_\\d*$")), f: f(new RegExp("CC_Base_" + s + "_Calf_\\d*$")), h: f(new RegExp("CC_Base_" + s + "_Foot_\\d*$")) });
   DUG.limb = [L("L"), L("R"), G("L"), G("R")];
 }
-// giubbotto e fascia in testa rossi, agganciati alle ossa come la divisa dei vigili: si riconosce da ogni lato
+// maglietta rossa (colore nei vertici del busto e delle braccia fino al gomito) e fascia in testa: si riconosce da ogni lato
 function duGiacca(body){ body.updateMatrixWorld(true); const P = new THREE.Vector3(), M = new THREE.MeshLambertMaterial({ color: 0xe01b1b, emissive: 0x3a0404 }), put = (o, b, y, z) => { if (!b) return; b.getWorldPosition(P); body.worldToLocal(P); o.position.set(P.x, P.y + y, P.z + z); body.add(o); body.updateMatrixWorld(true); b.attach(o); };
-  const g = new THREE.CapsuleGeometry(.16, .2, 4, 12); g.scale(1.18, 1, .88); put(new THREE.Mesh(g, M), npcBone(body, /CC_Base_Spine02_?\d*$/), -.02, .01);
+  body.traverse(o => { if (!o.isSkinnedMesh || !/Body/i.test((o.material && o.material.name) || "")) return; const g = o.geometry = o.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, B = o.skeleton.bones, c = new Float32Array(I.count * 3);
+    for (let v = 0; v < I.count; v++){ let k = 0, m = -1; for (const q of ["getX", "getY", "getZ", "getW"]){ const w = W[q](v); if (w > m){ m = w; k = I[q](v); } } const s = /Spine|Waist|Hip|Pelvis|Clavicle|Upperarm|Rib|Breast|ElbowShare/i.test(B[k] ? B[k].name : ""); c.set(s ? [1, .02, .02] : [1, 1, 1], v * 3); }
+    g.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.material.vertexColors = true; o.material.needsUpdate = true; });
   const h = new THREE.Mesh(new THREE.CylinderGeometry(.098, .1, .035, 16, 1, true), M); M.side = THREE.DoubleSide; put(h, npcBone(body, /CC_Base_Head_?\d*$/), .115, .015); }
 // tutto pronto: tessere delle collisioni, edifici, case e armi. Prima di allora non si può partire (i ripari devono esserci per tutti e due)
 function duPronto(){
@@ -6705,7 +6738,9 @@ function duFrame(dt, now0){
   // arma in mano, puntata dove guarda lui
   const w = ko ? "" : DU_W[V.arma] || "", A = DUG.arms; if (w && !A[w]) duMano(w); for (const x in A) A[x].visible = x === w && !cl && !sw; const H = w && A[w];
   if (H){ const a = (R.aiming ? V.a : -32) * Math.PI / 180; DUG.ha = (DUG.ha ?? a) + (a - (DUG.ha ?? a)) * Math.min(1, dt * 10); n.root.updateMatrixWorld(true); H.parent.getWorldQuaternion(HQ[0]).invert(); n.root.getWorldQuaternion(HQ[1]); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
-    if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, DUG.ha)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -DUG.ha)); }
+    if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, DUG.ha)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -DUG.ha));
+    if (!cl && !sw){ const q = Math.min(1, R.aimW * 1.15); impugna(DUG.n.body, H, w, q); appoggio(DUG.n.body, DUG.limb[0], H, w, q * (1 - R.punch)); } }
+  if (!w || cl || sw){ dita(presa(DUG.n.body), ""); dita(presa(DUG.n.body, "L"), ""); }
   // spari: suono, vampata e scia; passi quando il piede tocca terra
   if (DUG.sh === null || DUG.sh === undefined) DUG.sh = V.sh; let m = (V.sh - DUG.sh + 100000) % 100000; if (m > 6) m = 1; DUG.sh = V.sh; if (m && w) duSparo(w, V, H, e, nn, d);
   if (V.v > .5 && d < 26 && !sw && !cl && !(V.b & 1)) for (const p of [.08, .58]) if ((ph0 < p && R.ph >= p) || (R.ph < ph0 && (ph0 < p || R.ph >= p))) duSuono(() => footstep(V.v > 3, false), Math.pow(1 - d / 26, 1.5) * .9, e, nn);
@@ -6713,7 +6748,7 @@ function duFrame(dt, now0){
 // un edificio reso trasparente perché copre la telecamera non deve far vedere l'avversario che ci sta dietro: si disegna solo se dal tuo personaggio non c'è quell'edificio in mezzo
 function duCoperto(e, n, y, now){ if (now - (DUG.copT || 0) < 80) return DUG.cop; DUG.copT = now; DUG.cop = false; const id = OCC.key ? OCC.key.split("@")[0] : ""; if (!id) return false; const set = new Set(id.split(",").map(i => BLD.list[+i])), d = Math.hypot(e, n), k = gmM(S.lat), y0 = feetZ() + 1.5 * MAN_K;
   for (let t = .4; t < d; t += .4){ const b = bldFind({ lat: S.lat + n * t / d / k.y, lng: S.lng + e * t / d / k.x }); if (b && set.has(b) && b.h > y0 + (y - y0) * t / d) return DUG.cop = true; } return false; }
-function duMano(w){ const g = armModel(w), h = npcBone(DUG.n.body, /CC_Base_R_Hand_?\d*$/); if (!g || !h) return; g.rotation.y = Math.PI; const root = DUG.n.root; root.updateMatrixWorld(true); const P = new THREE.Vector3(); h.getWorldPosition(P); root.worldToLocal(P); g.position.set(P.x - .02, P.y - .02, P.z + .05); root.add(g); root.updateMatrixWorld(true); h.attach(g); DUG.arms[w] = g; }
+function duMano(w){ const g = w === "pistola" ? pistolMesh() : armModel(w), h = npcBone(DUG.n.body, /CC_Base_R_Hand_?\d*$/); if (!g || !h) return; g.rotation.y = Math.PI; const root = DUG.n.root; root.updateMatrixWorld(true); const P = new THREE.Vector3(); h.getWorldPosition(P); root.worldToLocal(P); g.position.set(P.x - .02, P.y - .02, P.z + .05); root.add(g); root.updateMatrixWorld(true); h.attach(g); DUG.arms[w] = g; }
 function duSparo(w, V, H, e, n, d){
   const y = V.w * Math.PI / 180, a = V.a * Math.PI / 180, dir = new THREE.Vector3(Math.sin(y) * Math.cos(a), Math.sin(a), -Math.cos(y) * Math.cos(a)), mz = new THREE.Vector3(e, V.h + 1.3 * MAN_K, -n), q = H && H.getObjectByName("muzzle"); if (q) q.getWorldPosition(mz); else mz.addScaledVector(dir, .5);
   duSuono(() => wpnSnd(w), Math.max(.1, Math.pow(1 - Math.min(1, d / 170), 2)), e, n);
