@@ -3116,9 +3116,9 @@ function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = b
    balconi in pietra con balaustri sul fronte, cornicione, camino veneziano. 3 disegni in tutto: muri, tetti, dettagli.
    Esclusi: zone 3D di Naviga (`salAll()`), Cantiere Selva e casa (`GTVH`). Gli edifici nascosti dalla visuale (`OCC`) spariscono anche qui. */
 const CASE = { O: null, walls: null, roofs: null, dets: null, rng: [], key: "", tex: null, t: 0 };
-function caseExcluded(cx, cy){   // centro in metri da BLD.O
+function caseExcluded(cx, cy, R){   // centro in metri da BLD.O
   const lng = BLD.O.lng + cx / BLD.k.x, lat = BLD.O.lat + cy / BLD.k.y;
-  try{ if (typeof salAll === "function") for (const z of salAll()){ const b = z.box; if (b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]) return true; } }catch(e){}
+  try{ if (typeof salAll === "function") for (const z of salAll()){ if (z.casa){ if (R && z.casa.some(q => pip(R, (q[0] - BLD.O.lng) * BLD.k.x, (q[1] - BLD.O.lat) * BLD.k.y))) return true; continue; } const b = z.box; if (b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]) return true; } }catch(e){}
   for (const k in GTVH){ const L = GTVH[k]; if (!L) continue; for (const gj of L){ const R = gj.coordinates && gj.coordinates[0]; if (R && pip([R], lng, lat)) return true; } }
   return false;
 }
@@ -3129,7 +3129,7 @@ const hexRGB = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const CASA_NEU = hexRGB(CASA_NEUTRO);
 /* falde del tetto di una casa (null = piano o casa non rivestita): la stessa forma per il disegno e per chi ci cammina sopra */
 function bldGab(b){ if (b.gab !== undefined) return b.gab; b.gab = null; b.gabH = 0; if (/[?&]nocase=1/.test(location.search)) return null;
-  const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } if (caseExcluded(cx / r0.length, cy / r0.length)){ b.exc = true; return null; }
+  const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } if (caseExcluded(cx / r0.length, cy / r0.length, b.R)){ b.exc = true; return null; }
   { const q = gmOff(HOME, (HOME.out + 180) % 360, 1.5); if (pip(b.R, (q.lng - BLD.O.lng) * BLD.k.x, (q.lat - BLD.O.lat) * BLD.k.y)){ b.exc = true; return null; } }
   const ring = r0, n = ring.length; let lg = null; for (let i = 0; i < n - 1; i++){ const L = Math.hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]); if (!lg || L > lg.L) lg = { L, ux: (ring[i + 1][0] - ring[i][0]) / L, uy: (ring[i + 1][1] - ring[i][1]) / L }; }
   let gab = null;
@@ -3181,7 +3181,7 @@ function* caseGen(){
   const hx = HOME ? (() => { const q = gmOff(HOME, (HOME.out + 180) % 360, 1.5); return [(q.lng - BLD.O.lng) * BLD.k.x, (q.lat - BLD.O.lat) * BLD.k.y]; })() : null;
   const one = b => {
     const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } cx /= r0.length; cy /= r0.length;
-    if (caseExcluded(cx, cy) || (hx && pip(b.R, hx[0], hx[1]))){ rng.push(null); return; }
+    if (caseExcluded(cx, cy, b.R) || (hx && pip(b.R, hx[0], hx[1]))){ rng.push(null); return; }
     const w0 = P.length / 3, rr0 = RP.length / 3, d0i = DP.length / 3, H = b.h, fl = Math.max(1, b.fl || Math.round(H / CASA_FL)), fh = H / fl;
     const R = caseRnd(BLD.O.lat + cy / BLD.k.y, BLD.O.lng + cx / BLD.k.x);
     // lati: lunghezza, direzione, normale verso fuori, acqua davanti
