@@ -5991,6 +5991,7 @@ Object.assign(INST, { speed: true, velox: true, tide: true, depth: true }); INST
 // cosa si vede sulla mappa in Nautica (finestrella delle impostazioni)
 // impostazioni di chi apre il sito la prima volta (poi valgono le sue scelte)
 let LY = Object.assign({ correnti: false, bricole: true, velox: true, boat: true, d3: true, cantieri: true, canali: true, benzinai: true, tesori: true, webcam: true, actv: false, alilaguna: false, rive: false, esperienze: false, gondole: false, segnal: false }, store.get("ln_layers", {}));
+if (CV_GTV) LY.d3 = true;   // GTVenice sempre in 3D: «Edifici 3D» spento in Naviga (segue l'account) toglieva nave, imbarcaderi e palazzi dal gioco
 // sempre visibili (non si tolgono più dal menu): secca, bricole, la tua barca, canali lagunari, segnalazioni, rive di sosta.
 // Tesori: solo nel videogioco. Esperienze: tolte per ora (torneranno nella modalità turista).
 Object.assign(LY, { bricole: true, boat: true, canali: true, segnal: true, rive: true, tesori: true, esperienze: false }); INST.water = true;
@@ -7092,6 +7093,7 @@ $("#goPontili").onclick = () => {
    MODALITÀ DELLA MAPPA: semplice (solo Venezia) o satellitare
    ========================================================= */
 let BASE_LAYERS = [], mapMode = store.get("ln_mapmode", "simple");
+if (CV_GTV) mapMode = "simple";   // nel gioco mai il satellitare: spegne i 3D
 if (mapMode === "depth"){ mapMode = "simple"; store.set("ln_mapmode", mapMode); INST.water = true; store.set("ln_inst", INST); }   // i fondali ora sono lo strumento «Acqua adesso»
 // nella mappa semplice restano: acqua, terra, edifici 3D, nomi dei luoghi e dei canali
 function keepSimple(l){
