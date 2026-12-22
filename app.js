@@ -17692,17 +17692,40 @@ function ptMerge(T, list, attrs){
   let n = 0; list.forEach(g => n += g.attributes.position.count); const G = new T.BufferGeometry();
   attrs.forEach(([k, sz]) => { const a = new Float32Array(n * sz); let o = 0; list.forEach(g => { const s = g.attributes[k]; if (s) a.set(s.array.subarray(0, s.count * sz), o); o += g.attributes.position.count * sz; }); G.setAttribute(k, new T.BufferAttribute(a, sz)); });
   return G; }
+/* su OpenStreetMap un ponte è spesso diviso in più linee (scale, piano, scale) e ogni pezzo diventava un ponte intero, uno sopra l'altro:
+   `ptChain` riunisce i pezzi che si toccano e vanno nella stessa direzione in una linea sola, da un capo all'altro */
+function ptChain(S, max){
+  const ang = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; }, dir = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  S.sort((x, y) => y.len - x.len); const out = [];
+  S.forEach(s => { if (s.used) return; s.used = true; const ps = [s]; let P = s.P.slice();
+    for (const back of [false, true]){ if (back) P.reverse(); for (let go = true; go;){ go = false; const e = P[P.length - 1], h = dir(P[P.length - 2], e); let best = null, bd = .6;
+        S.forEach(q => { if (q.used) return; for (const rv of [false, true]){ const Z = rv ? q.P.slice().reverse() : q.P; if (Math.hypot(Z[0][0] - e[0], Z[0][1] - e[1]) > .8) continue; const d = ang(h, dir(Z[0], Z[1])); if (d < bd){ bd = d; best = { q, Z }; } } });
+        if (best){ best.q.used = true; ps.push(best.q); P = P.concat(best.Z.slice(1)); go = true; } } }
+    const len = ps.reduce((a, q) => a + q.len, 0), L = Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]);
+    if (ps.length === 1 || (L <= max && len <= L * 1.12)) out.push({ P, len, ps }); else { let main = false; ps.sort((x, y) => y.len - x.len).forEach(q => { const e = q.P[q.P.length - 1], l = Math.hypot(q.P[0][0] - e[0], q.P[0][1] - e[1]), ok = l >= PT_MIN && l <= PT_MAX && q.len <= l * 1.12; out.push({ P: q.P, len: q.len, extra: main || !ok }); if (ok) main = true; }); } });
+  return out; }
+// quanto si sovrappongono due ponti: parte della superficie del più piccolo coperta dall'altro (campioni su una griglia)
+function ptOver(p, q){ if (p.L > q.L) [p, q] = [q, p]; if (Math.hypot(p.m[0] - q.m[0], p.m[1] - q.m[1]) > (p.L + q.L) / 2 + PT_W) return 0;
+  const u = b => [Math.sin(b * Math.PI / 180), Math.cos(b * Math.PI / 180)], a = u(p.b), c = u(q.b); let n = 0;
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++){ const s = ((i + .5) / 12 - .5) * p.L, t = ((j + .5) / 4 - .5) * PT_W, x = p.m[0] + a[0] * s + a[1] * t - q.m[0], y = p.m[1] + a[1] * s - a[0] * t - q.m[1];
+    if (Math.abs(x * c[0] + y * c[1]) < q.L / 2 && Math.abs(x * c[1] - y * c[0]) < PT_W / 2) n++; }
+  return n / 48; }
 // ponti da fare: linee «bridge» delle tessere attorno, dritte e corte, fuori dalle zone già fatte e lontane dagli imbarcaderi
 function ptFind(c, R){
   let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation", filter: ["==", ["get", "brunnel"], "bridge"] }); }catch(e){ return null; }
   const ce = vdE(c.lng), cn = vdN(c.lat), list = [], WET = window.CV_GTV && typeof window.GTV_WET === "function" ? window.GTV_WET : null;
   const skipBox = Object.keys(BR_DEFS).map(brBox).concat([SLU_BOX, ARS.ponte, CDA.ponte]);
   const stops = SAL_DYN.filter(z => /^actv_/.test(z.id)).map(z => [vdE((z.box[0] + z.box[2]) / 2), vdN((z.box[1] + z.box[3]) / 2)]);
+  const seg = [];
   F.forEach(f => { const g = f.geometry; if (!g) return; const Ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
     const cl = f.properties && f.properties.class; if (/rail|motorway|trunk|primary|ferry|pier/.test(cl || "")) return;
-    Ls.forEach(cs => { if (!cs || cs.length < 2) return; const P = cs.map(q => [vdE(q[0]), vdN(q[1])]);
+    Ls.forEach(cs => { if (!cs || cs.length < 2) return; const P = cs.map(q => [vdE(q[0]), vdN(q[1])]).filter((q, i, Z) => !i || Math.hypot(q[0] - Z[i - 1][0], q[1] - Z[i - 1][1]) > .05); if (P.length < 2 || Math.hypot(P[0][0] - ce, P[0][1] - cn) > R + 40) return;
       let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      const A = P[0], B = P[P.length - 1]; let L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 2 || L > 30 || len > L * 1.12) return;
+      const e = P[P.length - 1], same = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1]) < .5; if (seg.some(q => { const z = q.P[q.P.length - 1]; return (same(q.P[0], P[0]) && same(z, e)) || (same(q.P[0], e) && same(z, P[0])); })) return;   // stessa linea in due tessere
+      seg.push({ P, len }); }); });
+  ptChain(seg, WET ? 30 : 36).forEach(({ P, len, extra, ps }) => { { if (extra && !WET) return;
+      const A = P[0], B = P[P.length - 1]; let L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 2 || L > (WET ? 30 : 36) || len > L * 1.12) return; if (!WET && ps && ps.length > 1) L = Math.min(L, PT_MAX);   // in Naviga le scale lunghe sulle rive non contano
+     
       let m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; if (Math.hypot(m[0] - ce, m[1] - cn) > R) return;
       // nel gioco: lunghezza = larghezza vera del canale sotto il ponte (acqua delle tessere) + 0,9 m di spalla per parte, centrato sul canale
       if (WET){ const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, at = t => WET(SAL_O.lat + (m[1] + uy * t) / VD_KY, SAL_O.lng + (m[0] + ux * t) / VD_KX);
@@ -17714,11 +17737,12 @@ function ptFind(c, R){
       else if (L < PT_MIN || L > PT_MAX) return;
       const ll = [SAL_O.lng + m[0] / VD_KX, SAL_O.lat + m[1] / VD_KY];
       if (skipBox.some(b => ll[0] > b[0] && ll[0] < b[2] && ll[1] > b[1] && ll[1] < b[3])) return;
-      if (stops.some(s => Math.hypot(s[0] - m[0], s[1] - m[1]) < 30)) return;
-      list.push({ A, B, m, L, b: (Math.atan2(B[0] - A[0], B[1] - A[1]) * 180 / Math.PI + 360) % 360 }); }); });
-  // doppioni (lo stesso ponte in due tessere, o spezzato): tiene il più lungo
-  list.sort((x, y) => y.L - x.L); const ok = [];
-  list.forEach(p => { if (ok.some(q => { const dx = q.B[0] - q.A[0], dy = q.B[1] - q.A[1], LL = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((p.m[0] - q.A[0]) * dx + (p.m[1] - q.A[1]) * dy) / LL));
+      // vicino agli imbarcaderi le linee «bridge» sono pontili; un ponte vero ha almeno un pezzo più lontano
+      const nearStop = z => stops.some(s => Math.hypot(s[0] - z[0], s[1] - z[1]) < 30); if (nearStop(m) && !(ps && ps.length > 1 && ps.some(q => { const e = q.P[q.P.length - 1]; return !nearStop([(q.P[0][0] + e[0]) / 2, (q.P[0][1] + e[1]) / 2]); }))) return;
+      list.push({ A, B, m, L, len, b: (Math.atan2(B[0] - A[0], B[1] - A[1]) * 180 / Math.PI + 360) % 360 }); } });
+  // doppioni (lo stesso ponte in due tessere, o due linee affiancate): mai due ponti uno sull'altro, vince quello con la linea più lunga
+  list.sort((x, y) => y.len - x.len || y.L - x.L); const ok = [];
+  list.forEach(p => { if (ok.some(q => { if (ptOver(p, q) > .1) return true; const dx = q.B[0] - q.A[0], dy = q.B[1] - q.A[1], LL = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((p.m[0] - q.A[0]) * dx + (p.m[1] - q.A[1]) * dy) / LL));
     return Math.hypot(p.m[0] - q.A[0] - t * dx, p.m[1] - q.A[1] - t * dy) < 2.5; })) return; ok.push(p); });
   return ok;
 }
