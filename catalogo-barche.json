@@ -172,7 +172,8 @@
     "Primatist G27",
     "Elite (25/28/30)",
     "Soleado",
-    "Offshore"
+    "Offshore",
+    "Guardia di Finanza"
    ],
    "Mardegan (MT)": [
     "Lancino MT"
@@ -378,6 +379,7 @@
     "Scafo da carico a fondo piatto"
    ],
    "Mototopo / Topone (8-14 m)": [
+    "Mototopo veneziano",
     "Cantiere Amadi",
     "Cantiere Menetto",
     "Cantiere Crea",
@@ -396,6 +398,7 @@
     "Scafo pesante da carico / rimorchio"
    ],
    "Mezzi di servizio / tecnici": [
+    "Barca della spazzatura",
     "Barchino ormeggiatori",
     "Barca con gruetta",
     "Mezzo antincendio/manutenzione"
@@ -513,7 +516,7 @@
    "40/60 EFI Orion (piede piccolo)",
    "40/60 EFI Pro / Command Thrust (piede grande)",
    "40 Lightning 2T",
-    "90 2T",
+   "90 2T",
    "F50",
    "F60",
    "F80",

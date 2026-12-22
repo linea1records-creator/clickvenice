@@ -85,7 +85,7 @@ const UI_CSS = `
   .ab.big{width:92px;height:92px;font-size:15px}
   .ab.sm{width:58px;height:58px;font-size:11px;justify-self:center;grid-column:2}
   .ab.on{background:var(--acc);border-color:#fff;color:#1a0806}
-  html.gtvOar #fuel, html.gtvOar #trim{display:none!important}
+  html.gtvDisl #trim, html.gtvDisl #lift, html.gtvDisl #assetto, html.gtvOar #fuel, html.gtvOar #trim{display:none!important}
   #rescBar{position:fixed;z-index:5;left:50%;bottom:calc(28px + var(--safe-b));transform:translateX(-50%);display:none;gap:10px}
   #rescBar button{min-height:52px;padding:0 18px;border-radius:99px;border:3px solid #fff;font:italic 900 14px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:rgba(160,20,20,.85)}
   #rescBar #rescSkip{background:rgba(20,20,24,.85)}
@@ -1031,7 +1031,7 @@ function sinkTick(now){
 const TANKS = [{ l: 5, p: 12 }, { l: 12, p: 25 }, { l: 25, p: 45 }, { l: 50, p: 80 }, { l: 100, p: 140 }];
 const tankKg = cap => 1.5 + cap * .12;
 const ENG_KG0 = { "MerCruiser|5.0 V8 260": 430, "MerCruiser|5.7 V8 300": 460, "MerCruiser|7.4 V8 330 Bravo": 520, "Yamaha|F70": 119, "Mercury|90 2 tempi": 136, "Yamaha|F40": 97, "Selva Marine|Amberjack 25 E.F.I.": 72 };
-function fuelInit(B){ if (B.tank == null){ B.tank = /taxi/i.test(B.name || "") ? 150 : 22; B.fuel = B.tank; } if (B.engKg == null) B.engKg = engKgOf(B.spec); }
+function fuelInit(B){ if (B.tank == null && B.spec && B.spec.tank0){ B.tank = B.spec.tank0; B.fuel = B.spec.fuel0 || B.tank; } if (B.tank == null){ B.tank = /taxi/i.test(B.name || "") ? 150 : 22; B.fuel = B.tank; } if (B.engKg == null) B.engKg = engKgOf(B.spec); }
 function fuelTick(B, dt){ if (B.gond) return; if (BR.on){ B.kgNow = B.dv.kg; B.vmax = B.dv.C * Math.sqrt(B.dv.hp / B.dv.kg) / 3.6; return; }   /* Battle Royale: benzina infinita */   /* gondola: a remi */ fuelInit(B); const D = B.dv;
   B.kgNow = D.kg + B.fuel * .74 + tankKg(B.tank); B.vmax = driveC(B) * Math.sqrt(D.hp / B.kgNow) / 3.6;
   if (B.fuel > 0){ const thr = Math.abs(B.thr); B.fuel = Math.max(0, B.fuel - D.hp * (.02 + .28 * thr * thr) * 4 / 3600 * dt);
@@ -2793,7 +2793,11 @@ const NPC = { src: null, peds: [], boats: [], built: false, gunDrop: null };
 function npcBoatDefs(){ return (() => {
   const H = [["#b8182a", "#ffffff"], ["#ffffff", "#1d3f8a"], ["#2a7a3b", "#f2f2f2"], ["#f2c230", "#222222"], ["#111111", "#d23a2a"], ["#e8e1d0", "#2a6fa8"], ["#7a1f5c", "#ffffff"], ["#3fa7c9", "#ffffff"]];
   const base = [FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[0], FLEET_NPC[1], FLEET_NPC[2], FLEET_NPC[3], FLEET_NPC[4], FLEET_NPC[2]];
-  return base.map((b, i) => Object.assign({}, b, { noAvatar: false, name: (b.name || "barca") + " NPC " + (i + 1), colorHull: H[i % H.length][0], colorStripe: H[i % H.length][1] }));
+  const L = base.map((b, i) => Object.assign({}, b, { noAvatar: false, name: (b.name || "barca") + " NPC " + (i + 1), colorHull: H[i % H.length][0], colorStripe: H[i % H.length][1] }));
+  // al posto di un cofano e di una patana doppi due mototopi, e in più la Finanza e la barca della spazzatura, coi loro colori e il loro equipaggio
+  L[4] = Object.assign({}, LAVORO.topo, { crew: true, carico: "cassone" }); L[7] = Object.assign({}, LAVORO.topo, { crew: true, carico: "bancali", crewCol: "#2d3a2e" });
+  L.push(Object.assign({}, LAVORO.gdf, { crew: true }), Object.assign({}, LAVORO.spazz, { crew: true }));
+  return L;
 })(); }
 /* un solo scheletro per personaggio: il modello è fatto di 7 pezzi e ognuno aveva il suo scheletro da 102 ossa (stesse ossa, a meno di una scala fissa data
    dalla quantizzazione): 7 volte gli stessi calcoli e 7 tele di matrici mandate alla scheda grafica a ogni fotogramma. La scala fissa passa nella bindMatrix. */
@@ -3001,7 +3005,7 @@ function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search
   NPC.boats.push({ spec: (NPC.defs || (NPC.defs = npcBoatDefs()))[i], g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); }); }
 function npcBoatSpawn(B){
   for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = 40 + Math.random() * 260, p = gmOff(S, a, r);
-    let ok = waterOk(p); for (let j = 0; ok && j < 8; j++) ok = waterOk(gmOff(p, j * 45, 6));
+    let ok = waterOk(p); for (let j = 0; ok && j < 8; j++) ok = waterOk(gmOff(p, j * 45, Math.max(6, B.L * .62)));
     if (ok){ B.lat = p.lat; B.lng = p.lng; B.h = Math.random() * 360; B.v = 0; B.placed = true; B.g.visible = true; return; } }
 }
 function npcBoatTick(dt, now){
@@ -3471,7 +3475,7 @@ function rescSkip(){ if (RESC.st !== "ride" || !RESC.dest) return; const d = RES
   if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } RESC.landAt = performance.now(); hint("Sei arrivato" + (d.name ? " a " + d.name : ""), 2600); S.wp = null; try{ radarWp(); }catch(e){} }
 function rescPunch(){ const B = RESC.B; if (!B || (RESC.st !== "ride" && RESC.st !== "ask")) return;
   try{ rig.doPunch(); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate([25, 40, 25]); }catch(e){}
-  const spec = Object.assign({}, B.spec, { noAvatar: true }), at = { lat: B.lat, lng: B.lng }, h = B.h;
+  const spec = Object.assign({}, B.spec, { noAvatar: true, crew: false }), at = { lat: B.lat, lng: B.lng }, h = B.h;
   setTimeout(() => {
     rescRelease(); B.placed = false; B.g.visible = false; B.tryT = performance.now() + 20000;   // il barcaiolo finisce in acqua, la sua barca è tua
     const NB = addBoat(spec, at, h, null, { noSave: true }); if (!NB){ rescLand(at); return; }
@@ -4629,7 +4633,7 @@ const pilotOf = B => B && B.m ? (B.pil !== undefined ? B.pil : (B.pil = B.m.getO
 function pilotKill(B){ const P = pilotOf(B); if (P) P.visible = false; B.dead = true; B.php = 0; B.vt = 0; B.want = 0; }
 function pilotRevive(B){ const P = pilotOf(B); if (P) P.visible = true; B.dead = false; B.php = 100; }
 // salire su una barca NPC col pilota ucciso: diventa una barca da guidare (come col pugno al barcaiolo), quella NPC rinasce altrove dopo un po'
-function npcSteal(B){ const spec = Object.assign({}, B.spec, { noAvatar: true }), at = { lat: B.lat, lng: B.lng }, h = B.h;
+function npcSteal(B){ const spec = Object.assign({}, B.spec, { noAvatar: true, crew: false }), at = { lat: B.lat, lng: B.lng }, h = B.h;
   B.placed = false; B.g.visible = false; B.tryT = performance.now() + 20000; pilotRevive(B);
   const NB = addBoat(spec, at, h, null, { noSave: true }); if (!NB) return null;
   NB.pier = gmOff(at, (h + 90) % 360, 3); NB.home = { lat: at.lat, lng: at.lng, h }; return NB; }
@@ -5058,6 +5062,14 @@ const FLEET_NPC = [
   { noAvatar: true, name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} },
   { noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }
 ];
+// barche da lavoro e di servizio dalle foto di Pietro (modelli mbMototopo, mbFinanza, mbSpazzatura in app.js). `disl` = scafo dislocante:
+// niente trim, planata né salti di prua, spunto e virata lenti. Pesi, CV e velocità stimati (~22, ~20 e ~95 km/h)
+const SND_DIESEL = { t: 4, cyl: 6, idle: 650, max: 6000, rough: .55, dark: .95 };
+const LAVORO = {
+  topo: { noAvatar: true, name: "Mototopo veneziano", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Mototopo / Topone (8-14 m)", model: "Mototopo veneziano", engType: "Entrobordo diesel", hp: 130, tank0: 150, fuel0: 150, drive: { kg: 5500, C: 145, hp: 130, trim: 1, disl: true, snd: SND_DIESEL }, parts: {} },
+  spazz: { noAvatar: true, name: "Barca della spazzatura", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Mezzi di servizio / tecnici", model: "Barca della spazzatura", engType: "Entrobordo diesel", hp: 160, tank0: 200, fuel0: 200, drive: { kg: 11000, C: 168, hp: 160, trim: 1, disl: true, snd: SND_DIESEL }, parts: {} },
+  gdf: { noAvatar: true, name: "Guardia di Finanza", bbCat: "Motoscafetti, Lancini e Barchini", bbBrand: "Tullio Abbate", model: "Guardia di Finanza", engType: "Fuoribordo", engBrand: "Mercury", engModel: "Verado 275", hp: 275, tank0: 150, fuel0: 150, drive: { kg: 1750, C: 245, hp: 275, trim: 6, snd: { t: 4, cyl: 6, idle: 650, max: 6000, rough: .25, dark: .6 } }, parts: {} }
+};
 const TAXI_SPEC = Object.assign({}, FLEET_NPC.find(b => /Taxi/.test(b.name)) || { name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} }, { noAvatar: true });
 // darsena: solo Cofani MT 530 con Yamaha F40, di colori diversi
 const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#2a6a46", "#f2efe6"], ["#141516", "#d23a2a"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
@@ -5598,7 +5610,7 @@ function boardToggle(){ if (CRO.on) return croDown(); S.cruise = null; if (S.car
   if (S.cam){ S.cam.lat = S.boat.lat; S.cam.lng = S.boat.lng; }
   seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow(); radioBoard(true);
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
-  document.documentElement.classList.toggle("gtvOar", !!S.boat.gond);
+  document.documentElement.classList.toggle("gtvOar", !!S.boat.gond); document.documentElement.classList.toggle("gtvDisl", !!(S.boat.dv && S.boat.dv.disl));
   if (S.boat.gond) hint("Ai remi della gondola: levetta su per vogare, ai lati per girare", 3400); else hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare", 3000); boardShown = ""; boardTick();
 }
 // il personaggio si siede al posto di guida: diventa parte della barca (segue dondolio, beccheggio e virate)
@@ -5746,11 +5758,11 @@ function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Ma
 function boatDrive(B, dt, ix, iy){
   if (B.sink){ ix = 0; iy = 0; }
   fuelTick(B, dt); if (B.fuel <= 0 || B.noEng) iy = 0;   // a secco (o senza motore) non tira
-  const D = B.dv, vmax = B.vmax, opt = D.trim;
+  const D = B.dv, vmax = B.vmax, opt = D.trim, disl = !!D.disl; if (disl) B.trim = opt;
   // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
   const tf = B.trim <= opt ? .9 + .1 * B.trim / opt : 1 - .035 * (B.trim - opt);
   // planata con isteresi: si entra sopra il 52% della massima, si esce sotto il 40%
-  const sv0 = Math.abs(B.v); if (!B.planed && sv0 > vmax * .52) B.planed = true; else if (B.planed && sv0 < vmax * .4) B.planed = false;
+  const sv0 = Math.abs(B.v); if (disl) B.planed = false; else if (!B.planed && sv0 > vmax * .52) B.planed = true; else if (B.planed && sv0 < vmax * .4) B.planed = false;
   // trim alto in partenza: la prua si alza, la poppa affonda e la barca non sale sull'onda (s'ingavona). Il trim si alza solo in planata
   const tGo = TRIM_GO(opt), ing = !B.planed && B.thr > .3 && B.trim > tGo ? Math.min(1, (B.trim - tGo) / 3) : 0; B.ing = ing;
   if (ing > 0 && B === S.boat){ B.ingT = (B.ingT || 0) + dt; } else B.ingT = 0;
@@ -5760,7 +5772,7 @@ function boatDrive(B, dt, ix, iy){
   if (JP){ if (B.planed){ lf = jd <= 0 ? 1 + .1 * jh / LIFT_OPT : Math.max(.45, 1.1 - .04 * jd - .025 * jd * jd); jVent = jd > 0 ? Math.min(1, jd / 3) : 0; }
     else if (jh > 3){ jAcc = Math.max(.3, 1 - .12 * (jh - 3)); jVent = B.thr > .3 ? Math.min(1, (jh - 3) / 5) : 0; } }
   B.thr += ((iy > .08 ? iy : iy < -.08 ? iy : 0) - B.thr) * Math.min(1, dt * 2.2);   // la manetta si apre e si chiude con dolcezza
-  const acc = 1.3 * (.8 + 12 * D.hp / (B.kgNow || D.kg)) * jAcc * (1 - .35 * ing) * (B.air ? 0 : 1);   // in volo l'elica non spinge   // m/s² a tutto gas (+30% richiesto da Pietro): più CV e meno peso = più spunto
+  const acc = 1.3 * (.8 + 12 * D.hp / (B.kgNow || D.kg)) * jAcc * (1 - .35 * ing) * (B.air ? 0 : 1) * (disl ? .5 : 1);   // in volo l'elica non spinge   // m/s² a tutto gas (+30% richiesto da Pietro): più CV e meno peso = più spunto
   let vt = B.thr >= 0 ? vmax * B.thr * tf * lf : 2.2 * B.thr;
   if (ing > 0) vt = Math.min(vt, vmax * (.45 - .1 * ing));   // ingavonata: resta sotto la velocità di planata   // in retro al massimo ~8 km/h
   if (B.thr > .02 && B.v < vt) B.v += acc * Math.max(.3, 1 - B.v / Math.max(vt, .1)) * dt;
@@ -5774,7 +5786,7 @@ function boatDrive(B, dt, ix, iy){
   const sv = Math.abs(B.v), thrA = Math.abs(B.thr), slow = Math.max(0, 1 - sv / (.4 * vmax));
   const wash = 80 * thrA * slow * slow, flow = 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vmax));
   // in retro la poppa va dalla parte della levetta (levetta a sinistra = poppa a sinistra, prua a destra): getto dell'elica secondo il gas, acqua secondo il moto
-  const rate = B.steer * (wash * Math.sign(B.thr) + flow * (B.v < 0 ? -1 : 1)) * (B.air ? .1 : 1);
+  const rate = B.steer * (wash * Math.sign(B.thr) + flow * (B.v < 0 ? -1 : 1)) * (B.air ? .1 : 1) * (disl ? .5 : 1);
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
@@ -5785,7 +5797,7 @@ function boatDrive(B, dt, ix, iy){
     if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
     else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } if (B === S.boat) hurt((sv * 3.6 - 12) / 45, "barca"); B.v *= -.15; } }
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
-  const pl = Math.min(1, Math.max(0, (sv / vmax - .35) / .25)), hump = Math.exp(-Math.pow((sv / vmax - .28) / .13, 2)) * Math.max(0, B.thr) * 6 + ing * 7 * Math.min(1, sv / 2);   // ingavonata: prua alta
+  const pl = disl ? 0 : Math.min(1, Math.max(0, (sv / vmax - .35) / .25)), hump = (disl ? .25 : 1) * Math.exp(-Math.pow((sv / vmax - .28) / .13, 2)) * Math.max(0, B.thr) * 6 + ing * 7 * Math.min(1, sv / 2);   // ingavonata: prua alta
   const trimDeg = B.trim <= opt ? -1.2 + 5.6 * B.trim / opt : 4.4 + .7 * (B.trim - opt);
   B.vent = B.trim >= opt + 2 && pl > .5 && Math.sin(B.porp) < -.35 ? Math.min(1, (B.trim - opt - 1) / 3) : 0;   // elica fuori dall'acqua
   if (jVent > 0 && B.thr > .2) B.vent = Math.max(B.vent, jVent * (.75 + .25 * Math.sin(B.porp * 2.3)));   // lift troppo alto: l'elica cavita
@@ -5793,12 +5805,12 @@ function boatDrive(B, dt, ix, iy){
   const pt = (hump + trimDeg * pl + porp) * Math.PI / 180;
   B.pitch += (pt - B.pitch) * Math.min(1, dt * (B.trim > opt ? 9 : 3));
   // a velocità alta la barca perde stabilità: oscilla da un lato all'altro (sopra il 70% della massima, di più con trim alto)
-  B.wob = (B.wob || 0) + dt * (8.5 + Math.sin(B.porp * .37) * 2); const shake = Math.pow(Math.max(0, (sv / vmax - .7) / .3), 1.4) * (.05 + .012 * Math.max(0, B.trim - opt));
-  B.roll += ((-B.steer * Math.min(1, sv / vmax) * .14 + Math.sin(B.wob) * shake + Math.sin(B.wob * 2.7) * shake * .3) - B.roll) * Math.min(1, dt * 4);
+  B.wob = (B.wob || 0) + dt * (8.5 + Math.sin(B.porp * .37) * 2); const shake = disl ? 0 : Math.pow(Math.max(0, (sv / vmax - .7) / .3), 1.4) * (.05 + .012 * Math.max(0, B.trim - opt));
+  B.roll += ((-B.steer * Math.min(1, sv / vmax) * (disl ? .05 : .14) + Math.sin(B.wob) * shake + Math.sin(B.wob * 2.7) * shake * .3) - B.roll) * Math.min(1, dt * 4);
   // planando lo scafo si alza: tocca l'acqua solo la parte di poppa (la barca ruota attorno alla poppa, non al centro)
   B.lift = pl * .14 * BOAT_K + Math.max(0, Math.sin(B.pitch)) * B.L * .48;
   // motore: si inclina col trim e gira col timone
-  if (B.eng){ B.eng.rotation.set(0, B.steer * .45, -B.trim * 1.6 * Math.PI / 180, "YZX"); if (B.engY0 == null || B.engM !== B.eng){ B.engM = B.eng; B.engY0 = B.eng.position.y; } B.eng.position.y = B.engY0 + jh * .012; }   // il lift alza il motore (12 cm in tutto)
+  if (B.eng){ B.eng.rotation.set(0, B.steer * (disl ? .7 : .45), disl ? 0 : -B.trim * 1.6 * Math.PI / 180, "YZX"); if (B.engY0 == null || B.engM !== B.eng){ B.engM = B.eng; B.engY0 = B.eng.position.y; } B.eng.position.y = B.engY0 + jh * .012; }   // il lift alza il motore (12 cm in tutto)
   // in assetto: trim giusto e barca in planata
   const ok = B.trim === opt && B.planed && sv > vmax * .55 && (!JP || jd === 0);
   if (B === S.boat) assettoBanner(B, ok, ing, jd, JP, opt, jVent);
