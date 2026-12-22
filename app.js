@@ -13865,7 +13865,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=150").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=151").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17327,7 +17327,50 @@ function sal3dSave(id, pieces, lines){ try{
   const r = a => a.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
   localStorage.setItem(sal3dKey(id), JSON.stringify({ v: SAL3D_V, t: Date.now(), P: pieces.map(p => ({ r: p.rings.map(r), h: p.rh, m: p.rmin })), L: (lines || null) && lines.map(r) }));
 }catch(e){} }
+/* GTVenice: ogni zona 3D è fatta di centinaia di pezzi (fino a ~1400) e ogni pezzo è un comando di disegno: l'iPad li regge, Chrome su Android no.
+   `salBake` fonde i pezzi fermi con lo stesso materiale (il colore va nei vertici, il resto del materiale resta uguale): da centinaia di disegni a pochi.
+   Restano com'erano trasparenti, istanze, scritte sprite e linee. Solo nel gioco: in Naviga non si tocca niente. */
+function salBake(T, root){
+  root.updateMatrixWorld(true); const inv = new T.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), done = [];
+  const tid = t => t ? t.uuid : "";
+  const sig = (m, o) => [m.type, m.side, m.alphaTest, m.flatShading, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.toneMapped, m.wireframe, m.blending, m.fog, m.roughness, m.metalness, m.shininess, m.specular ? m.specular.getHex() : "",
+    m.emissive ? m.emissive.getHex() + "*" + m.emissiveIntensity : "", tid(m.map), tid(m.emissiveMap), tid(m.normalMap), tid(m.bumpMap), tid(m.alphaMap), tid(m.envMap), tid(m.roughnessMap), tid(m.metalnessMap), tid(m.aoMap), tid(m.lightMap), m.customProgramCacheKey ? m.customProgramCacheKey() : "", o.renderOrder].join("|");
+  const walk = o => { if (!o.visible) return; o.children.forEach(walk);
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o === root) return; const g = o.geometry, P = g && g.attributes.position; if (!P || g.morphAttributes.position) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material]; if (ms.some(m => !m || m.visible === false || m.transparent || m.isShaderMaterial || m.aoMap || m.lightMap)) return;
+    const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld); if (!(M.determinant() > 0)) return;
+    const tot = g.index ? g.index.count : P.count, dr0 = g.drawRange.start, dr1 = Math.min(tot, dr0 + g.drawRange.count);
+    const parts = Array.isArray(o.material) ? g.groups.map(q => [ms[q.materialIndex], Math.max(q.start, dr0), Math.min(q.start + q.count, dr1)]) : [[ms[0], dr0, dr1]];
+    if (parts.some(q => !q[0])) return;
+    parts.forEach(([m, a, b]) => { if (b <= a) return; const k = sig(m, o); let e = groups.get(k); if (!e) groups.set(k, e = { m, ro: o.renderOrder, L: [], n: 0 }); e.L.push([g, M, m, a, b]); e.n += b - a; });
+    done.push(o); };
+  walk(root); if (done.length < 4) return;
+  const nm = new T.Matrix3();
+  groups.forEach(e => { const n = e.n, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = e.m.map || e.m.normalMap || e.m.bumpMap || e.m.emissiveMap || e.m.alphaMap || e.m.roughnessMap || e.m.metalnessMap ? new Float32Array(n * 2) : null; let w = 0;
+    e.L.forEach(([g0, M, m, a, b]) => { let g = g0; if (!g.attributes.normal){ g = g0.clone(); g.computeVertexNormals(); }
+      const p = g.attributes.position, q = g.attributes.normal, u = g.attributes.uv, c = m.vertexColors ? g.attributes.color : null, ix = g.index, E = M.elements; nm.getNormalMatrix(M); const Z = nm.elements, cr = m.color ? m.color.r : 1, cg = m.color ? m.color.g : 1, cb = m.color ? m.color.b : 1;
+      for (let i = a; i < b; i++, w++){ const v = ix ? ix.getX(i) : i, x = p.getX(v), y = p.getY(v), z = p.getZ(v), nx = q.getX(v), ny = q.getY(v), nz = q.getZ(v), j = w * 3;
+        pos[j] = E[0] * x + E[4] * y + E[8] * z + E[12]; pos[j + 1] = E[1] * x + E[5] * y + E[9] * z + E[13]; pos[j + 2] = E[2] * x + E[6] * y + E[10] * z + E[14];
+        const ax = Z[0] * nx + Z[3] * ny + Z[6] * nz, ay = Z[1] * nx + Z[4] * ny + Z[7] * nz, az = Z[2] * nx + Z[5] * ny + Z[8] * nz, l = Math.hypot(ax, ay, az) || 1; nor[j] = ax / l; nor[j + 1] = ay / l; nor[j + 2] = az / l;
+        col[j] = cr * (c ? c.getX(v) : 1); col[j + 1] = cg * (c ? c.getY(v) : 1); col[j + 2] = cb * (c ? c.getZ(v) : 1);
+        if (uv && u){ uv[w * 2] = u.getX(v); uv[w * 2 + 1] = u.getY(v); } } });
+    const B = new T.BufferGeometry(); B.setAttribute("position", new T.BufferAttribute(pos, 3)); B.setAttribute("normal", new T.BufferAttribute(nor, 3)); B.setAttribute("color", new T.BufferAttribute(col, 3)); if (uv) B.setAttribute("uv", new T.BufferAttribute(uv, 2));
+    const mt = e.m.clone(); mt.onBeforeCompile = e.m.onBeforeCompile; mt.customProgramCacheKey = e.m.customProgramCacheKey; mt.vertexColors = true; if (mt.color) mt.color.setRGB(1, 1, 1);
+    const R = new T.Mesh(B, mt); R.renderOrder = e.ro; root.add(R); });
+  // via i pezzi fusi (chi ha figli rimasti lascia al suo posto un gruppo vuoto con la stessa posizione), poi i gruppi rimasti vuoti
+  done.forEach(o => { const p = o.parent; if (!p) return; if (o.children.length){ const h = new T.Group(); h.position.copy(o.position); h.quaternion.copy(o.quaternion); h.scale.copy(o.scale); o.children.slice().forEach(c => h.add(c)); p.add(h); } p.remove(o); });
+  const prune = o => { o.children.slice().forEach(prune); if (o !== root && o.type === "Group" && !o.children.length && o.parent) o.parent.remove(o); }; prune(root);
+}
+// matrici solo di quello che si vede (three le rifà a ogni fotogramma anche per tutto ciò che è nascosto); usata anche da gtvenice.js
+window.GTV_MAT = function mt(o, force){
+  if (!o.visible){ o.__sk = true; return; } if (o.__sk){ o.__sk = false; force = true; }
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force){ if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; force = true; }
+  if (o.isSkinnedMesh && o.bindMode === "attached") o.bindMatrixInverse.copy(o.matrixWorld).invert();
+  const c = o.children; for (let i = 0; i < c.length; i++) mt(c[i], force);
+};
 function salSiteDone(z, res, O){
+  if (CV_GTV) try{ const P = /^actv_/.test(z.id) && ACTV_P[z.id.slice(5)]; salBake(SAL.T, P ? P.P : res.group); }catch(e){ console.warn("fusione 3D", z.id, e); }
   SAL.scene.add(res.group);
   SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
     shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
@@ -17342,7 +17385,7 @@ function salTryBuild(){
   const GP = CV_GTV && window.CV_GTV && window.CV_GTV.pos, now = Date.now();
   if (GP){ if (now - (SAL.gtvT || 0) < 2000) return; SAL.gtvT = now; }
   if (!SAL.retry) SAL.retry = {};
-  const near = z => { if (!GP) return true; const k = Math.cos(GP.lat * Math.PI / 180), dx = Math.max(z.box[0] - GP.lng, 0, GP.lng - z.box[2]) * 111320 * k, dy = Math.max(z.box[1] - GP.lat, 0, GP.lat - z.box[3]) * 111320; return Math.hypot(dx, dy) < 700; };
+  const near = z => { if (!GP) return true; const k = Math.cos(GP.lat * Math.PI / 180), dx = Math.max(z.box[0] - GP.lng, 0, GP.lng - z.box[2]) * 111320 * k, dy = Math.max(z.box[1] - GP.lat, 0, GP.lat - z.box[3]) * 111320; return Math.hypot(dx, dy) < Math.min(700, window.GTV_Q ? window.GTV_Q.cull : 700); };
   const b = map.getBounds(), todo = salAll().filter(z => !SAL.site[z.id] && !(GP && SAL.retry[z.id] && SAL.retry[z.id].t > now) && near(z) && (GP || !(b.getEast() < z.box[0] || b.getWest() > z.box[2] || b.getNorth() < z.box[1] || b.getSouth() > z.box[3])));
   if (!todo.length && map.getZoom() < 14.6) return;
   // prima le zone già salvate sul telefono
@@ -17423,13 +17466,14 @@ function salLayer(){
       SAL.sun = new T.DirectionalLight(0xfff4e0, 2.4); SAL.sun.position.set(-40, 80, 60); SAL.scene.add(SAL.sun);
       const s2 = new T.DirectionalLight(0xdfe8ff, 0.8); s2.position.set(50, 50, -40); SAL.scene.add(s2);
       SAL.r = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); SAL.r.autoClear = false; SAL.r.outputColorSpace = T.SRGBColorSpace;
-      SAL.r.toneMapping = T.ACESFilmicToneMapping; setTimeout(salTryBuild, 300); },
+      if (CV_GTV) SAL.r.debug.checkShaderErrors = false; SAL.r.toneMapping = T.ACESFilmicToneMapping; setTimeout(salTryBuild, 300); },
     render(gl, matrix){
       if (!SAL.any || map.getZoom() < 14.3 || !salVisible()) return;
       SAL.r.toneMappingExposure = NIGHT ? 0.5 : 0.95;
       const mc = maplibregl.MercatorCoordinate.fromLngLat([SAL.O.lng, SAL.O.lat], 0), k = mc.meterInMercatorCoordinateUnits();
       const l = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(k, -k, k)).multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
       SAL.cam.projectionMatrix = new T.Matrix4().fromArray(matrix).multiply(l);
+      if (CV_GTV && window.GTV_MAT){ SAL.scene.matrixWorldAutoUpdate = false; window.GTV_MAT(SAL.scene, false); }
       SAL.r.resetState(); SAL.r.render(SAL.scene, SAL.cam);
     } };
 }
@@ -17447,7 +17491,7 @@ function salInit(){
    tipi: g prato, p parco/giardino, w bosco/macchia, c campi, v vigne/orti, m cimitero, t filare (linea) */
 const VERDE = { d: null, polys: null, osm: null, at: null, g: null, im: null, n: 0, vis: null, night: null };
 const VD_DENS = { w: 70, p: 170, m: 90, v: 45, g: 1800, c: 0 };   // m² per albero generato dentro le aree (deterministico)
-const VD_MAX = () => window.CV_GTV ? 6000 : 9000;
+const VD_MAX = () => window.CV_GTV ? 6000 : 9000, VD_SHOW = () => window.GTV_Q ? window.GTV_Q.alb : VD_MAX();   // GTV_Q = livello di qualità del gioco (Android)
 function verdeLoad(){ if (VERDE.d || VERDE.loading) return; VERDE.loading = true;
   fetch("dati/verde.json").then(r => r.json()).then(d => { VERDE.d = d; verdeLayer(); verdePrep(); setInterval(verdeTick, 1500); verdeTick(); }).catch(() => { VERDE.loading = false; }); }
 // erba disegnata (motivo che si ripete): prato, bosco, campi
@@ -17528,14 +17572,14 @@ function verdeTick(){
   if (VERDE.g.parent !== SAL.scene){ SAL.scene.add(VERDE.g); SAL.O = SAL.O || SAL_O; SAL.any = true; VERDE.at = null; }
   // centro: il personaggio in GTVenice, altrimenti il centro della mappa; si rifà dopo 120 m
   const c = window.CV_GTV && window.CV_GTV.pos ? window.CV_GTV.pos : map.getCenter(), ce = vdE(c.lng), cn = vdN(c.lat);
-  const R = window.CV_GTV ? 650 : Math.max(500, Math.min(1400, 900 * Math.pow(2, 16 - map.getZoom())));
+  const R = window.CV_GTV ? (window.GTV_Q ? window.GTV_Q.albR : 650) : Math.max(500, Math.min(1400, 900 * Math.pow(2, 16 - map.getZoom())));
   if (map.getZoom() < 14.3){ return; }
-  if (VERDE.at && Math.hypot(ce - VERDE.at[0], cn - VERDE.at[1]) < 120 && Math.abs(R - VERDE.at[2]) < 150) return;
+  if (VERDE.at && Math.hypot(ce - VERDE.at[0], cn - VERDE.at[1]) < 120 && (window.CV_GTV ? R === VERDE.at[2] : Math.abs(R - VERDE.at[2]) < 150)) return;
   VERDE.at = [ce, cn, R];
   const L = [], add = t => { const d = Math.hypot(t.e - ce, t.n - cn); if (d < R) L.push([d, t]); };
   VERDE.osm.forEach(add);
   VERDE.polys.forEach(P => { const b = P.b; if (b[2] < ce - R || b[0] > ce + R || b[3] < cn - R || b[1] > cn + R) return; verdeGen(P).forEach(add); });
-  const cap = VD_MAX(); if (L.length > cap){ L.sort((a, b) => a[0] - b[0]); L.length = cap; }
+  const cap = VD_SHOW(); if (L.length > cap){ L.sort((a, b) => a[0] - b[0]); L.length = cap; }
   const M = new T3.Matrix4(), Q = new T3.Quaternion(), V = new T3.Vector3(), Sc = new T3.Vector3(), C = new T3.Color(), up = new T3.Vector3(0, 1, 0);
   const tr = VERDE.im.tr, cr = VERDE.im.cr;
   L.forEach(([, t], i) => { const r = t.r, h = t.h; Q.setFromAxisAngle(up, r * 6.28);
@@ -17593,7 +17637,7 @@ function ptShape(L){
   const bot = x => Math.abs(x) < S / 2 ? -.3 + (Hb + .3) * Math.sqrt(Math.max(0, 1 - Math.pow(2 * x / S, 2))) : -1.2;
   return { H, h0, p, S, Hb, top, bot, n: Math.max(6, Math.round(H / .15)) };
 }
-function ptGeos(T, L, W){
+function ptGeos(T, L, W, lite){
   const P = ptShape(L), { top, bot, H, h0, n } = P, out = { brick: [], stone: [], rail: [] };
   const WHITE = new T.Color(0xece6da), GREY = new T.Color(0x8f8b85), CAP = new T.Color(0xf4f0e8);
   const col = (g, c) => { const nv = g.attributes.position.count, a = new Float32Array(nv * 3); for (let i = 0; i < nv; i++){ a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute("color", new T.BufferAttribute(a, 3)); return g; };
@@ -17622,7 +17666,7 @@ function ptGeos(T, L, W){
     Qz.setFromAxisAngle(ZA, Math.atan2(by - ay, bx - ax)); Mx.compose(V1.set((ax + bx) / 2, (ay + by) / 2, z), Qz, S1.set(1, 1, 1)); g.applyMatrix4(Mx); out.stone.push(col(g, IRON)); };
   [-1, 1].forEach(sz => [[-L / 2 + .37, -.17], [.17, L / 2 - .37]].forEach(([x0, x1]) => { if (x1 - x0 < .3) return; const z = sz * (W / 2 - .14), m = 8;
     [[.98, .05], [.3, .03], [.12, .035]].forEach(([dy, t]) => { for (let i = 0; i < m; i++){ const a = x0 + (x1 - x0) * i / m, b = x0 + (x1 - x0) * (i + 1) / m; bar(a, top(a) + .06 + dy, b, top(b) + .06 + dy, z, t); } });
-    const n = Math.max(1, Math.round((x1 - x0) / .2)); for (let i = 1; i < n; i++){ const x = x0 + (x1 - x0) * i / n, y = top(x) + .06; bar(x, y + .12, x, y + .98, z, .022); } }));
+    const n = Math.max(1, Math.round((x1 - x0) / (lite ? .4 : .2))); for (let i = 1; i < n; i++){ const x = x0 + (x1 - x0) * i / n, y = top(x) + .06; bar(x, y + .12, x, y + .98, z, lite ? .032 : .022); } }));
   return out;
 }
 // fonde geometrie (non indicizzate) con gli attributi in comune
@@ -17664,25 +17708,36 @@ function pontiTick(){
   if (!map || !SAL.T || !SAL.scene) return; const T = SAL.T, gtv = !!(window.CV_GTV && window.CV_GTV.pos);
   if (!gtv && map.getZoom() < 15.5){ if (PONTI.g) PONTI.g.visible = false; return; }
   if (PONTI.g){ PONTI.g.visible = true; if (PONTI.g.parent !== SAL.scene){ SAL.scene.add(PONTI.g); SAL.O = SAL.O || SAL_O; SAL.any = true; } }
-  const c = gtv ? window.CV_GTV.pos : map.getCenter(), ce = vdE(c.lng), cn = vdN(c.lat), R = gtv ? 320 : 600, now = Date.now();
+  const c = gtv ? window.CV_GTV.pos : map.getCenter(), ce = vdE(c.lng), cn = vdN(c.lat), R = gtv ? (window.GTV_Q ? window.GTV_Q.ponti : 320) : 600, now = Date.now();
+  if (PONTI.job) return;   // una ricostruzione a pezzi è già in corso
   // si rifà dopo 70 m, o ogni 5 s finché arrivano tessere nuove
-  if (PONTI.at && Math.hypot(ce - PONTI.at[0], cn - PONTI.at[1]) < 70 && now - PONTI.t < 5000) return;
+  if (PONTI.at && Math.hypot(ce - PONTI.at[0], cn - PONTI.at[1]) < 70 && now - PONTI.t < 5000 * (gtv ? 2 ** Math.min(3, PONTI.same || 0) : 1)) return;   // in gioco, se non cambia niente, si guarda sempre più di rado
   PONTI.t = now; const list = ptFind(c, R); if (!list) return;
   const key = list.map(p => Math.round(p.m[0]) + "," + Math.round(p.m[1])).sort().join(";");
-  PONTI.at = [ce, cn]; if (key === PONTI.keys) return; PONTI.keys = key;
-  const M = ptMats(T), acc = { brick: [], stone: [], rail: [] }, Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [];
-  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), parts = ptGeos(T, L, PT_W);
-    Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1));
-    ["brick", "stone", "rail"].forEach(k => parts[k].forEach(g => { g.applyMatrix4(Mx); acc[k].push(g); }));
+  const mv = !PONTI.at || Math.hypot(ce - PONTI.at[0], cn - PONTI.at[1]) >= 70;
+  PONTI.at = [ce, cn]; if (key === PONTI.keys){ PONTI.same = mv ? 0 : (PONTI.same || 0) + 1; return; } PONTI.keys = key; PONTI.same = 0;
+  PONTI.job = { list, ce, cn, gtv, lite: !!(window.GTV_Q && window.GTV_Q.l) }; pontiJob();
+}
+/* ogni ponte si costruisce una volta sola e resta in `PONTI.C`; quando cambiano i ponti vicini si riuniscono solo quelli già pronti. Prima si rifacevano tutti
+   da capo ogni 70 m (150 ms su iPad, 1-5 s su Android). Nel gioco i ponti nuovi si fanno pochi per volta, tra un fotogramma e l'altro */
+function pontiJob(){
+  const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats(T), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [] }, use = new Set();
+  const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] };
+  try{ for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0].join(); use.add(k); if (C.has(k)) continue;
+    if (gtv && performance.now() - t0 > 5){ setTimeout(pontiJob, 30); return; }
+    const parts = ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
+    ["brick", "stone", "rail"].forEach(q => { if (!parts[q].length) return; const L1 = parts[q].map(g => g.index ? g.toNonIndexed() : g); r[q] = ptMerge(T, L1, AT[q]); r[q].applyMatrix4(Mx); }); C.set(k, r); }
+  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0].join(), r = C.get(k); ["brick", "stone", "rail"].forEach(q => { if (r[q]) acc[q].push(r[q]); });
     // lastre per camminarci sopra nel gioco (stessa curva del piano)
     if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const S = ptShape(L), u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / .6), dx = L / n;
       for (let i = 0; i < n; i++){ const x = -L / 2 + (i + .5) * dx, e = p.m[0] + u[0] * x, nn = p.m[1] + u[1] * x;
         slabs.push({ lat: SAL_O.lat + nn / VD_KY, lng: SAL_O.lng + e / VD_KX, out: p.b, hl: dx / 2 + .03, hw: PT_W / 2 - .35, bot: S.top(x) - .6, top: S.top(x), br: "p" }); } } });
+  }catch(e){ PONTI.job = null; PONTI.keys = null; throw e; }
+  PONTI.job = null; if (C.size > 160) for (const k of C.keys()) if (!use.has(k)) C.delete(k);
   const old = PONTI.g; const G = new T.Group(); G.name = "ponti";
   if (acc.brick.length){ G.add(new T.Mesh(ptMerge(T, acc.brick, [["position", 3], ["normal", 3], ["uv", 2]]), M.brick));
     G.add(new T.Mesh(ptMerge(T, acc.stone, [["position", 3], ["normal", 3], ["color", 3]]), M.stone));
     if (acc.rail.length) G.add(new T.Mesh(ptMerge(T, acc.rail, [["position", 3], ["normal", 3], ["uv", 2]]), M.rail)); }
-  ["brick", "stone", "rail"].forEach(k => acc[k].forEach(g => g.dispose()));
   if (old){ SAL.scene.remove(old); old.children.forEach(m => m.geometry.dispose()); }
   PONTI.g = G; PONTI.n = list.length; SAL.scene.add(G); SAL.O = SAL.O || SAL_O; SAL.any = true;
   if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p").concat(slabs); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}

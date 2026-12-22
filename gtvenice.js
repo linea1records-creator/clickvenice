@@ -440,7 +440,7 @@ const map = EMB ? EMB.map : new maplibregl.Map({ container: "map", style: STYLE_
   maxBounds: [[11.95, 45.12], [12.80, 45.68]], minZoom: 12, maxZoom: 21.5, maxPitch: 85, interactive: false, attributionControl: { compact: true }, fadeDuration: 0, antialias: true });
 // orizzonte più lontano (richiesta di Pietro): MapLibre taglia la mappa all'85% della distanza dell'orizzonte vero, che con la telecamera
 // bassa del gioco è ~200 m; al 99,5% si vede fino a ~800 m a piedi e 1,2-3 km in barca. Vale per tutte le mappe della pagina (la mappa grande è dall'alto: non cambia niente)
-const HORIZ_K = .995;
+let HORIZ_K = .995;
 /* piano vicino: MapLibre lo mette a 1/50 dell'altezza dello schermo (in pixel della mappa); con la telecamera in alto (tetto del traghetto, 26-29 m)
    diventa ~8 m e taglierebbe il personaggio e il ponte sotto i piedi. Qui si riporta a mezzo metro rifacendo solo la riga della profondità
    (z = a·w + b) delle matrici usate per disegnare, uguale per la mappa e per i livelli 3D. */
@@ -499,9 +499,28 @@ const PR_MAX = Math.min(1.5, window.devicePixelRatio || 1);
 let PR = Math.min(1.25, PR_MAX);
 const setPR = p => { PR = p; try{ map.setPixelRatio(PR); }catch(e){} };
 setPR(PR);
+/* Livelli di qualità, solo Android (iPad e iPhone restano sempre al livello 0 = tutto come prima; `?q=0..3` per le prove). Chrome su Android ha
+   il processore 3-6 volte più lento di un iPad nel preparare ogni fotogramma: se i fotogrammi calano si accorciano le distanze e si tolgono i dettagli
+   lontani, poi si scende di risoluzione; se avanzano si risale. L'ultimo livello buono resta sul telefono (`ln_gtv_q`).
+   hor = orizzonte della mappa, cull = 3D di Naviga (m), bld = case rivestite (m), det = balconi/altane (m), alb/albR = alberi, ponti (m), npc = persone (m),
+   ped = quante persone, brc = barche NPC (m), lod = barche vere vicine, upd = ricalcolo tessere (ms), cap = fotogrammi al secondo massimi */
+const ANDR = /Android/i.test(navigator.userAgent), QT = /[?&]q=([0-3])/.exec(location.search);
+const QL = [
+  { l: 0, hor: .995, cull: 900, bld: 220, det: 999, alb: 6000, albR: 650, ponti: 320, npc: 70, ped: 99, brc: 420, lod: 12, upd: 150, cap: 0 },
+  { l: 1, hor: .99, cull: 700, bld: 180, det: 90, alb: 2500, albR: 450, ponti: 240, npc: 55, ped: 12, brc: 350, lod: 8, upd: 200, cap: 0 },
+  { l: 2, hor: .98, cull: 450, bld: 150, det: 60, alb: 1200, albR: 300, ponti: 180, npc: 42, ped: 9, brc: 260, lod: 5, upd: 250, cap: 0 },
+  { l: 3, hor: .965, cull: 300, bld: 150, det: 40, alb: 500, albR: 220, ponti: 150, npc: 32, ped: 6, brc: 180, lod: 3, upd: 300, cap: 30 }];
+let Q = QL[0]; const QS = { up: 0, dn: 0, ban: -1 };
+function setQ(l){ Q = QL[Math.max(0, Math.min(3, l))]; HORIZ_K = Q.hor; window.GTV_Q = Q.l ? Q : null; if (ANDR && !QT) try{ localStorage.setItem("ln_gtv_q", Q.l); }catch(e){} try{ BLD.t = 0; BLD.O && (BLD.O = { lat: 0, lng: 0 }); }catch(e){} }
+{ let l = 0; if (QT) l = +QT[1]; else if (ANDR){ l = 1; try{ const v = localStorage.getItem("ln_gtv_q"); if (v !== null) l = Math.min(2, Math.max(0, +v || 0)); }catch(e){} } Q = QL[l]; HORIZ_K = Q.hor; window.GTV_Q = Q.l ? Q : null; }
+if (ANDR) setPR(Math.min(1, PR_MAX));
 function autoRes(fps){
-  if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25));
-  else if (fps > 52 && PR < PR_MAX) setPR(Math.min(PR_MAX, PR + .25));
+  if (!ANDR || QT){ if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25)); else if (fps > 52 && PR < PR_MAX) setPR(Math.min(PR_MAX, PR + .25)); return; }
+  // Android: i primi 15 s non contano (sta ancora costruendo), poi servono 2 misure basse di fila (5 s) per scendere e 6 alte (15 s) per risalire
+  if (performance.now() - (S.goT || (S.goT = performance.now())) < 15000) return;
+  if (fps < 28){ QS.up = 0; if (++QS.dn >= 2){ QS.dn = 0; if (Q.l < 3){ QS.ban = Q.l; setQ(Q.l + 1); } else if (PR > .75) setPR(Math.max(.75, PR - .25)); } }
+  else if (fps > 50){ QS.dn = 0; if (++QS.up >= 6){ QS.up = 0; if (PR < Math.min(1.25, PR_MAX)) setPR(Math.min(PR_MAX, PR + .25)); else if (Q.l > 0 && Q.l - 1 !== QS.ban) setQ(Q.l - 1); } }
+  else { QS.up = 0; QS.dn = 0; }
 }
 // in gioco restano solo fondo, acqua, edifici e 3D: via velox, battelli, segnalazioni, rotte, icone e scritte
 // senza copiare lo stile intero (getStyle copiava anche i dati dei livelli e faceva scattare il gioco)
@@ -573,14 +592,14 @@ beam.geometry.translate(0, 30, 0); beam.visible = false; beam.frustumCulled = fa
 
 const layer = {
   id: "gtv-man", type: "custom", renderingMode: "3d",
-  onAdd(m, gl){ renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); renderer.autoClear = false; renderer.outputColorSpace = THREE.SRGBColorSpace; },
+  onAdd(m, gl){ renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); renderer.autoClear = false; renderer.debug.checkShaderErrors = false; renderer.outputColorSpace = THREE.SRGBColorSpace; },
   render(gl, args){
     if (!renderer) return;
     const mm = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args;
     const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();   // origine = il personaggio
     const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
     cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    const t0 = performance.now(); renderer.resetState(); renderer.render(scene, cam);
+    const t0 = performance.now(); if (window.GTV_MAT){ scene.matrixWorldAutoUpdate = false; window.GTV_MAT(scene, false); } renderer.resetState(); renderer.render(scene, cam);
     if (FP.on && S.gun && GUN.vm){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
     if (SKY.on && SKY.scene){ renderer.clearDepth(); renderer.render(SKY.scene, SKY.cam); }
     PERF.me += performance.now() - t0;
@@ -691,7 +710,8 @@ $("#go").onclick = () => { $("#load").style.display = "none"; playing = true; tr
 
 /* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
 const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
-const gmM = lat => ({ y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
+let gmL = null, gmR = null;   // il coseno si ricalcola solo se la latitudine cambia di oltre 10 cm (si chiama migliaia di volte per fotogramma)
+const gmM = lat => gmL !== null && Math.abs(lat - gmL) < 1e-6 ? gmR : (gmL = lat, gmR = { y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
 const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
 function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
 function bits(p){ if (BASIN && basinHas(p)) return 1; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
@@ -2827,6 +2847,7 @@ function npcTick(dt, now){
   if (!NPC.built || !S.placed) return;
   const k = gmM(S.lat), VW = (NPC.src.A.Walk_Loop ? NPC.src.A.Walk_Loop.s * MAN_K / NPC.src.A.Walk_Loop.d : 1.2);
   for (const n of NPC.peds){
+    if (Q.l && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
     if (!n.placed){ if (now - (n.tryT || 0) > 1500){ n.tryT = now; npcSpawnPed(n); } continue; }
     let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
     if (d > 200 || (!n.alive && n.t > 40)){ n.placed = false; n.root.visible = false; continue; }
@@ -2848,13 +2869,13 @@ function npcTick(dt, now){
         if (!flee && Math.random() < dt * .04){ n.st = "idle"; n.t = 0; n.idleT = 2 + Math.random() * 4; }
         n.spd = v; } }
     e = (n.lng - S.lng) * k.x; nn = (n.lat - S.lat) * k.y; d = Math.hypot(e, nn);
-    n.root.visible = d < 70; if (!n.root.visible) continue;
+    n.root.visible = d < Q.npc && !(Q.l && d > 5 && !S.pass && Math.abs(angDiff(S.yaw, Math.atan2(e, nn) * 180 / Math.PI)) > 100); if (!n.root.visible) continue;   // sui telefoni Android chi è alle spalle non si anima
     { const fy = brSlabY(n); n.y = (n.y || 0) + (fy - (n.y || 0)) * Math.min(1, dt * 10); }   // sui ponti 3D camminano sull'arco, non sulla linea a terra
     n.root.position.set(e, n.y, -nn); n.root.rotation.y = Math.PI - n.hdg * Math.PI / 180;
     npcW(n, want, dt);
     // il passo segue la velocità; animazioni aggiornate meno spesso lontano
     if (n.acts.walk) n.acts.walk.timeScale = (n.spd || VW) / VW; if (n.acts.run) n.acts.run.timeScale = 1.1;
-    n.upd += dt; if (d < 45 || n.upd > (d < 90 ? .05 : .1)){ n.mixer.update(n.upd); n.upd = 0; }
+    n.upd += dt; if ((Q.l ? d < 10 : d < 45) || n.upd > (Q.l ? (d < 25 ? .045 : .09) : d < 90 ? .05 : .1)){ n.mixer.update(n.upd); n.upd = 0; }
   }
   // pistola per terra: «Prendi la pistola»
   const G = NPC.gunDrop; let near = false;
@@ -2964,7 +2985,8 @@ function npcBoatSpawn(B){
 function npcBoatTick(dt, now){
   if (!NPC.boats.length || !S.placed) return;
   const k = gmM(S.lat), t = now / 1000;
-  const others = B => boats.concat(NPC.boats).filter(o => o !== B && (o.placed !== false));
+  const allB = boats.concat(NPC.boats), others = B => ({ [Symbol.iterator]: () => othersOf(B)[Symbol.iterator](), some: f => { for (const o of allB) if (o !== B && o.placed !== false && f(o)) return true; return false; } }), othersOf = B => allB.filter(o => o !== B && o.placed !== false);
+  const hardS = SLABS.filter(s => s.climb === "pole" || s.hard);
   for (const B of NPC.boats){
     if (!B.placed){ if (now - (B.tryT || 0) > 2000){ B.tryT = now; npcBoatSpawn(B); } continue; }
     let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
@@ -2988,9 +3010,9 @@ function npcBoatTick(dt, now){
     const turn = Math.max(-1, Math.min(1, B.want / 30)) * (22 + 20 * Math.min(1, B.v / 3)) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
     B.v += Math.max(-2.5 * dt, Math.min(1.82 * dt, B.vt - B.v));
     const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
-    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
+    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || hardS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
     if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
-    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < 420; B.g.visible = vis; if (!vis) continue;
+    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue;
     const pl = Math.min(1, Math.max(0, (B.v - 4) / 4));
     B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .04 + pl * .1, -n);
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 - Math.max(-1, Math.min(1, B.want / 60)) * .06 * Math.min(1, B.v / 4), (90 - B.h) * Math.PI / 180, pl * .05 + Math.sin(t * 1.3 + B.ph) * .02, "YXZ");
@@ -3004,7 +3026,7 @@ const BLD = { O: null, k: null, list: [], grid: new Map(), t: 0 }, BG = 8;
 const SLABS = [];
 function bldScan(){ const t0 = performance.now();
   let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }); }catch(e){ return; }
-  const O = { lat: S.lat, lng: S.lng }, k = gmM(O.lat), R = 220, list = [], grid = new Map(), seen = new Set();
+  const O = { lat: S.lat, lng: S.lng }, k = gmM(O.lat), R = Q.bld, list = [], grid = new Map(), seen = new Set();
   const me = tileOf(O.lat, O.lng), tm = 40075016.7 * Math.cos(O.lat * Math.PI / 180) / (1 << GMT_Z);   // metri per tessera z14
   for (const f of F){ const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y; if (z !== GMT_Z) continue;
     if (Math.abs(x - me.tx) > 1 || Math.abs(y - me.ty) > 1) continue;
@@ -3094,7 +3116,11 @@ function bldGab(b){ if (b.gab !== undefined) return b.gab; b.gab = null; b.gabH 
 const GAB_T = Math.tan(22 * Math.PI / 180);
 // quota del tetto in un punto (metri dal centro di BLD): sulle falde sale verso il colmo
 function bldTop(b, p){ const g = bldGab(b); if (!g) return b.h; const [x, y] = bldLoc(p), q = -x * g.uy + y * g.ux; return b.h + Math.max(0, (g.q1 - g.q0) / 2 - Math.abs(q - (g.q0 + g.q1) / 2)) * GAB_T; }
-function caseBuild(){
+function caseBuild(){ CASE.job = null; for (const _ of caseGen()); }
+// a pezzi: qualche millisecondo per fotogramma, intanto restano le case di prima. `BLD` può cambiare nel frattempo: si rimette quello di partenza mentre si lavora
+function caseStep(ms){ const J = CASE.job, keep = { O: BLD.O, k: BLD.k, list: BLD.list, grid: BLD.grid, t: BLD.t }, t0 = performance.now(); Object.assign(BLD, J.B);
+  try{ while (performance.now() - t0 < ms) if (J.it.next().done){ CASE.job = null; break; } }catch(e){ CASE.job = null; CASE.bldT = J.B.t; console.warn("case", e); }finally{ Object.assign(BLD, keep); } }
+function* caseGen(){
   if (!BLD.O || !BLD.list.length) return; const t0 = performance.now();
   if (!CASE.tex){ const A = caseAtlante(), t = new THREE.CanvasTexture(A.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4; CASE.tex = t; CASE.A = A;
     const mt = new THREE.CanvasTexture(A.mask); mt.anisotropy = t.anisotropy; CASE.mtex = mt;
@@ -3128,13 +3154,13 @@ function caseBuild(){
       for (let s = -aw / 2 + .04; s <= aw / 2; s += aw / 6) fbox(ox, oy, ux, uy, vx, vy, s - .03, s + .03, dd - .03, dd + .03, yp + .12, yp + 1.05, rail); }
     for (const s of [-1, 1]){ const ss = s * (aw / 2 - .04); fbox(ox, oy, ux, uy, vx, vy, ss - .04, ss + .04, -ad / 2, ad / 2, yp + 1.05, yp + 1.12, rail); fbox(ox, oy, ux, uy, vx, vy, ss - .03, ss + .03, -ad / 2, ad / 2, yp + .3, yp + .35, rail); } };
   const hx = HOME ? (() => { const q = gmOff(HOME, (HOME.out + 180) % 360, 1.5); return [(q.lng - BLD.O.lng) * BLD.k.x, (q.lat - BLD.O.lat) * BLD.k.y]; })() : null;
-  BLD.list.forEach(b => {
+  const one = b => {
     const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } cx /= r0.length; cy /= r0.length;
     if (caseExcluded(cx, cy) || (hx && pip(b.R, hx[0], hx[1]))){ rng.push(null); return; }
     const w0 = P.length / 3, rr0 = RP.length / 3, d0i = DP.length / 3, H = b.h, fl = Math.max(1, b.fl || Math.round(H / CASA_FL)), fh = H / fl;
     const R = caseRnd(BLD.O.lat + cy / BLD.k.y, BLD.O.lng + cx / BLD.k.x);
     // lati: lunghezza, direzione, normale verso fuori, acqua davanti
-    const E = [];
+    const E = [], far = Math.hypot(cx, cy) > Q.det;   // lontano (Android): niente balconi, cornicioni, camini e altane
     for (let ri = 0; ri < b.R.length; ri++){ const ring = b.R[ri]; let Ar = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) Ar += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
       const outRight = ri === 0 ? Ar > 0 : Ar < 0;
       for (let i = 0; i < ring.length - 1; i++){ const [ax, ay] = ring[i], [bx, by] = ring[i + 1], L = Math.hypot(bx - ax, by - ay); if (L < .4) continue;
@@ -3169,18 +3195,19 @@ function caseBuild(){
           else if (f === fl - 1 && fl >= 2) ci = cid.T;
           else ci = R() < .18 ? (shV ? cid.FC2 : cid.FC) : (shV ? cid.F2 : cid.F);
           quad(a1, a2, b1, b2, y0, y1, e.nx, e.ny, ci);
-          if (ci === cid.B){   // balcone in pietra con balaustri
+          if (ci === cid.B && !far){   // balcone in pietra con balaustri
             const sc = s0 + CASA_BAY / 2, bw = sp.balW || 1.4, dep = sp.balD || .5, yb = y0 + .12, ox = e.Ax, oy = e.Ay;
             fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc - bw / 2 - .05, sc + bw / 2 + .05, 0, dep, yb - .14, yb, STONE);
             for (const sd of [-1, 1]) fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc + sd * (bw / 2 - .12) - .06, sc + sd * (bw / 2 - .12) + .06, 0, dep - .06, yb - .4, yb - .14, STONE.map(v => v * .92));
             fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc - bw / 2, sc + bw / 2, dep - .16, dep - .02, yb + .58, yb + .66, STONE);
             for (const sd of [-1, 1]) fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc + sd * bw / 2 - .07, sc + sd * bw / 2 + .07, 0, dep - .02, yb, yb + .66, STONE);
             for (let s = sc - bw / 2 + .2; s < sc + bw / 2 - .1; s += .19) fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, s - .035, s + .035, dep - .12, dep - .05, yb, yb + .58, STONE); } } }
-      if (!e.inner && e.L > 1) fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, -.05, e.L + .05, -.02, .2, H - .24, H, STONE);   // cornicione
+      if (!e.inner && e.L > 1 && !far) fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, -.05, e.L + .05, -.02, .2, H - .24, H, STONE);   // cornicione
     }
     // tetto: a due falde sulle piante quasi rettangolari (colmo sul lato lungo), piano altrove
     const ring = r0;
     const gab = bldGab(b);
+    let lg = null; if (!gab) for (let i = 0; i < r0.length - 1; i++){ const dx = r0[i + 1][0] - r0[i][0], dy = r0[i + 1][1] - r0[i][1], L = Math.hypot(dx, dy); if (L > .4 && (!lg || L > lg.L)) lg = { L, ux: dx / L, uy: dy / L }; }   // lato più lungo: direzione dell'altana sui tetti piani (mancava: la costruzione delle case si fermava con un errore)
     const tp = Math.tan(22 * Math.PI / 180); let roofY = () => H + .04, ridge = H;
     if (gab){ const { ux, uy, vx, vy, s0, s1, q0, q1 } = gab, o = .22, qm = (q0 + q1) / 2, hw = (q1 - q0) / 2, rh = hw * tp; ridge = H + rh;
       const pt = (s, q, y) => W3(ux * s + vx * q, uy * s + vy * q, y), yE = H - o * tp, sl = (hw + o) / Math.cos(22 * Math.PI / 180) / 1.6;
@@ -3195,20 +3222,22 @@ function caseBuild(){
       for (let i = 0; i < p.length; i += 9){ const a = [p[i], H + .04, -p[i + 1]], bb = [p[i + 3], H + .04, -p[i + 4]], cc = [p[i + 6], H + .04, -p[i + 7]]; rtri(a, cc, bb, [p[i] / 1.6, p[i + 1] / 1.6], [p[i + 6] / 1.6, p[i + 7] / 1.6], [p[i + 3] / 1.6, p[i + 4] / 1.6]); } g.dispose(); }catch(e){}
     // camino veneziano e altana (circa 1 casa su 3)
     const area = (b.bb[2] - b.bb[0]) * (b.bb[3] - b.bb[1]);
-    if (area > 40){ let px, py, yb;
+    if (area > 40 && !far){ let px, py, yb;
       if (gab){ const s = gab.s0 + (gab.s1 - gab.s0) * (.2 + R() * .15), q = (gab.q0 + gab.q1) / 2 + (gab.q1 - gab.q0) * .22; px = gab.ux * s + gab.vx * q; py = gab.uy * s + gab.vy * q; yb = roofY(s, q) - .25; }
       else { px = cx + (R() - .5) * 2; py = cy + (R() - .5) * 2; yb = H; }
       if (pip(b.R, px, py)) chimney(px, py, yb, Math.max(yb + 1.1, ridge + .9)); }
-    if (fl >= 2 && area > 35 && R() < .34){ const aw = 2.6, ad = 2.1;
+    if (fl >= 2 && area > 35 && !far && R() < .34){ const aw = 2.6, ad = 2.1;
       if (gab){ const s = gab.s0 + (gab.s1 - gab.s0) * .7, q = (gab.q0 + gab.q1) / 2, ox = gab.ux * s + gab.vx * q, oy = gab.uy * s + gab.vy * q;
         if (gab.s1 - gab.s0 > aw + 1 && gab.q1 - gab.q0 > ad + .4) altana(ox, oy, gab.ux, gab.uy, aw, ad, ridge + .8, (sd, dd) => roofY(s + sd, q + dd)); }
       else if (lg){ const vx = -lg.uy, vy = lg.ux, ok = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, c]) => pip(b.R, cx + lg.ux * a * aw / 2 + vx * c * ad / 2, cy + lg.uy * a * aw / 2 + vy * c * ad / 2));
         if (ok) altana(cx, cy, lg.ux, lg.uy, aw, ad, H + 1.0, () => H); } }
     rng.push([w0, P.length / 3 - w0, rr0, RP.length / 3 - rr0, d0i, DP.length / 3 - d0i]);
-  });
-  const mk = (pos, ex, mat, old) => { if (old){ scene.remove(old); old.geometry.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ex(g);
+  };
+  for (const b of BLD.list){ one(b); yield; }
+  const olds = [CASE.walls, CASE.roofs, CASE.dets];
+  const mk = (pos, ex, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ex(g);
     const idx = new Uint32Array(pos.length / 3); for (let i = 0; i < idx.length; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; scene.add(m); return m; };
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; };
   // muri: l'intonaco (maschera CASE.mtex) prende il colore della casa dai vertici, il resto del disegno resta com'è
   if (!CASE.wmat){ const m = new THREE.MeshLambertMaterial({ map: CASE.tex, vertexColors: true });
     m.onBeforeCompile = sh => { sh.uniforms.plMask = { value: CASE.mtex };
@@ -3216,11 +3245,11 @@ function caseBuild(){
     m.customProgramCacheKey = () => "casePlaster"; CASE.wmat = m; }
   CASE.rmat = CASE.rmat || new THREE.MeshLambertMaterial({ map: CASE.rtex, vertexColors: true, side: THREE.DoubleSide });
   CASE.dmat = CASE.dmat || new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  CASE.walls = mk(P, g => { g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); }, CASE.wmat, CASE.walls);
-  CASE.roofs = mk(RP, g => { g.setAttribute("uv", new THREE.Float32BufferAttribute(RU, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(RC, 3)); g.computeVertexNormals(); }, CASE.rmat, CASE.roofs);
-  CASE.dets = mk(DP, g => { g.setAttribute("color", new THREE.Float32BufferAttribute(DC, 3)); g.computeVertexNormals(); }, CASE.dmat, CASE.dets);
+  const nw = mk(P, g => { g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); }, CASE.wmat); yield;
+  const nr = mk(RP, g => { g.setAttribute("uv", new THREE.Float32BufferAttribute(RU, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(RC, 3)); g.computeVertexNormals(); }, CASE.rmat); yield;
+  const nd = mk(DP, g => { g.setAttribute("color", new THREE.Float32BufferAttribute(DC, 3)); g.computeVertexNormals(); }, CASE.dmat); yield;
+  olds.forEach(o => { if (o){ scene.remove(o); o.geometry.dispose(); } }); CASE.walls = nw; CASE.roofs = nr; CASE.dets = nd; scene.add(nw, nr, nd);
   CASE.rng = rng; CASE.O = BLD.O; CASE.bldT = BLD.t; CASE.key = ""; CASE.n = rng.filter(Boolean).length;
-  slowNote("gioco:caseBuild", performance.now() - t0);
 }
 // edifici nascosti dalla visuale (OCC) o dentro casa: si tolgono i loro triangoli dagli indici
 function caseHide(set){
@@ -3232,7 +3261,8 @@ function caseHide(set){
 }
 function caseTick(){
   if (/[?&]nocase=1/.test(location.search)) return;
-  if (BLD.O && BLD.t !== CASE.bldT && performance.now() - CASE.t > 600){ CASE.t = performance.now(); caseBuild(); }
+  if (BLD.O && !CASE.job && BLD.t !== CASE.bldT && performance.now() - CASE.t > 600){ CASE.t = performance.now(); CASE.job = { it: caseGen(), B: { O: BLD.O, k: BLD.k, list: BLD.list, grid: BLD.grid, t: BLD.t } }; }
+  if (CASE.job) caseStep(CASE.walls ? 4 : 12);
   if (!CASE.walls || !CASE.O) return; const k = gmM(S.lat), x = (CASE.O.lng - S.lng) * k.x, z = -(CASE.O.lat - S.lat) * k.y;
   for (const m of [CASE.walls, CASE.roofs, CASE.dets]) m.position.set(x, 0, z);
   const vis = !HOUSE.in; CASE.walls.visible = CASE.roofs.visible = CASE.dets.visible = vis;
@@ -3607,7 +3637,10 @@ function aliTick(dt, now){
 }
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 // altezza dell'arco dei ponti 3D in questo punto (lastre `br` che app.js mette in SAL_SLABS), 0 altrove: per gli NPC a piedi
-function brSlabY(p){ let y = 0; for (const s of SLABS) if (s.br && s.top > y && inRect(s, p)) y = s.top; return y; }
+// solo le lastre dei ponti vicino al personaggio (elenco rifatto ogni 0,4 s): si chiama per ogni persona a ogni fotogramma
+const BRS = { t: -1e9, L: [] };
+function brSlabY(p){ let y = 0; const t = performance.now(); if (t - BRS.t > 400){ BRS.t = t; BRS.L = SLABS.filter(s => s.br && Math.abs(s.lat - S.lat) * 111320 < 90 && Math.abs(s.lng - S.lng) * 78000 < 90); }
+  for (const s of BRS.L) if (s.br && s.top > y && inRect(s, p)) y = s.top; return y; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
 function floorAt(p, Z){ if (CRO.on){ const h = croTop(p); return h !== null && h <= Z + STEP ? h : S.fl; } if (HOUSE.in || BIA.in || SHIP.in) return 0; let f = 0; const b = bits(p);
@@ -3861,7 +3894,8 @@ function craneBuild(){
 }
 function craneTick(){ if (!CRANE.g) return; const k = gmM(S.lat), e = (CRANE.lng - S.lng) * k.x, n = (CRANE.lat - S.lat) * k.y; CRANE.g.position.set(e, 0, -n); CRANE.g.visible = Math.hypot(e, n) < 900; }
 
-function inRect(P, p){ const k = gmM(p.lat), e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180;
+function inRect(P, p){ if (Math.abs(p.lat - P.lat) * 111320 > P.hl + P.hw + .5) return false;   // lontano: niente seni e coseni
+  const k = gmM(p.lat), e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180;
   return Math.abs(e * Math.sin(r) + n * Math.cos(r)) <= P.hl && Math.abs(e * Math.cos(r) - n * Math.sin(r)) <= P.hw; }
 function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
   for (const P of PIERS){ const e = (p.lng - P.lng) * k.x, n = (p.lat - P.lat) * k.y, r = P.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
@@ -4577,7 +4611,7 @@ function camSet(o, now){
     tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
     { const P = o.padding || CAM_P0, q = tr.padding; if (Math.abs((q.top || 0) - P.top) > .5 || Math.abs((q.bottom || 0) - P.bottom) > .5){ tr.padding = P; if (!o.padding) FP.xT = 0; } }
     // ricalcolare quali tessere servono costa: si fa al massimo ogni 150 ms, negli altri fotogrammi si ridisegna e basta
-    if (now - (camSet.u || 0) > 150){ camSet.u = now; map._update(); } else map.triggerRepaint();
+    if (now - (camSet.u || 0) > Q.upd){ camSet.u = now; map._update(); } else map.triggerRepaint();
   }catch(e){ map.jumpTo(o); return; }
   if (now - camEvT > 3000){
     const moved = !camEvAt || Math.abs(camEvAt[0] - o.center[0]) + Math.abs(camEvAt[1] - o.center[1]) > 4e-5;
@@ -4590,6 +4624,7 @@ const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
 let last = performance.now(), saveT = 0, bumpT = 0;
 function frame(now){
   requestAnimationFrame(frame);
+  if (Q.cap && now - last < 1000 / Q.cap - 4) return;   // livello 3: 30 fotogrammi fissi, più regolari e il telefono scalda meno
   const jsT0 = performance.now(); try{ step(now); }finally{ PERF.js += performance.now() - jsT0; }
 }
 function step(now){
@@ -4713,10 +4748,12 @@ function step(now){
     $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
     S.fpsLast = fps; LOG.acc = LOG.acc || { n: 0, f: 0, min: 999, map: 0, d3: 0, me: 0, js: 0, app: 0 }; const A = LOG.acc;
     A.n++; A.f += fps; A.min = Math.min(A.min, fps); A.map += q(PERF.map - PERF.me - PERF.d3); A.d3 += q(PERF.d3); A.me += q(PERF.me); A.js += q(PERF.js); A.app += PERF.long;
-    if (A.n >= 10){ logRow("riassunto 10 s", A.app / A.n, { fps: Math.round(A.f / A.n), fpsMin: A.min, mappa: Math.round(A.map / A.n), d3: Math.round(A.d3 / A.n), tu: Math.round(A.me / A.n), gioco: Math.round(A.js / A.n), pr: PR, ua: /Android[^;)]*/.exec(navigator.userAgent)?.[0] }); LOG.acc = null; }
+    if (A.n >= 10){ logRow("riassunto 10 s", A.app / A.n, { fps: Math.round(A.f / A.n), fpsMin: A.min, mappa: Math.round(A.map / A.n), d3: Math.round(A.d3 / A.n), tu: Math.round(A.me / A.n), gioco: Math.round(A.js / A.n), pr: PR, q: Q.l, gpu: gpuName(), cpu: navigator.hardwareConcurrency || null, ua: /Android[^;)]*/.exec(navigator.userAgent)?.[0] }); LOG.acc = null; }
     for (const k in PERF) PERF[k] = 0; S.fpsN = 0; S.fpsT = now; perfWrap3d(); slowWrap();
     if (playing && now - (S.resT || 0) > 2500){ S.resT = now; autoRes(fps); } }
 }
+// scheda grafica nel registro: «SwiftShader» = Chrome sta disegnando col processore (accelerazione hardware spenta)
+function gpuName(){ if (gpuName.v === undefined){ gpuName.v = null; try{ const gl = renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); gpuName.v = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 80); }catch(e){} } return gpuName.v; }
 requestAnimationFrame(frame);
 window.GTV = { S, map, walkable, bits };   // per le prove
 
@@ -4852,7 +4889,7 @@ function cull3d(){
     salAll().forEach(z => { const st = SAL.site[z.id]; if (!st || !st.group || !z.box) return;
       const cx = (z.box[0] + z.box[2]) / 2, cy = (z.box[1] + z.box[3]) / 2, rx = (z.box[2] - z.box[0]) / 2 * k.x, ry = (z.box[3] - z.box[1]) / 2 * k.y;
       const d = Math.max(0, Math.hypot((cx - S.lng) * k.x, (cy - S.lat) * k.y) - Math.hypot(rx, ry));
-      st.group.visible = d < 900; });
+      st.group.visible = d < Q.cull; });
   }catch(e){}
 }
 if (EMB) setInterval(cull3d, 700);
@@ -5090,7 +5127,7 @@ function boatEnsure(B){
 }
 function lodTick(now){
   if (!LOD.im || now - LOD.T < 300) return; LOD.T = now; const k = gmM(S.lat);
-  const near = boats.map(B => [Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x), B]).filter(([d]) => d < 26).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
+  const near = boats.map(B => [Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x), B]).filter(([d]) => d < 26).sort((a, b) => a[0] - b[0]).slice(0, Q.lod).map(x => x[1]);
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), P = new THREE.Vector3();
   let mk = 0; boats.forEach(B => { B.full = B === S.boat || !!B.sink || near.includes(B) || B.lodI == null || !LOD.im[B.lodV];
     if (B.full && !B.m && B.tpl && (B === S.boat || mk++ < 2)) boatEnsure(B); if (B.full && !B.m) B.full = false;
@@ -5356,7 +5393,8 @@ setInterval(() => { WATER.tried = false; }, 3000);   // tessere arrivate dopo: s
 /* ---------- salire e scendere dalla barca (la guida della barca arriva dopo: per ora si sta a bordo) ---------- */
 const BB = $("#bBoard");
 function boatDist(B){ return boatDistP(B, S); }
-function boatDistP(B, p){ const k = gmM(p.lat), e = (p.lng - B.lng) * k.x, n = (p.lat - B.lat) * k.y, r = B.h * Math.PI / 180,
+function boatDistP(B, p){ const k = gmM(p.lat), e = (p.lng - B.lng) * k.x, n = (p.lat - B.lat) * k.y, far = Math.max(Math.abs(e), Math.abs(n)) - B.L; if (far > 25) return far;   // lontana: basta una stima
+  const r = B.h * Math.PI / 180,
   u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
   return Math.hypot(Math.max(0, Math.abs(u) - B.L / 2), Math.max(0, Math.abs(w) - B.Bw / 2)); }
 let boardNear = null, boardShown = "";
