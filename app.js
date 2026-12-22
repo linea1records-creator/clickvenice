@@ -11211,11 +11211,8 @@ const TRAGHETTI = [
   { n: "San Marcuola ↔ Fondaco dei Turchi", a: [45.44235, 12.32935, "San Marcuola"], b: [45.44180, 12.32880, "Fondaco dei Turchi"], o: "9–13" },
   { n: "Ferrovia ↔ San Simeon Piccolo", a: [45.44090, 12.32195, "Ferrovia"], b: [45.44040, 12.32150, "San Simeon Piccolo"], o: "8–14" }
 ];
-const STAZI = [
-  ["Bacino Orseolo", 45.43470, 12.33760], ["Molo · Palazzo Ducale", 45.43325, 12.33960], ["Danieli · Riva degli Schiavoni", 45.43390, 12.34120],
-  ["Santa Maria del Giglio", 45.43175, 12.33270], ["San Moisè · Vallaresso", 45.43250, 12.33580], ["San Tomà", 45.43590, 12.32885],
-  ["Santa Sofia", 45.44050, 12.33470], ["Rialto · Riva del Carbon", 45.43725, 12.33500], ["Accademia", 45.43175, 12.32860],
-  ["Ferrovia", 45.44115, 12.32230], ["Piazzale Roma", 45.43890, 12.31950]
+const STAZI = [   // sui pontili veri delle gondole (OpenStreetMap), gli stessi dei 3D (GOND_STAZI)
+  ["Bacino Orseolo", 45.43432, 12.33703], ["Molo · Palazzo Ducale", 45.43315, 12.33994], ["Danieli · Riva degli Schiavoni", 45.43350, 12.34136], ["Santa Maria del Giglio", 45.43162, 12.33300], ["San Moisè · Vallaresso", 45.43262, 12.33576], ["San Tomà", 45.43549, 12.32827], ["Santa Sofia", 45.44044, 12.33454], ["Rialto · Riva del Carbon", 45.43706, 12.33501], ["Accademia", 45.43173, 12.32953], ["Ferrovia", 45.44120, 12.32230], ["Piazzale Roma", 45.43860, 12.31946], ["San Simeon Piccolo", 45.44032, 12.32197]
 ];
 let GON_MK = [];
 const GON_SVG = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2.5 18.5c7 4.6 20.5 4.6 27-3.2l-1.3-.7c-6.6 6-18.5 5.6-25 2.4z" fill="#111"/><path d="M27.6 15.2 29.4 8.6l1 .3-1.6 6.8z" fill="#111"/><path d="M29 10.2l2-.5M28.7 11.6l2-.5M28.4 13l2-.5" stroke="#111" stroke-width=".9"/><path d="M3.6 18.4 2.4 14.8" stroke="#111" stroke-width="1.3"/><circle cx="8.5" cy="11.2" r="1.4" fill="#111"/><path d="M8.5 12.6v4.6M8.5 14l5.5 6.3" stroke="#111" stroke-width="1.3" stroke-linecap="round"/><path d="M6.6 10h3.8" stroke="#f2b738" stroke-width="1.2"/></svg>`;
@@ -18518,6 +18515,57 @@ function sspRame(T){   // rame verde della cupola: spicchi con le nervature, giu
   x.fillStyle = "rgba(50,95,75,.45)"; for (let j = 0; j < 12; j++) x.fillRect(0, j * 43, 512, 2); x.fillStyle = "#5f9478"; for (let i = 0; i < 16; i++) x.fillRect(i * 32, 0, 4, 512);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 1); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+/* ---------- stazione delle gondole (modello dalla foto di San Simeon Piccolo), usata a San Simeon e negli altri stazi ----------
+   F = riferimento locale (x lungo la riva, z verso l'acqua, z 0 = bordo della riva); o: n gondole, lato (1 a destra, -1 a sinistra del pontile), stretta. */
+function gondInsegna(T, G, F, x0, y, z, k){ const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#17402c"; x.fillRect(0, 0, 512, 160); x.strokeStyle = "#d9b24a"; x.lineWidth = 6; x.strokeRect(8, 8, 496, 144); x.fillStyle = "#e6c565"; x.textAlign = "center"; x.font = "700 34px serif"; x.fillText("SERVIZIO", 256, 56); x.font = "700 62px serif"; x.fillText("GONDOLE", 256, 120); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = new T.Mesh(new T.PlaneGeometry(2.6 * k, .82 * k), new T.MeshLambertMaterial({ map: t, side: T.DoubleSide })); m.applyMatrix4(F.clone().multiply(new T.Matrix4().makeTranslation(x0, y, z))); G.add(m); }
+function gondStazione(T, G, K, M, F, o){
+  const L = (c, m) => new T.MeshLambertMaterial({ color: c, map: m || null, side: T.DoubleSide });
+  if (o.stretta){   // rii e Bacino Orseolo: pontile basso lungo la riva e gondole in fila parallele
+    const D = 2.5, col = c => { if (!M[c]) M[c] = L(new T.Color(c)); return c; }, y0 = .5, acqua = CV_GTV ? -.46 : 0, g = .85, { box, cyl, lastra } = K;
+    box("legno2", F, -4.3, 4.3, y0 - .22, y0 - .06, .1, D); for (let i = 0; i < 21; i++) box("legno", F, -4.3 + i * .41, -4.3 + i * .41 + .38, y0 - .06, y0, .1, D); lastra(F, -4.3, 4.3, -.6, D, -.2, y0, { br: "ssp" }); lastra(F, -4.3, 4.3, .8, D, -3, y0 - .25, { hard: 1 });
+    box("legno", F, -1.4, 1.4, 0, .27, -.5, .1); lastra(F, -1.6, 1.6, -1, -.55, -.5, .25, { br: "ssp" });
+    [-4.2, 0, 4.2].forEach(x => [.4, D - .1].forEach(z => cyl("palo", F, x, z, -3, y0 - .1, .13, .12, 7))); [-2.2, 2.2].forEach(x => [.3, D - .2].forEach(z => cyl("legno", F, x, z, y0, 2.9, .07, .07, 6)));
+    box("legno2", F, -2.5, 2.5, 2.85, 2.98, .1, D); box("lamiera", F, -2.8, 2.8, 2.98, 3.07, -.1, D + .2); [-.12, D + .16].forEach(z => box("lamiera", F, -2.8, 2.8, 2.75, 3.07, z, z + .05)); gondInsegna(T, G, F, 0, 2.42, D + .02, .62);
+    for (let i = 0; i < (o.n || 1); i++){ const Q = F.clone().multiply(new T.Matrix4().makeTranslation(0, acqua, 3.95 + i * 1.4)).multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); gondolaShape((P, b, h, c) => box(col(c), Q, P[0][0] * g, P[1][0] * g, b * g, h * g, P[0][1] * g, P[2][1] * g), { seats: true, men: 0 });
+      box("blu", Q, -.52, .52, .4, .66, -1.6, 2.6); box("blu", Q, -.3, .3, .62, .84, -1.1, 1.9); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); }
+    [-4.9, 4.9].forEach(x => { cyl("palo", F, x, D + .3, -3, 2.4, .12, .1, 7); lastra(F, x - .15, x + .15, D + .15, D + .45, -3, 2.4, { hard: 1 }); }); return; }
+  const { box, cyl, lastra } = K, ng = o.n ?? 4, lato = o.lato || 1;
+  const y0 = .5, acqua = CV_GTV ? -.46 : 0;
+    box("legno2", F, -4.6, 4.6, y0 - .22, y0 - .06, .1, 5.6); for (let i = 0; i < 23; i++) box("legno", F, -4.6 + i * .4, -4.6 + i * .4 + .37, y0 - .06, y0, .1, 5.6); lastra(F, -4.6, 4.6, -.6, 5.6, -.2, y0, { br: "ssp" }); box("legno", F, -1.4, 1.4, 0, .27, -.5, .1); lastra(F, -1.6, 1.6, -1, -.55, -.5, .25, { br: "ssp" });
+    [-4.5, -2.25, 0, 2.25, 4.5].forEach(x => [.5, 3, 5.4].forEach(z => cyl("palo", F, x, z, -3, y0 - .1, .14, .13, 7))); lastra(F, -4.6, 4.6, .8, 5.6, -3, y0 - .25, { hard: 1 });
+    [-4.4, -1.5, 1.5, 4.4].forEach(x => [.3, 5.4].forEach(z => { cyl("legno", F, x, z, y0, 3.2, .08, .08, 6); [-1, 1].forEach(s => { if (Math.abs(x + s * .7) < 4.5) box("legno", F, s < 0 ? x - .7 : x, s < 0 ? x : x + .7, s < 0 ? 3.1 : 2.5, s < 0 ? 3.18 : 2.58, z - .03, z + .03, s < 0 ? 2.5 : 3.1, s < 0 ? 2.58 : 3.18); }); }));
+    box("legno2", F, -4.7, 4.7, 3.15, 3.3, .1, 5.7); box("lamiera", F, -5, 5, 3.3, 3.4, -.2, 6); [-.22, 5.96].forEach(z => box("lamiera", F, -5, 5, 3.05, 3.4, z, z + .06)); [-5, 4.95].forEach(x => box("lamiera", F, x, x + .05, 3.05, 3.4, -.2, 6));
+    box("legno", F, -2.7, .1, y0, 2.95, 1.3, 3.7); box("legno2", F, -1.9, -.9, y0, 2.6, 3.7, 3.75); box("scuro", F, .1, .14, 1.4, 2.4, 1.9, 3.1); lastra(F, -2.7, .1, 1.3, 3.7, -.2, 3);
+    // parapetto a croci: davanti tra le due scalette e sui fianchi
+    const par = (Q, a, b, z) => { [1.45, y0 + .1].forEach(y => box("legno", Q, a, b, y, y + .08, z - .04, z + .04)); const n = Math.round((b - a) / 1.15), d = (b - a) / n; for (let i = 0; i <= n; i++) box("legno", Q, a + i * d - .04, a + i * d + .04, y0, 1.55, z - .04, z + .04); for (let i = 0; i < n; i++){ box("legno", Q, a + i * d, a + i * d + d, y0 + .12, y0 + .19, z - .02, z + .02, 1.4, 1.47); box("legno", Q, a + i * d, a + i * d + d, 1.4, 1.47, z - .02, z + .02, y0 + .12, y0 + .19); } lastra(Q, a, b, z - .06, z + .06, 0, 1.55); };
+    par(F, -2.9, 2.9, 5.5); const S = F.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); par(S, -5.5, -.3, 4.5); par(S, -5.5, -.3, -4.5);
+    gondInsegna(T, G, F, 0, 1, 5.62, 1);
+    [-3.7, 3.7].forEach(x => { for (let i = 0; i < 6; i++){ const y = y0 - .2 - i * .2, z = 5.6 + i * .36; box("legno", F, x - .65, x + .65, y - .06, y, z, z + .4); lastra(F, x - .65, x + .65, z, z + .4, y - .3, y, { br: "ssp" }); } [-.68, .68].forEach(d => { box("legno2", F, x + d - .04, x + d + .04, -.9, -.6, 7.5, 7.7); cyl("palo", F, x + d, 7.75, -3, 1.9, .1, .09, 6); }); });
+    // gondole ormeggiate, dalla stessa forma di gondolaShape: nere col ferro e il telo blu
+    const col = c => { if (!M[c]) M[c] = L(new T.Color(c)); return c; }, g = .85, Zg = 7;
+    [7.4, 9.9, 12.4, 14.9].slice(0, ng).forEach(x0 => { const x = x0 * lato; const Q = F.clone().multiply(new T.Matrix4().makeTranslation(x, acqua, Zg)).multiply(new T.Matrix4().makeRotationY(x0 > 11 ? .05 : -.04)); gondolaShape((P, b, h, c) => box(col(c), Q, P[0][0] * g, P[1][0] * g, b * g, h * g, P[0][1] * g, P[2][1] * g), { seats: true, men: 0 });
+      box("blu", Q, -.52, .52, .4, .66, -1.6, 2.6); box("blu", Q, -.3, .3, .62, .84, -1.1, 1.9); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); });
+    [6.1, 8.65, 11.15, 13.65, 16.2].slice(0, ng + 1).forEach((x0, i) => [2.2, 11.6].forEach((z, j) => { const x = x0 * lato, h = 2.2 + ((i * 3 + j) % 4) * .25; cyl("palo", F, x, z, -3, h, .13, .1, 7); cyl("legno2", F, x, z, -3, -.1, .14, .14, 7); lastra(F, x - .15, x + .15, z - .15, z + .15, -3, h, { hard: 1 }); })); if (!o.n) [-6, -7.6].forEach((x, i) => { cyl("palo", F, x, 5.5 + i, -3, 2.7, .14, .11, 7); lastra(F, x - .15, x + .15, 5.35 + i, 5.65 + i, -3, 2.7, { hard: 1 }); });
+}
+// altri stazi: posizioni sui pontili veri delle gondole (OpenStreetMap), lato della riva dai contorni dell'acqua: [nome, lat, lng, angolo della riva, lato, gondole, stretta]
+const GOND_STAZI = [
+  ["Molo", 45.433154, 12.33994, 20.9, 1, 4, 0],
+  ["Danieli", 45.4335, 12.341357, 12.3, -1, 4, 0],
+  ["S. Maria del Giglio", 45.431622, 12.332997, 1.1, 1, 4, 0],
+  ["S. Moise", 45.43262, 12.335758, 289.3, 1, 2, 1],
+  ["Bacino Orseolo", 45.434322, 12.337029, 309.6, 1, 2, 1],
+  ["S. Toma", 45.435491, 12.328269, 37.9, -1, 4, 0],
+  ["S. Sofia", 45.440441, 12.334535, 324.6, 1, 4, 0],
+  ["Riva del Carbon", 45.437055, 12.335006, 215.7, -1, 3, 0],
+  ["Accademia", 45.431731, 12.329535, 335.0, 1, 4, 0],
+  ["Ferrovia", 45.441205, 12.322303, 30.6, 1, 4, 0],
+  ["P.le Roma", 45.438599, 12.31946, 182.7, -1, 4, 0]];
+function gondStazBuild(z, i, T){
+  const G = new T.Group(), L = c => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide }), M = { legno: L(0x6b4630), legno2: L(0x4e3323), palo: L(0x8a7560), lamiera: L(0x3f7d57), blu: L(0x1f4fa8), scuro: L(0x23262a), pietra: L(0xefebe1), marmo: L(0xdedbd3) };
+  const K = kit3d(T, M, () => salEN(SAL_O, z[2], z[1]), "gs" + i); gondStazione(T, G, K, M, K.fr([0, 0], z[3]), { lato: z[4], n: z[5], stretta: z[6] }); K.fine(G);
+  return { group: G, hide: [] };
+}
+GOND_STAZI.forEach((z, i) => SAL_SITES.push({ id: "gond" + i, box: [z[2] - .00012, z[1] - .00009, z[2] + .00012, z[1] + .00009], piers: true, casa: [], build: T => gondStazBuild(z, i, T) }));
 function sspBuild(T, pieces){
   const G = new T.Group(), Z = zoneMats(T), L = (c, m) => new T.MeshLambertMaterial({ color: c, map: m || null, side: T.DoubleSide }), rame = L(0xffffff, sspRame(T));
   const M = { pietra: L(0xefebe1), marmo: L(0xdedbd3), ombra: L(0xb9b4a8), muro: L(0xe6dccd), scuro: L(0x23262a), rame: L(0x7fb08d), persiane: L(0x24523a), ferro: L(0x26282b), lampv: L(0x2c5a44), luce: new T.MeshBasicMaterial({ color: 0xfff0c8 }),
@@ -18561,22 +18609,7 @@ function sspBuild(T, pieces){
   casa(SSP.casetta, 11.6, 0xe9e1d0, 3.4, [[4.6, 1, 1.9, "", 0, 0], [8, 1, 1.5, "", 1, 1]], 3.3); { const F = fr([38.1, 32.2], 220.7); box("muro", F, 3, 7.4, 11.4, 13.6, -3, .05); const s = new T.Shape(); s.moveTo(2.8, 0); s.lineTo(7.6, 0); s.lineTo(5.2, 1.1); s.lineTo(2.8, 0); add("pietra", F, new T.ExtrudeGeometry(s, { depth: 3.1, bevelEnabled: false }).translate(0, 13.6, -3)); fin(F, 5.2, 12, .9, 1.1, .07); }
   casa(SSP.hotel, 17.4, 0xf1e7d8, 3.5, [[4.4, 1, 1.6, "", 1, 0], [7.6, 1, 2.1, "scuro", 0, 1], [11.3, 1, 2.1, "scuro", 0, 1], [15, .8, 1, "scuro", 0, 1]], 3.4);
   // 3) stazione delle gondole: pontile di legno su pali con la tettoia dal bordo verde, la cabina, le scalette in acqua e l'insegna; a destra le gondole coi teli blu
-  { const F = fr([13.2, 36.1], 237), y0 = .5, acqua = CV_GTV ? -.46 : 0;
-    box("legno2", F, -4.6, 4.6, y0 - .22, y0 - .06, .1, 5.6); for (let i = 0; i < 23; i++) box("legno", F, -4.6 + i * .4, -4.6 + i * .4 + .37, y0 - .06, y0, .1, 5.6); lastra(F, -4.6, 4.6, -.6, 5.6, -.2, y0, { br: "ssp" }); box("legno", F, -1.4, 1.4, 0, .27, -.5, .1); lastra(F, -1.6, 1.6, -1, -.55, -.5, .25, { br: "ssp" });
-    [-4.5, -2.25, 0, 2.25, 4.5].forEach(x => [.5, 3, 5.4].forEach(z => cyl("palo", F, x, z, -3, y0 - .1, .14, .13, 7))); lastra(F, -4.6, 4.6, .8, 5.6, -3, y0 - .25, { hard: 1 });
-    [-4.4, -1.5, 1.5, 4.4].forEach(x => [.3, 5.4].forEach(z => { cyl("legno", F, x, z, y0, 3.2, .08, .08, 6); [-1, 1].forEach(s => { if (Math.abs(x + s * .7) < 4.5) box("legno", F, s < 0 ? x - .7 : x, s < 0 ? x : x + .7, s < 0 ? 3.1 : 2.5, s < 0 ? 3.18 : 2.58, z - .03, z + .03, s < 0 ? 2.5 : 3.1, s < 0 ? 2.58 : 3.18); }); }));
-    box("legno2", F, -4.7, 4.7, 3.15, 3.3, .1, 5.7); box("lamiera", F, -5, 5, 3.3, 3.4, -.2, 6); [-.22, 5.96].forEach(z => box("lamiera", F, -5, 5, 3.05, 3.4, z, z + .06)); [-5, 4.95].forEach(x => box("lamiera", F, x, x + .05, 3.05, 3.4, -.2, 6));
-    box("legno", F, -2.7, .1, y0, 2.95, 1.3, 3.7); box("legno2", F, -1.9, -.9, y0, 2.6, 3.7, 3.75); box("scuro", F, .1, .14, 1.4, 2.4, 1.9, 3.1); lastra(F, -2.7, .1, 1.3, 3.7, -.2, 3);
-    // parapetto a croci: davanti tra le due scalette e sui fianchi
-    const par = (Q, a, b, z) => { [1.45, y0 + .1].forEach(y => box("legno", Q, a, b, y, y + .08, z - .04, z + .04)); const n = Math.round((b - a) / 1.15), d = (b - a) / n; for (let i = 0; i <= n; i++) box("legno", Q, a + i * d - .04, a + i * d + .04, y0, 1.55, z - .04, z + .04); for (let i = 0; i < n; i++){ box("legno", Q, a + i * d, a + i * d + d, y0 + .12, y0 + .19, z - .02, z + .02, 1.4, 1.47); box("legno", Q, a + i * d, a + i * d + d, 1.4, 1.47, z - .02, z + .02, y0 + .12, y0 + .19); } lastra(Q, a, b, z - .06, z + .06, 0, 1.55); };
-    par(F, -2.9, 2.9, 5.5); const S = F.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); par(S, -5.5, -.3, 4.5); par(S, -5.5, -.3, -4.5);
-    { const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#17402c"; x.fillRect(0, 0, 512, 160); x.strokeStyle = "#d9b24a"; x.lineWidth = 6; x.strokeRect(8, 8, 496, 144); x.fillStyle = "#e6c565"; x.textAlign = "center"; x.font = "700 34px serif"; x.fillText("SERVIZIO", 256, 56); x.font = "700 62px serif"; x.fillText("GONDOLE", 256, 120); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = new T.Mesh(new T.PlaneGeometry(2.6, .82), new T.MeshLambertMaterial({ map: t, side: T.DoubleSide })); m.applyMatrix4(F.clone().multiply(new T.Matrix4().makeTranslation(0, 1, 5.62))); G.add(m); }
-    [-3.7, 3.7].forEach(x => { for (let i = 0; i < 6; i++){ const y = y0 - .2 - i * .2, z = 5.6 + i * .36; box("legno", F, x - .65, x + .65, y - .06, y, z, z + .4); lastra(F, x - .65, x + .65, z, z + .4, y - .3, y, { br: "ssp" }); } [-.68, .68].forEach(d => { box("legno2", F, x + d - .04, x + d + .04, -.9, -.6, 7.5, 7.7); cyl("palo", F, x + d, 7.75, -3, 1.9, .1, .09, 6); }); });
-    // gondole ormeggiate, dalla stessa forma di gondolaShape: nere col ferro e il telo blu
-    const col = c => { if (!M[c]) M[c] = L(new T.Color(c)); return c; }, g = .85, Zg = 7;
-    [7.4, 9.9, 12.4, 14.9].forEach(x => { const Q = F.clone().multiply(new T.Matrix4().makeTranslation(x, acqua, Zg)).multiply(new T.Matrix4().makeRotationY(x > 11 ? .05 : -.04)); gondolaShape((P, b, h, c) => box(col(c), Q, P[0][0] * g, P[1][0] * g, b * g, h * g, P[0][1] * g, P[2][1] * g), { seats: true, men: 0 });
-      box("blu", Q, -.52, .52, .4, .66, -1.6, 2.6); box("blu", Q, -.3, .3, .62, .84, -1.1, 1.9); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); });
-    [6.1, 8.65, 11.15, 13.65, 16.2].forEach((x, i) => [2.2, 11.6].forEach((z, j) => { const h = 2.2 + ((i * 3 + j) % 4) * .25; cyl("palo", F, x, z, -3, h, .13, .1, 7); cyl("legno2", F, x, z, -3, -.1, .14, .14, 7); lastra(F, x - .15, x + .15, z - .15, z + .15, -3, h, { hard: 1 }); })); [-6, -7.6].forEach((x, i) => { cyl("palo", F, x, 5.5 + i, -3, 2.7, .14, .11, 7); lastra(F, x - .15, x + .15, 5.35 + i, 5.65 + i, -3, 2.7, { hard: 1 }); }); }
+  gondStazione(T, G, K, M, fr([13.2, 36.1], 237), {});
   // 4) banchetto di souvenir e lampioni verdi
   { const F = fr([48.2, 62], 222.8); box("lamiera", F, -1.7, 1.7, 0, .9, -1.7, 1.5); box("scuro", F, -1.6, 1.6, .9, 2.3, -1.6, .6); box("lamiera", F, -2.1, 2.1, 2.3, 2.42, -1.9, 2.1); ["blu", "tenda", "pietra", "persiane", "blu", "tenda"].forEach((m, i) => box(m, F, -1.5 + i * .5, -1.08 + i * .5, 1.1, 2.1, .6, .75)); }
   const U = fr([0, 0], 0); [[23.4, 49.6], [30.6, 57.2], [40, 66.5]].forEach(([e, n]) => { const x = e, z = -n; cyl("pietra", U, x, z, 0, .3, .32, .3, 8); cyl("lampv", U, x, z, .3, 1, .2, .13, 8); cyl("lampv", U, x, z, 1, 4.1, .08, .055, 8); cyl("luce", U, x, z, 4.1, 4.6, .12, .21, 6); cyl("lampv", U, x, z, 4.6, 4.9, .27, .03, 6); lastra(U, x - .22, x + .22, z - .22, z + .22, -.5, 4.1); });
