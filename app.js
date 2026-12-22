@@ -9972,14 +9972,14 @@ const spWhen = t => { const d = new Date(t), now = new Date(), tm = new Date(Dat
 async function loadSport(){ try{ const r = await rpc("sport_list", {}); if (Array.isArray(r)){ SPEV = r; store.set("ln_sport", r); } }catch(e){} paintSport(); }
 function sportStart(){ paintSport(); loadSport(); clearInterval(spTimer); spTimer = setInterval(() => { loadSport(); }, 30000); }
 /* ---------- canale dal vivo (Supabase Realtime, websocket diretto senza librerie): passa da qualsiasi rete, anche dove WebRTC non arriva ---------- */
-const RT = { ws: null, ref: 0, topics: new Map(), hb: null, open: false, queue: [] };
+const RT = { ws: null, ref: 0, topics: new Map(), hb: null, open: false, queue: [], seen: 0 };   // seen = ultima volta che il server si è fatto sentire
 function rtConnect(){
   if (RT.ws && (RT.ws.readyState === 0 || RT.ws.readyState === 1)) return;
   const u = CONFIG.SUPABASE_URL.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(CONFIG.SUPABASE_KEY) + "&vsn=1.0.0";
   const ws = new WebSocket(u); RT.ws = ws; RT.open = false;
   ws.onopen = () => { RT.open = true; RT.topics.forEach((t, k) => rtJoinRaw(k));
     clearInterval(RT.hb); RT.hb = setInterval(() => { try{ ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++RT.ref) })); }catch(e){} }, 25000); };
-  ws.onmessage = e => { let m; try{ m = JSON.parse(e.data); }catch(_){ return; }
+  ws.onmessage = e => { let m; try{ m = JSON.parse(e.data); }catch(_){ return; } RT.seen = Date.now();
     const t = RT.topics.get(m.topic);
     // si può scrivere in un canale solo dopo esserci entrati: i messaggi aspettano la conferma d'ingresso
     if (m.event === "phx_reply" && t && m.ref === t.jr){ if (m.payload && m.payload.status === "ok"){ t.ok = true; const q = t.pending.splice(0); q.forEach(x => ws.send(typeof x === "function" ? x() : String(x))); } return; }
@@ -9987,6 +9987,8 @@ function rtConnect(){
   ws.onclose = () => { RT.open = false; clearInterval(RT.hb); RT.topics.forEach(t => t.ok = false); if (RT.topics.size) setTimeout(rtConnect, 1500); };
   ws.onerror = () => { try{ ws.close(); }catch(e){} };
 }
+// linea morta (il telefono ha cambiato rete, l'app era in sottofondo): si butta il collegamento senza aspettare che scada e se ne apre uno nuovo
+function rtKick(){ const w = RT.ws; if (w){ w.onopen = w.onmessage = w.onclose = w.onerror = null; try{ w.close(); }catch(e){} } RT.ws = null; RT.open = false; clearInterval(RT.hb); RT.topics.forEach(t => t.ok = false); if (RT.topics.size) rtConnect(); }
 function rtJoinRaw(topic){
   const ref = String(++RT.ref);
   RT.ws.send(JSON.stringify({ topic, event: "phx_join", ref, join_ref: ref, payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, postgres_changes: [], private: false } } }));
@@ -13841,12 +13843,16 @@ function gtvBoot(){
     const pick = br => { gtvLand(); if (br) try{ history.replaceState(null, "", "?modo=gtv&br=1"); }catch(e){} M.classList.add("wait"); gtvStart(); };
     $("#gmStoria").onclick = () => { haptic(); pick(false); };
     $("#gmBR").onclick = () => { haptic(); pick(true); };
+    $("#gmDu").onclick = () => { haptic(); duelloVia(m => m.menu(() => { gtvLand(); M.classList.add("wait"); gtvStart(); }, () => {})); };
     $("#gmEsci").onclick = () => { location.href = "./"; };
     $("#gmCred").onclick = () => { haptic(); $("#gtvMenu").classList.toggle("cred"); };
     return;
   }
-  gtvStart();
+  const du = new URLSearchParams(location.search).get("duello");   // link di un duello: si entra subito nella stanza, il gioco si carica intanto
+  if (du) duelloVia(m => m.daLink(du, gtvStart)); else gtvStart();
 }
+// Duello 1 contro 1 (duello.js): si carica solo se serve; gtvenice.js lo trova in window.CV_DU
+function duelloVia(f){ import("./duello.js?v=1").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
 /* GTVenice sempre in orizzontale: schermo intero + blocco dell'orientamento (Android; serve un tocco, quindi si riprova al primo tocco se il telefono è in verticale).
    iPhone/iPad non permettono di bloccare l'orientamento da una pagina web. */
 function gtvLand(){ try{ const lock = () => { try{ const o = screen.orientation; if (o && o.lock) o.lock("landscape").catch(() => {}); }catch(e){} };
@@ -13862,7 +13868,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=162").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=163").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
