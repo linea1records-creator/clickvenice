@@ -13831,7 +13831,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13862,7 +13862,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=157").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=158").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17321,7 +17321,7 @@ function actvBuild(f, T, pieces, lines){
   const auto = ax.b; if (ACTV_ROT[f.id] != null) ax.b = ACTV_ROT[f.id];   // rotta scelta da tropss
   const lw = Math.max(10, Math.min(18, ax.L || 13)), lab = f.n.replace(/\s*"([A-Z])"\s*$/, "  $1");
   const G = new T.Group(), P = new T.Group(); G.add(P); P.position.set(ax.c[0], 0, -ax.c[1]); P.rotation.y = (90 - ax.b) * Math.PI / 180;
-  ACTV_P[f.id] = { P, c: ax.c, auto, f };
+  ACTV_P[f.id] = { P, c: ax.c, auto, f, lw };
   const MC = {}, cm = c => MC[c] || (MC[c] = new T.MeshLambertMaterial({ color: c }));
   const box = (x0, x1, y0, y1, z0, z1, c) => { const m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), cm(c)); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); P.add(m); };
   box(-lw / 2, lw / 2, -.6, .35, -2.7, 2.7, 0x55595c);                                                     // pontone
