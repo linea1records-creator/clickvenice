@@ -4743,8 +4743,11 @@ function footCam(R, th, tpA){
   // mirando in basso la telecamera sale un poco; mirando in alto scende dietro il personaggio (come Fortnite), così lui resta tutto nell'inquadratura
   // invece di scivolare in fondo allo schermo (Pietro: sopra l'altezza delle spalle sembrava che la visuale salisse). La distanza non cambia.
   const eC = (tpA <= -2 ? Math.min(30, 8 + .4 * (-2 - tpA)) : Math.max(-22, 8 - 1.6 * (tpA + 2))) * d2r;
-  const camH = Math.max(.35 + (S.camE || 0), th + R * Math.sin(eC)), back = R * Math.cos(eC);
-  const eA = Math.max(5, -tpA) * d2r, Dc = camH / Math.sin(eA);   // asse della mappa verso il mirino (MapLibre: inclinazione ≤ 85°)
+  const eA = Math.max(5, -tpA) * d2r;   // asse della mappa verso il mirino (MapLibre: inclinazione ≤ 85°)
+  // sotto i 3 m di quota Naviga ferma l'inclinazione a 80° e l'altezza vera viene × sin 10°/sin eA: la quota dei piedi non deve raddoppiare
+  // (sui ponticelli e sulle passerelle la telecamera saliva troppo e il personaggio usciva in basso)
+  const kE = EMB && up <= 3 && eA < 10 * d2r ? Math.sin(eA) / Math.sin(10 * d2r) : 1;
+  const camH = Math.max(.35 + up, th + R * Math.sin(eC)) - up * (1 - kE), back = R * Math.cos(eC), Dc = camH / Math.sin(eA);
   const z = Math.min(24, Math.log2(H / 2 / (Math.tan(F / 2 * d2r) * Dc) * 40075016.7 * cl / 512));
   if (z > map.getMaxZoom()) try{ map.setMaxZoom(24); }catch(e){}
   if (Math.abs((S.chF || 0) - F) > .05){ S.chF = F; try{ const tr = map.transform; tr._fov = F * d2r; tr._calcMatrices(); }catch(e2){} }

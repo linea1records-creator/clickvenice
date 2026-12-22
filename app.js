@@ -13865,7 +13865,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=154").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=155").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17470,7 +17470,9 @@ function salLayer(){
     render(gl, matrix){
       if (!SAL.any || map.getZoom() < 14.3 || !salVisible()) return;
       SAL.r.toneMappingExposure = NIGHT ? 0.5 : 0.95;
-      const mc = maplibregl.MercatorCoordinate.fromLngLat([SAL.O.lng, SAL.O.lat], 0), k = mc.meterInMercatorCoordinateUnits();
+      // un metro di salEN (111320 m per grado) in unità Mercatore: meterInMercatorCoordinateUnits di MapLibre usa 111195 m per grado e spostava tutti i 3D
+      // dell'1,1 per mille della distanza da SAL_O (1-2 m all'Arsenale, 4-5 m al Lido) rispetto alla mappa, alle lastre e al personaggio
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([SAL.O.lng, SAL.O.lat], 0), k = 1 / (360 * 111320 * Math.cos(SAL.O.lat * Math.PI / 180));
       const l = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(k, -k, k)).multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
       SAL.cam.projectionMatrix = new T.Matrix4().fromArray(matrix).multiply(l);
       if (CV_GTV && window.GTV_MAT){ SAL.scene.matrixWorldAutoUpdate = false; window.GTV_MAT(SAL.scene, false); }
@@ -17678,7 +17680,7 @@ function ptMerge(T, list, attrs){
 function ptFind(c, R){
   let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation", filter: ["==", ["get", "brunnel"], "bridge"] }); }catch(e){ return null; }
   const ce = vdE(c.lng), cn = vdN(c.lat), list = [], WET = window.CV_GTV && typeof window.GTV_WET === "function" ? window.GTV_WET : null;
-  const skipBox = Object.keys(BR_DEFS).map(brBox).concat([SLU_BOX]);
+  const skipBox = Object.keys(BR_DEFS).map(brBox).concat([SLU_BOX, ARS.ponte]);
   const stops = SAL_DYN.filter(z => /^actv_/.test(z.id)).map(z => [vdE((z.box[0] + z.box[2]) / 2), vdN((z.box[1] + z.box[3]) / 2)]);
   F.forEach(f => { const g = f.geometry; if (!g) return; const Ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
     const cl = f.properties && f.properties.class; if (/rail|motorway|trunk|primary|ferry|pier/.test(cl || "")) return;
@@ -18244,6 +18246,91 @@ function carcBuild(T, pieces){
   SAL.dbg_carcere = { muri: d.walls.length, nascosti: hide.length, torre: !!south };
   return { group: G, hide };
 }
+/* ---------- Passerella di ferro dell'Arsenale, dalla Celestia ai Bacini (5 foto di Pietro) ----------
+   Tracciato vero da OpenStreetMap (vie «metal» 217625506, 207546164, 218723109, 217912310), muro dai barrier=wall 138998879/138998826/491410405/1102539414
+   e dai fronti nord delle Galeazze e delle Novissime. Metri da ARS.O (e, n), da ovest a est. La passerella è attaccata al muro di mattoni coi merli, sale sopra
+   l'arco della darsena (bocca d'acqua navigabile larga 8 m) e scende sulla riva in pietra davanti ai capannoni coi finestroni ad arco. */
+const ARS = { O: [45.4385, 12.354], box: [12.3497, 45.4379, 12.3568, 45.4390], ponte: [12.34965, 45.4386, 12.35018, 45.4391], HW: 1, AX: -174, AR: 4, H1: 11.7, H2: 7.6,
+  P: [[-328, 41.1], [-324.1, 39.9], [-309.2, 39.2], [-276.6, 30.9], [-208.8, 13.8], [-145.4, -1.9], [-78.9, -18.5], [-53.3, -26.2], [12, -46.8], [27.3, -48], [36.2, -43.4], [41.1, -40.7], [73.7, -33.5], [143, -16.8]],
+  W1: [[-308.4, 37.8], [-265.1, 26.9], [-208.9, 12], [-143.9, -4.2], [-141, -4.2], [-80.4, -19.1], [-53.5, -27.5], [-29.1, -35], [-6.8, -41.8], [17.3, -49.3], [28, -49.7]],
+  W2: [[57.6, -38.6], [71.5, -35.4], [100.4, -28.8], [127.8, -22.5], [156.2, -16], [186, -9.2], [195.3, -6.9]],
+  gab: [66, 81.5, 104.6, 118.4, 131.8, 145.5, 160.2, 175.2, 190.6],
+  // quota del piano: ponte sul rio della Celestia, tratto piano, gobba sopra l'arco, rampa finale
+  h: [[-328, 0], [-319, 2], [-313, 2], [-305, 1.2], [-186.3, 1.2], [-176.1, 4.2], [-171.9, 4.2], [-161.7, 1.2], [130, 1.2], [143, .05]] };
+function arsH(x){ const h = ARS.h; for (let i = 1; i < h.length; i++) if (x <= h[i][0]) return h[i - 1][1] + (h[i][1] - h[i - 1][1]) * Math.max(0, x - h[i - 1][0]) / (h[i][0] - h[i - 1][0]); return h[h.length - 1][1]; }
+function arsTex(T, kind){
+  const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d"); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "matt"){   // 4 × 4 m di mattoni vecchi: file di 6,7 cm, colori misti, chiazze di salso e qualche pietra bianca
+    x.fillStyle = "#8d6a55"; x.fillRect(0, 0, 512, 512); const n = 60, hh = 512 / n;
+    for (let r = 0; r < n; r++) for (let k = -1; k < 16; k++){ const v = R(), a = v < .5 ? [168, 92, 62] : v < .8 ? [150, 78, 54] : v < .93 ? [186, 128, 92] : [120, 70, 56], q = .85 + R() * .3; x.fillStyle = `rgb(${a.map(t => t * q | 0)})`; x.fillRect(k * 34 + (r % 2) * 17, r * hh, 32, hh - 1.6); }
+    for (let i = 0; i < 26; i++){ const px = 60 + R() * 392, py = 60 + R() * 392, rr = 18 + R() * 40, g = x.createRadialGradient(px, py, 2, px, py, rr); g.addColorStop(0, i % 3 ? "rgba(205,190,172,.4)" : "rgba(70,60,52,.35)"); g.addColorStop(1, "rgba(200,185,170,0)"); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+    x.fillStyle = "#e6dfd2"; for (let i = 0; i < 5; i++) x.fillRect(R() * 480, R() * 490, 22, 9); }
+  else {   // piano: 2,4 m con un pannello di lamiera mandorlata e uno di grigliato
+    x.fillStyle = "#6d6c69"; x.fillRect(0, 0, 512, 512); x.fillStyle = "#83827e"; for (let j = 0; j < 20; j++) for (let i = 0; i < 40; i++) x.fillRect(i * 13 + (j % 2) * 6, j * 13, 7, 3);
+    x.fillStyle = "#2f2e2d"; x.fillRect(0, 262, 512, 250); x.fillStyle = "#77736d"; for (let i = 0; i < 26; i++) x.fillRect(i * 20, 262, 5, 250); for (let j = 0; j < 5; j++) x.fillRect(0, 262 + j * 60, 512, 5); x.fillStyle = "#4a3a33"; x.fillRect(0, 256, 512, 6); x.fillRect(0, 506, 512, 6); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function arsBuild(T){
+  const G = new T.Group(), kx = 111320 * Math.cos(ARS.O[0] * Math.PI / 180), E = p => salEN(SAL_O, ARS.O[1] + p[0] / kx, ARS.O[0] + p[1] / 111200), matt = arsTex(T, "matt"), L = (c, m) => new T.MeshLambertMaterial({ color: c, map: m || null, side: T.DoubleSide });
+  const M = { matt: L(0xffffff, matt), piano: L(0xffffff, arsTex(T, "piano")), ferro: L(0x4b2f28), ring: L(0x9a9d9c), pietra: L(0xe9e4d8), cotto: L(0xb4603f), vetro: L(0x2b3438), legno: L(0x4a3b2e), lamp: L(0xf4f4f0) }, B = {};
+  const quad = (m, a, b, c, d, ua, ub, uc, ud) => { const o = B[m] || (B[m] = { p: [], n: [], u: [] }), v = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new T.Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize(), Z = [0, 0];
+    [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]].forEach(([q, w]) => { o.p.push(q[0], q[1], q[2]); o.n.push(v.x, v.y, v.z); w = w || Z; o.u.push(w[0], w[1]); }); };
+  // parallelepipedo: da A a B (metri e, n), quote alle due estremità, larghezza w spostata di lato di off; coordinate della trama in quarti di metro
+  const bar = (m, A, C, ya0, ya1, yb0, yb1, w, off, u0) => { const l = Math.hypot(C[0] - A[0], C[1] - A[1]) || 1, nx = -(C[1] - A[1]) / l, ny = (C[0] - A[0]) / l, o1 = off + w / 2, o0 = off - w / 2, P = (q, o, y) => [q[0] + nx * o, y, -(q[1] + ny * o)], a = (u0 || 0) / 4, b = a + l / 4;
+    quad(m, P(A, o1, ya0), P(C, o1, yb0), P(C, o1, yb1), P(A, o1, ya1), [a, ya0 / 4], [b, yb0 / 4], [b, yb1 / 4], [a, ya1 / 4]); quad(m, P(C, o0, yb0), P(A, o0, ya0), P(A, o0, ya1), P(C, o0, yb1), [b, yb0 / 4], [a, ya0 / 4], [a, ya1 / 4], [b, yb1 / 4]);
+    quad(m, P(A, o1, ya1), P(C, o1, yb1), P(C, o0, yb1), P(A, o0, ya1), [a, 0], [b, 0], [b, w / 4], [a, w / 4]); quad(m, P(A, o0, ya0), P(C, o0, yb0), P(C, o1, yb0), P(A, o1, ya0), [a, 0], [b, 0], [b, w / 4], [a, w / 4]);
+    quad(m, P(A, o0, ya0), P(A, o1, ya0), P(A, o1, ya1), P(A, o0, ya1), [0, ya0 / 4], [w / 4, ya0 / 4], [w / 4, ya1 / 4], [0, ya1 / 4]); quad(m, P(C, o1, yb0), P(C, o0, yb0), P(C, o0, yb1), P(C, o1, yb1), [0, yb0 / 4], [w / 4, yb0 / 4], [w / 4, yb1 / 4], [0, yb1 / 4]); };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], sl = [];
+  const slab = (A, C, w, off, bot, top, o) => { const l = Math.hypot(C[0] - A[0], C[1] - A[1]), nx = -(C[1] - A[1]) / l, ny = (C[0] - A[0]) / l, q = salLL(SAL_O, (A[0] + C[0]) / 2 + nx * off, (A[1] + C[1]) / 2 + ny * off);
+    sl.push(Object.assign({ lat: q[1], lng: q[0], out: (Math.atan2(C[0] - A[0], C[1] - A[1]) * 180 / Math.PI + 360) % 360, hl: l / 2 + .05, hw: w / 2, bot, top, ars: 1 }, o || {})); };
+  // 1) punti lungo la passerella: fitti dove sale o scende
+  const S = [], cut = ARS.h.map(h => h[0]); for (let i = 1; i < ARS.P.length; i++){ const a = ARS.P[i - 1], b = ARS.P[i], ts = [0]; cut.forEach(x => { const t = (x - a[0]) / (b[0] - a[0]); if (t > .001 && t < .999) ts.push(t); }); ts.push(1); ts.sort((p, q) => p - q);
+    for (let j = 1; j < ts.length; j++){ const l = (ts[j] - ts[j - 1]) * Math.hypot(b[0] - a[0], b[1] - a[1]), xa = a[0] + (b[0] - a[0]) * ts[j - 1], xb = a[0] + (b[0] - a[0]) * ts[j], n = Math.max(1, Math.ceil(l / (Math.abs(arsH(xa) - arsH(xb)) > .05 ? .7 : 8)));
+      for (let k = 0; k < n; k++) S.push(lerp(a, b, ts[j - 1] + (ts[j] - ts[j - 1]) * k / n)); } } S.push(ARS.P[ARS.P.length - 1]);
+  const Q = S.map(p => { const e = E(p); return { x: p[0], e, y: arsH(p[0]) }; }); let s = 0;
+  Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)].e, b = Q[Math.min(Q.length - 1, i + 1)].e, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q.n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; if (i) s += Math.hypot(q.e[0] - Q[i - 1].e[0], q.e[1] - Q[i - 1].e[1]); q.s = s; });
+  const at = (q, o, y) => [q.e[0] + q.n[0] * o, y, -(q.e[1] + q.n[1] * o)], W = ARS.HW;
+  const rail = (a, b, o) => { const A = [a.e[0] + a.n[0] * o, a.e[1] + a.n[1] * o], C = [b.e[0] + b.n[0] * o, b.e[1] + b.n[1] * o]; bar("ring", A, C, a.y + 1.05, a.y + 1.1, b.y + 1.05, b.y + 1.1, .07, 0); [.28, .54, .8].forEach(h => bar("ring", A, C, a.y + h, a.y + h + .025, b.y + h, b.y + h + .025, .025, 0)); };
+  for (let i = 1; i < Q.length; i++){ const a = Q[i - 1], b = Q[i], y0 = a.y, y1 = b.y, d = .42;
+    quad("piano", at(a, W, y0), at(a, -W, y0), at(b, -W, y1), at(b, W, y1), [0, a.s / 2.4], [1, a.s / 2.4], [1, b.s / 2.4], [0, b.s / 2.4]);
+    quad("ferro", at(a, W, y0 - d), at(b, W, y1 - d), at(b, W, y1 + .06), at(a, W, y0 + .06)); quad("ferro", at(b, -W, y1 - d), at(a, -W, y0 - d), at(a, -W, y0 + .06), at(b, -W, y1 + .06)); quad("ferro", at(a, W, y0 - d), at(a, -W, y0 - d), at(b, -W, y1 - d), at(b, W, y1 - d));
+    rail(a, b, W - .06); const solo = a.x < -309 || (a.x >= 28 && a.x < 57); if (solo) rail(a, b, .06 - W);   // sul rio e dove manca il muro: ringhiera da tutti e due i lati
+    slab(a.e, b.e, W * 2, 0, Math.min(y0, y1) - .5, (y0 + y1) / 2, { br: "ars" }); [1].concat(solo ? [-1] : []).forEach(g => { if (y0 > .5) slab(a.e, b.e, .16, g * (W - .02), Math.min(y0, y1) - .4, Math.max(y0, y1) + 1); }); }
+  // montanti della ringhiera ogni 1,6 m e mensole di ferro sotto il piano ogni 3,2 m
+  let j = 1; for (let d = .2, k = 0; d < s; d += 1.6, k++){ while (Q[j].s < d) j++; const a = Q[j - 1], b = Q[j], t = (d - a.s) / (b.s - a.s || 1), e = lerp(a.e, b.e, t), y = a.y + (b.y - a.y) * t, x = a.x + (b.x - a.x) * t, u = [a.n[1], -a.n[0]], n = a.n;
+    const post = o => { const c = [e[0] + n[0] * o, e[1] + n[1] * o]; bar("ring", [c[0] - u[0] * .03, c[1] - u[1] * .03], [c[0] + u[0] * .03, c[1] + u[1] * .03], y, y + 1.06, y, y + 1.06, .06, 0); }; post(W - .06); if (x < -309 || (x >= 28 && x < 57)) post(.06 - W);
+    if (k % 2 && y > 1) bar("ferro", [e[0] - u[0] * .08, e[1] - u[1] * .08], [e[0] + u[0] * .08, e[1] + u[1] * .08], y - .75, y - .4, y - .75, y - .4, W * 2.5, -.25); }
+  // 2) muro di mattoni: faccia verso l'acqua 12 cm fuori dalla linea vera, cordone bianco, merli; nell'arco della darsena si apre la bocca
+  const merl = [[], []], TH = .8, OFF = .12 - TH / 2, muro = (R, H, kind) => { let u = 0; for (let i = 1; i < R.length; i++){ const a0 = R[i - 1], b0 = R[i], A = E(a0), C = E(b0), l = Math.hypot(C[0] - A[0], C[1] - A[1]), dx = (C[0] - A[0]) / l, dy = (C[1] - A[1]) / l, X = d => [A[0] + dx * d, A[1] + dy * d], pz = (d0, d1) => { bar("matt", X(d0), X(d1), -2, H, -2, H, TH, OFF, u + d0); bar("pietra", X(d0), X(d1), -2, .3, -2, .3, .4, .3); slab(X(d0), X(d1), 1, OFF, -3, H, { hard: 1 }); };
+      const arco = a0[0] < ARS.AX && b0[0] > ARS.AX; if (!arco) pz(0, l);
+      else { const r = ARS.AR, dc = l * (ARS.AX - a0[0]) / (b0[0] - a0[0]), y0 = -.8, N = 14, nx = -dy, ny = dx, P = (d, o, y) => { const q = X(d); return [q[0] + nx * o, y, -(q[1] + ny * o)]; }, o1 = OFF + TH / 2, o0 = OFF - TH / 2; pz(0, dc - r); pz(dc + r, l); slab(X(dc - r), X(dc + r), 1, OFF, y0 + r - .3, H);
+        for (let k = 0; k < N; k++){ const t0 = Math.PI * (1 - k / N), t1 = Math.PI * (1 - (k + 1) / N), p = (t, R2) => [dc + Math.cos(t) * R2, y0 + Math.sin(t) * R2], a = p(t0, r), b = p(t1, r), a2 = p(t0, r + .55), b2 = p(t1, r + .55), w = q => [(u + q[0]) / 4, q[1] / 4];
+          [o1, o0].forEach(o => { quad("matt", P(a[0], o, a[1]), P(b[0], o, b[1]), P(b[0], o, H), P(a[0], o, H), w(a), w(b), w([b[0], H]), w([a[0], H])); const g = o === o1 ? o + .07 : o - .07; quad("pietra", P(a[0], g, a[1]), P(b[0], g, b[1]), P(b2[0], g, b2[1]), P(a2[0], g, a2[1])); });
+          quad("pietra", P(a[0], o1 + .07, a[1]), P(a[0], o0 - .07, a[1]), P(b[0], o0 - .07, b[1]), P(b[0], o1 + .07, b[1])); }
+        bar("matt", X(dc - r), X(dc + r), H - .1, H, H - .1, H, TH, OFF); }
+      bar("pietra", A, C, H - .12, H + .06, H - .12, H + .06, TH + .22, OFF);
+      const n = Math.max(1, Math.round(l / 1.5)), an = Math.atan2(dy, dx); for (let k = 0; k < n; k++){ const q = X((k + .5) * l / n); merl[kind].push([q[0] - dy * OFF, H + .05, q[1] + dx * OFF, an]); } u += l; } };
+  muro(ARS.W1, ARS.H1, 0); muro(ARS.W2, ARS.H2, 1);
+  // 3) capannoni: finestroni ad arco con la cornice di cotto e timpani di mattoni sopra i merli
+  const suW2 = x => { for (let i = 1; i < ARS.W2.length; i++){ const a = ARS.W2[i - 1], b = ARS.W2[i]; if (x <= b[0] || i === ARS.W2.length - 1){ const A = E(a), C = E(b), l = Math.hypot(C[0] - A[0], C[1] - A[1]), t = (x - a[0]) / (b[0] - a[0]); return { e: lerp(A, C, t), d: [(C[0] - A[0]) / l, (C[1] - A[1]) / l] }; } } };
+  ARS.gab.forEach(gx => { const g = suW2(gx), P = (d, o, y) => [g.e[0] + g.d[0] * d - g.d[1] * o, y, -(g.e[1] + g.d[1] * d + g.d[0] * o)];
+    [-5.2, -1.9, 1.5, 5.1].forEach(c => { if (gx + c < 58.6 || gx + c > 194) return; const win = (m, w, y0, y1, o) => { const N = 8; quad(m, P(c - w, o, y0), P(c + w, o, y0), P(c + w, o, y1), P(c - w, o, y1)); for (let k = 0; k < N; k++){ const a = Math.PI * k / N, b = Math.PI * (k + 1) / N; quad(m, P(c, o, y1), P(c + Math.cos(a) * w, o, y1 + Math.sin(a) * w), P(c + Math.cos(b) * w, o, y1 + Math.sin(b) * w), P(c, o, y1)); } };
+      win("cotto", 1.02, 1.2, 4.3, .15); win("vetro", .72, 1.45, 4.3, .18); for (let k = -1; k <= 1; k++) quad("ring", P(c + k * .36 - .03, .2, 1.45), P(c + k * .36 + .03, .2, 1.45), P(c + k * .36 + .03, .2, 4.8), P(c + k * .36 - .03, .2, 4.8)); [2.4, 3.35, 4.3].forEach(y => quad("ring", P(c - .7, .2, y - .03), P(c + .7, .2, y - .03), P(c + .7, .2, y + .03), P(c - .7, .2, y + .03))); });
+    const y0 = ARS.H2 - .1, w = 6.7, top = ARS.H2 + 3.4; [-.9, -6].forEach(o => quad("matt", P(-w, o, y0), P(w, o, y0), P(0, o, top), P(0, o, top), [0, 0], [w / 2, 0], [w / 4, .9], [w / 4, .9])); [-1, 1].forEach(k => quad("cotto", P(k * (w + .3), -.7, y0), P(k * (w + .3), -6, y0), P(0, -6, top + .12), P(0, -.7, top + .12))); });
+  // 4) due bricole col lampione ai lati dell'arco
+  [-1, 1].forEach(k => { const x = ARS.AX + k * 5.4, a = ARS.P[4], b = ARS.P[5], t = (x - a[0]) / (b[0] - a[0]), p = E(lerp(a, b, t)), q = [p[0] + .24 * 2.3, p[1] + .97 * 2.3];
+    [[-.28, -.2], [.28, -.2], [0, .3]].forEach(([i, f]) => { const c = [q[0] + i, q[1] + f]; bar("legno", [c[0] - .14, c[1]], [c[0] + .14, c[1]], -2, 1.7, -2, 1.7, .28, 0); }); bar("ring", [q[0] - .05, q[1]], [q[0] + .05, q[1]], 1.5, 4.6, 1.5, 4.6, .1, 0); bar("lamp", [q[0] - .22, q[1]], [q[0] + .22, q[1]], 4.6, 5, 4.6, 5, .44, 0);
+    slab([q[0] - .4, q[1]], [q[0] + .4, q[1]], .8, 0, -3, 1.7, { hard: 1 }); });
+  Object.keys(B).forEach(m => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(B[m].p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(B[m].n, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(B[m].u, 2)); G.add(new T.Mesh(g, M[m])); });
+  // merli: tondi sul muro alto, a coda di rondine sui capannoni
+  merl.forEach((list, k) => { const f = new T.Shape(), H = k ? 1.35 : 1.7; f.moveTo(-.52, 0); f.lineTo(.52, 0); if (k){ f.lineTo(.56, H); f.lineTo(0, H - .35); f.lineTo(-.56, H); } else { f.lineTo(.52, H - .4); f.lineTo(.36, H - .1); f.lineTo(0, H); f.lineTo(-.36, H - .1); f.lineTo(-.52, H - .4); }
+    const g = new T.ExtrudeGeometry(f, { depth: .45, bevelEnabled: false }), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4); g.translate(0, 0, -.225);
+    const im = new T.InstancedMesh(g, M.matt, list.length), Mx = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), V = new T.Vector3(), one = new T.Vector3(1, 1, 1); list.forEach(([x, y, n, a], i) => { q.setFromAxisAngle(up, a); Mx.compose(V.set(x, y, -n), q, one); im.setMatrixAt(i, Mx); }); im.computeBoundingSphere && im.computeBoundingSphere(); G.add(im); });
+  try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.ars).concat(sl); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
+  SAL.dbg_ars = { lung: Math.round(s), lastre: sl.length, merli: merl[0].length + merl[1].length };
+  return { group: G, hide: [] };
+}
+SAL_SITES.push({ id: "arsenale", box: ARS.box, piers: true, build: T => arsBuild(T) });
 /* ---------- Tullio Abbate Ritmo Mare (la barca di tropss, foto dicembre 2026) e Mercury 90 2 tempi ---------- */
 const mbIsRitmo = b => /abbate/i.test((b && b.bbBrand) || "") && /ritmo/i.test((b && b.model) || "");
 const mbIsMerc = b => /mercury|mariner/i.test((b && b.engBrand) || "");
