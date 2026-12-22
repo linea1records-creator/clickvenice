@@ -7,6 +7,7 @@ import { mergeGeometries, mergeVertices } from "./vendor/BufferGeometryUtils.js"
 import { MeshoptSimplifier } from "./vendor/meshopt_simplifier.js";
 import { vecClip } from "./acqua-poligoni.js?v=1";
 import { caseAtlante, coppiCanvas, CASA_STILE, CASA_BAY, CASA_FL, CASA_PAL, CASA_NEUTRO } from "./stili-case.js?v=3";
+import { PS, personeLoad, personaMake, personaPose } from "./persone.js?v=1";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -744,7 +745,7 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
     if (Q.l){ let gg = null; for (const B of NPC.boats){ if (B.gond) gg = farMake(B, gg); else farMake(B); } } }
   // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
   try{ $("#lt").textContent = "Preparo le persone…"; const lo = await new Promise(ok => new GLTFLoader().load("gtvenice/npc.glb?v=1", ok, undefined, () => ok(null)));
-    NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; npcBuildAll(); }catch(e){ console.warn("npc", e); }
+    NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; if (!/[?&]nopers=1/.test(location.search)) try{ await personeLoad("gtvenice/persone.glb?v=1"); }catch(e){ console.warn("persone", e); } npcBuildAll(); }catch(e){ console.warn("npc", e); }
   if (EMB && !BR.on){ $("#lt").textContent = "Il traghetto entra in laguna…"; try{ await croLoad(); }catch(e){ console.warn("traghetto", e); } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   warmUp(); $("#go").style.display = "block";
@@ -3136,8 +3137,130 @@ function npcMake(kind, i){
   }
   scene.add(root); return n;
 }
+/* ---------- turisti, veneziani e maranza (richiesta di Pietro) ----------
+   Corpi, vestiti, accessori e pose in persone.js. Qui i GRUPPI: ognuno nasce, si muove e sparisce tutto intero. Al massimo tante persone quante prima (`perMax`: 10, meno su
+   Android coi livelli di qualità), scelte per zona (`perMix`). Se persone.glb non si carica restano le 10 persone di prima (npc.glb, `npcTick`). */
+const PER = { on: false, pool: { turista: [], veneziano: [], maranza: [] }, G: [], t: 0, vis: 0 };
+const PER_V = { turista: .75, veneziano: 1.4, maranza: 1.05, corsa: 3.1 };
+// monumenti davanti ai quali i turisti si fermano
+const MONUM = [[45.4346, 12.3392], [45.4337, 12.3397], [45.4380, 12.3359], [45.4317, 12.3289], [45.4308, 12.3347], [45.4412, 12.3226], [45.4408, 12.3213], [45.4351, 12.3497], [45.4348, 12.3595], [45.4369, 12.3266], [45.4393, 12.3419], [45.4293, 12.3431], [45.4424, 12.3299]].map(([lat, lng]) => ({ lat, lng }));
+const perMax = () => Q.l ? Math.max(0, Q.ped - Math.ceil(Q.ped / 3)) : 10;
+const perD = (a, b) => { const k = gmM(S.lat); return Math.hypot((a.lat - b.lat) * k.y, (a.lng - b.lng) * k.x); };
+function perMix(){ const v = (la, ln, r) => perD(S, { lat: la, lng: ln }) < r;
+  if (v(45.4339, 12.3386, 330) || v(45.4380, 12.3359, 230)) return [.7, .3, 0];                              // San Marco, Rialto
+  if (v(45.4382, 12.3187, 330) || v(45.4410, 12.3215, 300)) return [.4, .2, .4];                             // Piazzale Roma, stazione
+  if (S.lng > 12.3445 || (S.lat > 45.4412 && S.lng > 12.3235 && S.lng < 12.3445)) return [.25, .55, .2];   // Castello, Sant'Elena, Cannaregio
+  return [.4, .3, .3]; }
+function perTarget(N, mar){ const f = perMix(); let m = mar && N * f[2] >= 1.5 ? (N * f[2] >= 3.5 ? 4 : 3) : 0; if (m > N) m = 0; let t = Math.round(N * f[0]); if (t === 1) t = 2; t = Math.min(t, N - m); if (t === 1) t = 0; return { turista: t, veneziano: N - m - t, maranza: m }; }
+function personeBuild(){ const lite = Q.l ? 1 : 0, R = { turista: ["guida", "", "", "trolley", "", "", "", ""], veneziano: ["", "spesa", "carrello", "lavoro", "", "", "lavoro"], maranza: ["", "", "", ""] };
+  for (const tipo in R) R[tipo].slice(0, R[tipo].length - (lite && tipo !== "maranza" ? 2 : 0)).forEach((ruolo, i) => { const p = personaMake(tipo, i + 1, ruolo), root = new THREE.Group(); root.add(p.body); root.scale.setScalar(MAN_K); root.visible = false; scene.add(root);
+    const n = { kind: "ped", tipo, ruolo, i: NPC.peds.length, root, body: p.body, mixer: p.mixer, acts: p.acts, p, w: {}, st: "walk", t: 0, hp: 100, lat: 0, lng: 0, hdg: 0, v: 0, y: 0, alive: true, placed: false, upd: 0, g: null }; NPC.peds.push(n); PER.pool[tipo].push(n); });
+  PER.on = true; }
+// spazio aperto: niente case entro R metri e terra tutto attorno
+const aperto = (p, R) => { for (let a = 0; a < 360; a += 45) if (!landOk(gmOff(p, a, R * .75))) return false; return !(bldReady(p) && bldEdge(p, R)); };
+const perPonte = p => { brSlabY(p); return BRS.L.some(s => s.top > .4 && perD(s, p) < 13); };
+const covo = p => landOk(p) && !brSlabY(p) && (aperto(p, 7) || (aperto(p, 2.4) && perPonte(p)));   // dove stanno i maranza: campi grandi o vicino a un ponte
+// un posto per i maranza si cerca prima di fargli spazio (pochi tentativi per volta): se non c'è, il loro posto va agli altri
+function perCovo(now){ const c = PER.covo; if (c && now - c.t < 12000 && perD(c.p, S) > 18 && perD(c.p, S) < 105) return c.p; if (now - (PER.covoT || 0) < 2500) return null; PER.covoT = now; PER.covo = null;
+  for (let t = 0; t < 18; t++){ const p = gmOff(S, Math.random() * 360, 22 + Math.random() * 74); if (covo(p)){ PER.covo = { p, t: now }; return p; } } return null; }
+function perSpawn(tipo, k, seen){
+  const L = PER.pool[tipo].filter(n => !n.placed); if (L.length < k) return false; let mon = null; if (tipo === "turista") mon = MONUM.find(m => perD(m, S) < 130);
+  for (let t = 0; t < 26; t++){ const c = mon && t % 2 ? mon : S, p = tipo === "maranza" && PER.covo && t < 20 ? gmOff(PER.covo.p, Math.random() * 360, Math.random() * 3) : gmOff(c, Math.random() * 360, c === mon ? 6 + Math.random() * 30 : 24 + Math.random() * 78), d = perD(p, S); if (d < 16 || d > 115) continue;
+    if (d < Math.min(60, Q.npc) && Math.abs(angDiff(S.yaw, bearOf(S, p))) < 48 && t < 20 && !seen) continue;   // non nascono sotto gli occhi
+    if (tipo === "maranza" ? !covo(p) : !(landOk(p) && landOk(gmOff(p, 0, 1)) && landOk(gmOff(p, 180, 1)))) continue;
+    L.sort(() => Math.random() - .5); let M; if (tipo === "turista"){ const gd = k >= 3 && Math.random() < .55 ? L.find(n => n.ruolo === "guida") : null, rest = L.filter(n => n.ruolo !== "guida" && !(gd && n.ruolo === "trolley")); M = (gd ? [gd] : []).concat(rest).slice(0, k); if (M.length < k) return false; } else M = L.slice(0, k);
+    const G = { tipo, n: M, st: tipo === "maranza" ? "cerchio" : "va", t: 0, dur: 20 + Math.random() * 25, hdg: Math.random() * 360, cool: 4 + Math.random() * 12, tr: [], c: p, seme: Math.random() * 9 };
+    M.forEach((n, i) => { let q = tipo === "maranza" ? gmOff(p, i * 360 / k, .75) : gmOff(p, G.hdg + 180, i * .8); if (!landOk(q)) q = p; Object.assign(n, { lat: q.lat, lng: q.lng, placed: true, alive: true, hp: 100, st: "walk", t: 0, v: 0, y: brSlabY(q), hdg: G.hdg, g: G, tgt: null, face: null, pw: 0 }); n.root.visible = false; n.p.pose = undefined;
+      Object.values(n.acts).forEach(a => { a.stop(); a.play(); a.setEffectiveWeight(0); }); n.w = {}; });
+    PER.G.push(G); return true; }
+  return false; }
+const perOff = n => { n.placed = false; n.root.visible = false; n.g = null; };
+function perDrop(G){ G.n.forEach(n => { if (n.alive && n.g === G) perOff(n); }); G.n = []; }
+// regia: una volta al secondo guarda chi manca e chi è di troppo, sempre a gruppi interi
+function perDirector(){
+  PER.G = PER.G.filter(G => { G.n = G.n.filter(n => n.placed && n.alive); if (!G.n.length) return false; const d = Math.min(...G.n.map(n => perD(n, S))); if (d > 170 || (G.via && d > Math.min(40, Q.npc))){ perDrop(G); return false; } return true; });
+  const N = perMax(), act = NPC.peds.filter(n => n.p && n.placed), tot = act.length;
+  if (tot > N){ const ex = tot - N, L = PER.G.slice().sort((a, b) => { const fa = a.n.length >= ex ? a.n.length - ex : 9 + ex - a.n.length, fb = b.n.length >= ex ? b.n.length - ex : 9 + ex - b.n.length; return fa - fb || perD(b.n[0], S) - perD(a.n[0], S); }); if (L[0]) perDrop(L[0]); return; }
+  if (!bldReady(S) || HOUSE.in || BIA.in || SHIP.in || PON.in) return;
+  const cnt = t => act.filter(n => n.tipo === t).length, T = perTarget(N, cnt("maranza") > 0 || (perMix()[2] > 0 && !!perCovo(performance.now()))), free = N - tot;
+  // la zona è cambiata: un gruppo di troppo se ne va solo quando non lo vedi
+  for (const t in T) if (cnt(t) > T[t] + 1){ const G = PER.G.find(G => G.tipo === t && G.n.every(n => !n.root.visible || perD(n, S) > Q.npc * .8)); if (G){ perDrop(G); return; } }
+  if (T.maranza && !cnt("maranza")){ if (free >= T.maranza){ if (!perSpawn("maranza", T.maranza)) PER.covo = null; return; } }   // senza posto per un gruppo intero (o senza campi) niente maranza
+  let x = T.turista - cnt("turista"); if (x >= 2 && free >= 2){ let k = Math.min(4, x, free); if (x - k === 1 && k > 2) k--; if (perSpawn("turista", k)) return; }
+  x = T.veneziano - cnt("veneziano"); if (x >= 1 && free >= 1) perSpawn("veneziano", x >= 2 && free >= 2 && Math.random() < .45 ? 2 : 1); }
+// un passo verso un punto: aggira muri e acqua, rallenta arrivando
+function perStep(n, q, v, dt, off){ const d = perD(n, q); const want = d < .1 ? 0 : Math.min(v * (d > 5 ? 2.3 : d > 1.6 ? 1.5 : 1), Math.max(.25, d * 2.2)); n.v += (want - n.v) * Math.min(1, dt * 7); if (d < .1 || n.v < .02) return d;
+  const b0 = bearOf(n, q) + (off || 0); let h = null; for (const a of [0, 28, -28, 58, -58, 95, -95, 140, -140]){ const b = (b0 + a * (n.lato || 1) + 720) % 360; if (landOk(gmOff(n, b, .45)) || landOk(gmOff(n, b, n.v * dt + .02)) && d < .5){ h = b; if (Math.abs(a) > 60 && a * (n.lato || 1) < 0) n.lato = -(n.lato || 1); break; } }
+  if (h === null){ n.v = 0; return d; } const p = gmOff(n, h, Math.min(d, n.v * dt)); if (landOk(p)){ n.lat = p.lat; n.lng = p.lng; } n.hdg = (n.hdg + angDiff(n.hdg, h) * Math.min(1, dt * 7) + 360) % 360; return d; }
+const perFace = (n, h, dt) => { n.v += (0 - n.v) * Math.min(1, dt * 9); n.hdg = (n.hdg + angDiff(n.hdg, h) * Math.min(1, dt * 5) + 360) % 360; };
+// punto della scia del capogruppo a una certa distanza: chi segue passa dove è passato lui
+function perTrail(G, dist){ let a = G.n[0], s = 0; for (const p of G.tr){ const d = perD(a, p); if (s + d >= dist){ const u = (dist - s) / Math.max(.01, d); return { lat: a.lat + (p.lat - a.lat) * u, lng: a.lng + (p.lng - a.lng) * u, h: p.h }; } s += d; a = p; } const L = G.tr[G.tr.length - 1]; return L ? { lat: L.lat, lng: L.lng, h: L.h } : gmOff(G.n[0], G.hdg + 180, dist); }
+function perGuida(G, v, dt, now, verso){ const n = G.n[0]; let h = G.hdg;
+  if (verso) h += angDiff(h, verso.h) * Math.min(1, dt * verso.w); h += Math.sin(now / 1900 + G.seme * 7) * 9 * dt;
+  const a1 = landOk(gmOff(n, h, 1.2)), a2 = landOk(gmOff(n, h, 2.4)); if (!a1 || !a2){ let best = null; for (const a of [25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180]){ const b = (h + a * (G.lato || 1) + 720) % 360; if (landOk(gmOff(n, b, 1.2)) && landOk(gmOff(n, b, 2.4))){ best = b; if (Math.abs(a) > 70) G.lato = a * (G.lato || 1) > 0 ? 1 : -1; break; } } h = best ?? (h + 180) % 360; }
+  G.hdg = (h + 360) % 360; let off = 0;
+  // i veneziani superano chi va piano
+  if (G.tipo === "veneziano") for (const o of NPC.peds){ if (o === n || !o.placed || !o.alive || o.g === G) continue; const d = perD(o, n); if (d > 2.6 || (o.v || 0) > n.v + .1 || Math.abs(angDiff(G.hdg, bearOf(n, o))) > 32) continue; const s = angDiff(G.hdg, bearOf(n, o)) > 0 ? -1 : 1; off = landOk(gmOff(n, G.hdg + s * 42, 1.3)) ? s * 42 : landOk(gmOff(n, G.hdg - s * 42, 1.3)) ? -s * 42 : 0; break; }
+  n.v += (v - n.v) * Math.min(1, dt * 4); const p = gmOff(n, G.hdg + off, n.v * dt); if (landOk(p)){ n.lat = p.lat; n.lng = p.lng; } else n.v *= .5; n.hdg = (n.hdg + angDiff(n.hdg, G.hdg + off) * Math.min(1, dt * 6) + 360) % 360;
+  if (!G.tr.length || perD(n, G.tr[0]) > .45){ G.tr.unshift({ lat: n.lat, lng: n.lng, h: G.hdg }); if (G.tr.length > 26) G.tr.pop(); } }
+function perSegui(G, v, dt){ G.n.forEach((n, i) => { if (!i) return; const cop = G.tipo === "veneziano", q0 = perTrail(G, cop ? .15 : .55 + Math.ceil(i / 2) * .62), lat = cop ? .62 : (i % 2 ? -.36 : .36); let q = gmOff(q0, (q0.h ?? G.hdg) + 90, lat); if (!landOk(q)) q = cop ? perTrail(G, .8) : q0;
+    const d = perStep(n, q, v, dt); if (d > 9){ n.lost = (n.lost || 0) + dt; if (n.lost > 5 && (!n.root.visible || n.lost > 14)){ n.lat = q0.lat; n.lng = q0.lng; n.lost = 0; } } else n.lost = 0; }); }
+// foto: si sceglie l'inquadratura e ognuno ha il suo posto
+function perFoto(G, mon){ const L = G.n[0], h = mon ? bearOf(L, mon) : (G.hdg + 90) % 360, foto = G.n.filter(n => n.ruolo !== "guida" && n.p.acc.some(a => a === "telefono" || a === "macchinaMano")); if (!foto.length) return false; const F = foto[Math.floor(Math.random() * foto.length)], oth = G.n.filter(n => n !== F), A = gmOff(F, h, 2.2);
+  const mode = Math.random() < .4 && F.p.acc.includes("telefono") ? "selfie" : oth.length && landOk(A) && landOk(gmOff(A, h + 90, .6)) && landOk(gmOff(A, h - 90, .6)) && brSlabY(A) >= brSlabY(F) - .7 && Math.random() < .6 ? "posa" : "vista"; G.st = "foto"; G.t = 0; G.dur = 7 + Math.random() * 6; G.modo = mode;
+  G.n.forEach(n => { n.tgt = null; n.arr = 0; }); F.face = mode === "selfie" ? (h + 180) % 360 : h; F.fp = mode === "selfie" ? "selfie" : "foto"; F.tgt = { lat: F.lat, lng: F.lng };
+  oth.forEach((n, i) => { const s = (i % 2 ? 1 : -1) * (.32 + .42 * (i >> 1)); let q; if (n.ruolo === "guida"){ q = gmOff(F, h + 120, 1.3); n.face = h; n.fp = "guida"; } else if (mode === "posa"){ q = gmOff(A, h + 90, s); n.face = (h + 180) % 360; n.fp = i % 2 ? "posa" : null; } else if (mode === "selfie"){ q = gmOff(gmOff(F, h, .35), h + 90, s + (s > 0 ? .1 : -.1)); n.face = (h + 180) % 360; n.fp = i % 2 ? null : "posa"; } else { q = gmOff(F, h + 90, (i % 2 ? 1 : -1) * (.7 + .5 * (i >> 1))); n.face = h; n.fp = n.p.acc.includes("telefono") || n.p.acc.includes("macchinaMano") ? "foto" : "indica"; }
+    n.tgt = landOk(q) ? q : { lat: n.lat, lng: n.lng }; }); return true; }
+const perBase = n => n.ruolo === "guida" ? "guida" : n.p.acc.includes("trolley") || n.p.acc.includes("carrello") ? "tira" : n.p.acc.includes("borsaSpesa") ? "porta" : undefined;
+function perCerchio(G, c){ G.st = "cerchio"; G.t = 0; G.dur = 25 + Math.random() * 25; G.c = c; G.n.forEach((n, i) => { n.tgt = gmOff(c, G.seme * 40 + i * 360 / G.n.length, G.n.length > 3 ? .85 : .72); if (!landOk(n.tgt)) n.tgt = { lat: c.lat, lng: c.lng }; }); }
+// te la sei presa con uno di loro a mani nude (o col coltello): il gruppo ti viene addosso per qualche secondo
+function perOffeso(n){ const G = n.g; if (!G || G.tipo !== "maranza" || G.st === "scappa" || G.via) return; if (G.st !== "attacca") G.t = 0; G.st = "attacca"; G.dur = 9; G.n.forEach((m, i) => { m.pugno = .3 + i * .45; }); }
+const perAMe = () => !S.boat && !S.car && !S.pass && !S.swim && !S.cl && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CRO.on && !SKY.on && S.fl < 2.5;
+function perGroup(G, dt, now){ G.t += dt; G.cool -= dt; const A = G.n = G.n.filter(n => n.placed && n.alive); if (!A.length) return; const L = A[0], v = PER_V[G.tipo];
+  if (A.some(n => n.st === "flee")){ A.forEach(n => { if (n.st !== "hit") n.st = "walk"; n.lato = 0; }); G.st = "scappa"; G.t = 0; G.dur = 7; }   // sparo sentito, o colpito uno del gruppo
+  if (G.tipo === "maranza" && A.length < 2 && G.st !== "attacca"){ if (!G.via){ G.via = true; G.st = "scappa"; G.t = 0; } G.dur = 1e9; }   // mai da soli
+  if (G.st === "scappa"){ A.forEach((n, i) => { const b = (i && perD(n, L) > 3 ? bearOf(n, L) : bearOf(S, L)) + (i % 2 ? 14 : -14); let q = gmOff(n, b, 3);   // scappano insieme
+      if (!landOk(gmOff(n, b, 1))) for (const a of [40, -40, 80, -80, 120, -120]) if (landOk(gmOff(n, b + a, 1)) && landOk(gmOff(n, b + a, 2))){ q = gmOff(n, b + a, 3); break; } perStep(n, q, PER_V.corsa, dt); n.p.pose = undefined; });
+    if (G.t > G.dur){ G.tr = []; G.hdg = L.hdg; G.cool = 15; if (G.tipo === "maranza"){ G.st = "sposta"; G.dest = null; } else G.st = "va"; G.t = 0; } return; }
+  if (G.st === "attacca"){ if (G.t > G.dur || !perAMe() || perD(L, S) > 45){ G.st = "sposta"; G.dest = null; G.t = 0; return; }
+    A.forEach((n, i) => { n.p.pose = undefined; if (n.st === "hit") return; const d = perD(n, S), b = bearOf(S, n), q = gmOff(S, b + (i - (A.length - 1) / 2) * 14, .78); if (d > 1.12) perStep(n, q, PER_V.corsa * 1.15, dt); else perFace(n, bearOf(n, S), dt); n.pugno = (n.pugno ?? .5) - dt; if (d < 1.25 && n.pugno <= 0 && !n.pw){ n.pw = .001; n.colpo = false; n.acts.punch.time = 0; n.pugno = 1.5 + Math.random() * .9; }
+      if (n.pw){ n.pw += dt; if (!n.colpo && n.pw > .34){ n.colpo = true; if (perD(n, S) < 1.35 && S.y < .7) hurt(.13, "pugno"); } if (n.pw > .75) n.pw = 0; } }); return; }
+  if (G.tipo === "maranza"){
+    if (G.st === "sposta"){ if (!G.dest){ for (let t = 0; t < 14 && !G.dest; t++){ const p = gmOff(L, Math.random() * 360, 18 + Math.random() * 50); if (covo(p)) G.dest = p; } if (!G.dest) G.dest = { lat: L.lat, lng: L.lng }; }
+      const d = perD(L, G.dest); if (d < 1.6 || G.t > 70){ const c = d < 1.6 ? G.dest : { lat: L.lat, lng: L.lng }; perCerchio(G, c); G.dest = null; return; }
+      perGuida(G, v, dt, now, { h: bearOf(L, G.dest), w: 1.6 }); L.p.pose = undefined; A.forEach((n, i) => { if (!i) return; const q0 = perTrail(G, i === 1 ? .1 : .75); let q = gmOff(q0, (q0.h ?? G.hdg) + 90, i % 2 ? .7 : i === 2 ? 0 : -.6); if (!landOk(q)) q = perTrail(G, i * .7); perStep(n, q, v, dt); if (perD(n, L) > 22 && !n.root.visible){ n.lat = q0.lat; n.lng = q0.lng; } n.p.pose = i === 2 ? "guarda" : undefined; }); return; }
+    if (!A[0].tgt) perCerchio(G, G.c); A.forEach((n, i) => { const d = n.tgt ? perD(n, n.tgt) : 0; if (d > .25 && !(n.fermo && d < .6)){ perStep(n, n.tgt, v, dt); n.fermo = false; n.p.pose = undefined; } else { n.fermo = true; perFace(n, bearOf(n, G.c), dt); const k = Math.floor(G.t / 6 + i * 1.7) % 4; n.p.pose = k === 0 ? "parla" : k === 2 && i % 2 ? "guarda" : "tasche"; } });
+    if (G.t > G.dur){ G.st = "sposta"; G.t = 0; G.dest = null; G.tr = []; G.hdg = L.hdg; A.forEach(n => { n.tgt = null; }); } return; }
+  if (G.st === "foto"){ A.forEach(n => { const d = n.tgt ? perD(n, n.tgt) : 0; if (d > .22 && G.t < 5 && !n.arr){ perStep(n, n.tgt, v * 1.2, dt); n.p.pose = perBase(n); } else { n.arr = 1; perFace(n, n.face ?? n.hdg, dt); n.p.pose = Math.abs(angDiff(n.hdg, n.face ?? n.hdg)) < 40 ? (perBase(n) === "tira" ? "tira" : n.fp || undefined) : perBase(n); } });
+    if (G.t > G.dur){ G.st = "va"; G.t = 0; G.cool = 18 + Math.random() * 25; G.tr = []; } return; }
+  if (G.st === "chiacchiera"){ const C = G.con ? G.con.n[0] : A[1]; if (!C || !C.alive || G.t > G.dur || (G.con && G.con.st !== "chiacchiera")){ G.st = "va"; G.t = 0; G.con = null; G.cool = 30 + Math.random() * 40; G.tr = []; return; }
+    const pair = G.con ? [[A[0], C]] : [[A[0], A[1]], [A[1], A[0]]]; pair.forEach(([n, o], i) => { const d = perD(n, o); if (d > 1.05) perStep(n, gmOff(o, bearOf(o, n), .85), 1, dt); else perFace(n, bearOf(n, o), dt); const b = perBase(n), mio = (Math.floor(G.t / 3.5) + (G.con ? G.turno : i)) % 2; n.p.pose = b ? b : d < 1.2 && !mio ? "parla" : undefined; }); return; }
+  // in cammino
+  let verso = null; if (G.tipo === "turista"){ let m = null, md = 210; for (const q of MONUM){ const d = perD(q, L); if (d < md && q !== G.visto){ md = d; m = q; } } if (m && md > 16) verso = { h: bearOf(L, m), w: .35 };
+    if (G.cool < 0 && ((m && md < 75 && aperto(L, 2.6)) || brSlabY(L) > .75 || Math.random() < dt * .012)){ if (perFoto(G, m && md < 75 ? m : null)){ if (m && md < 75 && Math.random() < .5) G.visto = m; return; } G.cool = 12; } }
+  else if (G.cool < 0){ G.cool = 3; if (aperto(L, 3.5) && !brSlabY(L)){ if (A.length === 2 && Math.random() < .3){ G.st = "chiacchiera"; G.t = 0; G.dur = 10 + Math.random() * 12; G.con = null; return; }
+      if (A.length === 1){ const o = PER.G.find(o => o !== G && o.tipo === "veneziano" && o.st === "va" && o.n.length === 1 && perD(o.n[0], L) < 6); if (o){ [G, o].forEach((g, i) => { g.st = "chiacchiera"; g.t = 0; g.dur = 12 + G.seme; g.con = i ? G : o; g.turno = i; }); return; } } } }
+  perGuida(G, v, dt, now, verso); perSegui(G, v, dt); A.forEach(n => { n.p.pose = perBase(n); }); }
+function persTick(dt, now, k){
+  if (now - PER.t > 900){ PER.t = now; try{ perDirector(); }catch(e){ console.warn("persone", e); } }
+  for (const G of PER.G.slice()) perGroup(G, dt, now);
+  S.folla = 0; const piedi = perAMe(), zMe = S.fl + (S.y || 0) * MAN_K, ts = now / 1000, L = NPC.peds;
+  for (const n of L){ if (!n.p || !n.placed) continue; n.t += dt; const want = {}; let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
+    if (d > 200 || (!n.alive && n.t > 40)){ perOff(n); continue; }
+    if (!n.alive){ want.death = 1; n.p.pose = null; n.v = 0; }
+    else { if (n.st === "hit"){ want.hit = 1; n.v = 0; if (n.t > .5){ const G = n.g; n.st = G && G.st === "attacca" ? "walk" : "flee"; n.t = 0; } }
+      else if (n.pw) want.punch = 1; else if (n.v > 1.9) want.run = 1; else { const w = Math.min(1, n.v / .3); want.walk = w; want.idle = 1 - w; }
+      // tra loro si fanno posto, e a te si scansano sempre: possono rallentarti, mai fermarti
+      for (const o of L){ if (o === n || !o.placed || !o.alive) continue; const x = (n.lng - o.lng) * k.x, y = (n.lat - o.lat) * k.y, q = Math.hypot(x, y); if (q > .5 || q < 1e-3) continue; const p = { lat: n.lat + y / q * (.5 - q) * dt * 3 / k.y, lng: n.lng + x / q * (.5 - q) * dt * 3 / k.x }; if (landOk(p)){ n.lat = p.lat; n.lng = p.lng; } }
+      if (piedi && d < .62 && Math.abs((n.y || 0) - zMe) < 1.1){ const me = Math.abs(angDiff(S.hdg, Math.atan2(e, nn) * 180 / Math.PI)); if (S.v > .1 && me < 80) S.folla = Math.max(S.folla, 1 - d / .62); const b = d > .02 ? Math.atan2(e, nn) * 180 / Math.PI : S.hdg + 90, s = angDiff(S.hdg, b) >= 0 ? 1 : -1, u = Math.min(.62 - d, dt * 2.6); for (const a of [b, S.hdg + s * 90, S.hdg - s * 90]){ const p = gmOff(n, a, u); if (landOk(p)){ n.lat = p.lat; n.lng = p.lng; break; } } e = (n.lng - S.lng) * k.x; nn = (n.lat - S.lat) * k.y; d = Math.hypot(e, nn); } }
+    { const lw = S.gun && ARMI[curW()].rate !== 1 && curW() !== "pompa" ? [160, 120, 110, 95][Q.l] : 0; n.root.visible = d < Math.max(Q.npc, lw) && !(Q.l && d > 5 && !S.pass && Math.abs(angDiff(S.yaw, Math.atan2(e, nn) * 180 / Math.PI)) > 100); } if (!n.root.visible){ n.y = brSlabY(n); continue; }
+    n.y = (n.y || 0) + (brSlabY(n) - (n.y || 0)) * Math.min(1, dt * 10); n.root.position.set(e, n.y, -nn); n.root.rotation.y = Math.PI - n.hdg * Math.PI / 180;
+    npcW(n, want, dt); n.acts.walk.timeScale = Math.max(.7, Math.min(1.75, n.v / (n.p.vWalk * MAN_K))); n.acts.run.timeScale = Math.max(.8, Math.min(1.5, n.v / (n.p.vRun * MAN_K)));
+    n.upd += dt; if ((Q.l ? d < 10 : d < 45) || n.upd > (Q.l ? (d < 25 ? .045 : .09) : d < 90 ? .05 : .1)){ n.mixer.update(n.upd); personaPose(n.p, n.upd, ts); n.upd = 0; } }
+}
 function npcBuildAll(){ if (NPC.built || !NPC.src || /[?&]nonpc=1/.test(location.search)) return; NPC.built = true;
-  for (let i = 0; i < 10; i++) NPC.peds.push(npcMake("ped", i));
+  if (PS.ok) try{ personeBuild(); }catch(e){ console.warn("persone", e); PER.on = false; NPC.peds.forEach(n => scene.remove(n.root)); NPC.peds.length = 0; }
+  if (!PER.on) for (let i = 0; i < 10; i++) NPC.peds.push(npcMake("ped", i));   // riserva: le persone di prima
   for (let i = 0; i < 5; i++) NPC.peds.push(npcMake("cop", i));
   NPC.peds.forEach(n => { n.root.visible = false; n.placed = false; });
 }
@@ -3156,7 +3279,8 @@ function npcW(n, want, dt){ for (const k in n.acts){ const a = n.acts[k]; if (!a
 function npcTick(dt, now){
   if (!NPC.built || !S.placed) return;
   const k = gmM(S.lat), VW = (NPC.src.A.Walk_Loop ? NPC.src.A.Walk_Loop.s * MAN_K / NPC.src.A.Walk_Loop.d : 1.2);
-  for (const n of NPC.peds){
+  if (PER.on) persTick(dt, now, k);
+  for (const n of NPC.peds){ if (n.p) continue;
     if (Q.l && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
     if (!n.placed){ if (now - (n.tryT || 0) > 1500){ n.tryT = now; npcSpawnPed(n); } continue; }
     let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
@@ -3200,7 +3324,7 @@ function npcPunch(){
     const a = Math.atan2(e, nn) * 180 / Math.PI; if (d < bd && Math.abs(angDiff(S.hdg, a)) < 55){ bd = d; best = n; } }
   if (!best) return; const n = best;
   if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
-  const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(npcDamage(n, ARMI.coltello.dmg)); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
+  const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(npcDamage(n, ARMI.coltello.dmg)); if (n.p) perOffeso(n); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
 }
 /* punti vita degli NPC: 100, come in Fortnite; danni nella tabella ARMI (pugno e coltello 20) */
 function npcDamage(n, dmg){
@@ -5099,7 +5223,7 @@ function step(now){
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
-  want *= SPD;
+  want *= SPD * (1 - .4 * Math.min(1, (S.folla || 0) * 1.4));   // tra la gente si va più piano, mai fermi
   if (S.swim) want = mag < .12 ? 0 : running ? SWIM_FAST : SWIM_V * Math.max(.45, Math.min(1, mag / .8));   // a nuoto: levetta = bracciata, Corri = crawl veloce
   if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
   const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
@@ -6483,7 +6607,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
