@@ -13862,7 +13862,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=160").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=161").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -15489,7 +15489,29 @@ async function mbStart(b){
   MB.raf = requestAnimationFrame(loop);
 }
 // la barca in 3D: scafo per sezioni (poppa → prua), fascia colorata sotto la falchetta, coperta, parti e motore
-function mbModel(T, b){
+/* luci di via attaccate allo scafo (richiesta di Pietro: come quelle del cofano MT): rossa a sinistra e verde a dritta a forma di occhio sulle fiancate verso prua,
+   due bianche tonde sullo specchio di poppa. Il posto si trova coi raggi sullo scafo vero, così non restano mai staccate. Lenti = `userData.via` (colore): GTVenice le accende e le spegne. */
+function mbModel(T, b){ const G = mbModelBase(T, b); try{ if (!mbIsMT(b) && !/^(gondola|kayak|jet|vela)$/.test(bbKind(b) || "")) mbVie(T, G); }catch(e){ console.warn("luci di via", e); } return G; }
+function mbVie(T, G){
+  G.children.filter(o => o.userData && o.userData.part === "luci").forEach(o => G.remove(o)); G.updateMatrixWorld(true);
+  const no = new Set(); G.traverse(o => { if (o.userData && o.userData.ob) o.traverse(q => no.add(q)); });
+  const Ms = [], bx = new T.Box3(), q = new T.Box3(); G.traverse(o => { if (!o.isMesh || !o.visible || no.has(o) || /^(avatar|motore|faro|bitte|luci)$/.test(o.userData.part || "")) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (m && m.transparent) return; Ms.push(o); bx.union(q.setFromObject(o)); });
+  const x0 = bx.min.x, L = bx.max.x - x0, W = Math.max(-bx.min.z, bx.max.z), k = L > 9 ? 1.5 : L > 6.6 ? 1.2 : 1, rc = new T.Raycaster(), gy = G.position.y;
+  const cast = (x, y, z, d) => { rc.set(new T.Vector3(x, y, z), d); const h = rc.intersectObjects(Ms, false).find(i => i.face); if (!h) return null; const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); if (n.dot(d) > 0) n.negate(); return { p: h.point, n, y, k: h.point.dot(d) }; };
+  // tra i punti colpiti alle varie altezze: il bordo in alto dello scafo, poi sotto il bottazzo dove la fiancata è liscia
+  const pick = (hs, dy, tol) => { if (!hs.length) return null; const k0 = Math.min(...hs.map(h => h.k)), ok = hs.filter(h => h.k < k0 + tol); const top = ok[ok.length - 1].y;
+    ok.forEach(h => { let s = 0; hs.forEach(o => { if (Math.abs(o.y - h.y) < .06 * k) s = Math.max(s, o.p.clone().sub(h.p).dot(h.n)); }); h.c = Math.abs(h.y - (top - dy)) + (s > .008 ? s * 12 : 0); }); return ok.reduce((a, c) => c.c < a.c ? c : a); };
+  const chr = new T.MeshStandardMaterial({ color: 0xe3e8ec, metalness: .8, roughness: .2 }), put = (h, z, col, eye) => { const g = new T.Group(); const n = h.n.clone(); if (!eye){ n.y *= .5; n.normalize(); } n.z *= z; g.position.set(h.p.x, h.p.y - gy, h.p.z * z); g.lookAt(g.position.clone().add(n)); g.userData.part = "luci";
+    const mk = (geo, mat, dz) => { const m = new T.Mesh(geo, mat); m.position.z = dz; m.userData.part = "luci"; g.add(m); return m; }, lm = new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2, roughness: .2 });
+    if (eye){ const e = mk(new T.CylinderGeometry(.07 * k, .07 * k, .05, 28).rotateX(Math.PI / 2), chr, -.012); e.scale.set(1.7, .55, 1); const l = mk(new T.SphereGeometry(.058 * k, 24, 12), lm, .012); l.scale.set(1.7, .55, .42); l.userData.via = col; }
+    else { mk(new T.TorusGeometry(.036 * k, .01, 8, 22), chr, .006); const l = mk(new T.SphereGeometry(.032 * k, 18, 10), lm, .004); l.scale.set(1, 1, .5); l.userData.via = col; mk(new T.CylinderGeometry(.034 * k, .034 * k, .04, 18).rotateX(Math.PI / 2), chr, -.02); }
+    G.add(g); mbGlow(T, G, g.position.clone().addScaledVector(n, .05), col, eye ? .5 : .28); };
+  const y0 = Math.max(bx.min.y, 0) + .08, y1 = Math.min(bx.max.y, y0 + 2.2);
+  for (const f of [.82, .78, .72]){ const hs = [], d = new T.Vector3(0, 0, -1); for (let y = y0; y < y1; y += .035 * k){ const h = cast(x0 + L * f, y, W + 1, d); if (h && h.n.z > .5 && h.p.z > .12) hs.push(h); } const h = pick(hs, .13 * k, .13 * k); if (h){ put(h, 1, 0x22ff55, true); put(h, -1, 0xff2a1a, true); break; } }
+  const liscio = hs => hs.filter(h => hs.filter(o => Math.abs(o.y - h.y) < .09 * k && Math.abs(o.k - h.k) < .05).length >= 4);   // via i bordi sottili (gradini, plancette)
+  const libero = (h, d) => [-.2, .2].every(s => { const o = d.x ? cast(x0 - 1, h.y, h.p.z + s * k, d) : cast(h.p.x + s * k, h.y, W + 1, d); return !o || o.k > h.k - .07 - (d.x ? 0 : .06); });   // niente parabordi attorno
+  for (const f of [.62, .45, .3]){ const hs = [], d = new T.Vector3(1, 0, 0); for (let y = y0; y < y1; y += .035 * k){ const h = cast(x0 - 1, y, W * f, d); if (h && h.n.x < -.45 && h.p.x < x0 + L * .2) hs.push(h); } const h = pick(liscio(hs), .15 * k, .3); if (h && (libero(h, d) || f === .3)){ put(h, 1, 0xfff1d6, false); put(h, -1, 0xfff1d6, false); break; } } }
+function mbModelBase(T, b){
   if (mbIsFinanza(b)) return mbFinanza(T, b);
   if (mbIsTopo(b)) return mbMototopo(T, b);
   if (mbIsSpazz(b)) return mbSpazzatura(T, b);
@@ -15784,7 +15806,7 @@ function mbMT(T, b){
   const trm = add(new T.ShapeGeometry(tr, 8), gel(hullC)); trm.rotation.y = -Math.PI / 2; trm.position.x = X(0) - 0.001;
   tag = "luci";
   [1, -1].forEach(sd => { const r = add(new T.TorusGeometry(0.035, 0.009, 10, 24), chrome, X(0) - 0.01, s0.yc + 0.1, sd * (s0.w - 0.22)); r.rotation.y = Math.PI / 2;
-    add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.5 }), X(0) - 0.008, s0.yc + 0.1, sd * (s0.w - 0.22));
+    add(new T.CircleGeometry(0.03, 20).rotateY(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.5 }), X(0) - 0.008, s0.yc + 0.1, sd * (s0.w - 0.22)).userData.via = 0xfff1d6;
     mbGlow(T, G, new T.Vector3(X(0) - 0.06, s0.yc + 0.1, sd * (s0.w - 0.22)), 0xfff1d6, 0.28); });
   tag = "carena";
   // cofano di prua: bombato, dalla paratia (t 0,52) alla punta
@@ -15824,7 +15846,7 @@ function mbMT(T, b){
     const lc = sd > 0 ? 0x22ff55 : 0xff2a1a, lp = new T.Vector3(X(0.82), ys(0.82) - 0.13, sd * (hb(0.82) + 0.004));
     const bd = add(new T.CylinderGeometry(0.07, 0.07, 0.012, 28).rotateX(Math.PI / 2), chrome, lp.x, lp.y, lp.z); bd.lookAt(lp.x, lp.y, sd * 10); bd.scale.set(1.7, 0.55, 1);
     const ln = add(new T.CylinderGeometry(0.058, 0.058, 0.02, 28).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: lc, emissive: lc, emissiveIntensity: 2.2, roughness: 0.2 }), lp.x, lp.y, lp.z + sd * 0.006);
-    ln.lookAt(lp.x, lp.y, sd * 10); ln.scale.set(1.7, 0.55, 1); mbGlow(T, G, lp.clone().add(new T.Vector3(0, 0, sd * 0.05)), lc, 0.5);
+    ln.lookAt(lp.x, lp.y, sd * 10); ln.scale.set(1.7, 0.55, 1); ln.userData.via = lc; mbGlow(T, G, lp.clone().add(new T.Vector3(0, 0, sd * 0.05)), lc, 0.5);
     tag = "bitte"; });
   add(new T.CapsuleGeometry(0.012, 0.1, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.9), ys(0.9) + 0.1, 0); tag = "carena";
   add(new T.CylinderGeometry(0.02, 0.025, 0.05, 12), M(0xffffff, { emissive: 0x444444 }), X(0.96), ys(0.96) + 0.1, 0);
@@ -15934,11 +15956,11 @@ function mbPanel(kind, part){
 }
 // alone delle luci di via: luce vera + bagliore (si vede bene sullo sfondo nero)
 function mbGlow(T, G, pos, col, k){
-  const L = new T.PointLight(col, 0.9 * k, 1.6, 2); L.position.copy(pos); G.add(L);
+  const L = new T.PointLight(col, 0.9 * k, 1.6, 2); L.position.copy(pos); L.userData.part = "luci"; G.add(L);
   if (!MB.glowTex){ const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.25, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); MB.glowTex = new T.CanvasTexture(c); }
   const sp = new T.Sprite(new T.SpriteMaterial({ map: MB.glowTex, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9 }));
-  sp.position.copy(pos); sp.scale.setScalar(0.38 * (k / 0.5)); sp.userData.part = "luci"; G.add(sp);
+  sp.position.copy(pos); sp.scale.setScalar(0.38 * (k / 0.5)); sp.userData.part = "luci"; sp.userData.alone = col; G.add(sp); return [L, sp];
 }
 // posto di guida per GTVenice: tipo (manetta o volante), mano e sedile in coordinate della barca (anche senza avatar a bordo)
 function mbHelm(T, G, type, hand, floorY){
@@ -19663,11 +19685,11 @@ function mbPatana(T, b){
   tag = "bitte";
   [0.12, 0.3, 0.48, 0.66].forEach(t => [1, -1].forEach(sd => { const d = add(new T.TorusGeometry(0.045, 0.01, 8, 16, Math.PI), bitte, X(t), ys(t) + 0.03, sd * (hb(t) - 0.07)); d.rotation.y = 0; }));
   add(new T.CapsuleGeometry(0.014, 0.12, 4, 10).rotateZ(Math.PI / 2), bitte, X(0.95), ys(0.95) + 0.13, 0);
-  tag = "luci";
+  tag = "faro";
   const fp = new T.Vector3(X(0.9), ys(tF) + 0.25, -0.12);
   add(new T.CylinderGeometry(0.012, 0.012, 0.12, 8), chrome, fp.x, fp.y - 0.08, fp.z);
   const fl = add(new T.CylinderGeometry(0.075, 0.06, 0.07, 20).rotateZ(Math.PI / 2), chrome, fp.x, fp.y, fp.z);
-  add(new T.CircleGeometry(0.065, 20).rotateY(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2 }), fp.x + 0.037, fp.y, fp.z); mbGlow(T, G, fp.clone().add(new T.Vector3(0.1, 0, 0)), 0xfff1d6, 0.45);
+  add(new T.CircleGeometry(0.065, 20).rotateY(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2 }), fp.x + 0.037, fp.y, fp.z).userData.via = 0xfff1d6; mbGlow(T, G, fp.clone().add(new T.Vector3(0.1, 0, 0)), 0xfff1d6, 0.45).forEach(o => o.userData.part = "faro"); tag = "luci";
   [[1, 0x22ff55], [-1, 0xff2a1a]].forEach(([sd, col]) => { const p = new T.Vector3(X(0.86), ys(tF) + 0.16, sd * 0.2); add(new T.BoxGeometry(0.06, 0.06, 0.05), M(0x1a1b1d), p.x, p.y - 0.01, p.z);
     add(new T.SphereGeometry(0.02, 10, 8), new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2 }), p.x + 0.03, p.y, p.z); mbGlow(T, G, p.clone().add(new T.Vector3(0.05, 0, 0)), col, 0.35); });
   const sl = new T.Vector3(X(0.02), ys(0.02) + 0.25, hb(0.02) - 0.12); add(new T.CylinderGeometry(0.008, 0.008, 0.22, 8), chrome, sl.x, sl.y - 0.12, sl.z);

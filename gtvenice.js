@@ -2978,24 +2978,30 @@ function briNight(now){
   BRI.lamp.visible = BRI.halo.visible = !!BRI.night; if (BRI.night) BRI.halo.material.opacity = .22 + .1 * Math.sin(now / 700); }
 /* luci di via delle barche di notte (richiesta di Pietro): rossa a sinistra, verde a dritta, bianca a poppa su un'asta corta, con l'alone.
    Accese sulla barca che guidi, sulle barche NPC, sugli Alilaguna e su ogni barca in moto; spente sulle barche ormeggiate ferme, sulle gondole, su quelle che affondano. */
-const NAVL = { tex: null, t: 0 };
+/* luci di via (richiesta di Pietro): niente luci aggiunte, si accendono quelle vere dello scafo (`mbVie` e cofano MT in app.js: occhi rosso e verde, tonde bianche a poppa).
+   `viaTake` le stacca dal modello prima di fonderlo: gruppo «via» con le lenti in un disegno solo (materiale spento o acceso) e un alone piccolo per luce, visibile solo da accese */
+const NAVL = { tex: null, t: 0, off: null, on: null, h: {} };
 function navlTex(){ if (NAVL.tex) return NAVL.tex; const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  gr.addColorStop(0, "rgba(255,255,255,.95)"); gr.addColorStop(.18, "rgba(255,255,255,.5)"); gr.addColorStop(.5, "rgba(255,255,255,.13)"); gr.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   return NAVL.tex = new THREE.CanvasTexture(c); }
-function navlMake(B){ const g = new THREE.Group(); g.name = "navl"; const L = B.L || 5, W = B.Bw || 2, d = B.deck || Math.max(.6 * BOAT_K, L * .08);
-  const NM = NAVL.M || (NAVL.M = { geo: new THREE.SphereGeometry(.07, 8, 6), m: {}, h: {} });
-  const one = (col, x, y, z) => { if (!Q.l){ const s = new THREE.Mesh(NM.geo, NM.m[col] || (NM.m[col] = new THREE.MeshBasicMaterial({ color: col }))); s.position.set(x, y, z); g.add(s); }
-    const h = new THREE.Sprite(NM.h[col] || (NM.h[col] = new THREE.SpriteMaterial({ map: navlTex(), color: col, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }))); h.scale.setScalar(1.1); h.position.set(x, y, z); g.add(h); };
-  one(0xff2a1a, L * .18, d + .25, -W * .46);   // sinistra (lato −z con la prua verso +x)
-  one(0x22ff55, L * .18, d + .25, W * .46);    // dritta
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .8, 5), new THREE.MeshLambertMaterial({ color: 0xdddddd })); pole.position.set(-L * .44, d + .4, 0); g.add(pole);
-  one(0xfff4dc, -L * .44, d + .82, 0);         // bianca di poppa, visibile tutto attorno
-  B.g.add(g); return g; }
+function viaTake(m){ const L = [], H = []; m.updateMatrixWorld(true); const inv = m.matrixWorld.clone().invert();
+  m.traverse(o => { const u = o.userData || {}; if (o.isMesh && u.via != null) L.push(o); else if (u.alone != null || (o.isPointLight && /^(luci|faro)$/.test(u.part || ""))) H.push(o); });
+  const G = new THREE.Group(), geos = [], c = new THREE.Color(); G.name = "via";
+  L.forEach(o => { let g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); if (g.index) g = g.toNonIndexed(); Object.keys(g.attributes).forEach(a => { if (a !== "position" && a !== "normal") g.deleteAttribute(a); });
+    c.set(o.userData.via); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); geos.push(g); o.parent.remove(o); });
+  if (!NAVL.off){ NAVL.off = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x6a6a6a, side: THREE.DoubleSide }); NAVL.on = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
+  if (geos.length){ const e = new THREE.Mesh(mergeGeometries(geos, false), NAVL.off); e.name = "lenti"; G.add(e); }
+  H.forEach(o => { if (o.isSprite){ const col = o.userData.alone, w = !(col === 0x22ff55 || col === 0xff2a1a), h = new THREE.Sprite(NAVL.h[col] || (NAVL.h[col] = new THREE.SpriteMaterial({ map: navlTex(), color: col, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false })));
+      h.position.copy(o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)); h.scale.set(w ? .34 : .62, w ? .34 : .34, 1); h.visible = false; G.add(h); } if (o.parent) o.parent.remove(o); });
+  return G; }
+function viaSet(B, on){ const m = B.m || B.g; if (!m) return; let V = m._via; if (V === undefined || (V && !V.parent)) V = m._via = m.getObjectByName("via") || null; if (!V) return;
+  if (V._on !== on){ V._on = on; V.children.forEach(o => { if (o.isSprite) o.visible = on; else o.material = on ? NAVL.on : NAVL.off; }); }
+  if (B.far){ if (on && B.isFar && !B.viaF){ B.viaF = new THREE.Group(); V.children.forEach(o => { if (o.isSprite) B.viaF.add(o.clone()); }); B.viaF.scale.setScalar(BOAT_K); B.g.add(B.viaF); } if (B.viaF) B.viaF.visible = on && !!B.isFar; } }   // copia lontana: solo gli aloni
 function navLightsTick(now){ if (now - NAVL.t < 300) return; NAVL.t = now;
   const night = !!BRI.night || /[?&]notte=1/.test(location.search); if (!night && !NAVL.any) return; NAVL.any = false;
   const lit = (B, auto) => { if (B.npc || B.cop) return auto; const o = B.hullId || B.opt ? boatOpt(B).luci : undefined; return o === undefined ? auto : o; };   // a mano dalla scheda della barca
   const each = (B, moving) => { if (!B || !B.g) return; const on = B.g.visible !== false && !B.sink && !B.gone && !B.dead && !B.gond && !B.cap && lit(B, night && (moving || B === S.boat || Math.abs(B.v || 0) > .4));
-    if (on && !B.navl) B.navl = navlMake(B); if (B.navl && B.navl.parent !== B.g) B.g.add(B.navl); if (B.navl) B.navl.visible = on; if (on) NAVL.any = true; };
+    viaSet(B, on); if (on) NAVL.any = true; };
   for (const B of boats) each(B, false);
   for (const B of NPC.boats) each(B, B.placed !== false);
   for (const B of ALI.list) each(B, true); }
@@ -3916,7 +3922,7 @@ function aliModel(){
   x.fillStyle = "#1d4fa3"; x.font = "italic 900 64px system-ui"; x.textAlign = "center"; x.fillText("Alilaguna", 256, 70);
   const tm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) });
   [-1, 1].forEach(s => { const p = new THREE.Mesh(new THREE.PlaneGeometry(5.2, .95), tm); p.position.set(-L * .06, 1.0, s * (Bw * .43)); if (s < 0) p.rotation.y = Math.PI; G.add(p); });
-  const out = bake(G); out.scale.setScalar(BOAT_K); return out;
+  try{ mbVie(THREE, G); }catch(e){} const via = viaTake(G), out = bake(G); out.add(via); out.scale.setScalar(BOAT_K); return out;
 }
 function aliPrepare(now){
   if (ALI.path || /[?&]nonpc=1/.test(location.search)) return;
@@ -5455,7 +5461,7 @@ function boatModel(b){
     let pil = null; { const av = []; m.traverse(o => { if (o.isMesh && o.userData && o.userData.part === "avatar") av.push(o); });
       if (av.length){ m.updateMatrixWorld(true); const pg = new THREE.Group(); m.add(pg); av.forEach(o => pg.attach(o)); m.remove(pg); pg.updateMatrixWorld(true);
         const pb = new THREE.Box3().setFromObject(pg); pil = bake(pg); pil.name = "pilot"; pil.userData.box = pb; } }
-    const out = bake(m); if (piv) out.add(piv); if (pil) out.add(pil);
+    const via = viaTake(m), out = bake(m); out.add(via); if (piv) out.add(piv); if (pil) out.add(pil);
     out.userData.len = box.max.x - box.min.x; out.userData.beam = box.max.z - box.min.z; out.userData.hy = Math.max(.35, box.min.y + (box.max.y - box.min.y) * .5);
     out.userData.helm = helm; out.userData.eng = piv; out.userData.drive = driveOf(b);
     return out;
