@@ -574,7 +574,7 @@ const qApp = () => Q.l ? (DU ? Object.assign({}, Q, { ponti: QL[0].ponti }) : Q)
 function setQ(l){ Q = QL[Math.max(0, Math.min(3, l))]; HORIZ_K = Q.hor; window.GTV_Q = qApp(); if (ANDR && !QT) try{ localStorage.setItem("ln_gtv_q", Q.l); }catch(e){} if (!DU) try{ BLD.t = 0; BLD.O && (BLD.O = { lat: 0, lng: 0 }); }catch(e){} }
 { let l = 0; if (QT) l = +QT[1]; else if (ANDR){ l = 1; try{ const v = localStorage.getItem("ln_gtv_q"); if (v !== null) l = Math.min(2, Math.max(0, +v || 0)); }catch(e){} } Q = QL[l]; HORIZ_K = Q.hor; window.GTV_Q = qApp(); }
 if (ANDR) setPR(Math.min(1, PR_MAX));
-function autoRes(fps){
+function autoRes(fps){ QS.fps = fps;
   if (!ANDR || QT){ if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25)); else if (fps > 52 && PR < PR_MAX) setPR(Math.min(PR_MAX, PR + .25)); return; }
   // Android: i primi 15 s non contano (sta ancora costruendo), poi servono 2 misure basse di fila (5 s) per scendere e 6 alte (15 s) per risalire
   if (performance.now() - (S.goT || (S.goT = performance.now())) < 15000) return;
@@ -658,7 +658,7 @@ beam.geometry.translate(0, 30, 0); beam.visible = false; beam.frustumCulled = fa
 
 const layer = {
   id: "gtv-man", type: "custom", renderingMode: "3d",
-  onAdd(m, gl){ renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); renderer.autoClear = false; renderer.debug.checkShaderErrors = false; renderer.outputColorSpace = THREE.SRGBColorSpace; },
+  onAdd(m, gl){ renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); renderer.autoClear = false; renderer.debug.checkShaderErrors = /[?&]dbg=1/.test(location.search); renderer.outputColorSpace = THREE.SRGBColorSpace; },
   render(gl, args){
     if (!renderer) return;
     const mm = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args;
@@ -774,6 +774,7 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
     NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; if (DU) duAvv(); else { if (!/[?&]nopers=1/.test(location.search)) try{ await personeLoad("gtvenice/persone.glb?v=1"); }catch(e){ console.warn("persone", e); } npcBuildAll(); } }catch(e){ console.warn("npc", e); }
   if (EMB && !NOST){ $("#lt").textContent = "Il traghetto entra in laguna…"; try{ await croLoad(); }catch(e){ console.warn("traghetto", e); } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
+  if (!DU) try{ wakeInit(); rooInit(); waveInit(); }catch(e){ console.warn("schiuma", e); }
   warmUp(); if (DU) return duPronto(); $("#go").style.display = "block";
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
 () => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
@@ -6025,9 +6026,9 @@ function step(now){
   if (S.boat && !S.boat.croL){ boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
   if (S.car){ carDrive(S.car, dt, ix, iy); try{ SND.tick(dt, S.car); }catch(e){} }
   if (!DU) try{ roadTick(); carTick(dt); }catch(e){ console.warn("auto", e); }
-  if (S.boat || WAKE.pts.length) wakeTick(dt);
+  try{ wakeTick(dt); }catch(e){ console.warn("scia", e); }
   if (!NOST){ try{ waveTick(dt, now); }catch(e){ console.warn("onde", e); } }
-  if (S.boat || ROO.mesh) rooTick(dt);
+  if (S.boat || ROO.g) try{ rooTick(dt); }catch(e){ console.warn("colonna", e); }
   routeTick(now);
   // personaggio: si inclina in curva come in un gioco vero
   if (!S.boat && !S.car) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
@@ -7096,71 +7097,209 @@ addEventListener("keydown", e => { if (!S.boat) return; if (e.code === "KeyR" ||
 addEventListener("keydown", e => { if (e.code === "KeyB" || e.code === "Enter") boardToggle(); });
 addEventListener("keydown", e => { if (e.code === "KeyT" && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) radioNext(); });
 $("#radio").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); radioNext(); });
-/* ---------- colonna d'acqua dietro il motore (rooster tail): più alta col trim su e con la velocità ----------
-   Gocce (punti con trasparenza) lanciate dall'elica indietro e in alto, che ricadono; spostate in metri come il mondo. 220 punti, un solo disegno. */
-const ROO = { N: 220, mesh: null, i: 0, acc: 0, last: null };
-function rooInit(){
-  const N = ROO.N; ROO.p = new Float32Array(N * 3); ROO.v = new Float32Array(N * 3); ROO.life = new Float32Array(N); ROO.max = new Float32Array(N);
-  // gocce: piccole sfere bianche, tutte in un solo disegno (InstancedMesh); sbiadiscono rimpicciolendosi
-  ROO.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.16 * MAN_K, 0), new THREE.MeshBasicMaterial({ color: 0xeef8ff, transparent: true, opacity: .8, depthWrite: false }), N);
-  ROO.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ROO.mesh.frustumCulled = false; ROO.mesh.renderOrder = 3; ROO.mesh.count = N; ROO.m4 = new THREE.Matrix4(); for (let i = 0; i < N; i++){ ROO.max[i] = -1; ROO.mesh.setMatrixAt(i, ROO.m4.makeScale(0, 0, 0)); } WGRP.add(ROO.mesh);
+/* ---------- schiuma: scia e colonna d'acqua (richiesta di Pietro: realistiche) ----------
+   SC = base comune: orologio `t`, punto fermo sull'acqua `O` (tutte le posizioni sono in metri da lì, così il disegno della schiuma non scorre con la barca),
+   texture disegnata qui sotto e luce dell'ora. Chi muove tutto è la scheda grafica: il processore scrive solo i pezzi nuovi. */
+const SC = { t: 0, f: 0, O: null, die: 0, U: { uT: { value: 0 }, uTex: { value: null }, uCol: { value: new THREE.Vector3(.96, .985, 1) }, uSole: { value: new THREE.Vector4(0, 1, 0, 0) },
+  uOff: { value: new THREE.Vector2() }, uFine: { value: 1 } } };
+const LUCE = { t: -1e9, alt: 30 };
+const scS = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+// R = trina di schiuma (filamenti e buchi), G = bollicine, B = chiazze larghe; valori distribuiti in modo uniforme: soglia = quanta acqua è coperta
+function scTex(){
+  const N = 256, D = new Uint8Array(N * N * 4), rnd = (() => { let s = 7331; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const cel = n => { const P = new Float32Array(n * n * 2); for (let i = 0; i < P.length; i++) P[i] = .1 + rnd() * .8;
+    return (x, y) => { x *= n; y *= n; const ix = Math.floor(x), iy = Math.floor(y); let a = 9, b = 9;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++){ const c = (((iy + j) % n + n) % n * n + ((ix + i) % n + n) % n) * 2, dx = ix + i + P[c] - x, dy = iy + j + P[c + 1] - y, d = dx * dx + dy * dy; if (d < a){ b = a; a = d; } else if (d < b) b = d; }
+      return [Math.sqrt(a), Math.sqrt(b)]; }; };
+  const val = n => { const P = new Float32Array(n * n); for (let i = 0; i < P.length; i++) P[i] = rnd();
+    return (x, y) => { x *= n; y *= n; const ix = Math.floor(x), iy = Math.floor(y); let u = x - ix, v = y - iy; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      const g = (i, j) => P[((iy + j) % n + n) % n * n + ((ix + i) % n + n) % n]; return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v; }; };
+  const c1 = cel(8), c2 = cel(19), c3 = cel(44), n1 = val(4), n2 = val(9), n3 = val(22), n4 = val(5), n5 = val(48);
+  const R = new Float32Array(N * N), B = new Float32Array(N * N);
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++){ const x = i / N, y = j / N, wx = x + (n2(x, y) - .5) * .11 + (n3(x, y) - .5) * .035, wy = y + (n2(x + .37, y + .11) - .5) * .11 + (n3(x + .5, y) - .5) * .035;
+    const a = c1(wx, wy), b = c2(wx, wy), c = c3(x, y), e1 = 1 - Math.min(1, (a[1] - a[0]) * 1.5), e2 = 1 - Math.min(1, (b[1] - b[0]) * 1.4);
+    R[o] = e1 * .52 + e2 * .33 + n5(x, y) * .16 + (n4(x, y) - .5) * .5; B[o] = n1(x, y) * .6 + n2(x, y) * .3 + n3(x, y) * .1;
+    D[o * 4 + 1] = Math.max(0, Math.min(1, 1.15 - Math.abs(c[0] - .3) * 3.4)) * 255; }
+  for (const [A, ch] of [[R, 0], [B, 2]]){ const K = new Uint32Array(4096); let lo = 1e9, hi = -1e9; for (const v of A){ if (v < lo) lo = v; if (v > hi) hi = v; } const f = 4095 / (hi - lo);
+    for (const v of A) K[(v - lo) * f | 0]++; for (let i = 1; i < 4096; i++) K[i] += K[i - 1]; for (let o = 0; o < A.length; o++) D[o * 4 + ch] = K[(A[o] - lo) * f | 0] / A.length * 255; }
+  for (let o = 0; o < N * N; o++) D[o * 4 + 3] = 255;
+  const T = new THREE.DataTexture(D, N, N); T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true;
+  T.anisotropy = ANDR ? 2 : 6; T.needsUpdate = true; return T;
 }
-function rooTick(dt){
-  const B = S.boat;
-  // il mondo si sposta col personaggio: le gocce già lanciate restano dove sono
-  const k = gmM(S.lat); let dx = 0, dz = 0; if (ROO.last){ dx = (S.lng - ROO.last.lng) * k.x; dz = -(S.lat - ROO.last.lat) * k.y; } ROO.last = { lat: S.lat, lng: S.lng };
-  // forza: da trim 3 in su, cresce col trim (motore inclinato) e con la velocità
-  const kT = B ? Math.max(0, Math.min(1, (B.trim - 2) / 8)) : 0, kV = B ? Math.max(0, Math.min(1, (Math.abs(B.v) - 3) / (B.vmax * .5))) : 0, pow = kT * kV * (B && B.v > 0 ? 1 : 0);
-  if (!ROO.mesh){ if (pow <= 0) return; rooInit(); }
-  if (pow > 0){ ROO.acc += dt * (60 + 260 * pow);
-    const r = B.h * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), st = B.L / 2 + .25 * MAN_K;
-    const up = Math.sqrt(2 * 9.8 * (.35 + 2.6 * Math.pow(pow, 1.2)) * MAN_K), back = 1.5 + Math.abs(B.v) * .18;
-    while (ROO.acc >= 1){ ROO.acc -= 1; const i = ROO.i = (ROO.i + 1) % ROO.N, o = i * 3, sp = (Math.random() - .5);
-      ROO.p[o] = -fx * st + fz * sp * .25; ROO.p[o + 1] = .05; ROO.p[o + 2] = -fz * st - fx * sp * .25;
-      const u = up * (.75 + Math.random() * .4), b2 = back * (.7 + Math.random() * .6) + Math.abs(B.v) * .6;   // gocce che seguono la barca un po' e poi restano indietro
-      ROO.v[o] = -fx * b2 + fx * B.v * .55 + (Math.random() - .5) * .9; ROO.v[o + 1] = u; ROO.v[o + 2] = -fz * b2 + fz * B.v * .55 + (Math.random() - .5) * .9;
-      ROO.life[i] = 0; ROO.max[i] = .7 + Math.random() * .7; } }
-  let any = false;
-  const hide = () => ROO.m4.makeScale(0, 0, 0);
-  for (let i = 0; i < ROO.N; i++){ const o = i * 3; if (ROO.max[i] <= 0) { if (ROO.max[i] === 0){ ROO.mesh.setMatrixAt(i, hide()); ROO.max[i] = -1; } continue; }
-    ROO.life[i] += dt; if (ROO.life[i] > ROO.max[i] || ROO.p[o + 1] < -.1){ ROO.max[i] = 0; ROO.mesh.setMatrixAt(i, hide()); ROO.max[i] = -1; continue; }
-    any = true; ROO.v[o + 1] -= 9.8 * MAN_K * dt * .9; ROO.v[o] *= .985; ROO.v[o + 2] *= .985;
-    ROO.p[o] += ROO.v[o] * dt - dx; ROO.p[o + 1] += ROO.v[o + 1] * dt; ROO.p[o + 2] += ROO.v[o + 2] * dt - dz;
-    const a = 1 - ROO.life[i] / ROO.max[i], sc = .35 + .9 * a * (1 + ROO.life[i]);   // si allarga un po' salendo e sparisce alla fine
-    ROO.m4.makeScale(sc, sc, sc).setPosition(ROO.p[o], ROO.p[o + 1], ROO.p[o + 2]); ROO.mesh.setMatrixAt(i, ROO.m4); }
-  ROO.mesh.visible = any; ROO.mesh.instanceMatrix.needsUpdate = true;
+// macchie d'acqua: 4 forme sfrangiate in fila (goccia, grappolo, brandello, sbuffo morbido)
+function scBlob(){
+  const W = 256, H = 64, D = new Uint8Array(W * H * 4), h = (x, y, s) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const n = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return (h(i, j, s) * (1 - u) + h(i + 1, j, s) * u) * (1 - v) + (h(i, j + 1, s) * (1 - u) + h(i + 1, j + 1, s) * u) * v; };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++){ const k = i >> 6, x = ((i & 63) + .5) / 32 - 1, y = (j + .5) / 32 - 1, r = Math.hypot(x, y), f = n(x * 3 + 9, y * 3 + 9, k) * .6 + n(x * 7 + 9, y * 7 + 9, k + 5) * .4; let a;
+    if (k === 0) a = scS(.95, .25, r + (f - .5) * .3); else if (k === 1) a = scS(1, .35, r + (f - .5) * 1.1) * (.55 + .45 * scS(.35, .6, n(x * 6 + 9, y * 6 + 9, 11)));
+    else if (k === 2) a = scS(.95, .4, r + (f - .5) * 1.5) * scS(.28, .5, f + .12); else a = Math.pow(Math.max(0, 1 - r), 1.3) * (.45 + .75 * f);
+    a *= scS(1, .82, r); const o = (j * W + i) * 4; D[o] = D[o + 1] = D[o + 2] = 255 * Math.min(1, .8 + .2 * f + .1 * (.5 + y * .5)); D[o + 3] = Math.max(0, Math.min(1, a)) * 255; }
+  const T = new THREE.DataTexture(D, W, H); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearFilter; T.needsUpdate = true; return T;
 }
-/* ---------- scia della barca: un nastro di schiuma dietro la poppa (40 punti × 5 vertici, un solo disegno) ----------
-   ogni 0,1 s si ricorda dov'era la poppa; il nastro si allarga con l'età (le due onde della scia che si aprono) e sbiadisce in 4 s */
-const WAKE = { N: 40, T: 4, pts: [], acc: 0, mesh: null };
+// colore della schiuma dall'altezza del sole: bianco freddo di giorno, caldo al tramonto, grigio-blu scuro di notte
+function luceTick(){
+  const now = performance.now(); if (now - LUCE.t < 5000) return; LUCE.t = now;
+  let alt = 30, az = 180; try{ const d = new Date(); alt = sunAlt(d); const h = d.getTime() / 36e5 % 24 + 12.335 / 15; az = 180 + (h - 12) * 15; }catch(e){}   // rotta del sole: 180 a mezzogiorno vero, 15° l'ora (basta per il controluce)
+  if (/[?&]notte=1/.test(location.search) || BRI.night || (typeof NIGHT !== "undefined" && NIGHT)) alt = Math.min(alt, -14); else if (alt < -6) alt = 25;   // notte spenta nelle impostazioni = luce di giorno
+  LUCE.alt = alt; const nt = 1 - scS(-8, -1, alt), tr = Math.exp(-Math.pow((alt - 1.5) / 5, 2)) * (1 - nt), g = 1 - nt, C = SC.U.uCol.value;
+  C.set((.965 * (1 - tr) + 1 * tr) * g + .5 * nt, (.985 * (1 - tr) + .89 * tr) * g + .62 * nt, (1 * (1 - tr) + .77 * tr) * g + .7 * nt);
+  const a = az * Math.PI / 180, e = Math.max(0, alt) * Math.PI / 180; SC.U.uSole.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e), scS(-4, 2, alt) * .55);
+}
+const scLoc = p => { const O = SC.O || (SC.O = { lat: S.lat, lng: S.lng, k: Object.assign({}, gmM(S.lat)) }); return [(p.lng - O.lng) * O.k.x, -(p.lat - O.lat) * O.k.y]; };
+// solo i pezzi cambiati vanno alla scheda grafica; se sono troppi (o si è spostato tutto) si rimanda il blocco intero
+const scTutto = at => { at.clearUpdateRanges(); at.addUpdateRange(0, at.array.length); at.pieno = SC.f; at.needsUpdate = true; };
+const scUp = (at, o, n) => { if (at.pieno === SC.f) return; if (at.updateRanges.length > 60) return scTutto(at); at.addUpdateRange(o, n); at.needsUpdate = true; };
+/* il pezzo di fragment in comune: quanta schiuma c'è in un punto d'acqua. cov = parte coperta (0-1); consumandosi restano chiazze, poi filamenti.
+   Da lontano la texture diventa grigia uniforme: lì la soglia si ammorbidisce, niente sfarfallio */
+const SC_GLSL = `uniform sampler2D uTex; uniform vec3 uCol; uniform float uFine; varying vec2 vW;
+  float trina(float cov, float r, float lod){ float s = mix(.13, .5, lod); return smoothstep(1. - cov - s, 1. - cov + s, r) * min(1., cov * 5.); }
+  float scLod(){ vec2 f = fwidth(vW); return smoothstep(.02, .22, min(f.x, f.y) + max(f.x, f.y) * .25); }`;
+
+/* ---------- scia ---------- un disegno solo (l'altro è quello delle creste a V, WAVE.mesh, con la stessa schiuma).
+   Nastro di righe da 5 punti, scritte una volta sola e poi ferme: età, larghezza e consumo li calcola la scheda grafica. Le righe si posano a distanza regolare,
+   con la perpendicolare presa dal percorso vero e il lato interno della curva mai più largo del raggio: niente pieghe.
+   WAKE.rib[0] = la tua barca; gli altri tre nastri = barche vicine (scia semplice, solo col gioco fluido) o, in Battle Royale dove non c'è WAVE, i due lati della V. */
+const WAKE = { N: 200, M: 56, C: 5, mesh: null, rib: [], T: 9, alt: false };
+const WAKE_U = [-1, -.5, 0, .5, 1];
 function wakeInit(){
-  const N = WAKE.N, geo = new THREE.BufferGeometry(), idx = [];
-  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 5 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 5 * 4), 4).setUsage(THREE.DynamicDrawUsage));
-  for (let i = 0; i < N - 1; i++) for (let j = 0; j < 4; j++){ const a = i * 5 + j, b = a + 1, c = a + 5, d = c + 1; idx.push(a, c, b, b, c, d); }
-  geo.setIndex(idx);
-  WAKE.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  WAKE.mesh.frustumCulled = false; WAKE.mesh.renderOrder = 1; WGRP.add(WAKE.mesh);
+  if (WAKE.mesh) return; if (!SC.U.uTex.value) SC.U.uTex.value = scTex();
+  const tot = WAKE.N + WAKE.M * 3, C = WAKE.C, geo = new THREE.BufferGeometry(), idx = new Uint16Array((tot) * (C - 1) * 6), A = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(tot * C * k), k).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; };
+  WAKE.a = { c: A("aC", 4), u: A("aU", 3), p: A("aP", 4), q: A("aQ", 4) }; geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(tot * C * 3), 3));
+  WAKE.a.p.array.fill(-1e3); geo.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage)); WAKE.idx = geo.index;
+  WAKE.rib = [0, 1, 2, 3].map(i => ({ b: i ? WAKE.N + WAKE.M * (i - 1) : 0, N: i ? WAKE.M : WAKE.N, w: 0, n: 0, live: false, B: null, hs: 0, pl: 0, T: i ? 5 : WAKE.T, h: [] }));
+  WAKE.rib.forEach(R => { for (let i = 0; i < R.N; i++) wakeQuad(R, i, false); });
+  WAKE.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: SC.U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 aC, aP, aQ; attribute vec3 aU; uniform float uT; varying vec2 vW; varying float vU, vA, vTl; varying vec4 vQ;
+      void main(){ float a = uT - aP.x; vA = max(a, 0.); vU = aU.x; vQ = aQ; vTl = aP.w; float T = aQ.w;
+        float hw = aP.y + aP.z * vA / (1. + vA * .06); hw = min(hw, aU.y); float vive = step(a, T);
+        float lat = aU.z * vA; lat = clamp(lat, -aU.y - 60. * step(0., aU.z * aU.x), aU.y + 60.); lat = sign(lat) * min(abs(lat), 24.);
+        vec2 c = aC.xy + aC.zw * (aU.x * hw + lat) * vive; vW = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(c.x, .075, c.y, 1.); }`,
+    fragmentShader: SC_GLSL + `varying float vU, vA, vTl; varying vec4 vQ;
+      void main(){ float T = vQ.w, a = vA / T; if (a >= 1. || vQ.x <= .004) discard;
+        vec4 n1 = texture2D(uTex, vW * .25), n2 = texture2D(uTex, vW * .0833 + .37); float lod = scLod(), tu = max(vQ.y, 0.), dens = vQ.x;
+        float e = abs(vU) + (n2.b - .5) * .5 + (n1.b - .5) * .42, orlo = 1. - smoothstep(.78, 1., abs(vU));
+        float cuore = (1. - smoothstep(.12, .7, e)) * orlo, corpo = (1. - smoothstep(.4, 1., e)) * orlo;
+        float fr = exp(-vA / mix(1.05, 2.1, tu)), res = pow(1. - a, 1.4);
+        float cov = dens * (cuore * fr * 1.12 + corpo * (fr * (.35 + .6 * tu) + .74 * res * mix(.12, 1.5, n2.b)));
+        cov += vQ.z * corpo * .55 * smoothstep(vTl - .35, vTl + .15, vA) * exp(-max(0., vA - vTl) / 1.1);   // dove ricade la colonna
+        float r = mix(n1.r, n2.r, .28), F = trina(min(cov, 1.25), r, lod) * (1. - smoothstep(.72, 1., a));
+        float V = step(0., vQ.y) * dens * (1. - smoothstep(.25, .95, e)) * orlo * (1. - smoothstep(.45, 1., a)) * (.34 + .34 * n1.g) * smoothstep(.0, .25, dens);   // acqua piena d'aria: verde chiaro
+        vec3 bianco = uCol * (.82 + .07 * n1.g + .14 * n1.r), verde = vec3(.58, .84, .78) * uCol; F *= .95;
+        float al = F + V * (1. - F); if (al < .01) discard; gl_FragColor = vec4((bianco * F + verde * V * (1. - F)) / al, al); }` }));
+  WAKE.mesh.frustumCulled = false; WAKE.mesh.renderOrder = 1; WAKE.mesh.visible = false; WGRP.add(WAKE.mesh);
 }
-const WAKE_PROF = [[-1, 0], [-.55, 1], [0, .55], [.55, 1], [1, 0]];   // da sinistra a destra: bordo, cresta, schiuma dell'elica, cresta, bordo
+// il tratto dalla riga i alla dopo: acceso o schiacciato (quello tra la testa e la coda del nastro)
+function wakeQuad(R, i, on){ const C = WAKE.C, I = WAKE.idx.array, o0 = (R.b + i) * (C - 1) * 6, a0 = (R.b + i) * C, b0 = (R.b + (i + 1) % R.N) * C; let o = o0;
+  for (let j = 0; j < C - 1; j++){ const a = a0 + j, b = b0 + j; if (on){ I[o++] = a; I[o++] = b; I[o++] = a + 1; I[o++] = a + 1; I[o++] = b; I[o++] = b + 1; } else for (let q = 0; q < 6; q++) I[o++] = a; } scUp(WAKE.idx, o0, (C - 1) * 6); }
+function wakeRow(R, i, r){ const C = WAKE.C, v = (R.b + i) * C, { c, u, p, q } = WAKE.a;
+  for (let j = 0; j < C; j++){ const o = (v + j) * 4, o3 = (v + j) * 3, U = WAKE_U[j]; c.array[o] = r.x; c.array[o + 1] = r.z; c.array[o + 2] = r.nx; c.array[o + 3] = r.nz;
+    u.array[o3] = U; u.array[o3 + 1] = U < 0 ? r.lL : U > 0 ? r.lR : 99; u.array[o3 + 2] = r.lat || 0; p.array[o] = r.t; p.array[o + 1] = r.w; p.array[o + 2] = r.sp; p.array[o + 3] = r.tl || 0;
+    q.array[o] = r.d; q.array[o + 1] = r.tu; q.array[o + 2] = r.jet || 0; q.array[o + 3] = R.T; }
+  scUp(c, v * 4, C * 4); scUp(u, v * 3, C * 3); scUp(p, v * 4, C * 4); scUp(q, v * 4, C * 4); }
+// perpendicolare e limiti del lato interno di una riga, dal percorso prima e dopo
+function wakeNorm(r, a, b, hx, hz){
+  let tx = 0, tz = 0; if (a && b){ const x1 = r.x - a.x, z1 = r.z - a.z, x2 = b.x - r.x, z2 = b.z - r.z, l1 = Math.hypot(x1, z1), l2 = Math.hypot(x2, z2);
+    r.lL = r.lR = 99; if (l1 > .05 && l2 > .05){ tx = x1 / l1 + x2 / l2; tz = z1 / l1 + z2 / l2; const cr = (x1 * z2 - z1 * x2) / (l1 * l2), dt = (x1 * x2 + z1 * z2) / (l1 * l2), an = Math.atan2(cr, dt), Rg = (l1 + l2) * .5 / Math.max(1e-4, Math.abs(an));
+      if (Rg < 60) r[an > 0 ? "lR" : "lL"] = Math.max(.08, Rg * .72); if (a.lL < 90) r.lL = Math.min(r.lL, a.lL * 1.35); if (a.lR < 90) r.lR = Math.min(r.lR, a.lR * 1.35); } }
+  else if (a){ tx = r.x - a.x; tz = r.z - a.z; r.lL = a.lL; r.lR = a.lR; }
+  const l = Math.hypot(tx, tz); if (l < .05 || tx * hx + tz * hz < 0){ tx = hx; tz = hz; } else { tx /= l; tz /= l; } r.nx = -tz; r.nz = tx; return r; }
+// come è la scia adesso: piano = poche bolle; prima della planata = larga e mossa; in planata = stretta, lunga e pulita
+function wakePar(R, B, dt){
+  const v = Math.abs(B.v), dis = B.dv && B.dv.disl, pl = B.planed || (B.npc && v > 8 && !dis); R.hs += ((pl ? 0 : scS(1.6, 5.5, v) * (dis ? .65 : 1)) - R.hs) * Math.min(1, dt * 1.7); R.pl += ((pl ? 1 : 0) - R.pl) * Math.min(1, dt * 1.7);
+  const w = (.2 + .03 * Math.min(v, 5)) * (1 - R.hs) + B.Bw * .62 * R.hs;
+  return { w: w * (1 - R.pl) + .56 * R.pl, sp: (.05 * (1 - R.hs) + .3 * R.hs) * (1 - R.pl) + .2 * R.pl, d: Math.min(1, .12 + .085 * v) * (B.v < 0 ? .6 : 1), tu: R.hs }; }
+function wakeRib(R, B, dt, lat){
+  const ok = B && !B.sink && !B.gone && !B.cap && Math.abs(B.v) > .6 && !(B.dv && B.dv.oar) && !B.gond && !B.croL, H = R.h;   // H = [testa, ultima posata, quella prima]
+  if (R.live && (!ok || R.B !== B)){ const r = H[0]; r.d = 0; r.jet = 0; wakeRow(R, R.w, r); wakeQuad(R, R.w, false); R.w = (R.w + 1) % R.N; wakeQuad(R, R.w, false); R.live = false; H.length = 0; }
+  if (!ok) return; const st = gmOff(B, (B.h + 180) % 360, B.L / 2 * .97), [x, z] = scLoc(st), a = B.h * Math.PI / 180, hx = Math.sin(a), hz = -Math.cos(a);
+  if (R.live && Math.hypot(x - H[1].x, z - H[1].z) > 14 + Math.abs(B.v) * .3){ R.B = null; return wakeRib(R, B, dt, lat); }   // teletrasporto: il nastro si chiude e ne comincia un altro
+  if (!R.live){ R.hs = B.planed ? 0 : R.hs; R.pl = B.planed ? 1 : R.pl; }
+  const P = wakePar(R, B, dt), r = Object.assign({ x, z, nx: -hz, nz: hx, t: SC.t, lL: 99, lR: 99 }, P);
+  if (lat){ r.lat = lat * Math.max(.6, Math.abs(B.v) * .3); r.w = .5; r.sp = .22; r.tu = -1; r.d *= .7; }
+  if (R === WAKE.rib[0] && ROO.pow > 0){ r.jet = ROO.pow; r.tl = ROO.tl; }
+  if (B.air) r.d = 0; else if (B === S.boat){ const b = bits(st); if (b !== null && !(b & 1) && !basinHas(st)) r.d = 0; }
+  SC.die = Math.max(SC.die, SC.t + R.T);
+  if (!R.live){ R.live = true; R.B = B; const z0 = Object.assign({}, r, { d: 0 }); H[1] = z0; wakeRow(R, R.w, z0); wakeQuad(R, R.w, true); R.w = (R.w + 1) % R.N; wakeQuad(R, R.w, false); }
+  wakeNorm(r, H[1], null, hx, hz); H[0] = r; if (H[2]){ wakeNorm(H[1], H[2], r, hx, hz); wakeRow(R, (R.w - 1 + R.N) % R.N, H[1]); } wakeRow(R, R.w, r);
+  const passo = Math.max(.45, Math.min(R.b ? 3 : 2.2, Math.abs(B.v) * (R.b ? .11 : .062)));
+  if (Math.hypot(x - H[1].x, z - H[1].z) >= passo){ wakeQuad(R, R.w, true); R.w = (R.w + 1) % R.N; wakeQuad(R, R.w, false); H[2] = H[1]; H[1] = r; H[0] = Object.assign({}, r); wakeRow(R, R.w, H[0]); }
+}
+// punto fermo troppo lontano: si sposta di un multiplo della texture (12 m), così il disegno non salta
+function scMuovi(){ const [x, z] = scLoc(S); if (Math.hypot(x, z) < 1200) return; const dx = Math.round(x / 12) * 12, dz = Math.round(z / 12) * 12, O = SC.O; O.lng += dx / O.k.x; O.lat -= dz / O.k.y; O.k = Object.assign({}, gmM(O.lat));
+  if (WAKE.mesh){ const c = WAKE.a.c; for (let i = 0; i < c.array.length; i += 4){ c.array[i] -= dx; c.array[i + 1] -= dz; } scTutto(c); WAKE.rib.forEach(R => R.h.forEach(r => { r.x -= dx; r.z -= dz; })); }
+  for (const M of [ROO.g, ROO.n]) if (M){ const p = M.p; for (let i = 0; i < p.array.length; i += 4){ p.array[i] -= dx; p.array[i + 2] -= dz; } scTutto(p); } }
+function scReset(){ SC.t += 60; ROO.ph = 0; }
 function wakeTick(dt){
-  const B = S.boat;
-  // nuovi punti solo con la barca che corre; senza barca la scia finisce di sbiadire
-  if (B && Math.abs(B.v) > 1){ WAKE.acc += dt; if (WAKE.acc > .1){ WAKE.acc = 0; const st = gmOff(B, (B.h + 180) % 360, B.L / 2 * .95);
-    WAKE.pts.unshift({ lat: st.lat, lng: st.lng, h: B.h, w: B.Bw * .45, v: Math.abs(B.v), age: 0 }); if (WAKE.pts.length > WAKE.N) WAKE.pts.length = WAKE.N; } }
-  WAKE.pts.forEach(p => p.age += dt); while (WAKE.pts.length && WAKE.pts[WAKE.pts.length - 1].age > WAKE.T) WAKE.pts.pop();
-  if (!WAKE.pts.length){ if (WAKE.mesh) WAKE.mesh.visible = false; return; }
-  if (!WAKE.mesh) wakeInit();
-  const P = WAKE.mesh.geometry.attributes.position, C = WAKE.mesh.geometry.attributes.color, k = gmM(S.lat), n = WAKE.pts.length;
-  // il primo punto è sempre attaccato alla poppa di adesso
-  const pts = B && Math.abs(B.v) > 1 ? [Object.assign({}, WAKE.pts[0], gmOff(B, (B.h + 180) % 360, B.L / 2 * .95), { h: B.h, age: 0 })].concat(WAKE.pts) : WAKE.pts;
-  const m = Math.min(WAKE.N, pts.length);
-  for (let i = 0; i < m; i++){ const p = pts[i], e = (p.lng - S.lng) * k.x, nn = (p.lat - S.lat) * k.y, r = p.h * Math.PI / 180;
-    const hw = p.w + p.age * p.v * .32, fade = Math.pow(Math.max(0, 1 - p.age / WAKE.T), 1.6) * Math.min(1, p.v / 6), px = Math.cos(r), pz = Math.sin(r);   // perpendicolare alla rotta
-    WAKE_PROF.forEach(([u, a], j) => { const o = i * 5 + j, cc = j === 2 ? Math.max(0, 1 - p.age / 1.6) : 1;
-      P.array[o * 3] = e + u * hw * px; P.array[o * 3 + 1] = .07; P.array[o * 3 + 2] = -(nn - u * hw * pz);
-      C.array[o * 4] = .93; C.array[o * 4 + 1] = .97; C.array[o * 4 + 2] = 1; C.array[o * 4 + 3] = a * cc * fade * .85; }); }
-  WAKE.mesh.geometry.setDrawRange(0, Math.max(0, m - 1) * 24); P.needsUpdate = true; C.needsUpdate = true; WAKE.mesh.visible = m > 1;
+  SC.f++; SC.t += dt; SC.U.uT.value = SC.t; const B = S.boat, fl = QS.fps || 0;
+  if (!B && SC.t > SC.die && !WAKE.alt && !(Q.l === 0 && fl > 50)){ if (WAKE.mesh) WAKE.mesh.visible = false; return; }
+  if (!WAKE.mesh) wakeInit(); luceTick(); scMuovi(); wakeRib(WAKE.rib[0], B, dt);
+  if (NOST){ if (BR.on){ wakeRib(WAKE.rib[1], B, dt, 1); wakeRib(WAKE.rib[2], B, dt, -1); } }
+  else {   // barche vicine: solo al livello 0 e sopra i 50 fotogrammi al secondo (si spegne sotto 42)
+    WAKE.alt = WAKE.forza ?? (Q.l === 0 && fl > (WAKE.alt ? 42 : 50)); WAKE.aT = (WAKE.aT || 0) - dt;
+    if (WAKE.alt && WAKE.aT <= 0){ WAKE.aT = .5; const k = gmM(S.lat), L = []; for (const o of NPC.boats.concat(copAttive())) if (o.placed && !o.sink && !o.dead && waveMaker(o) && o.L && Math.abs(o.v) > 1){ const d = Math.hypot((o.lat - S.lat) * k.y, (o.lng - S.lng) * k.x); if (d < 70) L.push([d, o]); }
+      L.sort((a, b) => a[0] - b[0]); const V = L.slice(0, 3).map(q => q[1]), F = [1, 2, 3].map(i => WAKE.rib[i]); F.forEach(R => { if (!V.includes(R.C)) R.C = null; }); V.forEach(o => { if (!F.some(R => R.C === o)){ const R = F.find(R => !R.C); if (R) R.C = o; } }); }
+    for (let i = 1; i < 4; i++){ const R = WAKE.rib[i]; if (R.live || (WAKE.alt && R.C)) wakeRib(R, WAKE.alt ? R.C : null, dt); } }
+  const [x, z] = scLoc(S); WAKE.mesh.position.set(-x, 0, -z); WAKE.mesh.visible = SC.t < SC.die;
+}
+/* ---------- colonna d'acqua dietro il motore ----------
+   Gocce lanciate dall'elica: il processore decide solo partenza e momento in cui ricadono; arco, allungamento, rotazione verso la telecamera e schizzo finale
+   li fa la scheda grafica. Una goccia non sparisce mai in aria: vive fino all'acqua (`tl`), lì diventa per mezzo secondo uno schizzo o una chiazza.
+   Due disegni: gocce (getto compatto alla base, poi gocce allungate) e nebbiolina (spenta ai livelli 2 e 3 di qualità). */
+const ROO = { g: null, n: null, pow: 0, tl: 1.5, acc: 0, accN: 0, ph: 0, om: 0, CAP: [900, 440, 260, 150], CAPN: [110, 46, 0, 0], G: 9.8 * MAN_K * .9, K: .45 };
+function rooInit(){
+  if (ROO.g) return; const blob = { value: scBlob() }, U = Object.assign({ uBlob: blob, uR: { value: new THREE.Vector3(1, 0, 0) }, uU: { value: new THREE.Vector3(0, 1, 0) }, uCam: { value: new THREE.Vector3(0, 9, 9) }, uG: { value: ROO.G }, uK: { value: ROO.K } }, SC.U);
+  const quad = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], v4 = new THREE.Vector4(), I = new THREE.Matrix4();
+  const mk = (N, vs, fs, ro) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(quad, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const A = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
+    const O = { N, i: 0, p: A("aP"), v: A("aV"), m: A("aM"), end: new Float64Array(N), die: 0 }; O.p.array.fill(-1e3); g.instanceCount = 0;
+    const H = `attribute vec4 aP, aV, aM; uniform float uT, uG, uK; uniform vec3 uR, uU, uCam; varying vec2 vB; varying float vAl; varying vec3 vL;`;
+    O.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: H + vs, fragmentShader: `uniform sampler2D uBlob; uniform vec3 uCol; varying vec2 vB; varying float vAl; varying vec3 vL;` + fs }));
+    O.mesh.frustumCulled = false; O.mesh.renderOrder = ro; O.mesh.visible = false; WGRP.add(O.mesh);
+    // destra, alto e posizione della telecamera dalla matrice della mappa (la telecamera di three.js qui ha solo quella)
+    O.mesh.onBeforeRender = (r, s, c) => { const e = c.projectionMatrix.elements, F = U.uCam.value, f = new THREE.Vector3(e[3], e[7], e[11]).normalize(), R = U.uR.value.set(e[0], e[4], e[8]), P = U.uU.value.set(e[1], e[5], e[9]);
+      R.addScaledVector(f, -R.dot(f)).normalize(); P.addScaledVector(f, -P.dot(f)).normalize(); v4.set(0, 0, 1, 0).applyMatrix4(I.copy(c.projectionMatrix).invert()); F.set(v4.x / v4.w, v4.y / v4.w, v4.z / v4.w).sub(O.mesh.getWorldPosition(new THREE.Vector3())); };
+    return O; };
+  ROO.g = mk(ROO.CAP[0], `
+    void main(){ float a = uT - aP.w, tl = aV.w, fine = .5; vL = vec3(1.); if (a < 0. || a > tl + fine){ gl_Position = vec4(2., 2., 2., 1.); vB = vec2(0.); vAl = 0.; return; }
+      float w = aM.y, sd = aM.z, s = aM.x, forma = floor(sd * 2.99); vec3 p, off; float tt = min(a, tl), e = (1. - exp(-uK * tt)) / uK;
+      p = vec3(aP.x + aV.x * e, aP.y + (aV.y + uG / uK) * e - uG * tt / uK, aP.z + aV.z * e); vec2 q = position.xy;
+      if (a < tl){ float d = exp(-uK * tt); vec3 v = vec3(aV.x * d, (aV.y + uG / uK) * d - uG / uK, aV.z * d); vec2 v2 = vec2(dot(v, uR), dot(v, uU)); float L = length(v2); vec2 dr = L > .01 ? v2 / L : vec2(0., 1.), pr = vec2(-dr.y, dr.x);
+        float base = 1. - smoothstep(0., .42, a), g = s * mix(mix(1., .62, smoothstep(.3, 1.2, a)), 2.1, base * w), lu = 1. + L * mix(.16, .1, w);   // vicino all'elica le macchie sono grandi e si toccano: getto compatto
+        vec2 o2 = dr * q.y * g * lu + pr * q.x * g; off = uR * o2.x + uU * o2.y; vAl = mix(.86, .97, base * w); vL = vec3(mix(.93, 1., sd)); }
+      else { float k = (a - tl) / fine; if (sd < .45){ float h = s * 5. * k * (1.2 - k) * 2.2; off = uR * q.x * s * (1.4 + 1.6 * k) + vec3(0., 1., 0.) * (q.y * .5 + .5) * h; vAl = .7 * (1. - k); forma = 1.; }
+        else { float g = s * (1.2 + 3.2 * sqrt(k)); off = vec3(q.x * g, 0., q.y * g); p.y = .09; vAl = .6 * (1. - k); forma = 2.; } }
+      vec3 c = p + off; float dc = distance(p, uCam); vAl *= smoothstep(.7, 2.6, dc); vB = vec2((q.x * .5 + .5 + forma) * .25, q.y * .5 + .5); gl_Position = projectionMatrix * modelViewMatrix * vec4(c, 1.); }`,
+    `void main(){ vec4 t = texture2D(uBlob, vB); float a = t.a * vAl; if (a < .02) discard; gl_FragColor = vec4(uCol * vL * t.r * 1.02, a); }`, 3);
+  ROO.n = mk(ROO.CAPN[0], `uniform vec4 uSole;
+    void main(){ float a = uT - aP.w, T = aV.w, k = a / T; vL = vec3(1.); if (k < 0. || k > 1.){ gl_Position = vec4(2., 2., 2., 1.); vB = vec2(0.); vAl = 0.; return; }
+      float e = (1. - exp(-1.5 * a)) / 1.5; vec3 p = aP.xyz + aV.xyz * e; p.y = max(.25, p.y - .16 * a * a); float s = aM.x * (.55 + 1.5 * sqrt(k)), an = aM.z * 6.28 + a * (aM.z - .5), ca = cos(an), sa = sin(an); vec2 q = position.xy, r = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca) * s;
+      vec3 d = p - uCam; float dc = length(d), contro = pow(max(0., dot(d / dc, normalize(uSole.xyz + vec3(0., .001, 0.)))), 3.) * uSole.w;   // sole davanti a te: nebbiolina più luminosa
+      vAl = aM.y * smoothstep(0., .12, k) * pow(1. - k, 1.4) * (1. + contro) * smoothstep(1.2, 4., dc); vL = vec3(1. + contro * .3); vB = vec2((q.x * .5 + .5 + 3.) * .25, q.y * .5 + .5); vec3 c = p + uR * r.x + uU * r.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(c, 1.); }`,
+    `void main(){ vec4 t = texture2D(uBlob, vB); float a = t.a * vAl; if (a < .006) discard; gl_FragColor = vec4(min(vec3(1.), uCol * vL), a); }`, 4);
+}
+// quando ricade sull'acqua una goccia partita verso l'alto a `vy` (stessa formula della scheda grafica)
+function rooCade(vy, y0){ const K = ROO.K, G = ROO.G; let t = Math.max(.05, 2 * vy / G); for (let i = 0; i < 5; i++){ const d = Math.exp(-K * t), y = y0 + (vy + G / K) * (1 - d) / K - G * t / K - .05, v = (vy + G / K) * d - G / K; if (v > -.02) { t += .05; continue; } t -= y / v; } return Math.max(.05, t); }
+function rooNuova(O, cap, P, V, vita, M){ const i = O.i = (O.i + 1) % cap; if (O.end[i] > SC.t) return false;   // posto ancora in aria: non si ruba mai
+  const o = i * 4; O.p.array.set([P[0], P[1], P[2], SC.t], o); O.v.array.set([V[0], V[1], V[2], vita], o); O.m.array.set(M, o); for (const a of [O.p, O.v, O.m]) scUp(a, o, 4);
+  O.end[i] = SC.t + vita + .5; O.die = Math.max(O.die, O.end[i]); O.mesh.geometry.instanceCount = Math.max(O.mesh.geometry.instanceCount, i + 1); return true; }
+function rooTick(dt){
+  const B = S.boat, rn = Math.random;
+  // forza come prima: da trim 3 in su, cresce col trim (motore inclinato) e con la velocità
+  const kT = B ? Math.max(0, Math.min(1, (B.trim - 2) / 8)) : 0, kV = B ? Math.max(0, Math.min(1, (Math.abs(B.v) - 3) / (B.vmax * .5))) : 0, pow = kT * kV * (B && B.v > 0 && !B.sink && !B.cap && !B.gone ? 1 : 0); ROO.pow = pow;
+  if (B){ const w = ROO.hB === B ? angDiff(ROO.h, B.h) / Math.max(dt, .001) * Math.PI / 180 : 0; ROO.h = B.h; ROO.hB = B; ROO.om += (Math.max(-1.5, Math.min(1.5, w)) - ROO.om) * Math.min(1, dt * 6); }
+  if (!ROO.g){ if (pow <= 0) return; rooInit(); }
+  const asc = pow > 0 && (() => { const q = gmOff(B, (B.h + 180) % 360, B.L / 2 + .25 * MAN_K), b = bits(q); return b !== null && !(b & 1) && !basinHas(q); })(); if (asc) ROO.pow = 0;   // elica contro la riva: niente colonna sulla fondamenta
+  if (pow > 0 && !asc){
+    // impulsi irregolari: colpi a 6-10 al secondo, mai uguali
+    ROO.ph += dt; if (!(ROO.pT > ROO.ph) || ROO.pT > ROO.ph + 1){ ROO.pT = ROO.ph + .09 + rn() * .13; ROO.pA = ROO.pB || .8; ROO.pB = rn() < .16 ? .25 + rn() * .2 : .7 + rn() * .55; ROO.p0 = ROO.ph; }
+    const im = ROO.pA + (ROO.pB - ROO.pA) * scS(0, 1, (ROO.ph - ROO.p0) / Math.max(.01, ROO.pT - ROO.p0)), r = B.h * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), sx = -fz, sz = fx, v = Math.abs(B.v);
+    const st = gmOff(B, (B.h + 180) % 360, B.L / 2 + .25 * MAN_K), [ex, ez] = scLoc(st), up = Math.sqrt(2 * 9.8 * (.35 + 2.6 * Math.pow(pow, 1.2)) * MAN_K) * 1.04, back = 1.5 + v * .18, fuori = -ROO.om * v * .3;   // in curva piega verso l'esterno
+    const cap = ROO.CAP[Q.l], vol = rooCade(up * .9, .05); ROO.tl = vol; ROO.acc += dt * cap / (vol + .75) * (.35 + .65 * pow) * im * im;
+    let mx = 80; while (ROO.acc >= 1){ ROO.acc -= 1; if (!mx--) { ROO.acc = 0; break; } const j = rn() < .5, d = j ? .32 : 1.15, u = up * (.72 + .3 * im) * (j ? .86 + rn() * .16 : .42 + rn() * .62), b = back * (j ? .85 + rn() * .3 : .6 + rn() * .85) + v * .05, l = fuori * (.8 + rn() * .4) + (rn() - .5) * d * (1.1 + up * .13), q = rn() * dt;
+      // partenza sparsa nel fotogramma: a tutta velocità la barca fa mezzo metro tra un fotogramma e l'altro
+      rooNuova(ROO.g, cap, [ex - fx * v * q + sx * (rn() - .5) * .16, .05, ez - fz * v * q + sz * (rn() - .5) * .16], [-fx * b + sx * l, u, -fz * b + sz * l], rooCade(u, .05), [(j ? .085 + rn() * .07 : .035 + rn() * rn() * .085) * (.7 + .4 * pow), j ? 1 : 0, rn(), 0]); }
+    const cn = ROO.CAPN[Q.l]; if (cn && pow > .12){ ROO.accN += dt * cn / 2.9 * pow * im; while (ROO.accN >= 1){ ROO.accN -= 1; const k = .35 + rn() * .75, t = up / ROO.G * k, e = (1 - Math.exp(-ROO.K * t)) / ROO.K, h = .05 + (up + ROO.G / ROO.K) * e - ROO.G * t / ROO.K;   // nasce nella parte alta dell'arco e resta indietro
+      rooNuova(ROO.n, cn, [ex - fx * (v * t + back * e) + sx * (fuori * e + (rn() - .5) * .5), h * (.8 + rn() * .3), ez - fz * (v * t + back * e) + sz * (fuori * e + (rn() - .5) * .5)], [-fx * back * .35 + sx * (fuori * .4 + (rn() - .5) * .5), .5 * rn(), -fz * back * .35 + sz * (fuori * .4 + (rn() - .5) * .5)], 1.7 + rn() * 1.1, [(.5 + rn() * .6) * (.6 + .5 * pow), .2 + .14 * rn(), rn(), 0]); } } }
+  const [x, z] = scLoc(S); for (const O of [ROO.g, ROO.n]){ const on = SC.t < O.die; if (O.mesh.visible && !on){ O.mesh.geometry.instanceCount = 0; O.i = 0; } O.mesh.visible = on; O.mesh.position.set(-x, 0, -z); }
 }
 /* ---------- onde dei taxi ----------
    Ogni taxi (NPC o guidato) che va sopra ~5 km/h lascia a poppa, ogni 0,3 s, un punto d'onda. Da ogni punto partono due creste (dritta e sinistra)
@@ -7207,8 +7346,8 @@ function waveEmit(dt, now){
   for (const [B, W] of WAVE.src){ const own = B === S.boat; for (const [j, sd] of [[0, 1], [1, -1]]){ const L = [];
     for (const p of W.pts){ const age = t - p.t, r = Math.min(WAVE.R, p.c * age), A = p.dead[j] ? 0 : p.A0 * Math.pow(Math.max(0, 1 - r / WAVE.R), 1.3) * Math.min(1, age / .4);
       const a = (p.h + 90 * sd) * Math.PI / 180, e = (p.lng - S.lng) * k.x + Math.sin(a) * r, n = (p.lat - S.lat) * k.y + Math.cos(a) * r;
-      L.push({ e, n, A, w: p.w, dx: Math.sin(a), dn: Math.cos(a) }); }
-    if (L.length > 1) WAVE.cr.push({ L, own }); } }
+      L.push({ e, n, A, w: p.w, dx: Math.sin(a), dn: Math.cos(a), sd, v: p.c / .35, r, dead: p.dead[j], Ad: p.A0 * Math.pow(Math.max(0, 1 - r / WAVE.R), 1.3) }); }
+    if (L.length > 1) WAVE.cr.push({ L, own, bw: B.Bw || 2, B }); } }
 }
 // altezza dell'acqua (m) in un punto locale (e, n): la cresta più alta che lo copre, profilo cos² largo 2w
 function waveAt(e, n){
@@ -7275,26 +7414,46 @@ function waveCapsize(B, now){
   if (B === S.boat && !BR.on) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000);
 }
 // creste disegnate: nastri bianchi rialzati lungo le creste (fino a 250 m da te)
+/* creste disegnate con la stessa schiuma della scia: `color` = (di lato −1…1, altezza, quanto è fresca, visibilità). Fisica e posizioni restano quelle di WAVE.cr:
+   qui, vicino a te, si aggiungono solo punti intermedi su una curva morbida (prima in curva la V era una spezzata). */
+function waveInit(){
+  if (WAVE.mesh) return; if (!SC.U.uTex.value) SC.U.uTex.value = scTex(); const g = new THREE.BufferGeometry(), M = WAVE.MAXV;
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(M * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(M * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(M * 4), 1).setUsage(THREE.DynamicDrawUsage));
+  WAVE.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: SC.U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 color; uniform vec2 uOff; varying vec2 vW; varying vec4 vC; void main(){ vC = color; vW = position.xz + uOff; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: SC_GLSL + `varying vec4 vC;
+      void main(){ float A = vC.y * vC.w; if (A < .008) discard; vec4 n1 = texture2D(uTex, vW * .25), n2 = texture2D(uTex, vW * .0833 + .37); float u = vC.x, lod = scLod();
+        float e = abs(u + .08) * 2.1 + (n2.b - .5) * .55 + (n1.b - .5) * .4, cr = 1. - smoothstep(.1, .85, e), orlo = 1. - smoothstep(.7, 1., abs(u));
+        float cov = min(1.05, A * 1.35 + .16) * cr * orlo * mix(.35, 1.4, n2.b) * mix(.75, 1.25, vC.z), F = trina(cov, mix(n1.r, n2.r, .28), lod) * .92;
+        float on = min(1., A * 2.6) * orlo * (1. - abs(u)), luce = smoothstep(-.5, .5, u); vec3 ac = mix(vec3(.12, .36, .4), vec3(.42, .69, .7), luce) * mix(vec3(.75), uCol, .6);   // la faccia dell'onda: una chiara e una scura
+        float V = on * .42, al = F + V * (1. - F); if (al < .01) discard; gl_FragColor = vec4((uCol * (.86 + .14 * n1.r) * F + ac * V * (1. - F)) / al, al); }` }));
+  WAVE.mesh.frustumCulled = false; WAVE.mesh.renderOrder = 1; WAVE.mesh.visible = false; WGRP.add(WAVE.mesh);
+}
 function waveDraw(){
   const cr = WAVE.cr || []; if (!cr.length){ if (WAVE.mesh) WAVE.mesh.visible = false; return; }
-  if (!WAVE.mesh){ const g = new THREE.BufferGeometry(), M = WAVE.MAXV;
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(M * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(M * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(M * 4), 1).setUsage(THREE.DynamicDrawUsage));
-    WAVE.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    WAVE.mesh.frustumCulled = false; WAVE.mesh.renderOrder = 1; WGRP.add(WAVE.mesh); }
-  const g = WAVE.mesh.geometry, P = g.attributes.position.array, C = g.attributes.color.array, I = g.index.array; let v = 0, ii = 0;
-  for (const cr0 of cr){ let run = -1;
-    for (let i = 0; i < cr0.L.length; i++){ const q = cr0.L[i], far = Math.abs(q.e) > 250 || Math.abs(q.n) > 250;
-      const prev = i ? cr0.L[i - 1] : null, gap = prev && ((q.e - prev.e) ** 2 + (q.n - prev.n) ** 2 > 150);
-      if (q.A < .015 || far || gap){ run = -1; if (q.A < .015 || far) continue; }
-      if (v + 3 > WAVE.MAXV) break;
-      const w = q.w * .9, y0 = .06, y1 = .06 + q.A * .85, al = Math.min(.8, q.A * 1.9);
-      [[-w, y0, 0], [0, y1, al], [w, y0, 0]].forEach(([o, y, a], j) => { const b = (v + j) * 3, c4 = (v + j) * 4;
-        P[b] = q.e + q.dx * o; P[b + 1] = y; P[b + 2] = -(q.n + q.dn * o); const wht = j === 1;
-        C[c4] = wht ? .95 : .55; C[c4 + 1] = wht ? .98 : .75; C[c4 + 2] = wht ? 1 : .78; C[c4 + 3] = a; });
+  if (!WAVE.mesh) waveInit(); luceTick(); { const [x, z] = scLoc(S); SC.U.uOff.value.set(x, z); }
+  const g = WAVE.mesh.geometry, P = g.attributes.position.array, C = g.attributes.color.array, I = g.index.array, R2 = 22500; let v = 0, ii = 0;
+  // solo disegno: la V parte dal fianco dello scafo (o), stretta e già schiumosa (F = altezza senza la salita iniziale), poi si allarga (wd)
+  const k = gmM(S.lat), testa = L0 => { const B = L0.B; if (!B || !L0.L.length || Math.abs(B.v || 0) < 1.5 || B.sink || B.air) return; const q = L0.L[0]; if (q.testa) L0.L.shift(); const f = L0.L[0], sd = f.sd, st = gmOff(B, (B.h + 180) % 360, B.L / 2), a = (B.h + 90 * sd) * Math.PI / 180;   // la punta della V segue la poppa a ogni disegno
+    const e = (st.lng - S.lng) * k.x, n = (st.lat - S.lat) * k.y; if ((e - f.e) ** 2 + (n - f.n) ** 2 < 400) L0.L.unshift({ e, n, A: 0, w: f.w, dx: Math.sin(a), dn: Math.cos(a), sd, v: f.v, r: 0, dead: f.dead, Ad: f.Ad, testa: 1 }); };
+  const crD = cr.map(c => { const d = { L: c.L.slice(), own: c.own, bw: c.bw, B: c.B }; testa(d); return d; });
+  for (const cr0 of crD) for (const q of cr0.L){ q.o = cr0.bw * .42 * Math.exp(-q.r / 2.5); q.wd = q.w * (.22 + .78 * Math.min(1, q.r / 7)); q.F = q.dead ? 0 : Math.max(q.A, q.Ad); }
+  for (const cr0 of crD){ let run = -1; const L = cr0.L, n = L.length, near = cr0.own || L.some(q => q.e * q.e + q.n * q.n < 8100), SUB = near && Q.l < 3 ? (cr0.own ? 5 : 3) : 1;
+    const riga = (e, nn, dx, dn, A, w, fr, vis, F) => { if (v + 3 > WAVE.MAXV) return false; w *= .9; const y0 = .06, y1 = .06 + A * .85;
+      for (let j = 0; j < 3; j++){ const o = (j - 1) * w, b = (v + j) * 3, c4 = (v + j) * 4; P[b] = e + dx * o; P[b + 1] = j === 1 ? y1 : y0; P[b + 2] = -(nn + dn * o); C[c4] = j - 1; C[c4 + 1] = F; C[c4 + 2] = fr; C[c4 + 3] = vis; }
       if (run >= 0 && ii + 12 <= I.length) for (let j = 0; j < 2; j++){ const a = run + j, b2 = a + 1, c2 = v + j, d2 = c2 + 1; I[ii++] = a; I[ii++] = c2; I[ii++] = b2; I[ii++] = b2; I[ii++] = c2; I[ii++] = d2; }
-      run = v; v += 3; } }
+      run = v; v += 3; return true; };
+    const sf = i => { const a = L[Math.max(0, i - 1)], b = L[Math.min(n - 1, i + 1)], x = a.e - b.e, y = a.n - b.n, l = Math.hypot(x, y); if (l < .01) return 0; const s = L[i].sd || 1, av = (x * -L[i].dn * s + y * L[i].dx * s) / l; return scS(.05, .55, av); };   // dove la cresta interna torna su sé stessa (curva stretta) svanisce
+    for (let i = 0; i < n; i++){ const q = L[i], far = Math.abs(q.e) > 250 || Math.abs(q.n) > 250;
+      const nx = i < n - 1 ? L[i + 1] : null, l2 = nx ? (nx.e - q.e) ** 2 + (nx.n - q.n) ** 2 : 1e9, lim = Math.max(150, (q.v || 0) ** 2 * .2);
+      if (far || (q.F < .015 && (!nx || nx.F < .015))){ run = -1; continue; }
+      const f0 = SUB > 1 ? sf(i) : 1; if (!riga(q.e + q.dx * q.o, q.n + q.dn * q.o, q.dx, q.dn, q.A, q.wd, 1 - i / n, f0, q.F)) break;
+      if (l2 > lim){ run = -1; continue; }
+      if (SUB > 1){ const a = L[Math.max(0, i - 1)], d = L[Math.min(n - 1, i + 2)], f1 = sf(i + 1), ok0 = (a.e - q.e) ** 2 + (a.n - q.n) ** 2 < lim, ok1 = (d.e - nx.e) ** 2 + (d.n - nx.n) ** 2 < lim;
+        for (let k = 1; k < SUB; k++){ const t = k / SUB, h = (x0, x1, x2, x3) => { const m1 = ok0 ? (x2 - x0) * .5 : x2 - x1, m2 = ok1 ? (x3 - x1) * .5 : x2 - x1, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * x1 + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * x2 + (t3 - t2) * m2; };
+          let dx = q.dx + (nx.dx - q.dx) * t, dn = q.dn + (nx.dn - q.dn) * t; const dl = Math.hypot(dx, dn) || 1, oo = q.o + (nx.o - q.o) * t; if (!riga(h(a.e, q.e, nx.e, d.e) + dx / dl * oo, h(a.n, q.n, nx.n, d.n) + dn / dl * oo, dx / dl, dn / dl, q.A + (nx.A - q.A) * t, q.wd + (nx.wd - q.wd) * t, 1 - (i + t) / n, f0 + (f1 - f0) * t, q.F + (nx.F - q.F) * t)) break; } } } }
   g.setDrawRange(0, ii); WAVE.mesh.visible = ii > 0; if (!ii) return;
   for (const [a, n] of [[g.attributes.position, v * 3], [g.attributes.color, v * 4], [g.index, ii]]){ a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; }
 }
@@ -7407,7 +7566,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
