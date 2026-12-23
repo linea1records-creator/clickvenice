@@ -113,6 +113,9 @@ const POSE = {
   porta(p, w, t){ punta(p, "UpperArmL", .2, -1, .02 + Math.sin(t * 5 + p.ph) * .05, w); punta(p, "LowerArmL", .04, -1, .06, w); punta(p, "WristL", 0, -1, 0, w); },
   tasche(p, w){ punta(p, "UpperArmR", -.42, -.9, -.12, w); punta(p, "LowerArmR", .1, -.9, .4, w); punta(p, "UpperArmL", .42, -.9, -.12, w); punta(p, "LowerArmL", -.1, -.9, .4, w); },
   parla(p, w, t){ const a = Math.sin(t * 2.6 + p.ph), b = Math.sin(t * 1.7 + p.ph * 2); punta(p, "UpperArmR", -.3, -.9, .3, w); punta(p, "LowerArmR", .1 + a * .35, .25 + b * .45, .9, w); if (b > 0){ punta(p, "UpperArmL", .3, -.92, .25, w * .9); punta(p, "LowerArmL", -.1 - a * .3, .1 - b * .3, .95, w * .9); } punta(p, "Head", a * .06, 1, .06 + b * .05, w); },
+  mira(p, w){ punta(p, "UpperArmR", .2, -.02, 1, w); punta(p, "LowerArmR", .1, .03, 1, w); punta(p, "WristR", 0, 0, 1, w); punta(p, "UpperArmL", -.12, -.3, .95, w); punta(p, "LowerArmL", -.5, .2, .85, w); },   // pistola puntata a due mani
+  lama(p, w){ punta(p, "UpperArmR", -.3, -.85, .3, w); punta(p, "LowerArmR", .05, -.05, 1, w); punta(p, "WristR", .05, .05, 1, w); },   // coltello in mano
+  affondo(p, w){ punta(p, "UpperArmR", .05, -.2, 1, w); punta(p, "LowerArmR", .08, -.08, 1, w); punta(p, "WristR", 0, 0, 1, w); punta(p, "Torso", 0, .97, .22, w * .6); },
   indica(p, w){ punta(p, "UpperArmR", -.35, .12, .93, w); punta(p, "LowerArmR", -.2, .2, .96, w); punta(p, "WristR", -.2, .2, .96, w); },
 };
 export function personaPose(p, dt, t){ for (const k in POSE){ const on = p.pose && (p.pose === k || (Array.isArray(p.pose) && p.pose.includes(k))) ? 1 : 0; let w = p.w[k] || 0; if (!on && w < .01){ p.w[k] = 0; continue; } w += (on - w) * Math.min(1, dt * 7); p.w[k] = w; POSE[k](p, w, t); }

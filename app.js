@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=167").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=168").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -19668,7 +19668,7 @@ function mbFinanza(T, b){
   skin(bt.map((p, i) => [p, tp[i]]), new T.MeshPhysicalMaterial({ color: 0x4a4560, transparent: true, opacity: .5, roughness: .05, envMap: env, side: T.DoubleSide, depthWrite: false })).castShadow = false;
   K.tag = "bitte"; K.tube(tp, .015, K.chrome, 90); K.tube(bt, .014, K.chrome, 90); [14, 30].forEach(i => K.tube([bt[i], tp[i]], .01, K.chrome, 4));
   // palo inox col lampeggiante blu e la bandiera, faretto, antenne, gallocce
-  K.bandiera(X(tb) + .1, yt(tb), -.42, .55, .4); cyl(.018, .02, 1.05, K.chrome, X(tb) + .1, yt(tb) + .52, -.36); cyl(.09, .1, .05, blk, X(tb) + .1, yt(tb) + 1.06, -.36); add(new T.CylinderGeometry(.06, .075, .12, 14), new T.MeshStandardMaterial({ color: 0x1746ff, emissive: 0x1238e0, emissiveIntensity: 1.2 }), X(tb) + .1, yt(tb) + 1.14, -.36);
+  K.bandiera(X(tb) + .1, yt(tb), -.42, .55, .4); cyl(.018, .02, 1.05, K.chrome, X(tb) + .1, yt(tb) + .52, -.36); cyl(.09, .1, .05, blk, X(tb) + .1, yt(tb) + 1.06, -.36); add(new T.CylinderGeometry(.06, .075, .12, 14), new T.MeshStandardMaterial({ color: 0x1746ff, emissive: 0x1238e0, emissiveIntensity: 1.2 }), X(tb) + .1, yt(tb) + 1.14, -.36).userData.lampB = true;
   const yc = t => yt(t) + .1 * Math.min(1, zd(t) * 1.4); cyl(.03, .04, .08, blk, X(.8), yc(.8) + .03, 0); box(.14, .11, .17, blk, X(.8), yc(.8) + .12, 0); box(.01, .08, .13, M("#eef3f5"), X(.8) + .075, yc(.8) + .12, 0);
   [[.66, -.3], [.7, .28]].forEach(([t, z]) => { const a = cyl(.004, .009, 1.1, M("#dfe3e6"), X(t) - .12, yc(t) + .5, z, null, 5); a.rotation.z = .22; cyl(.03, .035, .05, blk, X(t), yc(t), z); });
   [[.93, 0], [.14, 1], [.14, -1], [.6, 1], [.6, -1]].forEach(([t, s]) => add(new T.CapsuleGeometry(.014, .14, 3, 8).rotateZ(Math.PI / 2), K.chrome, X(t), s ? yt(t) + .035 : yc(t) + .03, s * (zd(t) - .02)));
@@ -19719,7 +19719,7 @@ function mbPompieri(T, b){
   const sv = add(new T.TorusGeometry(.33, .085, 10, 26), or, X(.80), d(.8) + .19, 0); sv.rotation.x = Math.PI / 2; [0, 1, 2, 3].forEach(i => { const a = i * Math.PI / 2 + .6; box(.13, .19, .19, M("#f2f2ee"), X(.80) + .33 * Math.cos(a), d(.8) + .19, .33 * Math.sin(a)).rotation.y = -a; });
   cyl(.03, .03, .2, K.chrome, X(.965), d(.965) + .17, 0); { const f = cyl(.11, .08, .16, K.chrome, X(.965) + .02, d(.965) + .32, 0); f.rotation.z = -Math.PI / 2; }
   const cx = X(.37); cyl(.12, .16, .12, K.chrome, cx, d(.37) + .08, .35); cyl(.05, .05, .3, K.chrome, cx, d(.37) + .26, .35); { const c = cyl(.045, .075, .7, K.chrome, cx + .22, d(.37) + .46, .35); c.rotation.z = -1.15; }
-  cyl(.035, .035, .16, K.chrome, cx, d(.37) + .1, -.55); cyl(.075, .085, .15, new T.MeshStandardMaterial({ color: 0x1746d8, emissive: 0x0a2aa8, emissiveIntensity: .7, roughness: .3 }), cx, d(.37) + .25, -.55); cyl(.08, .08, .3, M("#c8161a"), X(.3), d(.3) + .18, .8);
+  cyl(.035, .035, .16, K.chrome, cx, d(.37) + .1, -.55); cyl(.075, .085, .15, new T.MeshStandardMaterial({ color: 0x1746d8, emissive: 0x0a2aa8, emissiveIntensity: .7, roughness: .3 }), cx, d(.37) + .25, -.55).userData.lampB = true; cyl(.08, .08, .3, M("#c8161a"), X(.3), d(.3) + .18, .8);
   // piede poppiero
   K.tag = "motore"; { const x0 = H.P(0, 0, 0)[0]; box(.3, .5, .42, blk, x0 - .14, .12, 0); box(.2, .6, .14, blk, x0 - .3, -.3, 0); const e = cyl(.17, .17, .05, M("#8a9298", { metalness: .7 }), x0 - .46, -.5, 0); e.rotation.z = Math.PI / 2; }
   return G; }
