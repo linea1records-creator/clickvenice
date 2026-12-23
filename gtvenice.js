@@ -489,7 +489,7 @@ let HORIZ_K = .995;
 /* piano vicino: MapLibre lo mette a 1/50 dell'altezza dello schermo (in pixel della mappa); con la telecamera in alto (tetto del traghetto, 26-29 m)
    diventa ~8 m e taglierebbe il personaggio e il ponte sotto i piedi. Qui si riporta a mezzo metro rifacendo solo la riga della profondità
    (z = a·w + b) delle matrici usate per disegnare, uguale per la mappa e per i livelli 3D. */
-function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, .5 * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
+function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, (CMP.in ? .12 : .5) * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
   const a = (f + n) / (f - n), b = -2 * f * n / (f - n); for (const M of [t.mercatorMatrix, t.modelViewProjectionMatrix, t.alignedModelViewProjectionMatrix]){ if (!M) continue; M[2] = a * M[3]; M[6] = a * M[7]; M[10] = a * M[11]; M[14] = a * M[15] + b; } }
 try{ const TP = Object.getPrototypeOf(map.transform); if (!TP.__gtvH){ TP.__gtvH = 1;
   // Con il centro prospettico spostato in su (padding sotto: prima persona che mira verso terra) MapLibre 4 sbaglia la distanza massima
@@ -787,7 +787,7 @@ function bits(p){ if (BASIN && basinHas(p)) return 1; const cv = cavBits(p); if 
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
 // si passa camminando o nuotando: bloccano solo le case e gli scafi delle barche
 function passable(p){ if (onPier(p)) return true; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return false; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 2) || !!(b & 1); }
-function inWater(p){ if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return false; if (onPier(p)) return false; const b = bits(p); if (b === null || (b & 4)) return false;
+function inWater(p){ if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return false; if (onPier(p)) return false; const b = bits(p); if (b === null || (b & 4)) return false;
   // si nuota dove si vede l'acqua: i contorni veri (poligoni di waterBuild), o la griglia smussata se i poligoni non ci sono
   const V = typeof WATER !== "undefined" && WATER.vec; if (V){ const x = (p.lng - V.lng) * V.kx, y = (p.lat - V.lat) * V.ky;
     if (Math.abs(x) < V.M - 1 && Math.abs(y) < V.M - 1){ for (const w of V.W){ const bb = w.bb; if (x < bb[0] || x > bb[2] || y < bb[1] || y > bb[3]) continue; if (pip(w.R, x, y)) return true; } return false; } }
@@ -857,7 +857,7 @@ function ambBoats(){ const L = [];
   return L; }
 function ambTick(dt, now){
   if (!SND.ctx || !playing) return; if (!AMB.on && !ambInit()) return;
-  const c = SND.ctx, t = c.currentTime, on = SND.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in, k = gmM(S.lat);
+  const c = SND.ctx, t = c.currentTime, on = SND.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in, k = gmM(S.lat);
   // quanta acqua c'è attorno (ogni 0,5 s, 16 punti a 3 e 8 m)
   if (now - AMB.scanT > 500){ AMB.scanT = now; let w = 0, n = 0;
     for (const r of [3, 8]) for (let a = 0; a < 360; a += 45){ const p = gmOff(S, a, r), b = bits(p); n++; if (b !== null && (b & 1) && !(b & 4)) w++; }
@@ -1142,8 +1142,9 @@ function shopTick(dt, now){
   const bs = biaTick(dt); if (BIA.in) near = bs; else if (bs && (!near || bs.bia === "boat")) near = bs;
   const ss = shipTick(dt); if (SHIP.in) near = ss; else if (!near && ss) near = ss;
   const ci = chiTick(now); if (CHI.in) near = ci; else if (!near && ci) near = ci;
+  const cm = cmpTick(dt, now); if (CMP.in) near = cm; else if (!near && cm) near = cm;
   const po = ponTick(now); if (PON.in) near = po; else if (!near && po) near = po;
-  const lab = near && near.chi ? (near.chi === "in" ? "Entra nella chiesa" : "Esci dalla chiesa") : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.ship ? (near.ship === "in" ? "Sali sul traghetto" : near.ship === "out" ? "Scendi a terra" : "Ascensore · ponte " + SHIP.decks[SHIP.di].n) : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const lab = near && near.cmp ? near.lab : near && near.chi ? (near.chi === "in" ? "Entra nella chiesa" : "Esci dalla chiesa") : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.ship ? (near.ship === "in" ? "Sali sul traghetto" : near.ship === "out" ? "Scendi a terra" : "Ascensore · ponte " + SHIP.decks[SHIP.di].n) : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
@@ -1583,6 +1584,68 @@ function chiPut(x, z, h){ const p = chiWorld(x, z); S.lat = p.lat; S.lng = p.lng
 function chiEnter(){ if (!CHI.g){ chiLoad(); hint("Apro la chiesa…", 1800); return; }
   CHI.in = true; CHI.near = false; document.documentElement.classList.add("gtvChi"); chiPut(0, -5, (GES.rt + 270) % 360); hint("Chiesa di Santa Maria Assunta, detta dei Gesuiti", 2800); }
 function chiExit(){ CHI.in = false; if (CHI.g) CHI.g.visible = false; document.documentElement.classList.remove("gtvChi"); if (GES.g) GES.g.visible = true; chiPut(0, 4.3, (GES.rt + 90) % 360); CHI.t = 0; try{ saveGame(); }catch(e){} }
+/* ---------- Interno del Campanile di San Marco (`CMP`; dalle 4 foto di Pietro) ----------
+   gtvenice/campanile.glb (fatto da strumenti/campanile/camp.py; le misure qui sotto sono le stesse): atrio, 16 rampe metalliche attorno alla gabbia dell'ascensore,
+   cella campanaria a 49,6 m con cinque campane. Luce già calcolata nei vertici. Sta al posto vero dentro la torre (`SMK_CAMP` di app.js); mentre si è dentro il campanile
+   esterno è nascosto e dalla cella si vede la città vera. Coordinate locali: x a destra e z verso la porta guardando la facciata da fuori, origine = centro della torre. */
+const CMP = { in: false, g: null, loading: false, at: 0, ride: null, sh: 1, R: 2, H: 4.3, I: 3, RI: 3.1, N: 16, Y: 49.6, L: 5.25, E: 1.27 };
+const cmpOn = () => EMB && typeof SMK_CAMP !== "undefined" && !!SMK_CAMP.g;
+function cmpWorld(x, z){ const C = SMK_CAMP, r = C.b * Math.PI / 180, e = C.c[0] + z * Math.sin(r) - x * Math.cos(r), n = C.c[1] + z * Math.cos(r) + x * Math.sin(r), q = salLL(SAL_O, e, n); return { lng: q[0], lat: q[1] }; }
+function cmpLocal(p){ const C = SMK_CAMP, q = salEN(SAL_O, p.lng, p.lat), e = q[0] - C.c[0], n = q[1] - C.c[1], r = C.b * Math.PI / 180; return { x: -e * Math.cos(r) + n * Math.sin(r), z: e * Math.sin(r) + n * Math.cos(r) }; }
+// quote dei piani in un punto: terra, rampe (la rampa f sta sul lato f % 4), pianerottoli, cella
+function cmpH(x, z){ const C = CMP, H = [], ax = Math.abs(x), az = Math.abs(z);
+  if (ax <= C.H && az <= C.H){ H.push(0);
+    for (let k = 0; k < 4; k++){ const u = k === 0 ? x : k === 1 ? z : k === 2 ? -x : -z, w = k === 0 ? z : k === 1 ? -x : k === 2 ? -z : x; if (w > -C.I) continue;
+      if (Math.abs(u) <= C.I) for (let f = k; f < C.N; f += 4) H.push(f * C.RI + Math.max(0, Math.min(C.RI, (u + C.I) / (2 * C.I) * C.RI + .06))); else if (u > C.I) for (let f = k; f < C.N - 1; f += 4) H.push((f + 1) * C.RI); } }
+  if (ax <= C.L && az <= C.L && !(x > -C.H && x < -C.I && az < C.I)) H.push(C.Y);
+  return H; }
+function cmpFloor(p, Z){ if (CMP.ride) return CMP.ride.y; const { x, z } = cmpLocal(p); let f = 0; for (const h of cmpH(x, z)) if (h <= Z + STEP && h > f) f = h; return f; }
+// solidi: [x0, x1, z0, z1, y0, y1]
+const CMP_S = (() => { const Y = 49.6, S = [[-3, 3, -3.03, -2.97, -1, 1.5], [-3.03, -2.97, -3, 3.05, Y - .9, Y + 1], [-4.4, -3, 3, 3.05, Y - .9, Y + 1], [-4.4, -4.32, -3, 3.05, Y - .9, Y + 1], [1.3, 2.1, -1.05, .6, Y - .5, Y + 1.5], [4.05, 4.55, -.25, .25, Y - .5, Y + .8], [2.66, 4.4, 1.5, 2.22, -1, 1.1]];
+  [0, Y].forEach(y => [-1, 1].forEach(s => S.push([Math.min(s * .62, s * 1.45), Math.max(s * .62, s * 1.45), 1.2, 1.58, y - .5, y + 1.1])));
+  [-2.45, 0, 2.45].forEach(c => S.push([c - .55, c + .55, 4.65, 6, Y - .5, Y + 1.2], [c - .55, c + .55, -6, -4.65, Y - .5, Y + 1.2], [4.65, 6, c - .55, c + .55, Y - .5, Y + 1.2], [-6, -4.65, c - .55, c + .55, Y - .5, Y + 1.2]));
+  [-1, 1].forEach(a => [-1, 1].forEach(b => S.push([Math.min(a * 4.74, a * 6), Math.max(a * 4.74, a * 6), Math.min(b * 4.74, b * 6), Math.max(b * 4.74, b * 6), Y - .5, Y + 7])));
+  return S; })();
+function cmpBlocked(p, Z, r = .26){ if (CMP.ride) return true; const q = cmpLocal(p), C = CMP;
+  for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]){ const x = q.x + dx, z = q.z + dz, ax = Math.abs(x), az = Math.abs(z), l = Z > C.Y - .6 ? C.L : C.H; if (ax > l || az > l || (ax < C.E && az < C.E)) return true;
+    let f = -9; for (const h of cmpH(x, z)){ if (h > Z + STEP){ if (h < Z + 1.6) return true; } else if (h > f) f = h; }
+    if (f < S.fl - .7) return true;   // vuoto: c'è la ringhiera
+    for (const s of CMP_S) if (Z > s[4] && Z < s[5] && x > s[0] && x < s[1] && z > s[2] && z < s[3]) return true; }
+  return false; }
+// muri e solai per i colpi
+function cmpMuro(p, y){ const { x, z } = cmpLocal(p), C = CMP, a = Math.max(Math.abs(x), Math.abs(z)); if (y < 0 || y > C.Y + 6.6) return true; if (y < C.Y - .5 && a > C.H) return true; if (a > 40) return false; if (y > C.Y - .5 && y < C.Y + .7 && a > C.L && a < 6) return true;
+  if (cmpH(x, z).some(h => h > .5 && y < h && y > h - .25)) return true; return CMP_S.some(s => s[4] > -1.1 && s[1] - s[0] > .2 && y > s[4] && y < s[5] && x > s[0] && x < s[1] && z > s[2] && z < s[3]); }
+// telecamera alle spalle tra i muri: si accorcia e si sposta verso il lato libero
+function cmpCam(R){ const C = CMP, k = gmM(S.lat), y0 = (S.camE || 0) + 1.35, free = sh => { let ok = .55; const s0 = SHOULDER * sh;
+    for (let d = .4; d <= R + .1; d += .15){ const p = gmOff(gmOff(S, (S.yaw + 90) % 360, s0 * Math.min(1, d / 2.1)), (S.yaw + 180) % 360, d), { x, z } = cmpLocal(p), a = Math.max(Math.abs(x), Math.abs(z)), y = y0 + d * .14;
+      if (a > (y < C.Y ? C.H - .22 : a < 4.75 || [-2.45, 0, 2.45].some(c => Math.abs(Math.min(Math.abs(x), Math.abs(z)) - Math.abs(c)) < .4) || Math.min(Math.abs(x), Math.abs(z)) > 4.4 ? 4.75 : 5.3) || (!C.ride && a < C.E + .22) || cmpH(x, z).some(h => h > .1 && h > y - 1.05 + .7 && h < y + .4)) break; ok = d; } return Math.min(R, ok); };
+  let b = 1, br = free(1); for (const sh of [.4, 0, -.6]){ if (br >= R * .9) break; const q = free(sh); if (q > br + .15){ br = q; b = sh; } }
+  C.sh += (b - C.sh) * .12; C.R = br < C.R ? C.R + (br - C.R) * .35 : C.R + (br - C.R) * .06; return Math.max(.55, Math.min(R, C.R)); }
+function cmpLoad(){ if (CMP.g || CMP.loading) return; CMP.loading = true;
+  new GLTFLoader().load("gtvenice/campanile.glb?v=1", g => { const G = new THREE.Group(), C = CMP; C.mat = [];
+    g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, V = { vetro: .16, scurov: .72 }[m.name]; m.fog = false; m.toneMapped = false; o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; if (V){ m.transparent = true; m.opacity = V; } if (m.transparent) m.depthWrite = false; if (!C.mat.some(q => q[0] === m)) C.mat.push([m, m.color.clone()]); });
+    G.add(g.scene); C.cab = g.scene.getObjectByName("cab"); const p = g.scene.getObjectByName("porta"); C.y0 = C.cab.position.y; C.pa = p; C.pb = p.clone(); C.pb.position.y += C.Y; p.parent.add(C.pb); G.visible = false; scene.add(G); C.g = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
+    undefined, e => { console.warn("campanile dentro", e); setTimeout(() => { CMP.loading = false; }, 15000); }); }
+function cmpTick(dt, now){ const C = CMP;
+  if (!cmpOn()) return null;
+  if (C.in){ const o = cmpWorld(0, 0), k = gmM(S.lat), G = C.g; G.visible = true; G.position.set((o.lng - S.lng) * k.x, .012, -(o.lat - S.lat) * k.y); G.rotation.y = Math.PI - SMK_CAMP.b * Math.PI / 180; SMK_CAMP.g.visible = false;
+    const nt = !!BRI.night; if (C.nt !== nt){ C.nt = nt; C.mat.forEach(([m, c]) => nt ? m.name === "luce" ? m.color.setRGB(.012, .02, .05) : m.color.setRGB(c.r * .55, c.g * .46, c.b * .38) : m.color.copy(c)); }
+    const R = C.ride; if (R){ R.t += dt / R.T; const t = Math.min(1, R.t), e = t * t * (3 - 2 * t); R.y = R.a + (R.b - R.a) * e; S.v = 0; S.fl = R.y; S.y = S.vy = 0; S.camE = R.y; C.cab.position.y = C.y0 + R.y;
+      if (t >= 1){ C.at = R.b; C.ride = null; cmpPut(0, 2.1, SMK_CAMP.b, C.at); if (C.at) hint("Cella campanaria: guarda Venezia dall'alto", 2600); } }
+    else C.cab.position.y = C.y0 + C.at;
+    C.pa.visible = !!C.ride || C.at !== 0; C.pb.visible = !!C.ride || C.at === 0; if (C.ride) return null;
+    const { x, z } = cmpLocal(S), up = S.fl > C.Y - .5;
+    if ((up || S.fl < .3) && Math.abs(x) < 1 && z > 1 && z < 2.7) return up ? (C.oG = C.oG || { cmp: "lift", lab: "Ascensore: scendi" }) : (C.oS = C.oS || { cmp: "lift", lab: "Ascensore: sali in cima" });
+    return S.fl < .3 && Math.abs(x) < 1.6 && z > 2.9 ? (C.oO = C.oO || { cmp: "out", lab: "Esci dal campanile" }) : null; }
+  if (C.g) C.g.visible = false;
+  if (!playing || NOST || MIS.on || CRO.on || SKY.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2.5 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return null;
+  if (now - (C.t || 0) > 250){ C.t = now; const { x, z } = cmpLocal(S), d = Math.hypot(x, z - SMK_CAMP.s / 2); C.near = d < 6.5 && z > SMK_CAMP.s / 2 - .5 && Math.abs(x) < 4.5; if (d < 70) cmpLoad(); }
+  return C.near ? (C.oI = C.oI || { cmp: "in", lab: "Entra nel campanile" }) : null; }
+function cmpPut(x, z, h, y){ const p = cmpWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = y || 0; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.cruise = null; S.camE = y || 0; S.hdg = S.yaw = h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
+function cmpEnter(){ if (!CMP.g){ cmpLoad(); hint("Apro il campanile…", 1800); return; } CMP.from = { lat: S.lat, lng: S.lng };
+  CMP.in = true; CMP.near = false; CMP.ride = null; CMP.at = 0; CMP.R = 2; document.documentElement.classList.add("gtvCmp"); cmpPut(0, 3.6, (SMK_CAMP.b + 180) % 360, 0); hint("Campanile di San Marco: scale a sinistra in fondo o ascensore", 3200); }
+function cmpExit(){ const f = CMP.from; CMP.in = false; CMP.ride = null; if (CMP.g) CMP.g.visible = false; document.documentElement.classList.remove("gtvCmp"); SMK_CAMP.g.visible = true; cmpPut(0, 7, SMK_CAMP.b, 0); if (f){ S.lat = f.lat; S.lng = f.lng; S.cam && Object.assign(S.cam, f); } CMP.t = 0; try{ saveGame(); }catch(e){} }
+function cmpLift(){ const C = CMP; if (C.ride) return; const a = S.fl > 20 ? C.Y : 0; C.at = a; cmpPut(0, 0, SMK_CAMP.b, a); C.ride = { a, b: a ? 0 : C.Y, y: a, t: 0, T: 9 }; }
 /* ---------- Interni degli imbarcaderi ACTV (`PON`; richiesta di Pietro: uno solo, uguale per tutti) ----------
    A piedi vicino a un imbarcadero: «Entra nell'imbarcadero». Dentro «Scegli la linea» apre il pannello: le linee che passano da quella fermata (tutti i suoi pontili),
    col colore ufficiale, poi tutte le fermate della linea in ordine e per direzione; toccando una fermata ci si teletrasporta davanti al suo imbarcadero.
@@ -1779,7 +1842,7 @@ function boatRect(B){ const u = B.m && B.m.userData; if (!u) return null; B.g.up
 function tapTaxi(e){ const k = gmM(S.lat); let best = null, bd = 220; for (const B of NPC.boats){ if (!B.placed || B.sink || B.dead || B.gond || !/taxi|vizianello/i.test((B.spec && B.spec.name) || B.name || "") || B.g.visible === false) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d >= bd) continue; const r = boatRect(B); if (!r) continue;
     const mx = Math.max(12, 24 - (r[2] - r[0]) / 2), my = Math.max(12, 24 - (r[3] - r[1]) / 2); if (e.clientX > r[0] - mx && e.clientX < r[2] + mx && e.clientY > r[1] - my && e.clientY < r[3] + my){ bd = d; best = B; } } return best; }
 // true = il tocco era per una barca (niente sparo né pugno)
-function tapWorld(e){ if (!e || NOST || MIS.on || CRO.on || S.car || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return false;
+function tapWorld(e){ if (!e || NOST || MIS.on || CRO.on || S.car || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return false;
   if (S.boat){ if (S.boat.sink || !tapBoat(e)) return false; bInfoOpen(); return true; }
   const T = tapTaxi(e); if (!T) return false; txCall(T); return true; }
 /* ---------- taxi (richiesta di Pietro): toccando un taxi si ferma, si avvicina e chiede dove andare ----------
@@ -3102,7 +3165,7 @@ function occTick(now){ if (/[?&]noocc=1/.test(location.search)) return;
   if (now - OCC.chk < 180 || !BLD.O || typeof salHideBase !== "function") return; OCC.chk = now;
   let cam = null; try{ cam = map.transform.getCameraPosition(); }catch(e){}
   const hits = new Map();
-  if (cam && cam.lngLat && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
+  if (cam && cam.lngLat && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in){ const k = gmM(S.lat), ce = (cam.lngLat.lng - S.lng) * k.x, cn = (cam.lngLat.lat - S.lat) * k.y, Lh = Math.hypot(ce, cn);
     const Ha = feetZ() + 1.7 * MAN_K, alt = cam.altitude || 60;
     for (let d = .8; d < Lh; d += 1){ const p = { lat: S.lat + cn * d / Lh / k.y, lng: S.lng + ce * d / Lh / k.x }, b = bldFind(p); if (!b || hits.has(b)) continue;
       if (b.h > Ha + (alt - Ha) * d / Lh) hits.set(b, [p.lng, p.lat]); } }
@@ -3236,7 +3299,7 @@ function perDirector(){
   PER.G = PER.G.filter(G => { G.n = G.n.filter(n => n.placed && n.alive); if (!G.n.length) return false; const d = Math.min(...G.n.map(n => perD(n, S))); if (d > 170 || (G.via && d > Math.min(40, Q.npc))){ perDrop(G); return false; } return true; });
   const N = perMax(), act = NPC.peds.filter(n => n.p && n.placed), tot = act.length;
   if (tot > N){ const ex = tot - N, L = PER.G.slice().sort((a, b) => { const fa = a.n.length >= ex ? a.n.length - ex : 9 + ex - a.n.length, fb = b.n.length >= ex ? b.n.length - ex : 9 + ex - b.n.length; return fa - fb || perD(b.n[0], S) - perD(a.n[0], S); }); if (L[0]) perDrop(L[0]); return; }
-  if (!bldReady(S) || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return;
+  if (!bldReady(S) || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return;
   const cnt = t => act.filter(n => n.tipo === t).length, T = perTarget(N, cnt("maranza") > 0 || (perMix()[2] > 0 && !!perCovo(performance.now()))), free = N - tot;
   // la zona è cambiata: un gruppo di troppo se ne va solo quando non lo vedi
   for (const t in T) if (cnt(t) > T[t] + 1){ const G = PER.G.find(G => G.tipo === t && G.n.every(n => !n.root.visible || perD(n, S) > Q.npc * .8)); if (G){ perDrop(G); return; } }
@@ -3270,7 +3333,7 @@ const perBase = n => n.ruolo === "guida" ? "guida" : n.p.acc.includes("trolley")
 function perCerchio(G, c){ G.st = "cerchio"; G.t = 0; G.dur = 25 + Math.random() * 25; G.c = c; G.n.forEach((n, i) => { n.tgt = gmOff(c, G.seme * 40 + i * 360 / G.n.length, G.n.length > 3 ? .85 : .72); if (!landOk(n.tgt)) n.tgt = { lat: c.lat, lng: c.lng }; }); }
 // te la sei presa con uno di loro a mani nude (o col coltello): il gruppo ti viene addosso per qualche secondo
 function perOffeso(n){ const G = n.g; if (!G || G.tipo !== "maranza" || G.st === "scappa" || G.via) return; if (G.st !== "attacca") G.t = 0; G.st = "attacca"; G.dur = 9; G.n.forEach((m, i) => { m.pugno = .3 + i * .45; }); }
-const perAMe = () => !S.boat && !S.car && !S.pass && !S.swim && !S.cl && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CRO.on && !SKY.on && S.fl < 2.5;
+const perAMe = () => !S.boat && !S.car && !S.pass && !S.swim && !S.cl && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !CRO.on && !SKY.on && S.fl < 2.5;
 function perGroup(G, dt, now){ G.t += dt; G.cool -= dt; const A = G.n = G.n.filter(n => n.placed && n.alive); if (!A.length) return; const L = A[0], v = PER_V[G.tipo];
   if (A.some(n => n.st === "flee")){ A.forEach(n => { if (n.st !== "hit") n.st = "walk"; n.lato = 0; }); G.st = "scappa"; G.t = 0; G.dur = 7; }   // sparo sentito, o colpito uno del gruppo
   if (G.tipo === "maranza" && A.length < 2 && G.st !== "attacca"){ if (!G.via){ G.via = true; G.st = "scappa"; G.t = 0; } G.dur = 1e9; }   // mai da soli
@@ -3434,7 +3497,7 @@ function wlPool(){ if (WLOOT.pool || !GUN.glb || !GUN.armi) return WLOOT.pool; c
     O[kind] = Array.from({ length: 8 }, () => { const g = new THREE.Group(), a = m.clone(true); a.name = "arma"; g.add(a, new THREE.Mesh(bg, bm)); g.visible = false; scene.add(g); return g; }); }
   WLOOT.pool = O; warmUp(O.fucile[0]); warmUp(O.razzi[0]); return O; }
 function wlTick(now){
-  if (NOST || !playing) return; const P = wlPool(); if (!P) return; const k = gmM(S.lat), busy = CRO.on || S.boat || S.car || S.pass || S.cl || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in;
+  if (NOST || !playing) return; const P = wlPool(); if (!P) return; const k = gmM(S.lat), busy = CRO.on || S.boat || S.car || S.pass || S.cl || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in;
   if (now - WLOOT.T > 400){ WLOOT.T = now;
     // celle nuove attorno (al massimo 3 per giro)
     if (!CRO.on && bldReady(S)){ const ci = Math.floor((S.lng - 12.2) * WL_K.x / WL_C), cj = Math.floor((S.lat - 45.4) * WL_K.y / WL_C); let n = 0;
@@ -3444,7 +3507,7 @@ function wlTick(now){
     // le più vicine entro 95 m
     const near = WLOOT.list.filter(w => now >= w.back).map(w => [Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y), w]).filter(x => x[0] < 95).sort((a, b) => a[0] - b[0]);
     WLOOT.vis = []; const c = {}; for (const kd in P) c[kd] = 0; for (const [, w] of near){ if (c[w.kind] >= 8) continue; WLOOT.vis.push([w, P[w.kind][c[w.kind]++]]); }
-    for (const kd in P) P[kd].forEach((g, i) => { g.visible = i < c[kd] && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in; }); }
+    for (const kd in P) P[kd].forEach((g, i) => { g.visible = i < c[kd] && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in; }); }
   const base = S.fl + (S.y || 0) * MAN_K; let best = null, bd = 1.7;
   for (const [w, g] of WLOOT.vis){ const e = (w.lng - S.lng) * k.x, n = (w.lat - S.lat) * k.y, d = Math.hypot(e, n); if (now < w.back){ g.visible = false; continue; } g.position.set(e, w.y + w.vy, -n); const a = g.children[0]; a.rotation.y = now / 900; a.position.y = .3 + Math.sin(now / 450) * .06;
     if (!busy && d < bd && Math.abs(base - w.y) < 1.3){ bd = d; best = w; } }
@@ -3792,8 +3855,7 @@ function misStart(){
   if (HOUSE.in) houseExit();
   if (BIA.in) biaExit();
   if (SHIP.in) shipExit();
-  if (PON.in) ponExit(); if (CHI.in) chiExit();
-  if (typeof taxiCancel === "function") try{ taxiCancel(); }catch(e){}
+  if (PON.in) ponExit(); if (PON.in) ponExit(); if (CHI.in) chiExit(); if (CMP.in) cmpExit();  if (typeof taxiCancel === "function") try{ taxiCancel(); }catch(e){}
   MIS.on = true; MIS.st = "load"; MIS.t0 = performance.now(); S.cl = null; S.swim = false; S.fl = 0; S.y = S.vy = 0; S.cruise = null;
   S.lat = MIS_BAR.lat; S.lng = MIS_BAR.lng; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   misUI("La rimozione", "Caricamento…");
@@ -3923,7 +3985,7 @@ function misTick(dt, now){
    Durante il tragitto: «Pugno» butta in acqua il barcaiolo e la barca diventa tua da guidare; «Salta il tragitto» ti porta subito a destinazione. */
 const RESC = { st: null, B: null, dest: null, t: 0 };
 function rescStart(){
-  if (RESC.st || !NPC.boats.length || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return;
+  if (RESC.st || !NPC.boats.length || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return;
   const k = gmM(S.lat); let best = null, bd = 1e9;
   for (const B of NPC.boats){ if (!B.placed || B.sink || B.gond) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < bd){ bd = d; best = B; } }
   if (!best){ best = NPC.boats.find(B => !B.sink && !B.gond); if (!best) return; npcBoatSpawn(best); if (!best.placed) return; }
@@ -4141,7 +4203,7 @@ function brSlabY(p){ let y = 0; const t = performance.now(); if (t - BRS.t > 400
   for (const s of BRS.L) if (s.br && s.top > y && inRect(s, p)) y = s.top; return y; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
-function floorAt(p, Z){ if (CRO.on){ const h = croTop(p); return h !== null && h <= Z + STEP ? h : S.fl; } if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return 0; let f = 0; const b = bits(p);
+function floorAt(p, Z){ if (CMP.in) return cmpFloor(p, Z); if (CRO.on){ const h = croTop(p); return h !== null && h <= Z + STEP ? h : S.fl; } if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return 0; let f = 0; const b = bits(p);
   if (bldReady(p)){ const bb = bldFind(p); if (bb && bb.h <= Z + STEP) f = bldTop(bb, p); }   // piante vere degli edifici
   else if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
   for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
@@ -4154,6 +4216,7 @@ function blockedAt(p, Z){
   if (SHIP.in) return shipBlocked(p);
   if (PON.in) return ponBlocked(p);
   if (CHI.in) return chiBlocked(p);
+  if (CMP.in) return cmpBlocked(p, Z);
   if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; if (NPC.boats.some(B => B.placed && boatDistP(B, p) < .15)) return true; }
   for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
   const b = bits(p); if (b === null) return false;
@@ -4221,7 +4284,7 @@ function corniceFor(o, Z){ for (let c = FLOOR * Math.floor((Z + REACH + .4) / FL
 // attaccati al muro: posizione a DW dal muro, girato verso il muro
 function clAttach(o){ const p = gmOff(o.C, o.nb, DW); S.lat = p.lat; S.lng = p.lng; S.hdg = (o.nb + 180) % 360; S.v = 0; S.y = 0; S.vy = 0; }
 function tryGrab(fromWater){
-  if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CRO.on) return false;
+  if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || CRO.on) return false;
   if (S.cl || S.boat) return false; const Z = feetZ(), o = obstacle(Z); if (!o) return false;
   const dh = o.top - Z;
   if (o.climb === "ladder" || o.climb === "pole"){ clStart("ladder", o, { Zb: Math.max(Z, o.slab.bot + .2) }); return true; }
@@ -4579,7 +4642,7 @@ function tpGo(to){
   try{ closeBig(); }catch(_){} S.cruise = null; croLeave();
   if (S.car){ S.car.v = 0; try{ carExit(); }catch(e){ console.warn(e); } }
   if (S.boat){ S.boat.v = 0; try{ boardToggle(); }catch(e){ console.warn(e); } }
-  if (HOUSE.in) try{ houseExit(); }catch(e){} if (BIA.in) try{ biaExit(); }catch(e){} if (SHIP.in) try{ shipExit(); }catch(e){} if (PON.trip) return; if (PON.in) try{ ponExit(); }catch(e){} if (CHI.in) try{ chiExit(); }catch(e){}
+  if (HOUSE.in) try{ houseExit(); }catch(e){} if (BIA.in) try{ biaExit(); }catch(e){} if (SHIP.in) try{ shipExit(); }catch(e){} if (PON.trip) return; if (PON.in) try{ ponExit(); }catch(e){} if (CHI.in) try{ chiExit(); }catch(e){} if (CMP.in) try{ cmpExit(); }catch(e){}
   S.swim = false; S.cl = null; S.fl = 0; S.y = S.vy = 0;
   if (to === "casa"){ homeStart(); saveGame(); return; }
   const P = DARS_P || { lat: START.lat, lng: START.lng, h: S.hdg };
@@ -4879,7 +4942,8 @@ function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K;
   // mondo: si avanza a passi di 30 cm (fino alla persona colpita o al massimo)
   let hit = null; const ll = { lat: 0, lng: 0 };
   for (let t = .25; t < bt; t += .3){ const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; ll.lat = S.lat - z / k.y; ll.lng = S.lng + x / k.x;
-    if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in){ if (y < 3.2 && (HOUSE.in ? houseBlocked(ll) : BIA.in ? biaBlocked(ll) : PON.in ? ponBlocked(ll) : CHI.in ? chiBlocked(ll, .02, y) : shipBlocked(ll))){ hit = { t, kind: "muro" }; break; } if (y < 0){ hit = { t, kind: "terra" }; break; } continue; }
+    if (CMP.in){ if (cmpMuro(ll, y)){ hit = { t, kind: "muro" }; break; } continue; }
+    if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in){ if (y < 3.2 && (HOUSE.in ? houseBlocked(ll) : BIA.in ? biaBlocked(ll) : PON.in ? ponBlocked(ll) : CHI.in ? chiBlocked(ll, .02, y) : shipBlocked(ll))){ hit = { t, kind: "muro" }; break; } if (y < 0){ hit = { t, kind: "terra" }; break; } continue; }
     if (y < 1.6){ const bh = boatHitAt(ll, y, pB); if (bh){ hit = { t, kind: "metallo", boat: bh.B, eng: bh.eng }; break; } }
     let solid = false; for (const s of slabAt(ll)) if (y >= s.bot && y <= s.top){ solid = true; break; }
     if (solid){ hit = { t, kind: "muro" }; break; }
@@ -5215,7 +5279,7 @@ function chaseCam(){
   let R = C.R(L) * 2 ** Math.max(-.6, Math.min(1.6, 21 - S.zoom)) * 2 ** (-S.cam.z), th = C.th + (veh ? (S.boat && S.boat.croY) || 0 : S.camE || 0);
   const foot = mode === "foot", tpA = S.tpA ?? -2;   // a piedi: tpA = gradi sopra l'orizzonte del mirino
   if (foot && GUN.adsOn && S.gun) R *= .62;   // Mira con la pistola: la telecamera si avvicina alla spalla
-  if (foot) return footCam(cavR(R), th, tpA);
+  if (foot) return footCam(CMP.in ? cmpCam(R) : cavR(R), th + (CMP.in && S.fl > CMP.Y - .5 ? .3 : 0), tpA);
   R = Math.max(2, cavR(R));
   if (!S.drv && S.pitch > 82) S.pitch = 82;
   const e = Math.max(S.drv ? 10 : 5.2, 90 - S.pitch) * Math.PI / 180, H = map.transform.height || innerHeight, cl = Math.cos(S.lat * Math.PI / 180);
@@ -5262,7 +5326,7 @@ function footCam(R, th, tpA){
   if (z > map.getMaxZoom()) try{ map.setMaxZoom(24); }catch(e){}
   if (Math.abs((S.chF || 0) - F) > .05){ S.chF = F; try{ const tr = map.transform; tr._fov = F * d2r; tr._calcMatrices(); }catch(e2){} }
   // sopra la spalla come Fortnite: telecamera spostata di lato a destra, così il personaggio sta a sinistra e non copre il mirino
-  const q = gmOff(gmOff(S.cam, (S.yaw + 90) % 360, SHOULDER * R / 2.1), S.yaw, camH / Math.tan(eA) - back);
+  const q = gmOff(gmOff(S.cam, (S.yaw + 90) % 360, SHOULDER * R / 2.1 * (CMP.in ? CMP.sh : 1)), S.yaw, camH / Math.tan(eA) - back);
   const o = { center: [q.lng, q.lat], bearing: S.yaw, pitch: 90 - eA / d2r, zoom: z };
   const f = H / 2 / Math.tan(F / 2 * d2r), tp = (eA / d2r + tpA) * d2r, off = Math.max(-(H / 2 - 1), Math.min(H / 2 - 1, f * Math.tan(tp)));
   o.padding = off >= 0 ? { top: 2 * off, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: -2 * off, left: 0, right: 0 };
@@ -5329,20 +5393,20 @@ function step(now){
   else if (S.v > .05){
     const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
     // con le piante vere degli edifici: passo e poi il cerchio del corpo spinto fuori dai muri (scivola lungo i muri, entra nelle calli strette)
-    const vm = !air && !CRO.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && bldReady(S) ? vecMove(nx, Zf) : null, vd = vm ? distOf(S, vm) : 0;
+    const vm = !air && !CRO.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && bldReady(S) ? vecMove(nx, Zf) : null, vd = vm ? distOf(S, vm) : 0;
     if (vm && vd > step * .15){ S.lat = vm.lat; S.lng = vm.lng; }
     else if (go(nx) && go(look)){ S.lat = nx.lat; S.lng = nx.lng; }
     else if ((air || S.swim) && tryGrab(S.swim)){}   // saltando (o nuotando verso un palo) contro una superficie: ci si aggrappa da soli
     else {   // scivola lungo il muro o la riva
       let ok = false;
       for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (go(q) && go(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
-      if (!ok){ if (S.v > 6.5 && !S.swim) hurt((S.v * 3.6 - 22) / 30, "muro"); S.v *= .3; if (now - bumpT > 2500 && !air && !CRO.on && !PON.in && !CHI.in){ bumpT = now; hint(S.fl > .5 ? "Salta per arrampicarti" : "Di qua non si passa · salta per arrampicarti"); } }
+      if (!ok){ if (S.v > 6.5 && !S.swim) hurt((S.v * 3.6 - 22) / 30, "muro"); S.v *= .3; if (now - bumpT > 2500 && !air && !CRO.on && !PON.in && !CHI.in && !CMP.in){ bumpT = now; hint(S.fl > .5 ? "Salta per arrampicarti" : "Di qua non si passa · salta per arrampicarti"); } }
     }
   }
   if (!S.cl && air && S.grabT > now) tryGrab(false);   // salto da fermo davanti al muro
   // il piano sotto i piedi (tetti, gru, bricole): se manca si cade, se è più su si sale
   if (!S.cl && !S.boat && !S.car && !S.pass){ const Z = feetZ(), f = floorAt(S, Z);
-    if (f !== undefined && f < S.fl && S.fl - f < .3 && S.y <= 0 && S.vy <= 0 && f > 2) S.fl = f;   // giù per le tegole senza saltellare
+    if (f !== undefined && f < S.fl && S.fl - f < .3 && S.y <= 0 && S.vy <= 0 && (f > 2 || CMP.in)) S.fl = f;   // giù per le tegole senza saltellare
     else if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
   if (!FP.on && !T.look && now - (S.camT || 0) > (S.drv ? 1500 : 800) && !(S.drv && now - GUN.last < 2500)) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
@@ -6121,9 +6185,9 @@ function boardTick(){
     const lab = Math.abs(B.v) < 1.5 ? "Scendi dalla barca" : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
-  if (playing && !S.cl && S.fl < .5 && !BR.out && !BIA.in && !SHIP.in && !PON.in && !CHI.in) boats.forEach(B => { if (B.sink || B.gone) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
-  if (playing && !S.cl && S.fl < .5 && !BR.on && !BIA.in && !SHIP.in && !PON.in && !CHI.in) NPC.boats.forEach(B => { if (!B.dead || !B.placed || B.sink || B.gond) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
-  if (playing && !S.cl && S.fl < .5 && !BIA.in && !HOUSE.in && !SHIP.in && !PON.in && !CHI.in) CARS.list.forEach(C => { if (!C.g.visible) return; const d = boatDist(C); if (d <= Math.max(bd, 1.5)){ bd = d; boardNear = C; } });
+  if (playing && !S.cl && S.fl < .5 && !BR.out && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in) boats.forEach(B => { if (B.sink || B.gone) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  if (playing && !S.cl && S.fl < .5 && !BR.on && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in) NPC.boats.forEach(B => { if (!B.dead || !B.placed || B.sink || B.gond) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
+  if (playing && !S.cl && S.fl < .5 && !BIA.in && !HOUSE.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in) CARS.list.forEach(C => { if (!C.g.visible) return; const d = boatDist(C); if (d <= Math.max(bd, 1.5)){ bd = d; boardNear = C; } });
   const want = boardNear ? (boardNear.car ? "car:" + CARS.list.indexOf(boardNear) : boardNear.npc ? "npc:" + NPC.boats.indexOf(boardNear) : "on:" + boats.indexOf(boardNear)) : "";
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = boardNear && boardNear.car ? "Sali in macchina" : "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
@@ -6380,7 +6444,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter() : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.ship){ SHOP_NEAR.ship === "in" ? shipEnter() : SHOP_NEAR.ship === "out" ? shipExit() : shipLiftOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter() : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.ship){ SHOP_NEAR.ship === "in" ? shipEnter() : SHOP_NEAR.ship === "out" ? shipExit() : shipLiftOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop") shopClose(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
@@ -6704,7 +6768,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { croLeave, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { croLeave, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);

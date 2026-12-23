@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=166").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=167").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16397,6 +16397,14 @@ function smkCampanile(T, M, s){
   const w = add(new T.BoxGeometry(2.2, 0.9, 0.08), M.gold, 0, 97.6, -0.25); w.rotation.z = 0.12;
   return G;
 }
+// portale del campanile (fronte verso +z): cornice di pietra, arco, battenti di legno
+const SMK_CAMP = {};   // centro (metri da SAL_O), rotta della porta, lato e modello del campanile costruito
+function smkPorta(T, M, s){
+  const G = new T.Group(), add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); G.add(m); return m; }, z = s / 2 + .4, W = new T.MeshStandardMaterial({ color: 0x4a2c1a, roughness: .8 });
+  add(new T.BoxGeometry(3.4, 4.3, .5), M.stone, 0, 2.15, z); add(new T.BoxGeometry(3.9, .3, .8), M.stone2, 0, 4.4, z); add(new T.BoxGeometry(3.4, .5, .56), M.stone2, 0, .25, z);
+  add(salArch(T, 1.9, 3.1, .12), W, 0, 0, z + .2); [-1, 1].forEach(q => { [.55, 1.5].forEach(y => add(new T.BoxGeometry(.66, .8, .05), W, q * .47, y + .1, z + .34)); add(new T.CylinderGeometry(.16, .18, 3.1, 12), M.stone2, q * 1.35, 1.95, z + .3); });
+  add(new T.BoxGeometry(.03, 3, .03), M.dark, 0, 1.5, z + .33); add(new T.BoxGeometry(3.2, .12, 1), M.stone2, 0, .06, z + .5);
+  return G; }
 // cupola della Basilica: tamburo, calotta alta in piombo, lanternino a cipolla con la croce d'oro
 function smkDome(T, M, r, base){
   const G = new T.Group(), add = (geo, mat, y) => { const m = new T.Mesh(geo, mat); m.position.y = y; G.add(m); return m; };
@@ -16435,7 +16443,11 @@ function smkBuild(T, pieces){
   // campanile: il pezzo più alto (OSM ~98 m)
   let cam = null; P.forEach(q => { if (q.p.rh >= 60 && q.A > 40 && q.A < 400 && (!cam || q.p.rh > cam.p.rh)) cam = q; });
   if (cam){ const r = cam.p.rings[0]; let L = 0, ang = 0; for (let i = 1; i < r.length; i++){ const dx = r[i][0] - r[i - 1][0], dy = r[i][1] - r[i - 1][1], l = Math.hypot(dx, dy); if (l > L){ L = l; ang = Math.atan2(dy, dx); } }
-    const s = Math.max(10, Math.min(14, Math.sqrt(cam.A))), C = smkCampanile(T, M, s); C.position.set(cam.c[0], 0, -cam.c[1]); C.rotation.y = ang; G.add(C); }
+    const s = Math.max(10, Math.min(14, Math.sqrt(cam.A))), C = smkCampanile(T, M, s); C.position.set(cam.c[0], 0, -cam.c[1]); C.rotation.y = ang; G.add(C);
+    // portale d'ingresso sul lato verso la Basilica (est); in GTVenice da qui si entra (`CMP` in gtvenice.js)
+    let k = 0; for (let i = 1; i < 4; i++) if (Math.cos(ang + i * Math.PI / 2) > Math.cos(ang + k * Math.PI / 2)) k = i;
+    const b = (90 - (ang + k * Math.PI / 2) * 180 / Math.PI + 720) % 360, D = smkPorta(T, M, s); D.rotation.y = Math.PI - b * Math.PI / 180 - ang; C.add(D);
+    if (CV_GTV) try{ salBake(T, C); }catch(e){} C.userData.fuso = true; Object.assign(SMK_CAMP, { c: cam.c, b, s, g: C }); }
   // Torre dell'Orologio: il pezzo alto più vicino al punto noto, con il fronte verso la piazza (verso il campanile)
   const tp = salEN(O, SMK_TORRE[1], SMK_TORRE[0]); let tor = null;
   P.forEach(q => { if (q === cam) return; const d = Math.hypot(q.c[0] - tp[0], q.c[1] - tp[1]); if (d < 25 && q.p.rh >= 18 && q.A < 400 && (!tor || q.p.rh > tor.p.rh)) tor = q; });
