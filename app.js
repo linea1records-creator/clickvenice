@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=171").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=172").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17406,7 +17406,9 @@ function pasTick(){
   let n = 0, ch = false; const all = Object.keys(ACTV_P).map(id => [id, ACTV_P[id], true]).concat(Object.keys(ACTV_PX).map(id => [id, ACTV_PX[id], false]));
   for (const [id, o, act] of all){ const d = Math.hypot(o.c[0] - ce, o.c[1] - cn); if (o.pas && o.pas.m) o.pas.m.visible = d < 900; if (d > 650) continue;
     let b = act ? 90 - o.P.rotation.y * 180 / Math.PI : o.b; if (o.pas && Math.abs(o.pas.b - b) < .5) continue; if (n >= 2 || (o.pasT && Date.now() < o.pasT)) continue; n++;
-    const S = o.shore || actvShore(o.c); if (!S){ o.pasT = Date.now() + 4000; continue; } if (S.none){ o.pasT = Date.now() + 60000; continue; } o.shore = S;
+    const S = o.shore || actvShore(o.c); if (!S){ o.pasT = Date.now() + 4000; continue; } if (S.none){ o.pasT = Date.now() + 60000; continue; }
+    // riva trovata lontana: spesso manca ancora un pezzo di mappa; si riprova da vicino prima di fidarsi
+    if (!o.shore && S.d > 30 && (d > 250 || (o.pasN = (o.pasN || 0) + 1) < 8)){ o.pasT = Date.now() + 4000; continue; } o.shore = S;
     if (act && !o.cab && ACTV_ROT[id] == null && S.l > 2.5 && !o.giro){ o.giro = true; o.auto = (Math.atan2(S.u[0], S.u[1]) * 180 / Math.PI + 360) % 360; actvRotApply(id); b = 90 - o.P.rotation.y * 180 / Math.PI; }
     // dal bordo del pontone più vicino alla riva fino a 0,9 m dentro terra
     const r = b * Math.PI / 180, u = [Math.sin(r), Math.cos(r)], v = [u[1], -u[0]], e = [S.p[0] - o.c[0], S.p[1] - o.c[1]], hl = o.lw / 2, a = Math.max(-hl + 1.2, Math.min(hl - 1.2, e[0] * u[0] + e[1] * u[1])), w = Math.max(-2.7, Math.min(2.7, e[0] * v[0] + e[1] * v[1])), A = [o.c[0] + u[0] * a + v[0] * w, o.c[1] + u[1] * a + v[1] * w], B = [S.p[0] + S.n[0] * .9, S.p[1] + S.n[1] * .9], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
