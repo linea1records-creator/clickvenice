@@ -439,3 +439,4 @@
 - Al timone di ogni pattuglia c'è un vigile (`copVigile`, figlio «pilot»): colpirlo o sparare allo scafo funziona come per le barche NPC (affonda e lascia i soldi, oppure va alla deriva e ci si sale). Sparare a una barca di Polizia o Finanza = ricercato.
 - `scafi(A, q, o)` = distanza (negativa = sovrapposizione) tra due scafi girati: le pattuglie non attraversano nessuna barca e nessuna attraversa loro.
 - Raggi sui modelli delle barche: usare `updateWorldMatrix(true, true)`, non `updateMatrixWorld(true)`: `localToWorld` aggiorna anche i genitori (`WGRP` abbassato di `WL`) e le quote risultano sbagliate di mezzo metro.
+- In chiesa il render cancella la profondità della mappa e nasconde `CASE.walls/roofs/dets`: le case attaccate ai muri (cappella destra) spuntavano dentro.

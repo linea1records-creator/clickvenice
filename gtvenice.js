@@ -666,7 +666,8 @@ const layer = {
     const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
     cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const t0 = performance.now(); if (window.GTV_MAT){ scene.matrixWorldAutoUpdate = false; window.GTV_MAT(scene, false); } renderer.resetState();
-    if (TAB.in || (CAS.in && CAS.in.gen)){ const G0 = TAB.in ? TAB.g : CAS.g; renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== man && o !== blob && o !== G0 && !(TAB.in && TAB.N && o === TAB.N.root)){ o.visible = false; h.push(o); } renderer.render(scene, cam); for (const o of h) o.visible = true; }   // stanza chiusa: si disegna solo lei, sopra la città
+    if (CHI.in && CHI.g){ renderer.clearDepth(); const h = [CASE.walls, CASE.roofs, CASE.dets].filter(o => o && o.visible); for (const o of h) o.visible = false; renderer.render(scene, cam); for (const o of h) o.visible = true; }   // in chiesa: le case attaccate ai muri non spuntano nelle cappelle
+    else if (TAB.in || (CAS.in && CAS.in.gen)){ const G0 = TAB.in ? TAB.g : CAS.g; renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== man && o !== blob && o !== G0 && !(TAB.in && TAB.N && o === TAB.N.root)){ o.visible = false; h.push(o); } renderer.render(scene, cam); for (const o of h) o.visible = true; }   // stanza chiusa: si disegna solo lei, sopra la città
     else renderer.render(scene, cam);
     if (FP.on && S.gun && GUN.vm){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
     if (SKY.on && SKY.scene){ renderer.clearDepth(); renderer.render(SKY.scene, SKY.cam); }
@@ -1610,7 +1611,7 @@ function chiLoad(){ if (CHI.g || CHI.loading) return; CHI.loading = true;
 /* ---------- Tesori nelle chiese (`TES`; richiesta di Pietro: 3 per ogni chiesa con l'interno, 100/150/200 schei) ----------
    Un forziere si apre avvicinandosi, una volta sola per giocatore (`ln_gtv_tes`, segue l'account), poi resta aperto e vuoto. Nuova chiesa con l'interno = nuova voce qui
    ([x, z, rotazione in gradi, schei] nelle coordinate del suo interno), `tesFai` quando il modello è pronto e `tesTick` mentre si è dentro. */
-const TES = { ges: [[-11.8, -26.2, 90, 100], [11.95, -30.4, -90, 150], [-11.7, -45.1, 90, 200]] }, TESP = Object.assign({}, store.get("ln_gtv_tes", {}) || {}), TESG = {};
+const TES = { ges: [[-9.1, -26.1, 0, 100], [9.1, -17.4, 0, 150], [-11.7, -45.1, 90, 200]] }, TESP = Object.assign({}, store.get("ln_gtv_tes", {}) || {}), TESG = {};
 function tesModel(){ const M = c => new THREE.MeshBasicMaterial({ color: c, fog: false, toneMapped: false }), L = M(0x5a3517), L2 = M(0x42260f), O = M(0xc99a35), OS = M(0x8f6a1f), N = M(0x1c0f06), G = new THREE.Group(), W = .62, D = .4, H = .26;
   const box = (p, m, w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); p.add(b); return b; };
   box(G, L, W, .03, D, 0, .015, 0); box(G, L, W, H, .03, 0, H / 2, D / 2 - .015); box(G, L2, W, H, .03, 0, H / 2, -D / 2 + .015); [-1, 1].forEach(s => box(G, L2, .03, H, D, s * (W / 2 - .015), H / 2, 0)); box(G, N, W - .06, .01, D - .06, 0, .035, 0);
