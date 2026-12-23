@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -17419,7 +17419,7 @@ function salBake(T, root){
   const tid = t => t ? t.uuid : "";
   const sig = (m, o) => [m.type, m.side, m.alphaTest, m.flatShading, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.toneMapped, m.wireframe, m.blending, m.fog, m.roughness, m.metalness, m.shininess, m.specular ? m.specular.getHex() : "",
     m.emissive ? m.emissive.getHex() + "*" + m.emissiveIntensity : "", tid(m.map), tid(m.emissiveMap), tid(m.normalMap), tid(m.bumpMap), tid(m.alphaMap), tid(m.envMap), tid(m.roughnessMap), tid(m.metalnessMap), tid(m.aoMap), tid(m.lightMap), m.customProgramCacheKey ? m.customProgramCacheKey() : "", o.renderOrder].join("|");
-  const walk = o => { if (!o.visible) return; o.children.forEach(walk);
+  const walk = o => { if (!o.visible || o.userData.fuso) return; o.children.forEach(walk);   // fuso = modello già pronto (Gesuiti, Ca' Foscari)
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o === root) return; const g = o.geometry, P = g && g.attributes.position; if (!P || g.morphAttributes.position) return;
     const ms = Array.isArray(o.material) ? o.material : [o.material]; if (ms.some(m => !m || m.visible === false || m.transparent || m.isShaderMaterial || m.aoMap || m.lightMap)) return;
     const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld); if (!(M.determinant() > 0)) return;
@@ -17783,7 +17783,7 @@ function ptOver(p, q){ if (p.L > q.L) [p, q] = [q, p]; if (Math.hypot(p.m[0] - q
 function ptFind(c, R){
   let F = []; try{ F = map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation", filter: ["==", ["get", "brunnel"], "bridge"] }); }catch(e){ return null; }
   const ce = vdE(c.lng), cn = vdN(c.lat), list = [], WET = window.CV_GTV && typeof window.GTV_WET === "function" ? window.GTV_WET : null;
-  const skipBox = Object.keys(BR_DEFS).map(brBox).concat([SLU_BOX, ARS.ponte, CDA.ponte]);
+  const skipBox = Object.keys(BR_DEFS).map(brBox).concat([SLU_BOX, ARS.ponte, CDA.ponte, CAF.ponte]);
   const stops = SAL_DYN.filter(z => /^actv_/.test(z.id)).map(z => [vdE((z.box[0] + z.box[2]) / 2), vdN((z.box[1] + z.box[3]) / 2)]);
   const seg = [];
   F.forEach(f => { const g = f.geometry; if (!g) return; const Ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
@@ -18728,7 +18728,7 @@ function gesTick(){
   GES.loading = true;
   import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/gesuiti-fuori.glb?v=1")).then(gl => {
     const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: m0.side }); if (m0.map) m0.map.anisotropy = 4; });
-    GES.gl = gl.scene; try{ salTryBuild(); }catch(e){} })
+    GES.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
     .catch(e => { console.warn("gesuiti", e); setTimeout(() => { GES.loading = false; }, 30000); }); }
 // statue e capitelli solo da vicino
 function gesDet(){ if (!GES.det) return; const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || map.getCenter(), d = Math.hypot((c.lng - 12.3388) * 78100, (c.lat - 45.4434) * 111320), v = P ? d < (window.GTV_Q ? 130 : 260) : map.getZoom() > 16; if (GES.det.visible !== v){ GES.det.visible = v; try{ map.triggerRepaint(); }catch(e){} } }
@@ -18743,6 +18743,54 @@ function gesBuild(T, pieces){
   pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .6) hide.push(c); });
   SAL.dbg_ges = { nascosti: hide.length }; return { group: G, hide }; }
 SAL_SITES.push({ id: "gesuiti", box: GES.box, min: 1, pronta: () => !!GES.gl, fp: GES.fp.concat([GES.fp[0]]).map(q => gesLL(q[0], q[1])), casa: [gesLL(0, -20), gesLL(-16.5, -34), gesLL(8, -50), gesLL(-10, -50), gesLL(-9, -20)], build: (T, P) => gesBuild(T, P) });
+/* ---------- Ca' Foscari, sede centrale dell'università, in 3D (dalle 6 foto di Pietro) ----------
+   Modello già pronto in gtvenice/foscari.glb (fatto da strumenti/foscari/caf.py; piante OpenStreetMap: palazzo 138843741, Ca' Giustinian 138843161, ala sulla corte 314636456,
+   muri 138985886, ponte 569419786). Riferimento locale: x verso nord lungo la facciata (0 = centro), z verso il Canal Grande. Nodo «det» solo da vicino.
+   Come i Gesuiti: si scarica avvicinandosi (`cafTick`), la zona `foscari` si costruisce quando il modello c'è (`pronta`). */
+const CAF = { O: [45.4345, 12.3267], C: [7.2648, 4.7311], rt: -.6843, box: [12.32555, 45.4337, 12.3270, 45.43505],
+  fp: [[-55.4, 3], [13.3, .4], [16.2, -37.1], [17.9, -65.6], [5.9, -67], [-12.5, -70.7], [-23.1, -72.1], [-36.9, -65], [-36, -52], [-49, -52], [-62.8, -51.2], [-62.6, -49]] };
+function cafLL(x, z){ const r = CAF.rt * Math.PI / 180, e = CAF.C[0] + Math.sin(r) * x + Math.cos(r) * z, n = CAF.C[1] + Math.cos(r) * x - Math.sin(r) * z; return [CAF.O[1] + e / (111320 * Math.cos(CAF.O[0] * Math.PI / 180)), CAF.O[0] + n / 111320]; }
+CAF.ponte = (() => { const L = [[12.8, -71], [12.8, -63], [38.5, -71], [38.5, -63]].map(q => cafLL(q[0], q[1])); return [Math.min(...L.map(q => q[0])), Math.min(...L.map(q => q[1])), Math.max(...L.map(q => q[0])), Math.max(...L.map(q => q[1]))]; })();
+function cafTick(){
+  const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
+  const d = Math.hypot((c.lng - 12.3263) * 78100, (c.lat - 45.4344) * 111320);
+  if (CAF.det){ const v = P ? d < (window.GTV_Q ? 110 : 230) : map.getZoom() > 16; if (CAF.det.visible !== v){ CAF.det.visible = v; try{ map.triggerRepaint(); }catch(e){} } return; }
+  if (CAF.gl || CAF.loading || !SAL.T || !SAL.scene) return;
+  if (P ? d > Math.min(560, window.GTV_Q ? window.GTV_Q.cull : 560) : (map.getZoom() < 15 || d > 600 || !LY.d3)) return;
+  CAF.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/foscari.glb?v=1")).then(gl => {
+    const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: m0.side, alphaTest: m0.alphaTest || 0 }); if (m0.map) m0.map.anisotropy = 4; });
+    CAF.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("foscari", e); setTimeout(() => { CAF.loading = false; }, 30000); }); }
+function cafBuild(T, pieces){
+  const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "caf"), F = K.fr(cafLL(0, 0), 90 - CAF.rt), M = CAF.gl;
+  M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M); CAF.det = M.getObjectByName("det");
+  // riferimento lungo il tratto p → q (metri locali): x lungo il tratto, z a destra
+  const lungo = (p, q) => K.fr(cafLL(p[0], p[1]), 90 - CAF.rt - Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI), len = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  // tetti: palazzo 24,6 m, Giustinian 19,9, ala sulla corte 17,9
+  K.lastra(F, -12.6, 13.1, -36.8, -.2, 0, 24.6); K.lastra(lungo([-55.2, 2.7], [-13.08, 0]), .2, 42, -14, -.2, 0, 19.9); K.lastra(F, -22, -12.9, -69.5, -37.2, 0, 17.9);
+  // muri della corte (7,4 m), aperti nel portale
+  const A = [15.97, -37.15], B = [17.54, -65.33], C = [13.75, -65.69], D = [5.97, -66.64], E = [-12.46, -70.3], H = 7.4;
+  K.lastra(lungo(A, B), 0, len(A, B), -.5, 0, -2, H, { hard: 1 }); K.lastra(lungo(B, C), 0, len(B, C), -.5, 0, -2, H, { hard: 1 }); K.lastra(lungo(D, E), 0, len(D, E), -.5, 0, 0, H);
+  const W = lungo(C, D); K.lastra(W, 0, 2.55, -.5, 0, 0, H); K.lastra(W, 5.15, len(C, D), -.5, 0, 0, H); K.lastra(W, 2.55, 5.15, -.5, 0, 4, 10);
+  // corte: vera da pozzo, albero, colonne del portico, panche
+  K.lastra(F, .1, 1.7, -48, -46.4, 0, 1.1); K.lastra(F, -1.75, -1.45, -48.45, -48.15, 0, 2.4); [-3.55, -1.18, 1.18, 3.55].forEach(u => K.lastra(F, 1.67 + u - .28, 1.67 + u + .28, -39.2, -38.7, 0, 4.4));
+  const N = lungo(B, A); [3, 7.5, 24].forEach(u => K.lastra(N, u - 1.1, u + 1.1, .7, 1.2, 0, .5));
+  // Ponte Foscari: gradini, piano, gradini; parapetti che non fanno cadere; sotto passano le barche
+  const b0 = [13.75, -68], b1 = [37.5, -66.15], Q = lungo(b0, b1), L = len(b0, b1), sa = 5.95, sb = 14.95, h = 2.75, w = 2.02, alt = s => s < sa ? h * s / sa : s < sb ? h : h * (L - s) / (L - sb);
+  for (let i = 0; i < 16; i++) K.lastra(Q, sa * i / 16, sa * (i + 1) / 16 + .02, -w, w, -.6, h * (i + 1) / 16, { br: "caf" });
+  K.lastra(Q, sa, sb, -w, w, h - .6, h, { br: "caf" });
+  for (let i = 0; i < 17; i++) K.lastra(Q, sb + (L - sb) * i / 17 - .02, sb + (L - sb) * (i + 1) / 17, -w, w, i < 9 ? h * (1 - i / 17) - .6 : -.6, h * (1 - i / 17), { br: "caf" });
+  for (let i = 0; i < 16; i++){ const a = L * i / 16, b = L * (i + 1) / 16, y = Math.max(alt(a), alt(b)); [-1, 1].forEach(S => K.lastra(Q, a, b, Math.min(S * w, S * (w + .28)), Math.max(S * w, S * (w + .28)), y - .7, y + 1)); }
+  K.lastra(Q, 0, 1.4, -2.3, 2.3, -2, .12, { hard: 1 }); K.lastra(Q, L - 5.2, L, -2.3, 2.3, -2, .12, { hard: 1 });
+  // pontile di legno e pali davanti alla porta d'acqua
+  K.lastra(F, -13, 2.6, .3, 2.32, -2, .27, { hard: 1 }); [-8.1, -4.1, .6, 4.5, 8.4].forEach(x => K.lastra(F, x - .16, x + .16, 3.24, 3.56, -2, 3.3, { hard: 1 }));
+  [-10.9, -9.6, -5.9, -3.1, -2.2, 2.3, 3.4, 6.6, 9.6, 10.9].forEach((x, i) => { const z = i === 9 ? 2.9 : 2.75 + .35 * (i % 2); K.lastra(F, x - .14, x + .14, z - .14, z + .14, -2, 2, { hard: 1 }); });
+  K.fine(new T.Group());
+  const fp = [CAF.fp.map(q => { const l = cafLL(q[0], q[1]); return salEN(SAL_O, l[0], l[1]); })], hide = [];
+  pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .8) hide.push(c); });
+  SAL.dbg_caf = { nascosti: hide.length }; return { group: G, hide }; }
+SAL_SITES.push({ id: "foscari", box: CAF.box, min: 1, pronta: () => !!CAF.gl, fp: CAF.fp.concat([CAF.fp[0]]).map(q => cafLL(q[0], q[1])), casa: [cafLL(0, -10), cafLL(0, -32), cafLL(-34, -5), cafLL(-17, -60), cafLL(-55, -30)], build: (T, P) => cafBuild(T, P) });
 /* ---------- San Pietro di Castello, cantieri e ingresso nord dell'Arsenale in 3D (dalle 5 foto di Pietro) ----------
    Piante e altezze da OpenStreetMap, in metri da `SPC.O`: basilica 138800730 (navata 26 m, tamburo e cupola fino a 40), campanile 138802522 (46 m), ponte 173629661,
    capannoni 138801552/138803589/138803785/138804184, torri 138803774/138800782/138803778, Torre di Porta Nuova 138804157, mura 138998975. A occhio dalle foto: facciate, finestre, gru, cabina, barche a secco, bricole. */
