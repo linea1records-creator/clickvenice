@@ -103,7 +103,7 @@ def gondola(K):
     K.box('nerom',1.6,4.6,.72,.78,-.42,.42);K.box('nerom',-4.4,-2.2,.60,.66,-.45,.45);K.box('rossos',-1.0,-.3,.4,.62,-.5,.5);K.box('rossos',-1.12,-.98,.5,1.05,-.5,.5);K.box('oro',-1.15,-.96,1.03,1.09,-.5,.5);K.box('rossos',.9,1.35,.35,.5,-.5,.5)
     K.tube('trave',[(-2.3,.6,.62),(-2.28,.95,.66),(-2.2,1.15,.6),(-2.34,1.2,.68)],.05,5)
 def cav2(K,x,z,h,ry=0,l=1.3):cavalletto(K,x,z,l,h,ry)
-K.at(T3(9.4,.74,-2.7),lambda:gondola(K))
+# la gondola sui cavalletti (9.4, .74, -2.7) la mette squBuild in app.js col modello gtvenice/gondole.glb
 for x in(6.6,12.2):cav2(K,x,-2.7,.76,math.pi/2,1.5)
 K.at(T3(8.1,.42,-9.2,ry=-math.pi/2),lambda:(scafo(K,'verdeb',6.2,1.45,.55,.95,.72,.3,'legnoc','legnoc'),[K.box('legnoc',x,x+.28,.42,.46,-.55,.55) for x in(-1.8,.2,1.6)]))
 for z in(-10.8,-7.6):cav2(K,8.1,z,.46,0,1.5)

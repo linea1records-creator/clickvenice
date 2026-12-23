@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13879,7 +13879,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13917,7 +13917,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=179").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=180").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -18845,16 +18845,35 @@ function sspRame(T){   // rame verde della cupola: spicchi con le nervature, giu
 /* ---------- stazione delle gondole (modello dalla foto di San Simeon Piccolo), usata a San Simeon e negli altri stazi ----------
    F = riferimento locale (x lungo la riva, z verso l'acqua, z 0 = bordo della riva); o: n gondole, lato (1 a destra, -1 a sinistra del pontile), stretta. */
 function gondInsegna(T, G, F, x0, y, z, k){ const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#17402c"; x.fillRect(0, 0, 512, 160); x.strokeStyle = "#d9b24a"; x.lineWidth = 6; x.strokeRect(8, 8, 496, 144); x.fillStyle = "#e6c565"; x.textAlign = "center"; x.font = "700 34px serif"; x.fillText("SERVIZIO", 256, 56); x.font = "700 62px serif"; x.fillText("GONDOLE", 256, 120); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = new T.Mesh(new T.PlaneGeometry(2.6 * k, .82 * k), new T.MeshLambertMaterial({ map: t, side: T.DoubleSide })); m.applyMatrix4(F.clone().multiply(new T.Matrix4().makeTranslation(x0, y, z))); G.add(m); }
+/* gondole: modello di Pietro `gtvenice/gondole.glb` (scafo, arredo «damasco» o «rosso», telo blu, remo, due versioni leggere da lontano; prua a +x, dritta a +z, y 0 = pelo dell'acqua,
+   10,8 m), usato dagli stazi qui e da tutte le gondole di GTVenice (`gondModel`). `gondForma(tipo, lontana)` = geometria unica; tipo: damasco, rosso, telo. */
+const GON = { p: null, N: null, mat: null, C: {}, L: [] };
+function gondCarica(){ return GON.p || (GON.p = import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/gondole.glb?v=1")).then(gl => { const N = {}; gl.scene.updateMatrixWorld(true);
+  gl.scene.traverse(o => { if (o.isMesh){ N[o.name] = o.geometry; GON.map = o.material.map; } else if (/^punto_/.test(o.name)) N[o.name] = o.position.clone(); }); if (!N.gondola_scafo || !N.remo) throw new Error("gondole.glb incompleto"); GON.map.anisotropy = 4; GON.N = N; return GON; })
+  .catch(e => { console.warn("gondole", e); setTimeout(() => { GON.p = null; }, 15000); throw e; })); }
+function gondForma(T, tipo, lon){ const k = tipo + (lon ? "L" : ""); if (GON.C[k]) return GON.C[k]; if (!GON.mat) GON.mat = new T.MeshLambertMaterial({ map: GON.map }); const N = GON.N, P = [], U = [], O = [];
+  // del modello leggero col telo si tolgono sedili e poltrone, che spunterebbero dal telo
+  const metti = (g, no) => { const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, I = g.index; for (let i = 0; i < I.count; i += 3){ const v = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (no && no(v.reduce((s, j) => s + p.getX(j) / 3, 0), Math.max(...v.map(j => p.getY(j))), v.reduce((s, j) => s + p.getZ(j) / 3, 0))) continue;
+    v.forEach(j => { P.push(p.getX(j), p.getY(j), p.getZ(j)); O.push(n.getX(j), n.getY(j), n.getZ(j)); U.push(u.getX(j), u.getY(j)); }); } };
+  if (lon) metti(N["gondola_lontana_" + (tipo === "rosso" ? "rossa" : "damasco")], tipo === "telo" ? (x, y, z) => x > -1.6 && x < 2 && y > .66 && Math.abs(z + .06) < .56 : null); else metti(N.gondola_scafo); if (tipo === "telo") metti(N.telo_blu); else if (!lon) metti(N["arredo_" + tipo]);
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(O, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); return GON.C[k] = g; }
+// gondole ormeggiate agli stazi: L = [matrice, tipo]; si aggiungono quando il modello è arrivato, da lontano la versione leggera (`gondDet`)
+function gondOrmeggia(T, G, L){ gondCarica().then(() => { const V = new T.Group(), D = new T.Group(); V.userData.fuso = D.userData.fuso = true;
+    [...new Set(L.map(q => q[1]))].forEach(tp => { const A = L.filter(q => q[1] === tp); [[V, 0], [D, 1]].forEach(([g, lon]) => { const I = new T.InstancedMesh(gondForma(T, tp, lon), GON.mat, A.length); A.forEach((q, i) => I.setMatrixAt(i, q[0])); I.frustumCulled = false; g.add(I); }); });
+    const c = new T.Vector3().setFromMatrixPosition(L[0][0]), q = salLL(SAL_O, c.x, -c.z); V.visible = false; G.add(V, D); GON.L.push({ V, D, lng: q[0], lat: q[1] }); gondDet(); try{ map.triggerRepaint(); }catch(e){} })
+  .catch(() => setTimeout(() => gondOrmeggia(T, G, L), 30000)); }
+function gondDet(){ if (!GON.L.length || !map) return; const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || map.getCenter(), z = P || map.getZoom() > 16, R = window.GTV_Q ? 70 : 140; let r = false;
+  GON.L.forEach(s => { const v = z && Math.hypot((c.lng - s.lng) * 78100, (c.lat - s.lat) * 111320) < R; if (s.V.visible !== v){ s.V.visible = v; s.D.visible = !v; r = true; } }); if (r && !P) try{ map.triggerRepaint(); }catch(e){} }
 function gondStazione(T, G, K, M, F, o){
+  const gonde = [], giro = new T.Matrix4().makeRotationY(-Math.PI / 2), posa = (Q, i) => gonde.push([Q.clone().multiply(giro).multiply(new T.Matrix4().makeScale(.85, .85, .85)), o.n ? ["telo", "rosso", "telo", "damasco"][i % 4] : "telo"]);   // San Simeon: tutte col telo blu come nella foto
   const L = (c, m) => new T.MeshLambertMaterial({ color: c, map: m || null, side: T.DoubleSide });
   if (o.stretta){   // rii e Bacino Orseolo: pontile basso lungo la riva e gondole in fila parallele
-    const D = 2.5, col = c => { if (!M[c]) M[c] = L(new T.Color(c)); return c; }, y0 = .5, acqua = CV_GTV ? -.46 : 0, g = .85, { box, cyl, lastra } = K;
+    const D = 2.5, y0 = .5, acqua = CV_GTV ? -.46 : 0, { box, cyl, lastra } = K;
     box("legno2", F, -4.3, 4.3, y0 - .22, y0 - .06, .1, D); for (let i = 0; i < 21; i++) box("legno", F, -4.3 + i * .41, -4.3 + i * .41 + .38, y0 - .06, y0, .1, D); lastra(F, -4.3, 4.3, -.6, D, -.2, y0, { br: "ssp" }); lastra(F, -4.3, 4.3, .8, D, -3, y0 - .25, { hard: 1 });
     box("legno", F, -1.4, 1.4, 0, .27, -.5, .1); lastra(F, -1.6, 1.6, -1, -.55, -.5, .25, { br: "ssp" });
     [-4.2, 0, 4.2].forEach(x => [.4, D - .1].forEach(z => cyl("palo", F, x, z, -3, y0 - .1, .13, .12, 7))); [-2.2, 2.2].forEach(x => [.3, D - .2].forEach(z => cyl("legno", F, x, z, y0, 2.9, .07, .07, 6)));
     box("legno2", F, -2.5, 2.5, 2.85, 2.98, .1, D); box("lamiera", F, -2.8, 2.8, 2.98, 3.07, -.1, D + .2); [-.12, D + .16].forEach(z => box("lamiera", F, -2.8, 2.8, 2.75, 3.07, z, z + .05)); gondInsegna(T, G, F, 0, 2.42, D + .02, .62);
-    for (let i = 0; i < (o.n || 1); i++){ const Q = F.clone().multiply(new T.Matrix4().makeTranslation(0, acqua, 3.95 + i * 1.4)).multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); gondolaShape((P, b, h, c) => box(col(c), Q, P[0][0] * g, P[1][0] * g, b * g, h * g, P[0][1] * g, P[2][1] * g), { seats: true, men: 0 });
-      box("blu", Q, -.52, .52, .4, .66, -1.6, 2.6); box("blu", Q, -.3, .3, .62, .84, -1.1, 1.9); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); }
+    for (let i = 0; i < (o.n || 1); i++){ const Q = F.clone().multiply(new T.Matrix4().makeTranslation(0, acqua, 3.95 + i * 1.4)).multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); posa(Q, i); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); } gondOrmeggia(T, G, gonde);
     [-4.9, 4.9].forEach(x => { cyl("palo", F, x, D + .3, -3, 2.4, .12, .1, 7); lastra(F, x - .15, x + .15, D + .15, D + .45, -3, 2.4, { hard: 1 }); }); return; }
   const { box, cyl, lastra } = K, ng = o.n ?? 4, lato = o.lato || 1;
   const y0 = .5, acqua = CV_GTV ? -.46 : 0;
@@ -18868,10 +18887,8 @@ function gondStazione(T, G, K, M, F, o){
     par(F, -2.9, 2.9, 5.5); const S = F.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)); par(S, -5.5, -.3, 4.5); par(S, -5.5, -.3, -4.5);
     gondInsegna(T, G, F, 0, 1, 5.62, 1);
     [-3.7, 3.7].forEach(x => { for (let i = 0; i < 6; i++){ const y = y0 - .2 - i * .2, z = 5.6 + i * .36; box("legno", F, x - .65, x + .65, y - .06, y, z, z + .4); lastra(F, x - .65, x + .65, z, z + .4, y - .3, y, { br: "ssp" }); } [-.68, .68].forEach(d => { box("legno2", F, x + d - .04, x + d + .04, -.9, -.6, 7.5, 7.7); cyl("palo", F, x + d, 7.75, -3, 1.9, .1, .09, 6); }); });
-    // gondole ormeggiate, dalla stessa forma di gondolaShape: nere col ferro e il telo blu
-    const col = c => { if (!M[c]) M[c] = L(new T.Color(c)); return c; }, g = .85, Zg = 7;
-    [7.4, 9.9, 12.4, 14.9].slice(0, ng).forEach(x0 => { const x = x0 * lato; const Q = F.clone().multiply(new T.Matrix4().makeTranslation(x, acqua, Zg)).multiply(new T.Matrix4().makeRotationY(x0 > 11 ? .05 : -.04)); gondolaShape((P, b, h, c) => box(col(c), Q, P[0][0] * g, P[1][0] * g, b * g, h * g, P[0][1] * g, P[2][1] * g), { seats: true, men: 0 });
-      box("blu", Q, -.52, .52, .4, .66, -1.6, 2.6); box("blu", Q, -.3, .3, .62, .84, -1.1, 1.9); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); });
+    const Zg = 7;
+    [7.4, 9.9, 12.4, 14.9].slice(0, ng).forEach((x0, i) => { const x = x0 * lato; const Q = F.clone().multiply(new T.Matrix4().makeTranslation(x, acqua, Zg)).multiply(new T.Matrix4().makeRotationY(x0 > 11 ? .05 : -.04)); posa(Q, i); lastra(Q, -.62, .62, -4.6, 4.6, -1, acqua + .5, { hard: 1 }); }); if (gonde.length) gondOrmeggia(T, G, gonde);
     [6.1, 8.65, 11.15, 13.65, 16.2].slice(0, ng + 1).forEach((x0, i) => [2.2, 11.6].forEach((z, j) => { const x = x0 * lato, h = 2.2 + ((i * 3 + j) % 4) * .25; cyl("palo", F, x, z, -3, h, .13, .1, 7); cyl("legno2", F, x, z, -3, -.1, .14, .14, 7); lastra(F, x - .15, x + .15, z - .15, z + .15, -3, h, { hard: 1 }); })); if (!o.n) [-6, -7.6].forEach((x, i) => { cyl("palo", F, x, 5.5 + i, -3, 2.7, .14, .11, 7); lastra(F, x - .15, x + .15, 5.35 + i, 5.65 + i, -3, 2.7, { hard: 1 }); });
 }
 // altri stazi: posizioni sui pontili veri delle gondole (OpenStreetMap), lato della riva dai contorni dell'acqua: [nome, lat, lng, angolo della riva, lato, gondole, stretta]
@@ -19066,13 +19083,14 @@ function squTick(){
   if (SQU.gl || SQU.loading || !SAL.T || !SAL.scene) return; const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
   const d = Math.hypot((c.lng - SQU.O[1]) * 78100, (c.lat - SQU.O[0]) * 111320); if (P ? d > Math.min(560, window.GTV_Q ? window.GTV_Q.cull : 560) : (map.getZoom() < 15 || d > 600 || !LY.d3)) return;
   SQU.loading = true;
-  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/squero.glb?v=1")).then(gl => {
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/squero.glb?v=2")).then(gl => {
     const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = m0.name === "luce" ? new T.MeshBasicMaterial({ color: 0xfdfaf0, side: T.DoubleSide }) : new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: T.DoubleSide }); if (m0.map) m0.map.anisotropy = 4; });
     SQU.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
     .catch(e => { console.warn("squero", e); setTimeout(() => { SQU.loading = false; }, 30000); }); }
 function squBuild(T, pieces){
   const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "squ"), F = K.fr(squLL(0, 0), SQU.a), M = SQU.gl, H = { hard: 1 };
   M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M);
+  gondOrmeggia(T, G, [[F.clone().multiply(new T.Matrix4().makeTranslation(9.4, .88, -2.7)), "rosso"]]);   // gondola in lavorazione sui cavalletti
   // muri e case piene [x0, x1, z0, z1, sotto, sopra]
   [[-.78, -.55, -27.5, -14, -1, 3.2], [-.78, 5.8, -27.6, -27.2, -1, 3.2], [5.5, 5.72, -27.5, -14, -1, 3.2], [-.78, 1, -14.12, -13.94, -1, 3.2], [5.2, 5.72, -14.3, -13.9, -1, 3.2],   // tesa
    [5.6, 6.7, -27.9, -23.85, -1, 4.6], [8.9, 10.3, -27.9, -23.85, -1, 4.6], [6.7, 8.9, -27.9, -23.85, 2.5, 4.6],                                                                          // passaggio verso il campo

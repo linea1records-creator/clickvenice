@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices } from "./vendor/BufferGeometryUtils.js"
 import { MeshoptSimplifier } from "./vendor/meshopt_simplifier.js";
 import { vecClip } from "./acqua-poligoni.js?v=1";
 import { caseAtlante, coppiCanvas, CASA_STILE, CASA_BAY, CASA_FL, CASA_PAL, CASA_NEUTRO } from "./stili-case.js?v=3";
-import { PS, personeLoad, personaMake, personaPose } from "./persone.js?v=4";
+import { PS, personeLoad, personaMake, personaPose, gondoliereGeo } from "./persone.js?v=5";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -762,10 +762,12 @@ async function loadAnims(){
 
 const bar = $("#bar i");
 const ANIMS = loadAnims();
+const GOND_P = EMB && !NOST ? Promise.race([gondCarica(), new Promise((ok, no) => setTimeout(no, 15000, "lente"))]).catch(() => null) : null;   // gondole: subito, servono alla darsena
 new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
   const A = await ANIMS;
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
+  if (GOND_P) await GOND_P;
   shareSkel(model); man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
   if (DU){ /* duello: niente barche né traghetto */ }
@@ -773,11 +775,11 @@ new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
   else if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } try{ PRE_TAXI = boatModel(TAXI_SPEC); }catch(e){ PRE_TAXI = null; }
     try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
-    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); gondNpcBuild(); }catch(e){ console.warn(e); }
-    if (Q.l){ let gg = null; for (const B of NPC.boats){ if (B.gond) gg = farMake(B, gg); else farMake(B); } } }
+    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); }catch(e){ console.warn(e); }
+    if (Q.l) for (const B of NPC.boats) farMake(B); }
   // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
   try{ $("#lt").textContent = "Preparo le persone…"; const lo = await new Promise(ok => new GLTFLoader().load("gtvenice/npc.glb?v=1", ok, undefined, () => ok(null)));
-    NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; if (DU) duAvv(); else { if (!/[?&]nopers=1/.test(location.search)) try{ await personeLoad("gtvenice/persone.glb?v=1"); }catch(e){ console.warn("persone", e); } npcBuildAll(); } }catch(e){ console.warn("npc", e); }
+    NPC.src = { scene: lo ? lo.scene : model, idle: (lo && lo.animations[0]) || g.animations[0], A }; if (DU) duAvv(); else { if (!/[?&]nopers=1/.test(location.search)) try{ await personeLoad("gtvenice/persone.glb?v=1"); }catch(e){ console.warn("persone", e); } if (EMB && !NOST) try{ gondNpcBuild(); }catch(e){ console.warn("gondole", e); } npcBuildAll(); } }catch(e){ console.warn("npc", e); }
   if (EMB && !NOST){ $("#lt").textContent = "Il traghetto entra in laguna…"; try{ await croLoad(); }catch(e){ console.warn("traghetto", e); } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   if (!DU) try{ wakeInit(); rooInit(); waveInit(); }catch(e){ console.warn("schiuma", e); }
@@ -3994,7 +3996,7 @@ function npcBoatTick(dt, now){
     const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
     const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || B.nbS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
     if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
-    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue; farShow(B, Math.hypot(e, n));
+    e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue; farShow(B, Math.hypot(e, n)); if (B.gond) gondVivo(B, Math.hypot(e, n), t);
     const pl = Math.min(1, Math.max(0, (B.v - 4) / 4));
     B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .04 + pl * .1, -n);
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 - Math.max(-1, Math.min(1, B.want / 60)) * .06 * Math.min(1, B.v / 4), (90 - B.h) * Math.PI / 180, pl * .05 + Math.sin(t * 1.3 + B.ph) * .02, "YXZ");
@@ -4639,7 +4641,37 @@ function npcAdopt(o, spec){ if (!o || !o.g) return; NPC.boats.push({ spec: Objec
    gondoliere con la maglia a righe e la paglietta), estrusa in three.js e fusa con `bake`; lunga 10,8 m × `BOAT_K`. A remi: niente motore né suono,
    ~7 km/h (`GOND_DRIVE`). Le NPC girano come le altre barche NPC (piano, 1,2-1,8 m/s). */
 const GOND_DRIVE = { kg: 600, C: 196, hp: 1, trim: 5, oar: true };   // C·√(1/600) ≈ 8 km/h
-function gondModel(men){
+/* modello di Pietro (`gondole.glb`, `GON`/`gondForma` in app.js): scafo e arredo in un disegno, versione leggera da lontano (`gondVivo`), remo sulla forcola che si muove vogando,
+   gondoliere in posa coi vestiti veri (`gondoliereGeo` in persone.js) nel punto indicato dal modello. Se il modello non arriva resta la gondola vecchia. */
+const GONV = { pos: new THREE.Vector3(-3.95, .987, -.04), vic: null, lon: null, X: new THREE.Vector3(1, 0, 0), v: [0, 1, 2].map(() => new THREE.Vector3()), q: new THREE.Quaternion() };
+// punta dell'impugnatura del remo nel modello della gondola: c = fase della vogata, k = ampiezza
+const remoMano = (out, c, k) => out.set(-3.50 + Math.sin(c) * .12 * k, 1.97 + Math.cos(c) * .05 * k, .03);
+function remoPosa(R, c, k){ const F = R.position, h = remoMano(GONV.v[0], c, k).sub(F).normalize(); R.quaternion.setFromUnitVectors(GONV.X, h); }
+function gondUomo(){ if (GONV.vic || GONV.no) return GONV.vic; if (!PS.ok){ GONV.no = true; return null; }
+  try{ const F = GON.N.punto_forcola, h = remoMano(new THREE.Vector3(), 0, 0).sub(F).normalize(), m = d => { const p = F.clone().addScaledVector(h, d).sub(GONV.pos); return [-p.z, p.y, p.x]; };   // nel corpo: x = sinistra, z = avanti
+    const g = gondoliereGeo({ L: m(1.24), R: m(.93) }); g.rotateY(Math.PI / 2); const c = document.createElement("canvas"); c.width = 16; c.height = 32; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 16, 32); x.fillStyle = "#14264f"; x.fillRect(8, 0, 8, 14);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; GONV.mat = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide });
+    const W = new THREE.Group(); W.add(new THREE.Mesh(g, GONV.mat)); GONV.lon = lodGeo(W, .16); GONV.vic = g; }catch(e){ console.warn("gondoliere", e); GONV.no = true; } return GONV.vic; }
+function gondModel(men, tipo){
+  if (typeof GON === "undefined" || !GON.N) return gondModelVecchia(men);
+  const out = new THREE.Group(), M = (n, g, m) => { const o = new THREE.Mesh(g, m); o.name = n; return o; }; tipo = tipo || "rosso"; gondForma(THREE, tipo);
+  const lon = M("lontana", gondForma(THREE, tipo, true), GON.mat); lon.visible = false; out.add(M("vicina", gondForma(THREE, tipo), GON.mat), lon);
+  const R = M("remo", GON.N.remo, GON.mat); R.position.copy(GON.N.punto_forcola); remoPosa(R, 0, 0); R.visible = !!men; out.add(R);
+  if (men){ const g = gondUomo(); let pil; if (g){ pil = new THREE.Group(); pil.add(M("uomo", g, GONV.mat)); pil.position.copy(GONV.pos); pil.userData.box = new THREE.Box3().setFromObject(pil); }
+    else { const o = gondModelVecchia(1); pil = o && o.getObjectByName("pilot"); if (pil){ pil.position.y = .24; pil.userData.box.translate(new THREE.Vector3(0, .24, 0)); } }
+    if (pil){ pil.name = "pilot"; out.add(pil); } }
+  out.userData = { len: 10.8, beam: 1.4, hy: .5, drive: Object.assign({}, GOND_DRIVE), gondola: true, nuova: true };
+  return out; }
+// a ogni fotogramma per le gondole che si vedono: modello leggero da lontano, vogata
+function gondVivo(B, d, t){ if (!B.m || !B.m.userData.nuova) return; const G = B.gv && B.gv.m === B.m ? B.gv : (B.gv = { m: B.m, V: B.m.getObjectByName("vicina"), L: B.m.getObjectByName("lontana"), R: B.m.getObjectByName("remo"), P: B.m.getObjectByName("pilot"), U: B.m.getObjectByName("uomo"), k: 0, c: B.ph || 0, t });
+  const R0 = Q.l ? 34 : 70, lon = d > (G.L.visible ? R0 - 4 : R0); G.V.visible = !lon; G.L.visible = lon; if (G.U && GONV.lon){ G.U.geometry = lon ? GONV.lon : GONV.vic; G.U.material = lon ? FAR_M : GONV.mat; }
+  const io = B === S.boat || !!B.on; if (!G.P) G.R.visible = io; const dt = Math.min(.1, Math.max(0, t - G.t)); G.t = t; if (lon || !G.R.visible) return;
+  const v = Math.abs(B.v || 0), a = B.dead ? 0 : Math.min(1, v / .8 + (io ? Math.abs(B.steer || 0) : 0)); G.k += (a - G.k) * Math.min(1, dt * 2); G.c += dt * (2.2 + Math.min(1.6, v * .5)); const k = G.k * (io ? 1.5 : .8); remoPosa(G.R, G.c, k); if (G.P && G.U) G.P.rotation.z = -Math.sin(G.c) * .12 * k * .95; }
+// mani di chi voga (il personaggio o un altro giocatore) sul remo
+function gondMani(B, L, destra){ const G = B.gv; if (!G || !G.R || !L) return; B.g.updateMatrixWorld(true); const giu = new THREE.Vector3(0, -1, 0); G.R.localToWorld(GONV.v[1].set(1.24, 0, 0)); G.R.localToWorld(GONV.v[2].set(.93, 0, 0)); limbIK(L.l, GONV.v[1], giu, 1); if (destra) limbIK(L.r, GONV.v[2], giu, 1); }
+// posto di chi guida senza volante né manetta: in piedi a poppa sulla gondola nuova
+const gondPosto = B => B.gond && B.m && B.m.userData.nuova ? new THREE.Vector3(GONV.pos.x, GONV.pos.y + .5, GONV.pos.z) : new THREE.Vector3(-B.L / BOAT_K * .25, .3, 0);
+function gondModelVecchia(men){
   const G = new THREE.Group(), GM = new THREE.Group(), col = {};
   // il gondoliere: i pezzi in più rispetto alla gondola vuota (stessa forma con men 0) vanno a parte, così si può colpire (pilota)
   const base = new Set(); if (men){ try{ gondolaShape((P, b, t, c) => base.add(JSON.stringify([P, b, t, c])), { seats: true, men: 0 }); }catch(e){} }
@@ -4656,12 +4688,11 @@ function gondModel(men){
 const GOND_SPEC = { name: "Gondola", bbCat: "Gondola", oar: true };
 function gondNpcBuild(){
   if (/[?&]nonpc=1/.test(location.search)) return;
-  for (let i = 0; i < 10; i++){ const m = gondModel(1); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
+  for (let i = 0; i < 10; i++){ const m = gondModel(1, i % 2 ? "rosso" : "damasco"); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
     NPC.boats.push({ spec: GOND_SPEC, g, m, L: 10.8 * BOAT_K, Bw: 1.4 * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 1.5, cruise: 1.2 + (i % 4) * .2, ph: i * 1.7, placed: false, dec: 0, want: 0, npc: true, gond: true }); }
 }
 // 5 gondole ormeggiate di fianco al pontile di bordo della darsena, lato laguna
 function gondDarsena(){
-  const tpl = gondModel(0); if (!tpl) return;
   // lato esterno del pontile di bordo (verso la laguna), sul tratto lungo a nord-ovest
   const all = DARS_SHORE.concat(DARS_EDGE), c0 = { lat: all.reduce((s, q) => s + q[0], 0) / all.length, lng: all.reduce((s, q) => s + q[1], 0) / all.length };
   const pts = DARS_EDGE.slice(2).map(([la, lo]) => ({ lat: la, lng: lo }));
@@ -4670,7 +4701,7 @@ function gondDarsena(){
   for (let i = 0; i < 5; i++){ let s = 4 + i * (L + 1.6); if (s + L > tot) break; let q = segs[0]; for (const z of segs){ if (s <= z.len){ q = z; break; } s -= z.len; }
     const mid = gmOff(q.a, q.out, Math.min(q.len, s + L / 2));
     const toBasin = bearOf(mid, c0), side = angDiff(q.out, toBasin) > 0 ? -90 : 90, at = gmOff(mid, (q.out + side + 360) % 360, 1.2 + Bw / 2 + .4);
-    const m = i ? tpl.clone(true) : tpl; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); WGRP.add(g);
+    const m = gondModel(0, i % 2 ? "rosso" : "damasco"); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); WGRP.add(g);
     const dv = Object.assign({}, GOND_DRIVE);
     boats.push({ g, m, lat: at.lat, lng: at.lng, h: q.out, ph: i * 1.3, L, Bw, name: "Gondola", pier: mid, deck: .5 * BOAT_K, helm: null, eng: null, home: { lat: at.lat, lng: at.lng, h: q.out },
       spec: GOND_SPEC, spec0: GOND_SPEC, dv, dv0: Object.assign({}, dv), vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6, v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0,
@@ -6063,7 +6094,7 @@ function step(now){
   if (!S.boat && !S.car) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
   model.rotation.z = S.boat ? 0 : S.lean;
-  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, !S.cl && !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : "manetta") : null, S.cl ? (S.cl.st === "vault" ? "vault" : "ik") : null);
+  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, !S.cl && !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : S.boat.gond ? null : "manetta") : null, S.cl ? (S.cl.st === "vault" ? "vault" : "ik") : null);
   model.position.y = S.y + rig.lift;
   S.swimY = (S.swimY || 0) + ((S.swim ? WL + SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy;
@@ -6555,7 +6586,7 @@ function moorDars_(){
   { const F = fingers[1], p = gmOff(F.pa, F.out, 14); DARS_P = { lat: p.lat, lng: p.lng, h: F.out }; }
   // ogni partita (anche con un salvataggio) comincia qui, nello stesso punto e con la stessa visuale del tasto DARSENA (richiesta di Pietro)
   if (!BR.on && !CRO.on && !CRO.done){ S.lat = DARS_P.lat; S.lng = DARS_P.lng; S.hdg = S.yaw = DARS_P.h; S.fl = 0; S.y = S.vy = 0; S.camT = 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } WATER.lat = 1e3; WATER.tried = false; }
-  try{ gondDarsena(); let a = null, c = null; boats.forEach(B => { if (B.gond) a = farMake(B, a); else if (B.lodI == null && /taxi/i.test(B.name || "")) c = farMake(B, c); }); }catch(e){ console.warn(e); }
+  try{ gondDarsena(); let c = null; boats.forEach(B => { if (B.gond) return; if (B.lodI == null && /taxi/i.test(B.name || "")) c = farMake(B, c); }); }catch(e){ console.warn(e); }
   return true;
 }
 // barche vere vicino a te (al massimo 12 entro 26 m, più quella che guidi), le altre copie leggere ferme al loro posto
@@ -6587,9 +6618,10 @@ WATER.mat.onBeforeCompile = h => { h.uniforms.uBa = BUCO.a; h.uniforms.uBb = BUC
   h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu; uniform vec4 uBa[6]; uniform vec2 uBb[6];").replace("void main() {", `void main() {
     for (int i = 0; i < 6; i++){ if (uBa[i].w < .5) continue; vec2 d = vBu - uBa[i].xy, f = vec2(sin(uBa[i].z), -cos(uBa[i].z)); float u = dot(d, f) / uBb[i].x, w = dot(d, vec2(-f.y, f.x)) / uBb[i].y;
       if (u > -1. && u < 1. && abs(w) < (u < .1 ? 1. : sqrt(max(0., 1. - pow((u - .1) / .9, 1.8))))) discard; }`); };
-function bucoTick(now){ const k = gmM(S.lat); if (now - BUCO.t > 400){ BUCO.t = now; const L = [], put = B => { if (!B || !B.lat || !B.L || B.gond || B.sink || B.cap || B.gone || B.placed === false || B.croL || !B.g || !B.g.visible || (B.m && !B.m.visible)) return; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < 45) L.push([B === S.boat ? -1 : d, B]); };
+function bucoTick(now){ const k = gmM(S.lat); if (now - BUCO.t > 400){ BUCO.t = now; const L = [], put = B => { if (!B || !B.lat || !B.L || (B.gond && !(B.m && B.m.userData.nuova)) || B.sink || B.cap || B.gone || B.placed === false || B.croL || !B.g || !B.g.visible || (B.m && !B.m.visible)) return; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < 45) L.push([B === S.boat ? -1 : d, B]); };
     boats.forEach(put); NPC.boats.forEach(put); copAttive().forEach(put); ONG.boats.forEach(put); L.sort((a, b) => a[0] - b[0]); BUCO.L = L.slice(0, 6).map(x => x[1]); }
   for (let i = 0; i < 6; i++){ const B = BUCO.L[i], v = BUCO.a.value[i]; if (!B || !B.g.visible || B.sink || B.g.position.y > .45){ v.w = 0; continue; }   // in volo sull'onda l'acqua sotto si vede
+    if (B.gond){ const h = B.h * Math.PI / 180; v.set(B.g.position.x + Math.sin(h) * .2, B.g.position.z - Math.cos(h) * .2, h, 1); BUCO.b.value[i].set(1.75, .46); continue; }   // solo il pozzetto
     v.set(B.g.position.x, B.g.position.z, B.h * Math.PI / 180, 1); BUCO.b.value[i].set(B.L * .43, B.Bw * .4); } }
 // per i ponticelli di app.js: c'è acqua qui? (null = tessera non ancora pronta); i ponti contano come acqua
 window.GTV_WET = (lat, lng) => { const p = { lat, lng }, b = bits(p); if (b === null) return null; return !!(b & 1) || basinHas(p); };
@@ -6897,7 +6929,7 @@ function boardToggle(){ if (CRO.on) return croDown(); S.cruise = null; if (S.car
 function seatMan(B){ boatEnsure(B);
   if (B){ B.g.add(man); const H = B.helm;
     // manetta: sedile come in meBarca, di fianco al motore; volante: mezzo metro dietro il volante, in asse con lui
-    const st = !H ? new THREE.Vector3(-B.L / BOAT_K * .25, .3, 0) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
+    const st = !H ? gondPosto(B) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
     man.scale.setScalar(BOAT_K); man.position.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); man.rotation.set(0, Math.PI / 2, 0); model.rotation.z = 0; }
   else { scene.add(man); man.scale.setScalar(MAN_K); man.position.set(0, 0, 0); man.rotation.set(0, Math.PI - S.hdg * Math.PI / 180, 0); }
 }
@@ -7614,7 +7646,7 @@ function boatsTick(t){
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
-    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d);
+    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d); if (B.gond) gondVivo(B, d, t);
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
     const sk = B.sink ? Math.min(1, Math.max(0, (performance.now() - B.sink.t0) * SINK_V / 6000)) : 0;
     const cap = !!B.cap; if (cap) B.roll = 0;   // ribaltata: comanda la rotazione dell'onda
@@ -7622,6 +7654,7 @@ function boatsTick(t){
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * calm + (B.roll || 0) + (B.wr || 0), (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * calm + (B.pitch || 0) + (B.wp || 0), "YXZ"); });
   // la mano sulla manetta segue il motore (trim e timone) e la barca
   const B = S.boat; if (B && B.helm && B.helm.type === "manetta" && B.eng && B.eng.userData.grip && model){ B.g.updateMatrixWorld(true); armIK(B.eng.localToWorld(B.eng.userData.grip.clone())); }
+  if (B && B.gond && model) try{ const H = limbs(); gondMani(B, { l: H.hL, r: H.hR }, true); }catch(e){}   // le mani sul remo (la destra si stacca per sparare)
   if (B && S.drv && model) drvArm(performance.now());
 }
 
@@ -8265,11 +8298,11 @@ function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const 
     if (inC){ const C = onlAuto(G); if (C){ C.visible = true; C.position.set(e, 0, -n); C.rotation.y = (90 - V.d) * Math.PI / 180; } } else if (G.C) G.C.visible = false;
     const skate = !!(V.b & 256); if (skate && !G.sk){ G.sk = new THREE.Mesh(new THREE.BoxGeometry(.2, .03, .78), new THREE.MeshLambertMaterial({ color: G.col })); scene.add(G.sk); } if (G.sk){ G.sk.visible = skate; if (skate){ G.sk.position.set(e, V.h + .1, -n); G.sk.rotation.y = Math.PI - V.d * Math.PI / 180; } }
     N.lat = V.lat; N.lng = V.lng; const keep = DUG; DUG = G;
-    if (B){ const H = B.helm, st = !H ? new THREE.Vector3(-B.L / BOAT_K * .25, .3, 0) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
-      X = { pose: H && H.type === "volante" ? "volante" : "manetta", metti: q => { ONV.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); B.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(B.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }
+    if (B){ const H = B.helm, st = !H ? gondPosto(B) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
+      X = { pose: H && H.type === "volante" ? "volante" : B.gond ? null : "manetta", metti: q => { ONV.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); B.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(B.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }
     const Vd = inB || skate ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12;
     try{ duDisegna(Vd, !!(V.b & 128), dt, now, X); }finally{ DUG = keep; }
-    if (B){ if (!G.head) G.head = npcBone(N.body, /CC_Base_Head_?\d*$/); if (G.head){ G.head.getWorldPosition(ONV); N.y = ONV.y - FP.NPC_H * MAN_K * .9; } if (B.eng && B.eng.userData.grip && X.pose === "manetta" && G.limb) try{ limbIK(G.limb[0], B.eng.localToWorld(B.eng.userData.grip.clone()), new THREE.Vector3(0, -1, 0), 1); }catch(x){} }
+    if (B){ if (!G.head) G.head = npcBone(N.body, /CC_Base_Head_?\d*$/); if (G.head){ G.head.getWorldPosition(ONV); N.y = ONV.y - FP.NPC_H * MAN_K * .9; } if (B.gond && G.limb) try{ B.ph = B.ph || 0; gondVivo(B, d, now / 1000); gondMani(B, { l: G.limb[0], r: G.limb[1] }, !(V.b & 8)); }catch(x){} if (B.eng && B.eng.userData.grip && X.pose === "manetta" && G.limb) try{ limbIK(G.limb[0], B.eng.localToWorld(B.eng.userData.grip.clone()), new THREE.Vector3(0, -1, 0), 1); }catch(x){} }
     if (inC || (inB && !B)) N.root.visible = false; if (inC){ N.placed = true; N.root.visible = false; }
     // nome sopra la testa: solo entro 90 m e se non c'è un muro in mezzo
     const T = G.tag; let on = d < 90 && !(V.b & 128) && N.root.visible; if (on){ N.vdT = N.vdT || 0; on = rispVede(N, now); } if (on){ ONV.set((N.lng - S.lng) * k.x, N.y + FP.NPC_H * MAN_K * 1.12, -(N.lat - S.lat) * k.y); const w = cam.projectionMatrix.elements, W = w[3] * ONV.x + w[7] * ONV.y + w[11] * ONV.z + w[15]; if (W <= 0) on = false; else { ONV.applyMatrix4(cam.projectionMatrix); on = Math.abs(ONV.x) < 1.05 && Math.abs(ONV.y) < 1.05; if (on) T.style.transform = `translate(${((ONV.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - ONV.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; } }
