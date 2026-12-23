@@ -772,7 +772,16 @@ let gmL = null, gmR = null;   // il coseno si ricalcola solo se la latitudine ca
 const gmM = lat => gmL !== null && Math.abs(lat - gmL) < 1e-6 ? gmR : (gmL = lat, gmR = { y: 111320, x: 111320 * Math.cos(lat * Math.PI / 180) });
 const gmOff = (p, hdg, d) => { const r = hdg * Math.PI / 180, k = gmM(p.lat); return { lat: p.lat + Math.cos(r) * d / k.y, lng: p.lng + Math.sin(r) * d / k.x }; };
 function tileOf(lat, lng){ const n = 1 << GMT_Z, fx = (lng + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; return { tx: Math.floor(fx), ty: Math.floor(fy), fx, fy }; }
-function bits(p){ if (BASIN && basinHas(p)) return 1; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
+/* cavana dei Vigili del Fuoco (VVF in app.js): dentro la pianta della casa c'è acqua (1) e in fondo la banchina (4 = si cammina); si entra in barca dagli archi */
+const CAV = {};
+function cavBits(p){ if (!EMB || typeof VVF === "undefined" || !VVF.det) return 0; if (!CAV.o){ const a = vvfLL(0, 0), b = vvfLL(1, 0); CAV.o = a; CAV.k = gmM(a[1]); CAV.u = [(b[0] - a[0]) * CAV.k.x, (b[1] - a[1]) * CAV.k.y]; }
+  const e = (p.lng - CAV.o[0]) * CAV.k.x, n = (p.lat - CAV.o[1]) * CAV.k.y; if (e * e + n * n > 1800) return 0; const s = e * CAV.u[0] + n * CAV.u[1], z = e * CAV.u[1] - n * CAV.u[0];
+  if (s < 2.6 || s > 32.7) return 0; if (z <= 1.6 && z > -10.6) return z > -1.1 && !VVF.arc.some(c => Math.abs(s - c) < 2.6) ? 0 : 1; return z <= -10.6 && z > -12.9 ? 4 : 0; }
+// dentro la cavana la telecamera non passa attraverso i muri: distanza massima dietro al personaggio
+function cavR(R){ if (!EMB || !CAV.o || !VVF.det) return R; let dentro = false; if (Math.hypot((S.lng - CAV.o[0]) * CAV.k.x, (S.lat - CAV.o[1]) * CAV.k.y) > 50) return R;
+  for (let d = 0; d < R + .4; d += .25){ const q = gmOff(S, (S.yaw + 180) % 360, d), e = (q.lng - CAV.o[0]) * CAV.k.x, n = (q.lat - CAV.o[1]) * CAV.k.y, s = e * CAV.u[0] + n * CAV.u[1], z = e * CAV.u[1] - n * CAV.u[0], in_ = s > 2.7 && s < 32.6 && z > -12.7 && z < -.2;
+    if (in_) dentro = true; else if (dentro) return z > -.2 ? R : Math.max(.7, Math.min(R, d - .35)); } return R; }
+function bits(p){ if (BASIN && basinHas(p)) return 1; const cv = cavBits(p); if (cv) return cv; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
@@ -1713,7 +1722,7 @@ const eliOf = B => { if (!B || BR.on) return null; liftOf(B); return B.eli || nu
 const eliTxt = E => { const p = x => (x > 1 ? "+" : "−") + Math.round(Math.abs(x - 1) * 100) + "%"; return "velocità " + p(E.v) + " · spunto " + p(E.a); };
 // targhe (regole di Pietro): LV barche da diporto, RV spazzini (e mototopi da trasporto), VAI Finanza, VE taxi; numero fisso per barca
 function targaOf(B){ const o = boatOpt(B); if (!o.targa){ let h = 7; const s = B.npc ? "npc" + NPC.boats.indexOf(B) + ((B.spec || {}).name || "") : boatKey(B), nm = (B.name || "") + " " + ((B.spec || {}).name || "") + " " + ((B.spec || {}).model || ""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  o.targa = /finanza/i.test(nm) ? "VAI " + (100 + h % 900) : /taxi|vizianello/i.test(nm) ? "VE " + (1000 + h % 8999) : /spazzatura|mototopo/i.test(nm) ? "RV " + (10000 + h % 89999) : "LV " + (10000 + h % 89999); } return o.targa; }
+  o.targa = /vigili del fuoco/i.test(nm) ? "VF " + (1000 + h % 8999) : /finanza/i.test(nm) ? "VAI " + (100 + h % 900) : /taxi|vizianello/i.test(nm) ? "VE " + (1000 + h % 8999) : /spazzatura|mototopo/i.test(nm) ? "RV " + (10000 + h % 89999) : "LV " + (10000 + h % 89999); } return o.targa; }
 const TARGA = { t: 0, rc: null };
 const rcHits = (rc, m) => { const L = []; m.traverseVisible(o => { if (o.isMesh) L.push(o); }); return rc.intersectObjects(L, false); };   // solo le mesh: gli sprite vogliono la telecamera
 function targaMake(B){
@@ -3554,7 +3563,7 @@ const bldLoc = p => [(p.lng - BLD.O.lng) * BLD.k.x, (p.lat - BLD.O.lat) * BLD.k.
 const bldReady = p => BLD.O && BLD.list.length && Math.abs((p.lat - BLD.O.lat) * 111320) < 120 && Math.abs((p.lng - BLD.O.lng) * BLD.k.x) < 120;
 function pip(R, x, y){ let c = false; for (const r of R) for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
   if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
-function bldFind(p){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p), a = BLD.grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)); if (!a) return null;
+function bldFind(p){ if (!bldReady(p) || cavBits(p)) return null; const [x, y] = bldLoc(p), a = BLD.grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)); if (!a) return null;
   let best = null; for (const i of a){ const b = BLD.list[i]; if (x < b.bb[0] || x > b.bb[2] || y < b.bb[1] || y > b.bb[3]) continue; if ((!best || b.h > best.h) && pip(b.R, x, y)) best = b; } return best; }
 // lato di edificio più vicino a un punto (entro rmax m): punto sul muro, normale verso fuori, edificio
 function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p); let best = null;
@@ -4160,7 +4169,7 @@ const feetZ = () => S.fl + S.y * MAN_K;
 const PED_R = .35;
 function vecMove(q, Z){
   let [x, y] = bldLoc(q);
-  for (let it = 0; it < 4; it++){ let moved = false; const seen = new Set();
+  for (let it = 0; it < 4 && !cavBits(q); it++){ let moved = false; const seen = new Set();   // nella cavana bastano i solidi del modello
     const at = () => ({ lat: BLD.O.lat + y / BLD.k.y, lng: BLD.O.lng + x / BLD.k.x }), b0 = bits(at()), pas = b0 !== null && !!(b0 & 4) && Z < 2;
     for (let gx = Math.floor((x - PED_R) / BG); gx <= Math.floor((x + PED_R) / BG); gx++) for (let gy = Math.floor((y - PED_R) / BG); gy <= Math.floor((y + PED_R) / BG); gy++)
       for (const i of BLD.grid.get(gx + "," + gy) || []){ if (seen.has(i)) continue; seen.add(i); const B = BLD.list[i];
@@ -4176,6 +4185,7 @@ function vecMove(q, Z){
   return blockedAt(r, Z) ? null : r;   // altri ostacoli (lastre, barche) o ancora stretto tra due muri
 }
 function bldBlock(p, Z, b){
+  if (cavBits(p)) return false;
   const [x, y] = bldLoc(p), seen = new Set(), pas = b !== null && !!(b & 4);
   for (let gx = Math.floor((x - PED_R) / BG); gx <= Math.floor((x + PED_R) / BG); gx++) for (let gy = Math.floor((y - PED_R) / BG); gy <= Math.floor((y + PED_R) / BG); gy++)
     for (const i of BLD.grid.get(gx + "," + gy) || []){ if (seen.has(i)) continue; seen.add(i); const B = BLD.list[i];
@@ -5205,7 +5215,8 @@ function chaseCam(){
   let R = C.R(L) * 2 ** Math.max(-.6, Math.min(1.6, 21 - S.zoom)) * 2 ** (-S.cam.z), th = C.th + (veh ? (S.boat && S.boat.croY) || 0 : S.camE || 0);
   const foot = mode === "foot", tpA = S.tpA ?? -2;   // a piedi: tpA = gradi sopra l'orizzonte del mirino
   if (foot && GUN.adsOn && S.gun) R *= .62;   // Mira con la pistola: la telecamera si avvicina alla spalla
-  if (foot) return footCam(R, th, tpA);
+  if (foot) return footCam(cavR(R), th, tpA);
+  R = Math.max(2, cavR(R));
   if (!S.drv && S.pitch > 82) S.pitch = 82;
   const e = Math.max(S.drv ? 10 : 5.2, 90 - S.pitch) * Math.PI / 180, H = map.transform.height || innerHeight, cl = Math.cos(S.lat * Math.PI / 180);
   const ppm = zz => 512 * 2 ** zz / (40075016.7 * cl);
@@ -5566,7 +5577,8 @@ const SND_DIESEL = { t: 4, cyl: 6, idle: 650, max: 6000, rough: .55, dark: .95 }
 const LAVORO = {
   topo: { noAvatar: true, name: "Mototopo veneziano", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Mototopo / Topone (8-14 m)", model: "Mototopo veneziano", engType: "Entrobordo diesel", hp: 130, tank0: 150, fuel0: 150, drive: { kg: 5500, C: 145, hp: 130, trim: 1, disl: true, snd: SND_DIESEL }, parts: {} },
   spazz: { noAvatar: true, name: "Barca della spazzatura", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Mezzi di servizio / tecnici", model: "Barca della spazzatura", engType: "Entrobordo diesel", hp: 160, tank0: 200, fuel0: 200, drive: { kg: 11000, C: 168, hp: 160, trim: 1, disl: true, snd: SND_DIESEL }, parts: {} },
-  gdf: { noAvatar: true, name: "Guardia di Finanza", bbCat: "Motoscafetti, Lancini e Barchini", bbBrand: "Tullio Abbate", model: "Guardia di Finanza", engType: "Fuoribordo", engBrand: "Mercury", engModel: "Verado 275", hp: 275, tank0: 150, fuel0: 150, drive: { kg: 1750, C: 245, hp: 275, trim: 6, snd: { t: 4, cyl: 6, idle: 650, max: 6000, rough: .25, dark: .6 } }, parts: {} }
+  gdf: { noAvatar: true, name: "Guardia di Finanza", bbCat: "Motoscafetti, Lancini e Barchini", bbBrand: "Tullio Abbate", model: "Guardia di Finanza", engType: "Fuoribordo", engBrand: "Mercury", engModel: "Verado 275", hp: 275, tank0: 150, fuel0: 150, drive: { kg: 1750, C: 245, hp: 275, trim: 6, snd: { t: 4, cyl: 6, idle: 650, max: 6000, rough: .25, dark: .6 } }, parts: {} },
+  vvf: { noAvatar: true, name: "Vigili del Fuoco", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Mezzi di servizio / tecnici", model: "Barca dei Vigili del Fuoco", engType: "Entrobordo diesel", hp: 370, tank0: 200, fuel0: 200, drive: { kg: 4800, C: 230, hp: 370, trim: 3, snd: SND_DIESEL }, parts: {} }
 };
 // dove stanno (richiesta di Pietro): i mototopi al Tronchetto e allo scalo fluviale, la Finanza davanti alle sue caserme, la spazzatura anche all'isola
 // ecologica di Sacca Fisola, disposta come nella foto dall'alto. Ormeggi [lat, lng, rotta] calcolati sulle rive vere di OpenStreetMap.
@@ -5575,6 +5587,7 @@ LAVORO.gdf.zona = { R: 170, p: [[45.4279, 12.3421], [45.4421, 12.3307], [45.4377
 const PARK = { T: 0, tpl: {}, sp: {
   spazz: [[45.425898, 12.312916, 346.0], [45.425907, 12.312954, 345.5], [45.425754, 12.313033, 339.9], [45.425761, 12.313075, 341.6], [45.425643, 12.313088, 344.1], [45.42565, 12.31313, 342.2], [45.425529, 12.313143, 66.0], [45.425256, 12.313246, 165.3], [45.425076, 12.313119, 3.4], [45.424999, 12.312848, 82.0], [45.424956, 12.312796, 268.5], [45.424928, 12.312793, 268.5], [45.4249, 12.312793, 268.5], [45.424873, 12.312794, 268.5], [45.424846, 12.312795, 268.5], [45.424923, 12.31259, 252.9], [45.426016, 12.312846, 337.8]],
   topo: [[45.441095, 12.307054, 120.1], [45.441052, 12.307018, 120.1], [45.441244, 12.30718, 120.8], [45.441201, 12.307144, 120.8], [45.441396, 12.30731, 120.2], [45.441353, 12.307274, 120.2], [45.441527, 12.30735, 119.9], [45.441484, 12.307315, 119.9], [45.441266, 12.313857, 83.0], [45.441291, 12.313852, 83.0], [45.441255, 12.31373, 83.0], [45.44128, 12.313725, 83.0], [45.441277, 12.313984, 83.0], [45.441302, 12.313979, 83.0]],
+  vvf: [[45.434882, 12.326152, 177.4], [45.434884, 12.326237, 177.4], [45.434891, 12.326448, 177.4]],
   gdf: [[45.4279, 12.341858, 359.8], [45.427981, 12.341858, 359.8], [45.4422, 12.330808, 109.4], [45.442227, 12.330699, 109.4], [45.437628, 12.328792, 152.0], [45.438934, 12.3363, 169.0]] } };
 // caserme, commissariati e comandi (OpenStreetMap, amenity=police): i vigili stanno solo qui attorno
 const POLIZIA = [[45.440295, 12.304471], [45.427176, 12.31712], [45.442875, 12.309645], [45.42409, 12.324931], [45.433994, 12.323673], [45.438198, 12.318051], [45.437788, 12.320977], [45.443238, 12.321704],
@@ -5855,6 +5868,7 @@ function vecGather(k, B){
       for (const rings of P){ if (!rings[0] || rings[0].length < 4) continue; const R = rings.map(r => r.map(loc)); if (inBox(R)) polys.push(R); } } }
   if ([...need].some(t => !seen.has(t))) return null;   // tessere non ancora caricate
   if (BASIN) polys.push([BASIN.P.map(([x, y]) => loc([BASIN.lng + x / BASIN.kx, BASIN.lat + y / BASIN.ky])).concat([loc([BASIN.lng + BASIN.P[0][0] / BASIN.kx, BASIN.lat + BASIN.P[0][1] / BASIN.ky])])]);
+  if (cavBits({ lng: 12.3264, lat: 45.4348 }) !== null && CAV.o && VVF.det){ const Q = (a, b, c, d) => polys.push([[[a, c], [b, c], [b, d], [a, d], [a, c]].map(([x, z]) => loc(vvfLL(x, z)))]); Q(2.6, 32.7, -10.6, -1); VVF.arc.forEach(c => Q(c - 2.55, c + 2.55, -1.2, 1.2)); }
   if (BIA.A && BIA.g){ const c = [[3.6, -3], [9.4, -3], [9.4, 19.5], [3.6, 19.5], [3.6, -3]].map(([x, d]) => { const q = biaWorld(x, d); return loc([q.lng, q.lat]); }); polys.push([c]); }
   const VN = typeof window.VERDE_NEAR === "function" ? window.VERDE_NEAR(lat0, lng0, M + 30) : null;
   const greens = VN ? VN.map(rs => rs.map(r => r.map(loc))).filter(inBox) : [];
@@ -6082,7 +6096,8 @@ function lagTick(){
 function waterTick(){
   if (!S.placed) return;
   const k = gmM(S.lat), e = (WATER.lng - S.lng) * k.x, n = (WATER.lat - S.lat) * k.y;
-  if (!WATER.g && !WATER.tried || Math.hypot(e, n) > 35){ WATER.tried = true; waterBuild(); return; }
+  const cv = !!(EMB && typeof VVF !== "undefined" && VVF.det && cavBits(S) + 1 && Math.hypot((S.lng - CAV.o[0]) * k.x, (S.lat - CAV.o[1]) * k.y) < 150);   // la cavana si apre quando arriva il suo modello
+  if (!WATER.g && !WATER.tried || Math.hypot(e, n) > 35 || cv && !WATER.cav){ WATER.cav = cv; WATER.tried = true; waterBuild(); return; }
   // maglia fatta con la griglia (tessere non pronte): ogni 3 s si riprova coi contorni veri
   if (WATER.g && !WATER.vec && !WATER.tried && !AQW.pend){ WATER.tried = true; const gq = vecGather(k, 100); if (gq) vecRequest(gq); }
   if (WATER.g) WATER.g.position.set((WATER.lng - S.lng) * k.x, 0, -(WATER.lat - S.lat) * k.y);

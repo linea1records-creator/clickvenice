@@ -109,6 +109,11 @@
 - Nel gioco: si attraversa il ponte, si entra dal portale e si gira nella corte (lastre in `cafBuild`); muri, pali e pontile sono solidi. L'interno del palazzo non c'è (dalla porta d'acqua si vede solo l'androne chiuso). `CAF.ponte` è escluso dai ponticelli.
 - `userData.fuso = true` sui modelli già pronti: `salBake` non li tocca (prima rifondeva anche i Gesuiti: oltre un secondo di blocco e il nodo `det` non si spegneva più da lontano). Metterlo su ogni nuovo glb.
 
+## Vigili del Fuoco e cavana in 3D (`VVF`, `vvfLL`, `vvfTick`, `vvfBuild` in app.js, zona `pompieri`; `CAV`, `cavBits`, `cavR` in gtvenice.js; dalle 4 foto di Pietro)
+- Modello `gtvenice/pompieri.glb` (nodi `base`, `det` solo da vicino, `nav` = acqua della cavana solo in Naviga) fatto da `strumenti/foscari/vvf.py` (usa caf.py, gk.py, tex.py). Coordinate `vvfLL(s, z)`: s lungo la facciata sul rio (0-34,7 m), z verso il rio (dentro è negativo). A occhio: ali e retro, profondità dell'interno (~13 m), dettagli della facciata.
+- La cavana è acqua navigabile sotto la casa: `cavBits(p)` (1 acqua, 4 banchina in fondo, 0 fuori) è letta da `bits`, `bldFind`, `bldBlock`, `vecMove`, e `vecGather` aggiunge i poligoni d'acqua (`waterTick` rifà l'acqua quando arriva il modello). I muri sono lastre `vvf`. `cavR` accorcia la distanza della telecamera perché non esca dal muro in fondo.
+- Barca «Vigili del Fuoco» (`mbPompieri` in app.js, `LAVORO.vvf`): tre ormeggiate dentro (`PARK.sp.vvf`), si possono prendere; peso e potenza stimati; targa «VF 1234».
+
 ## San Simeon Piccolo e stazione delle gondole in 3D (`SSP`, `sspEN`, `sspRame`, `sspBuild` in app.js, zona `simeon`, dalle 3 foto di Pietro)
 - Piante e quote da OpenStreetMap in metri da `SSP.O`: chiesa 138841179 (tamburo r 9,9 m alto 17, cupola fino a 30 m, pronao 15 m, scalinata di 18 gradini alta 2,9 m), presbiterio con la cupola piccola, campanile; rifatti anche Palazzo Adoldo (arancio), la casetta bianca col timpano e l'albergo bianco. A occhio dalle foto: lanterna e statua, stazione delle gondole (pontile su pali con la tettoia verde, cabina, scalette, insegna, 4 gondole da `gondolaShape` coi teli blu), lampioni, banchetto.
 - Nel gioco si sale la scalinata fino alle colonne (sotto il portico no: la pianta della mappa blocca) e si cammina sul pontile; gondole e pali `hard`.

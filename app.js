@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=165").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=166").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -15520,6 +15520,7 @@ function mbVie(T, G){
   const libero = (h, d) => [-.2, .2].every(s => { const o = d.x ? cast(x0 - 1, h.y, h.p.z + s * k, d) : cast(h.p.x + s * k, h.y, W + 1, d); return !o || o.k > h.k - .07 - (d.x ? 0 : .06); });   // niente parabordi attorno
   for (const f of [.62, .45, .3]){ const hs = [], d = new T.Vector3(1, 0, 0); for (let y = y0; y < y1; y += .035 * k){ const h = cast(x0 - 1, y, W * f, d); if (h && h.n.x < -.45 && h.p.x < x0 + L * .2) hs.push(h); } const h = pick(liscio(hs), .15 * k, .3); if (h && (libero(h, d) || f === .3)){ put(h, 1, 0xfff1d6, false); put(h, -1, 0xfff1d6, false); break; } } }
 function mbModelBase(T, b){
+  if (mbIsPomp(b)) return mbPompieri(T, b);
   if (mbIsFinanza(b)) return mbFinanza(T, b);
   if (mbIsTopo(b)) return mbMototopo(T, b);
   if (mbIsSpazz(b)) return mbSpazzatura(T, b);
@@ -18791,6 +18792,36 @@ function cafBuild(T, pieces){
   pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .8) hide.push(c); });
   SAL.dbg_caf = { nascosti: hide.length }; return { group: G, hide }; }
 SAL_SITES.push({ id: "foscari", box: CAF.box, min: 1, pronta: () => !!CAF.gl, fp: CAF.fp.concat([CAF.fp[0]]).map(q => cafLL(q[0], q[1])), casa: [cafLL(0, -10), cafLL(0, -32), cafLL(-34, -5), cafLL(-17, -60), cafLL(-55, -30)], build: (T, P) => cafBuild(T, P) });
+/* ---------- Vigili del Fuoco sul rio di Ca' Foscari, con la cavana, in 3D (dalle 4 foto di Pietro) ----------
+   Modello pronto in gtvenice/pompieri.glb (strumenti/foscari/vvf.py; pianta OpenStreetMap, relazione 2375846), stesso riferimento locale di CAF (`cafLL`).
+   Facciata della cavana da `VVF.a` a `VVF.b`: quattro archi (centri `VVF.arc`, luce 5,1 m) dove si entra davvero in barca; l'acqua dentro la dà `cavBits` di gtvenice.js. */
+const VVF = { a: [32.34, -55.7], b: [33.48, -21.01], L: 34.71, arc: [6.2, 12.85, 19.4, 29.3], box: [12.32568, 45.43466, 12.32715, 45.43556], fp: [[52.78,3.52],[53.14,1.65],[53.58,1.73],[55.44,-4.49],[53.66,-4.98],[53.55,-4.36],[49.11,-5.82],[47.26,0.17],[44.04,-0.57],[45.78,-6.95],[44.56,-7.28],[42.45,-7.93],[40.82,-1.39],[32.93,-2.65],[33.48,-21.01],[32.34,-55.7],[34.78,-64.5],[37.22,-63.77],[42.44,-62.3],[42.2,-61.52],[47.42,-60.06],[47.65,-60.99],[68.41,-55.43],[69.96,-55.02],[74.85,-54.42],[74.62,-53.79],[95.71,-48.23],[95.59,-47.68],[100.8,-46.22],[101.03,-46.84],[108.8,-44.79],[107.4,-39.65],[94.24,-18.33],[64.16,-26.34],[58.39,-27.9],[49.62,-30.11],[47.07,-30.84],[44.93,-18.99],[44.11,-15.72],[46.99,-14.83],[47.45,-15.92],[55.43,-13.32],[58.7,-26.02],[73.79,-21.77],[76.34,-21.04],[97.87,-15.16],[94.91,-9.26],[91.49,-3.05],[82.84,-5.96],[85.4,-14.76],[80.18,-16.15],[79.95,-15.37],[72.62,-16.87],[71.55,-11.49],[77.33,-10.33],[75.03,-4.65],[72.86,0.4],[69.64,9.35],[62.31,7.31],[61.33,5.5],[60.11,5.25],[59.66,5.71],[58.46,3.82],[54.31,6.12]] };
+// s lungo la facciata, z verso il rio (dentro è negativo) → [lng, lat]
+function vvfLL(s, z){ const c = (VVF.b[0] - VVF.a[0]) / VVF.L, d = (VVF.b[1] - VVF.a[1]) / VVF.L; return cafLL(VVF.a[0] + c * s - d * z, VVF.a[1] + d * s + c * z); }
+function vvfTick(){
+  const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
+  const d = Math.hypot((c.lng - 12.3264) * 78100, (c.lat - 45.4349) * 111320);
+  if (VVF.det){ const v = P ? d < (window.GTV_Q ? 90 : 200) : map.getZoom() > 16; if (VVF.det.visible !== v){ VVF.det.visible = v; try{ map.triggerRepaint(); }catch(e){} } return; }
+  if (VVF.gl || VVF.loading || !SAL.T || !SAL.scene) return;
+  if (P ? d > Math.min(560, window.GTV_Q ? window.GTV_Q.cull : 560) : (map.getZoom() < 15 || d > 600 || !LY.d3)) return;
+  VVF.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/pompieri.glb?v=1")).then(gl => {
+    const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: m0.side }); if (m0.map) m0.map.anisotropy = 4; });
+    VVF.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("pompieri", e); setTimeout(() => { VVF.loading = false; }, 30000); }); }
+function vvfBuild(T, pieces){
+  const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "vvf"), M = VVF.gl, lungo = Math.atan2(VVF.b[1] - VVF.a[1], VVF.b[0] - VVF.a[0]) * 180 / Math.PI, F = K.fr(vvfLL(0, 0), 90 - CAF.rt - lungo);
+  M.matrixAutoUpdate = false; M.matrix.copy(K.fr(cafLL(0, 0), 90 - CAF.rt)); M.matrixWorldNeedsUpdate = true; G.add(M); VVF.det = M.getObjectByName("det"); const nav = M.getObjectByName("nav"); if (nav) nav.visible = !CV_GTV;
+  // solidi: pilastri della facciata tra gli archi, setti interni coi pilastri, fianchi, passerelle; sopra i 5,35 m il corpo pieno
+  const H = { hard: 1 }; [[0, 3.65], [8.75, 10.3], [15.4, 16.85], [21.95, 26.75], [31.85, 34.7]].forEach(([a, b]) => K.lastra(F, a, b, -1.1, .15, -2, 16.9, H));
+  K.lastra(F, 0, 2.6, -13, -1.1, -2, 16.9, H); K.lastra(F, 32.7, 34.7, -13, -1.1, -2, 16.9, H); K.lastra(F, 2.6, 32.7, -13, 0, 5.35, 16.9); K.lastra(F, 0, 34.7, -13.2, -12.9, -2, 16.9);
+  [9.52, 16.12, 24.35].forEach(s => [[-1.65, -1.1], [-6.25, -5.15], [-13, -9.75]].forEach(([a, b]) => K.lastra(F, s - .32, s + .32, a, b, -2, 5.35, H)));
+  [[2.6, 3.55], [16.44, 17.37], [24.67, 25.65]].forEach(([a, b]) => K.lastra(F, a, b, -10.6, -2, -2, .055, H));
+  K.fine(new T.Group());
+  const fp = [VVF.fp.map(q => { const l = cafLL(q[0], q[1]); return salEN(SAL_O, l[0], l[1]); })], hide = [];
+  pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .8) hide.push(c); });
+  SAL.dbg_vvf = { nascosti: hide.length }; return { group: G, hide }; }
+SAL_SITES.push({ id: "pompieri", box: VVF.box, min: 1, pronta: () => !!VVF.gl, fp: VVF.fp.concat([VVF.fp[0]]).map(q => cafLL(q[0], q[1])), casa: [vvfLL(17, -6), vvfLL(5, -16), cafLL(38, -10), cafLL(70, -48), cafLL(90, -48), cafLL(62, -5), cafLL(68, -19)], build: (T, P) => vvfBuild(T, P) });
 /* ---------- San Pietro di Castello, cantieri e ingresso nord dell'Arsenale in 3D (dalle 5 foto di Pietro) ----------
    Piante e altezze da OpenStreetMap, in metri da `SPC.O`: basilica 138800730 (navata 26 m, tamburo e cupola fino a 40), campanile 138802522 (46 m), ponte 173629661,
    capannoni 138801552/138803589/138803785/138804184, torri 138803774/138800782/138803778, Torre di Porta Nuova 138804157, mura 138998975. A occhio dalle foto: facciate, finestre, gru, cabina, barche a secco, bricole. */
@@ -19426,7 +19457,8 @@ const mbNome = b => ((b && b.bbBrand) || "") + " " + ((b && b.model) || "");
 const mbIsFinanza = b => /guardia di finanza/i.test(mbNome(b));
 const mbIsTopo = b => /mototopo veneziano/i.test((b && b.model) || "");
 const mbIsSpazz = b => /spazzatura/i.test((b && b.model) || "");
-const mbIsLavoro = b => mbIsFinanza(b) || mbIsTopo(b) || mbIsSpazz(b);
+const mbIsPomp = b => /vigili del fuoco/i.test((b && b.model) || "");
+const mbIsLavoro = b => mbIsPomp(b) || mbIsFinanza(b) || mbIsTopo(b) || mbIsSpazz(b);
 // colori, motore e misure di partenza scegliendo il modello in meBarca
 const mbLivrea = b => mbIsFinanza(b) ? { colorHull: "#a9bccb", colorStripe: "#15171a", engType: "Fuoribordo", engBrand: "Mercury", engModel: "Verado 275", hp: 275, loa: 7.8, beam: 2.5 }
   : mbIsTopo(b) ? { colorHull: "#1b46b4", colorStripe: "#e9ebea", engType: "Entrobordo", engBrand: "", engModel: "", hp: 130, loa: 10.5, beam: 2.4 }
@@ -19643,6 +19675,42 @@ function mbFinanza(T, b){
   return G;
 }
 
+/* ---------- Barca dei Vigili del Fuoco (dalle foto di Pietro): scafo rosso col fondo blu, bottazzo nero, scritta, coperte grigie, parabrezza di legno ---------- */
+function mbPompieri(T, b){
+  const K = mbKit(T), { G, M, gel, box, cyl, add } = K, L = +b.loa >= 6 ? +b.loa : 10, B = +b.beam >= 2 ? +b.beam : 2.6;
+  const red = gel(b.colorHull || "#d3170f", { roughness: .3 }), blu = M("#1b6fc0", { roughness: .7 }), blk = M("#15171a", { roughness: .7 }), dk = M("#4c4944", { roughness: .95 }), gr = M("#a3a19a", { roughness: .9 }), leg = M("#9a5a2c", { roughness: .5 }), pag = M("#7d5a3c", { roughness: .9 }), or = M("#ff5a14", { roughness: .6 });
+  const H = K.hull({ L, bow0: .62, st0: .04, rake: 1.15, rake2: .06, bowV: .75, stV: .1, fl: .85, a: 4,
+    ys: t => .84 + .30 * Math.pow(t, 1.7), ky: t => -.42 + .34 * Math.pow(Math.max(0, (t - .7) / .3), 2),
+    hb: t => B / 2 * (t < .5 ? .93 + .07 * Math.sin(t * Math.PI) : Math.pow(Math.max(0, 1 - Math.pow((t - .5) / .5, 2.5)), .72)) });
+  const X = H.X, ys = H.ys, hb = H.hb;
+  K.tag = "carena"; H.band(() => -9, t => .13 + .05 * t, blu, 6); H.band(t => .13 + .05 * t, () => 9, red, 6);
+  { const w = hb(0), y0 = H.ky(0), q = [0, .2, .4, .6, .8, 1].map(f => { const p = H.P(0, y0 + (ys(0) - y0) * f, 0); return [[p[0], p[1], p[2]], [p[0], p[1], -p[2]]]; }); K.skin(q.slice(0, 4), blu); K.skin(q.slice(3), red); }   // specchio di poppa
+  K.tag = "bottazzo"; H.rail(t => ys(t) - .03, .055, blk, .025);
+  [1, -1].forEach(s => K.tube([.01, .1, .2, .3, .4, .5, .58].map(t => { const p = H.P(t, ys(t) - .36, .015); return [p[0], p[1], s * p[2]]; }), .022, blk, 30));
+  // scritte: bianche sui fianchi e a poppa
+  const txt = (w, h, sz) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.font = "italic 800 " + sz + "px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#fff"; x.fillText("VIGILI DEL FUOCO", w / 2, h / 2, w * .97); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  K.tag = "scritte"; const tx = MB_TXT.vvf || (MB_TXT.vvf = txt(1024, 96, 88)); H.txt(.24, .60, t => ys(t) - .32, t => ys(t) - .10, tx);
+  { const m = K.add(new T.PlaneGeometry(1.7, .17), new T.MeshStandardMaterial({ map: tx, transparent: true, roughness: .5, polygonOffset: true, polygonOffsetFactor: -2 }), H.P(0, .6, 0)[0] - .02, ys(0) - .2, 0); m.rotation.y = -Math.PI / 2; }
+  // coperta di poppa piatta e scura coi portelli, coperta di prua grigia bombata
+  K.tag = "coperta"; const d = t => ys(t) - .02, ta = .42, tb = .70; H.deck(0, ta, () => 0, d, dk, .03); H.deck(tb, 1, () => 0, d, gr, .10);
+  box(2.6, .05, 1.5, M("#5b574f", { roughness: .95 }), X(.2), d(.2) + .045, 0); box(.02, .055, 1.5, blk, X(.2), d(.2) + .05, 0); [-1, 1].forEach(s => { K.bitta(X(.03), d(.03) + .02, s * .95, K.chrome, .55); K.bitta(X(.36), d(.36) + .02, s * 1.05, K.chrome, .55); }); K.bitta(X(.93), d(.93) + .07, 0, K.chrome, .7);
+  // pozzetto col pagliolo di legno, fianchi e bordo
+  K.tag = "interni"; const fy = .16, ct = K.st(ta, tb, 14), zi = t => hb(t) - .22; K.skin(ct.map(t => [[X(t), d(t), hb(t) - .01], [X(t), d(t) + .03, zi(t) + .03], [X(t), d(t), zi(t)], [X(t), fy, zi(t) - .06]]), leg, true); K.skin(ct.map(t => [[X(t), fy, zi(t) - .06], [X(t), fy, 0]]), pag, true);
+  K.quad([X(ta), fy, -zi(ta)], [X(ta), fy, zi(ta)], [X(ta), d(ta), zi(ta)], [X(ta), d(ta), -zi(ta)], leg); K.quad([X(tb), fy, -zi(tb)], [X(tb), fy, zi(tb)], [X(tb), d(tb) + .08, zi(tb)], [X(tb), d(tb) + .08, -zi(tb)], leg);
+  box(.42, .42, 1.7, leg, X(ta) + .25, fy + .21, 0); box(.44, .07, 1.72, M("#2d3034", { roughness: .85 }), X(ta) + .25, fy + .45, 0); [-1, 1].forEach(s => box(1.3, .38, .34, leg, X(.55), fy + .19, s * (zi(.55) - .25)));
+  // plancia e parabrezza inclinato col telaio di legno
+  const xp = X(tb) - .05; box(.34, .62, 1.7, leg, xp - .15, fy + .42, 0); const W = K.volante(xp - .52, fy + .72, .5, .19, .45); mbHelm(T, G, "volante", W.hand, fy); G.userData.helm.wheel = W.c;
+  const gl = new T.MeshPhysicalMaterial({ color: 0x9fb8bd, transparent: true, opacity: .3, roughness: .05, envMap: MB.env, side: T.DoubleSide, depthWrite: false }), y0 = d(tb) + .08, P0 = [xp + .55, y0, 0], w0 = zi(tb) - .08, tp = (x, z, h) => [x, y0 + h, z];
+  const A = [tp(xp + .5, -w0 * .62, 0), tp(xp + .5, w0 * .62, 0), tp(xp + .02, w0 * .55, .52), tp(xp + .02, -w0 * .55, .52)]; K.tag = "vetro"; K.quad(...A, gl); [1, -1].forEach(s => { const q = [tp(xp + .5, s * w0 * .62, 0), tp(xp - .45, s * (w0 + .05), 0), tp(xp - .5, s * w0 * .92, .42), tp(xp + .02, s * w0 * .55, .52)]; K.quad(...q, gl); K.tube([q[0], q[1], q[2], q[3], q[0]].map((p, i, a) => p), .025, leg, 40); });
+  K.tag = "coperta"; [[A[0], A[1]], [A[1], A[2]], [A[2], A[3]], [A[3], A[0]], [[A[0][0], A[0][1], 0], [A[2][0], A[2][1], 0]]].forEach(([p, q]) => K.tube([p, q], .025, leg, 4));
+  // salvagente arancio sulla coperta, faro a prua, cannone ad acqua, lampeggiante blu, bozzello
+  const sv = add(new T.TorusGeometry(.33, .085, 10, 26), or, X(.80), d(.8) + .19, 0); sv.rotation.x = Math.PI / 2; [0, 1, 2, 3].forEach(i => { const a = i * Math.PI / 2 + .6; box(.13, .19, .19, M("#f2f2ee"), X(.80) + .33 * Math.cos(a), d(.8) + .19, .33 * Math.sin(a)).rotation.y = -a; });
+  cyl(.03, .03, .2, K.chrome, X(.965), d(.965) + .17, 0); { const f = cyl(.11, .08, .16, K.chrome, X(.965) + .02, d(.965) + .32, 0); f.rotation.z = -Math.PI / 2; }
+  const cx = X(.37); cyl(.12, .16, .12, K.chrome, cx, d(.37) + .08, .35); cyl(.05, .05, .3, K.chrome, cx, d(.37) + .26, .35); { const c = cyl(.045, .075, .7, K.chrome, cx + .22, d(.37) + .46, .35); c.rotation.z = -1.15; }
+  cyl(.035, .035, .16, K.chrome, cx, d(.37) + .1, -.55); cyl(.075, .085, .15, new T.MeshStandardMaterial({ color: 0x1746d8, emissive: 0x0a2aa8, emissiveIntensity: .7, roughness: .3 }), cx, d(.37) + .25, -.55); cyl(.08, .08, .3, M("#c8161a"), X(.3), d(.3) + .18, .8);
+  // piede poppiero
+  K.tag = "motore"; { const x0 = H.P(0, 0, 0)[0]; box(.3, .5, .42, blk, x0 - .14, .12, 0); box(.2, .6, .14, blk, x0 - .3, -.3, 0); const e = cyl(.17, .17, .05, M("#8a9298", { metalness: .7 }), x0 - .46, -.5, 0); e.rotation.z = Math.PI / 2; }
+  return G; }
 /* ---------- Barca della spazzatura ---------- */
 function mbSpazzatura(T, b){
   const K = mbKit(T), { G, M, gel, box, cyl, add } = K, L = +b.loa >= 9 ? +b.loa : 13, B = +b.beam >= 2.4 ? +b.beam : 3.1;
