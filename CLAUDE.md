@@ -115,6 +115,15 @@
 - `cmpH` (quote in un punto) dà pavimento, muri e ringhiere (`cmpFloor`, `cmpBlocked`: non si va dove il piano scende di più di 0,7 m); solidi in `CMP_S`; `cmpCam` accorcia la telecamera tra i muri; `cmpLift` = ascensore (9 s, ci si vede salire). `CMP.in` va aggiunto a ogni elenco `HOUSE.in || … || CHI.in`.
 - Inventati o a occhio: finestrelle, atrio e banco dei biglietti, posizione delle cinque campane, scala metallica (dalla foto; nel vero campanile non è così), portale (la Loggetta del Sansovino non c'è), parapetto abbassato a 0,7 m perché il personaggio veda la città.
 
+## Tabaccherie (`TAB`, `ZAI` in gtvenice.js) e biglietti ACTV
+- 87 punti in `gtvenice/tabacchi.json` (indirizzi dell'elenco rivendite ACTV 2012 messi sui civici del Comune, più quelle di OpenStreetMap; Murano, Lido e Sant'Elena lungo la via, indicativi; mancano Malamocco e San Pietro in Volta). Tutte uguali: `tabacchi-fuori.glb` (vetrina e insegna T a bandiera) e `tabacchi-dentro.glb` (9 × 7,2 m) da `strumenti/tabacchi/tab.py`. `tabFace` mette la vetrina sulla facciata più vicina con la terra davanti.
+- Dentro (`TAB.in`, in ogni elenco `… || MIC.in || TAB.in`) il render disegna solo la stanza dopo `clearDepth`: non si nascondono edifici.
+- Prezzi in `TAB_M`: carnet 10 corse 10 schei e biglietto singolo in fermata 2 (`BIGL`) decisi da Pietro; cartine corte 1, lunghe 2, sigarette 6 scelti da Claude. Zaino in `ln_gtv_tab` (in `SYNC_KEYS`). Ogni viaggio dall'imbarcadero consuma un biglietto.
+
+## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
+- `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
+- Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.
+
 ## Nave ristorante Michelangelo, fuori e dentro (`NAVE3`, `nave3Tick` in app.js; `MIC` in gtvenice.js; dalle 3 foto di Pietro)
 - 110 × 11,4 m, sempre ormeggiata, dritta alla riva, prua verso San Marco, su Riva San Biasio, subito dopo il ponte di Riva Ca' di Dio (davanti a Ca' di Dio c'è l'imbarcadero Arsenale: lunga così non ci sta). Modelli `gtvenice/michelangelo-fuori.glb` e `-dentro.glb` fatti da `strumenti/michelangelo/mich.py` (vuole gk.py e tex.py di `strumenti/foscari`); se cambiano alzare `?v=1`.
 - Passerella a x −26 (lastre `mich`) → «Sali sulla Michelangelo»; sala lunga 80 m, pavimento a 2,5 m, 57 tavoli e 285 sedie come `InstancedMesh` (`micIst`: solo davanti e vicine, meno su Android), bar in fondo, «Scendi a terra» dalla porta a poppa. Le posizioni di tavoli, colonne e solidi sono uguali nello script e in `MIC_T`/`MIC_C`/`MIC_O`/`MIC_B`. `micCam` tiene la telecamera sotto il soffitto. `MIC.in` va in ogni elenco `… || CMP.in || MIC.in`.

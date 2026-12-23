@@ -55,7 +55,7 @@ const MAGLIE_T = ["#f2f2ee", "#e8553d", "#2f8fc4", "#f3c63f", "#4fae7b", "#e58aa
 /* una persona: `tipo` turista | veneziano | maranza, `seme` = numero fisso, `ruolo` = guida, foto, trolley, lavoro, spesa… (facoltativo) */
 export function personaMake(tipo, seme, ruolo){
   const R = rnd(seme * 7919 + tipo.length * 131), pick = a => a[Math.floor(R() * a.length)], mar = tipo === "maranza", tur = tipo === "turista";
-  let corpo = mar ? "tuta" : ["uomo", "donna", "anziano", "anziana"][(seme * 3 + (tur ? 0 : 1) + (R() < .2 ? 1 : 0)) % 4]; if (ruolo === "lavoro" && /donna|anziana/.test(corpo)) corpo = "uomo"; if (ruolo === "guida" && /anzian/.test(corpo)) corpo = "donna";
+  let corpo = mar ? "tuta" : ["uomo", "donna", "anziano", "anziana"][(seme * 3 + (tur ? 0 : 1) + (R() < .2 ? 1 : 0)) % 4]; if ((ruolo === "lavoro" || ruolo === "squerarolo") && /donna|anziana/.test(corpo)) corpo = "uomo"; if (ruolo === "guida" && /anzian/.test(corpo)) corpo = "donna";
   const M = PS.mesh[corpo], src = M.geometry, donna = /donna|anziana/.test(corpo), old = /anzian/.test(corpo), sx = M.skeleton.bones[0].name[0];
   const pelle = PELLE[(seme * 5 + Math.floor(R() * 3)) % PELLE.length], capelli = old ? pick(GRIGI) : pick(CAPELLI);
   const c = {}, acc = []; c.pelle = pelle; c.capelli = capelli; c.occhi = "#16110d"; c.ciglia = old ? "#8b8883" : "#2a1c13"; c.baffi = capelli; c.suola = "#f4f4f2"; c.braccio = c.gamba = c.spalla = pelle;
@@ -67,6 +67,7 @@ export function personaMake(tipo, seme, ruolo){
   else { c.maglia = pick(MAGLIE_V); c.maglia2 = "#e9e5da"; c.calzoni = pick(CALZ_V); c.scarpe = pick(["#2a211b", "#1c1d20", "#5b4632"]); c.suola = "#22201d"; c.braccio = c.spalla = c.maglia; if (corpo === "anziana"){ c.gamba = "#a98f7c"; }
     if (ruolo === "lavoro"){ const t = pick([["#2458a6", "#2458a6"], ["#e0701c", "#33404f"], ["#3d4a3d", "#3d4a3d"]]); c.maglia = c.braccio = c.spalla = t[0]; c.calzoni = t[1]; c.scarpe = "#3a2c1e"; acc.push(["gilet", { c: t[0] === "#e0701c" ? "#f0861f" : "#e6e23a" }], ["cinturone", {}]); if (R() < .6) cap = "cappellino"; }
     else if (ruolo === "cameriere"){ c.maglia = c.braccio = c.spalla = "#f6f5f1"; c.maglia2 = "#ffffff"; c.calzoni = "#17181b"; if (corpo === "anziana") c.gamba = "#17181b"; c.scarpe = "#111113"; }
+    else if (ruolo === "squerarolo"){ c.maglia = c.braccio = "#6b7178"; c.spalla = "#6b7178"; c.maglia2 = "#d8d2c4"; c.calzoni = "#2f4a78"; c.scarpe = "#3a2c1e"; acc.push(["cinturone", {}]); }
     else if (ruolo === "commesso"){ c.maglia = c.braccio = c.spalla = "#1f4e79"; c.maglia2 = "#f1efe8"; c.calzoni = "#2b2d33"; }
     else { if (ruolo === "carrello") acc.push(["carrello", (t => ({ c: t[0], c2: t[1] }))(pick([["#8a2f3a", "#6d222c"], ["#2f5a4a", "#244639"], ["#34507a", "#273d5e"]]))]); else if (ruolo === "spesa") acc.push(["borsaSpesa", { c: pick(["#efe9da", "#3f7d4f", "#d9a441"]), verdura: R() < .6 }]); else if (donna) acc.push(["borsetta", { c: pick(["#4a2d20", "#1c1c20", "#7a1f2c"]) }]); if (corpo === "anziano" && R() < .7) cap = "coppola"; if (old && R() < .4) acc.push(["occhiali", { c: "#3a3532" }]); } }
   c.stinco = c.stinco || c.calzoni; c.spalla = c.spalla || pelle; c.calzoni2 = c.calzoni;

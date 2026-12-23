@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13835,7 +13835,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=169").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=170").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -18855,6 +18855,38 @@ function vvfBuild(T, pieces){
   pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .8) hide.push(c); });
   SAL.dbg_vvf = { nascosti: hide.length }; return { group: G, hide }; }
 SAL_SITES.push({ id: "pompieri", box: VVF.box, min: 1, pronta: () => !!VVF.gl, fp: VVF.fp.concat([VVF.fp[0]]).map(q => cafLL(q[0], q[1])), casa: [vvfLL(17, -6), vvfLL(5, -16), cafLL(38, -10), cafLL(70, -48), cafLL(90, -48), cafLL(62, -5), cafLL(68, -19)], build: (T, P) => vvfBuild(T, P) });
+/* ---------- Squero di San Trovaso in 3D, visitabile (`SQU`; dalle 3 foto di Pietro) ----------
+   Modello gtvenice/squero.glb fatto da strumenti/squero/squ.py sulla pianta vera (OpenStreetMap 138841864): cortile con le barche sui cavalletti e lo scivolo, tesa di legno aperta (ci si entra),
+   casa col camino, ala col ballatoio, casotto sull'acqua. Riferimento `squLL`: x lungo la riva verso nord-est, z verso il rio, y 0 = cortile. Inventati: passaggio col portone verso il campo, retro, disposizione degli attrezzi.
+   Nel gioco i muri sono le lastre `squ` (gli edifici della mappa lì non contano: `squBits` in gtvenice.js). */
+const SQU = { O: [45.43065 - 57.2 / 111320, 12.32655 - 51.4 / (111320 * Math.cos(45.43065 * Math.PI / 180))], a: 53.4, gl: null, on: false, loading: false };
+function squLL(x, z){ const r = SQU.a * Math.PI / 180; return [SQU.O[1] + (x * Math.cos(r) + z * Math.sin(r)) / (111320 * Math.cos(SQU.O[0] * Math.PI / 180)), SQU.O[0] + (x * Math.sin(r) - z * Math.cos(r)) / 111320]; }
+SQU.fp = [[-1.6, -28.6], [28.2, -28.6], [28.2, 2.2], [20.6, 2.2], [20.6, 0], [-1.6, 0]];
+function squTick(){
+  if (SQU.gl || SQU.loading || !SAL.T || !SAL.scene) return; const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
+  const d = Math.hypot((c.lng - SQU.O[1]) * 78100, (c.lat - SQU.O[0]) * 111320); if (P ? d > Math.min(560, window.GTV_Q ? window.GTV_Q.cull : 560) : (map.getZoom() < 15 || d > 600 || !LY.d3)) return;
+  SQU.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/squero.glb?v=1")).then(gl => {
+    const T = SAL.T; gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; o.material = m0.name === "luce" ? new T.MeshBasicMaterial({ color: 0xfdfaf0, side: T.DoubleSide }) : new T.MeshLambertMaterial({ color: m0.color.clone(), map: m0.map || null, vertexColors: true, side: T.DoubleSide }); if (m0.map) m0.map.anisotropy = 4; });
+    SQU.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("squero", e); setTimeout(() => { SQU.loading = false; }, 30000); }); }
+function squBuild(T, pieces){
+  const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "squ"), F = K.fr(squLL(0, 0), SQU.a), M = SQU.gl, H = { hard: 1 };
+  M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M);
+  // muri e case piene [x0, x1, z0, z1, sotto, sopra]
+  [[-.78, -.55, -27.5, -14, -1, 3.2], [-.78, 5.8, -27.6, -27.2, -1, 3.2], [5.5, 5.72, -27.5, -14, -1, 3.2], [-.78, 1, -14.12, -13.94, -1, 3.2], [5.2, 5.72, -14.3, -13.9, -1, 3.2],   // tesa
+   [5.6, 6.7, -27.9, -23.85, -1, 4.6], [8.9, 10.3, -27.9, -23.85, -1, 4.6], [6.7, 8.9, -27.9, -23.85, 2.5, 4.6],                                                                          // passaggio verso il campo
+   [10.2, 17, -27.9, -18.95, -1, 6.2], [12.4, 14.2, -19, -17.7, -1, 9], [17, 21, -27.9, -19.4, -1, 8.3], [17, 27.7, -19.4, -11.95, -1, 5], [21, 27.7, -27.9, -19.4, -1, 5],
+   [22.2, 27.7, -12, -3.3, -1, 4.6], [21.1, 27.7, -3.3, 1.8, -1, 2.8], [20.75, 22.2, -12, -3.4, 2.5, 2.62],
+   [4.1, 14.8, -3.4, -2, 0, 1.4], [7.4, 8.8, -12.2, -6.2, 0, .95], [17.8, 19.4, -10.5, -5.1, 0, 1], [12.7, 14.1, -17.3, -7.9, 0, 1.05],                                                    // barche sui cavalletti
+   [-.5, 1.15, -21.6, -15.2, 0, .9], [1, 2.05, -23.5, -20.9, 0, .95], [2.85, 4.7, -25.8, -20, 0, 1.3], [-.35, .4, -15.1, -14.4, 0, .9], [8.85, 10.1, -23.7, -15.7, 0, .9], [20.8, 22.2, -11.9, -9, 0, .6], [20.9, 21.8, -7.7, -3.3, 0, .6]].forEach(q => K.lastra(F, ...q, H));
+  [[-1.15, .7, 1.5], [-.35, 1.25, 1.7], [.75, 1, 1.55], [2.7, 1.1, 1.75], [3.9, .9, 1.5], [-1.4, -6, 1.3], [-1.4, -10, 1.3], [5.85, -15.4, 2.7], [8, -15.4, 2.7], [10, -15.4, 2.7]].forEach(([x, z, h]) => K.lastra(F, x - .15, x + .15, z - .15, z + .15, -2, h, H));
+  K.fine(new T.Group()); SQU.on = true;
+  const fp = [SQU.fp.map(q => { const l = squLL(q[0], q[1]); return salEN(SAL_O, l[0], l[1]); })], hide = [];
+  pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .7) hide.push(c); });
+  SAL.dbg_squ = { nascosti: hide.length }; return { group: G, hide }; }
+{ const q = SQU.fp.map(p => squLL(p[0], p[1])), X = q.map(p => p[0]), Y = q.map(p => p[1]); SQU.box = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
+SAL_SITES.push({ id: "squero", box: SQU.box, min: 1, pronta: () => !!SQU.gl, fp: SQU.fp.concat([SQU.fp[0]]).map(q => squLL(q[0], q[1])), casa: [squLL(2, -20), squLL(13, -24), squLL(24, -16)], build: (T, P) => squBuild(T, P) });
 /* ---------- San Pietro di Castello, cantieri e ingresso nord dell'Arsenale in 3D (dalle 5 foto di Pietro) ----------
    Piante e altezze da OpenStreetMap, in metri da `SPC.O`: basilica 138800730 (navata 26 m, tamburo e cupola fino a 40), campanile 138802522 (46 m), ponte 173629661,
    capannoni 138801552/138803589/138803785/138804184, torri 138803774/138800782/138803778, Torre di Porta Nuova 138804157, mura 138998975. A occhio dalle foto: facciate, finestre, gru, cabina, barche a secco, bricole. */
