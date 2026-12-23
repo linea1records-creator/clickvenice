@@ -330,6 +330,7 @@ const UI_CSS = `
     #wbar{left:calc(12px + var(--safe-l));transform:none} #ammo{left:calc(14px + var(--safe-l));bottom:calc(86px + var(--safe-b))}
     #bReload{right:calc(200px + var(--safe-r));bottom:calc(112px + var(--safe-b))}
   }
+  html.gtvPon:not(.gtvArmed) #xhair{display:none!important}
   html.gtvPon #bTalk{bottom:calc(20px + var(--safe-b))}
   .biG{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.biR{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}.biR span{opacity:.7}.biR b{text-align:right}
   .biSw{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;margin-top:10px;padding:0 12px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font:700 14px/1.25 system-ui;text-align:left}.biSw small{display:block;font-weight:500;opacity:.7}
@@ -502,7 +503,7 @@ let HORIZ_K = .995;
 /* piano vicino: MapLibre lo mette a 1/50 dell'altezza dello schermo (in pixel della mappa); con la telecamera in alto (tetto del traghetto, 26-29 m)
    diventa ~8 m e taglierebbe il personaggio e il ponte sotto i piedi. Qui si riporta a mezzo metro rifacendo solo la riga della profondità
    (z = a·w + b) delle matrici usate per disegnare, uguale per la mappa e per i livelli 3D. */
-function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, (CAS.in ? .06 : CMP.in || MIC.in || TAB.in ? .12 : .5) * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
+function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, (CAS.in ? .06 : CMP.in || MIC.in || TAB.in || PON.in ? .12 : .5) * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
   const a = (f + n) / (f - n), b = -2 * f * n / (f - n); for (const M of [t.mercatorMatrix, t.modelViewProjectionMatrix, t.alignedModelViewProjectionMatrix]){ if (!M) continue; M[2] = a * M[3]; M[6] = a * M[7]; M[10] = a * M[11]; M[14] = a * M[15] + b; } }
 try{ const TP = Object.getPrototypeOf(map.transform); if (!TP.__gtvH){ TP.__gtvH = 1;
   // Con il centro prospettico spostato in su (padding sotto: prima persona che mira verso terra) MapLibre 4 sbaglia la distanza massima
@@ -668,6 +669,9 @@ const layer = {
     const t0 = performance.now(); if (window.GTV_MAT){ scene.matrixWorldAutoUpdate = false; window.GTV_MAT(scene, false); } renderer.resetState();
     if (CHI.in && CHI.g){ renderer.clearDepth(); const h = [CASE.walls, CASE.roofs, CASE.dets].filter(o => o && o.visible); for (const o of h) o.visible = false; renderer.render(scene, cam); for (const o of h) o.visible = true; }   // in chiesa: le case attaccate ai muri non spuntano nelle cappelle
     else if (TAB.in || (CAS.in && CAS.in.gen)){ const G0 = TAB.in ? TAB.g : CAS.g; renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== man && o !== blob && o !== G0 && !(TAB.in && TAB.N && o === TAB.N.root)){ o.visible = false; h.push(o); } renderer.render(scene, cam); for (const o of h) o.visible = true; }   // stanza chiusa: si disegna solo lei, sopra la città
+    else if (PON.in && !PON.trip && PON.g && PON.g.visible){ PON.g.visible = false; renderer.render(scene, cam); PON.g.visible = true;   // prima tutto il fuori (si vede dai vetri), poi la stanza sopra: niente pezzi del pontone vero che la attraversano
+      renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== PON.g){ o.visible = false; h.push(o); }
+      const L = PON.lu || (PON.lu = scene.children.find(o => o.isHemisphereLight)), c0 = L.groundColor.getHex(); L.groundColor.setHex(0xc4c2bc); renderer.render(scene, cam); L.groundColor.setHex(c0); for (const o of h) o.visible = true; }   // plafoniere: niente pareti nere in ombra
     else renderer.render(scene, cam);
     if (FP.on && S.gun && GUN.vm){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
     if (SKY.on && SKY.scene){ renderer.clearDepth(); renderer.render(SKY.scene, SKY.cam); }
@@ -1983,11 +1987,12 @@ function casTick(now){ const k = gmM(S.lat), T = CAS; if (now - (T.tm || 0) > 20
 function casTalk(o){ o.cas === "out" ? casExit() : o.cas === "mag" && CAS.in ? magOpen() : o.cas === "cart" ? casOpen(o.k) : o.cas === "gen" ? (casMia(o.k) ? casEnter(o.k, "casa", o.W) : casOpen(o.k)) : casEnter(o.k, o.cas); }
 
 /* ---------- Interni degli imbarcaderi ACTV (`PON`; richiesta di Pietro: uno solo, uguale per tutti) ----------
-   A piedi vicino a un imbarcadero: «Entra nell'imbarcadero». Dentro «Scegli la linea» apre il pannello: le linee che passano da quella fermata (tutti i suoi pontili),
+   Si entra da soli a metà passerella (`ponPasso`; dal pontone se ci si sale dall'acqua); il tasto resta solo a nuoto o dove la passerella non c'è.
+   Dentro si è in prima persona (`fpActive`), la porta sta sul capo vero della passerella e dai vetri si vede fuori. «Scegli la linea» apre il pannello: le linee che passano da quella fermata (tutti i suoi pontili),
    col colore ufficiale, poi tutte le fermate della linea in ordine e per direzione; toccando una fermata ci si teletrasporta davanti al suo imbarcadero.
    Dati in gtvenice/linee-actv.json (orari ufficiali ACTV, GTFS): `f` = id → [nome, pontile, lat, lng], `l` = [linea, colore, [percorsi: id in ordine]].
    Coordinate locali come la casa: origine alla porta, +z verso l'acqua (rotta PON.bi), +x a sinistra di chi entra. */
-const PON = { in: false, trip: null, g: null, W: 6.8, D: 6.4, H: 2.6, D0: null, L: null, id: null, solid: [] };
+const PON = { in: false, trip: null, g: null, W: 6.8, D: 6.4, H: 2.6, D0: null, L: null, id: null, solid: [], Y: .32, su: {} };
 function ponLoad(){ if (PON.ld) return; PON.ld = true;
   fetch("gtvenice/linee-actv.json?v=1").then(r => r.json()).then(j => { PON.L = j.l; PON.F = j.f; PON.by = {};
     for (const id in j.f) (PON.by[j.f[id][0]] = PON.by[j.f[id][0]] || []).push(id);
@@ -1996,6 +2001,14 @@ function ponLoad(){ if (PON.ld) return; PON.ld = true;
 function ponPos(id){ const f = PON.F[id]; let p = null; try{ p = typeof ACTV_P !== "undefined" && ACTV_P[id]; }catch(e){}
   if (!p) return { lat: f[2], lng: f[3], b: 0, hl: 5, no: true };
   return { lat: SAL_O.lat + p.c[1] / 111320, lng: SAL_O.lng + p.c[0] / (111320 * Math.cos(SAL_O.lat * Math.PI / 180)), b: (90 - p.P.rotation.y * 180 / Math.PI + 720) % 360, hl: (p.lw || 13) / 2 }; }
+// passerella vera della fermata (app.js, `pasTick`): A = capo sul pontone, B = capo a terra, metri da SAL_O
+function ponPas(id){ try{ const o = ACTV_P[id] || ACTV_PX[id]; return (o && o.pas) || null; }catch(e){ return null; } }
+const ponLL = c => ({ lat: SAL_O.lat + c[1] / VD_KY, lng: SAL_O.lng + c[0] / VD_KX });
+/* a piedi oltre metà passerella (o sul pontone) = si entra. Scatta una volta sola: si riarma tornando verso terra (sotto il 40%) o scendendo dalla passerella */
+function ponPasso(){ const e = (S.lng - SAL_O.lng) * VD_KX, n = (S.lat - SAL_O.lat) * VD_KY, su = PON.su;
+  for (const id in PON.F){ const P = PON.at[PON.F[id][0]] && ponPas(id); if (!P) continue; const ux = P.A[0] - P.B[0], uy = P.A[1] - P.B[1], L = Math.hypot(ux, uy) || 1, x = e - P.B[0], y = n - P.B[1]; if (Math.abs(x) > L + 25 || Math.abs(y) > L + 25) continue;
+    const t = (x * ux + y * uy) / L / L, d = Math.abs(x * uy - y * ux) / L, pass = d < 1.3 && t > -.3 && t < 1 + .8 / L, dentro = (pass && t >= .5) || (S.fl > .2 && S.fl < 1 && !ponPos(id).no && ponDist(id, S) < .05);
+    if (!dentro){ if (!pass || t < .4) su[id] = false; continue; } if (!su[id]) return id; } return null; }
 function ponDist(id, q){ const p = ponPos(id), k = gmM(p.lat), e = (q.lng - p.lng) * k.x, n = (q.lat - p.lat) * k.y; if (p.no) return Math.max(0, Math.hypot(e, n) - 6);
   const a = p.b * Math.PI / 180, u = Math.abs(e * Math.sin(a) + n * Math.cos(a)), v = Math.abs(e * Math.cos(a) - n * Math.sin(a)); return Math.hypot(Math.max(0, u - p.hl), Math.max(0, v - 2.7)); }
 function ponLocal(q){ const k = gmM(PON.o.lat), e = (q.lng - PON.o.lng) * k.x, n = (q.lat - PON.o.lat) * k.y, bi = PON.bi * Math.PI / 180, bx = bi - Math.PI / 2;
@@ -2033,11 +2046,11 @@ function ponModel(){
   box(-W - .5, W + .5, -.5, .02, -.9, D + .9, 0x55595c); box(-1.7, 1.7, .03, .045, D - .95, D - .55, 0xf2c22e); box(-1, 1, .03, .05, .25, 1.15, 0x2b2f33);   // zerbino
   // pareti: pannello bianco in basso, vetrata coi montanti, fascia gialla e bordo grigio in alto
   const glass = new THREE.MeshLambertMaterial({ color: 0x9cc4d4, transparent: true, opacity: .32, depthWrite: false }), wh = 0xf2f2ee, st = 0xaab1b6;
-  const wall = (x0, z0, x1, z1, low) => { const ax = x0 === x1, L = ax ? z1 - z0 : x1 - x0, b = (a0, a1, y0, y1, t, m) => ax ? box(x0 - t, x0 + t, y0, y1, z0 + a0, z0 + a1, m) : box(x0 + a0, x0 + a1, y0, y1, z0 - t, z0 + t, m);
-    b(0, L, 0, .85, .06, wh); b(0, L, .85, .92, .08, st); b(0, L, .03, .15, .09, 0x4a5055); if (low) return;   /* verso chi guarda solo il parapetto, se no la vetrata copre il personaggio */ b(0, L, .92, H - .36, .02, glass); b(0, L, H - .36, H - .06, .07, 0xf2c22e); b(0, L, H - .06, H, .1, 0x8d9296); const n = Math.max(1, Math.round(L / 1.35)); for (let i = 0; i <= n; i++){ const a = L * i / n; b(Math.max(0, a - .035), Math.min(L, a + .035), .85, H - .36, .05, wh); } };
-  wall(-W, 0, -W, D); wall(W, 0, W, D); wall(-W, 0, -1.05, 0, true); wall(1.05, 0, W, 0, true); wall(-W, D, -1.5, D); wall(1.5, D, W, D);
+  const wall = (x0, z0, x1, z1) => { const ax = x0 === x1, L = ax ? z1 - z0 : x1 - x0, b = (a0, a1, y0, y1, t, m) => ax ? box(x0 - t, x0 + t, y0, y1, z0 + a0, z0 + a1, m) : box(x0 + a0, x0 + a1, y0, y1, z0 - t, z0 + t, m);
+    b(0, L, 0, .85, .06, wh); b(0, L, .85, .92, .08, st); b(0, L, .03, .15, .09, 0x4a5055); b(0, L, .92, H - .36, .02, glass); b(0, L, H - .36, H - .06, .07, 0xf2c22e); b(0, L, H - .06, H, .1, 0x8d9296); const n = Math.max(1, Math.round(L / 1.35)); for (let i = 0; i <= n; i++){ const a = L * i / n; b(Math.max(0, a - .035), Math.min(L, a + .035), .85, H - .36, .05, wh); } };
+  wall(-W, 0, -W, D); wall(W, 0, W, D); wall(-W, 0, -1.05, 0); wall(1.05, 0, W, 0); wall(-W, D, -1.5, D); wall(1.5, D, W, D);
   // porta verso la riva: montanti e architrave; verso l'acqua i due cancelletti scorrevoli gialli e neri
-  [-1.05, 1.05].forEach(x => { box(x - .07, x + .07, 0, 1.15, -.09, .09, st); box(x - .09, x + .09, 1.15, 1.22, -.11, .11, 0xf2c22e); }); [-1.5, 1.5].forEach(x => box(x - .08, x + .08, 0, H, D - .1, D + .1, st)); box(-1.58, 1.58, H - .12, H, D - .1, D + .1, 0x8d9296);
+  [-1.05, 1.05].forEach(x => box(x - .08, x + .08, 0, H, -.1, .1, st)); box(-1.13, 1.13, 2.2, H, -.08, .08, 0xf2c22e); box(-1.13, 1.13, 2.14, 2.2, -.1, .1, 0x8d9296); [-1.5, 1.5].forEach(x => box(x - .08, x + .08, 0, H, D - .1, D + .1, st)); box(-1.58, 1.58, H - .12, H, D - .1, D + .1, 0x8d9296);
   [[-1.42, -.03], [.03, 1.42]].forEach(([a, b]) => { box(a, b, 1.02, 1.1, D - .04, D + .04, 0xf2c22e); box(a, b, .12, .2, D - .04, D + .04, 0xf2c22e); for (let i = 0; i <= 8; i++){ const x = a + .03 + (b - a - .06) * i / 8; box(x - .02, x + .02, .2, 1.02, D - .02, D + .02, i % 2 ? 0x22262a : 0xf2c22e); } });
   box(-1.42, 1.42, .55, .72, D - .055, D - .045, 0xd5121b); { const t = ponCan(512, 32, (x, w, h) => { x.fillStyle = "#d5121b"; x.fillRect(0, 0, w, h); x.fillStyle = "#fff"; x.font = "800 24px system-ui"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("ATTENDERE L'ARRIVO DEL BATTELLO", w / 2, 17); }); const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, .17), new THREE.MeshLambertMaterial({ map: t })); m.position.set(0, .635, D - .06); m.rotation.y = Math.PI; G.add(m); }
   // panchine a doghe di legno lungo i due lati
@@ -2050,7 +2063,12 @@ function ponModel(){
   // cornici dei due tabelloni
   [-1, 1].forEach(s => box(s * 4.1 - 2.28, s * 4.1 + 2.28, .72, 2.98, D - .16, D - .06, 0x2b2f33)); [-1, 1].forEach(s => [-1.9, 1.9].forEach(q => box(s * 4.1 + q - .05, s * 4.1 + q + .05, 0, .72, D - .15, D - .07, 0x2b2f33)));
   box(-1.55, 1.55, H, H + .52, D - .09, D - .03, 0x2b2f33);
+  box(-W - .1, W + .1, H + .58, H + .64, -.1, D + .1, 0xdfe3e4); [0, D].forEach(z => box(-W - .1, W + .1, H, H + .56, z - .05, z + .05, 0xeceeec)); [-W, W].forEach(x => box(x - .05, x + .05, H, H + .56, 0, D, 0xeceeec));
   const R = new THREE.Group(); R.add(bake(G)); PON.dyn = [];
+  // soffitto in lamiera grecata bianca con quattro plafoniere accese: un disegno solo, senza ombre (la luce del gioco viene dall'alto e lo farebbe nero)
+  { const t = ponCan(1024, 512, (x, w, h) => { x.fillStyle = "#d3d8da"; x.fillRect(0, 0, w, h); for (let i = 0; i < 48; i++){ const X = i * w / 48; x.fillStyle = "#bcc3c6"; x.fillRect(X, 0, 5, h); x.fillStyle = "#e3e7e8"; x.fillRect(X + 5, 0, 4, h); } [.33, .69].forEach(v => { x.fillStyle = "#9ba3a8"; x.fillRect(0, v * h - 7, w, 14); });
+      [.25, .75].forEach(u => [.2, .56].forEach(v => { const g = x.createRadialGradient(u * w, v * h, 10, u * w, v * h, 150); g.addColorStop(0, "rgba(255,253,240,.85)"); g.addColorStop(1, "rgba(255,253,240,0)"); x.fillStyle = g; x.fillRect(u * w - 150, v * h - 150, 300, 300); x.fillStyle = "#8f979c"; x.fillRect(u * w - 62, v * h - 13, 124, 26); x.fillStyle = "#fffef6"; x.fillRect(u * w - 57, v * h - 9, 114, 18); })); });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, D), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = Math.PI / 2; m.position.set(0, H + .55, D / 2); R.add(m); }
   const plate = (w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.position.set(x, y, z); m.rotation.y = Math.PI; R.add(m); PON.dyn.push(m); };
   plate(4.4, 2.2, 4.1, 1.85, D - .17); plate(4.4, 2.2, -4.1, 1.85, D - .17); plate(3, .47, 0, H + .26, D - .1);
   return R; }
@@ -2058,12 +2076,13 @@ function ponPaint(){ if (PON.pid === PON.id) return; PON.pid = PON.id; [ponBoard
 function ponTick(now){
   if (PON.trip){ ponArrive(now); return null; }
   if (!PON.L){ if (!NOST && (!PON.ldT || now > PON.ldT)) ponLoad(); return null; }
-  if (PON.in){ const k = gmM(S.lat); PON.g.visible = true; PON.g.position.set((PON.o.lng - S.lng) * k.x, .01, -(PON.o.lat - S.lat) * k.y); PON.g.rotation.y = (90 - (PON.bi + 270) % 360) * Math.PI / 180;
+  if (PON.in){ const k = gmM(S.lat); PON.g.visible = true; PON.g.position.set((PON.o.lng - S.lng) * k.x, PON.Y, -(PON.o.lat - S.lat) * k.y); PON.g.rotation.y = (90 - (PON.bi + 270) % 360) * Math.PI / 180;
     try{ const p = ACTV_P[PON.id]; if (p) p.P.visible = false; }catch(e){}
     const { x, z } = ponLocal(S); return Math.abs(x) < 1.5 && z < 1.5 ? (PON.outO = PON.outO || { pon: "out" }) : (PON.lineO = PON.lineO || { pon: "linee" }); }
   if (PON.g) PON.g.visible = false;
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || S.boat || S.car || S.pass || S.cl || RESC.st || HOUSE.in || BIA.in || SHIP.in) return null;
-  if (now - (PON.t || 0) > 300){ PON.t = now; let b = null, bd = 9, one = false; const k = gmM(S.lat); for (const id in PON.F){ const f = PON.F[id]; if (Math.abs(f[2] - S.lat) * k.y > 60 || Math.abs(f[3] - S.lng) * k.x > 60 || !PON.at[f[0]]) continue; const d = ponDist(id, S); if (d > 45) continue;
+  if (!S.swim && !S.y && !VITA.ko){ const id = ponPasso(); if (id){ PON.su[id] = true; ponEnter(id, false); return PON.in ? (PON.lineO = PON.lineO || { pon: "linee" }) : null; } }
+  if (now - (PON.t || 0) > 300){ PON.t = now; let b = null, bd = 9, one = false; const k = gmM(S.lat); for (const id in PON.F){ const f = PON.F[id]; if (Math.abs(f[2] - S.lat) * k.y > 60 || Math.abs(f[3] - S.lng) * k.x > 60 || !PON.at[f[0]] || (!S.swim && ponPas(id))) continue; const d = ponDist(id, S); if (d > 45) continue;
       // pontoni lontani dalla riva (San Zaccaria, Tronchetto: ~25 m): si entra dal punto di terra più vicino, cercato una volta sola
       PON.lc = PON.lc || {}; if (PON.lc[id] === undefined && !one && bits(S) !== null && bldReady(S)){ one = true; const q = ponLand(id); PON.lc[id] = q ? ponDist(id, q) : 0; }
       const m = d - Math.max(0, (PON.lc[id] || 0) - 6); if (m < bd){ bd = m; b = id; } }
@@ -2071,11 +2090,12 @@ function ponTick(now){
   return PON.near ? (PON.inO = PON.inO || { pon: "in" }) : null; }
 function ponCam(){ if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
 function ponStop(){ S.fl = 0; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.swim = false; S.cl = null; }
-function ponEnter(id, back){ if (!id) return; const p = ponPos(id); if (FP.on) S.view = 0;
+function ponEnter(id, back){ if (!id) return; const p = ponPos(id), P = ponPas(id); if (FP.on) S.view = 0; try{ if (SK.on) skSet(false); }catch(e){}
   if (!PON.g){ try{ PON.g = ponModel(); }catch(e){ console.warn("imbarcadero", e); hint("Non riesco ad aprire l'imbarcadero", 2200); return; } scene.add(PON.g); }
   PON.from = back ? { lat: S.lat, lng: S.lng, fl: S.fl } : null; PON.id = id; const k = gmM(p.lat), e = (S.lng - p.lng) * k.x, n = (S.lat - p.lat) * k.y, a = (p.b + 90) * Math.PI / 180;
   PON.bi = (p.b + (e * Math.sin(a) + n * Math.cos(a) > 0 ? 270 : 90)) % 360; PON.o = gmOff({ lat: p.lat, lng: p.lng }, (PON.bi + 180) % 360, PON.D / 2);
-  PON.in = true; PON.v0 = PON.v0 || { z: S.zoom, p: S.pitch }; S.zoom = 21.45; S.pitch = 55; document.documentElement.classList.add("gtvPon"); const q = ponWorld(0, 2); S.lat = q.lat; S.lng = q.lng; ponStop(); S.hdg = S.yaw = PON.bi; ponCam(); ponPaint();
+  if (P && P.L > .5){ PON.bi = P.h; PON.o = gmOff(ponLL(P.A), P.h, .5); }   // la porta è il capo della passerella: voltandosi si vede la passerella vera e la riva
+  PON.in = true; PON.fermo = true; PON.v0 = PON.v0 || { z: S.zoom, p: S.pitch }; document.documentElement.classList.add("gtvPon"); FP.aim = -3; const q = ponWorld(0, 1.6); S.lat = q.lat; S.lng = q.lng; ponStop(); S.fl = PON.Y + .03; S.hdg = S.yaw = PON.bi; ponCam(); ponPaint();
   GTVH.pon = [{ type: "Polygon", coordinates: [[[-7.4, -1], [7.4, -1], [7.4, 7.4], [-7.4, 7.4], [-7.4, -1]].map(([x, z]) => { const w = ponWorld(x, z); return [w.lng, w.lat]; })] }]; hideApply();
   hint("Imbarcadero " + PON.F[id][0] + (PON.F[id][1] ? " " + PON.F[id][1] : ""), 2200); }
 function ponFade(n, c, t, name){ let m = $("#ponFade"); if (!m){ m = document.createElement("div"); m.id = "ponFade"; (document.querySelector(".gtvUI") || document.body).appendChild(m); } m.innerHTML = `<i style="background:${c};color:${ponInk(c)}">${n}</i><b></b><span>${t}</span>`; m.querySelector("b").textContent = name; m.classList.add("on"); }
@@ -4713,7 +4733,7 @@ function brSlabY(p){ let y = 0; const t = performance.now(); if (t - BRS.t > 400
   for (const s of BRS.L) if (s.br && s.top > y && inRect(s, p)) y = s.top; return y; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
-function floorAt(p, Z){ if (CAS.in) return casFloor(p, Z); if (CMP.in) return cmpFloor(p, Z); if (MIC.in) return MIC.Y; if (CRO.on){ const h = croTop(p); return h !== null && h <= Z + STEP ? h : S.fl; } if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return 0; let f = 0; const b = bits(p);
+function floorAt(p, Z){ if (CAS.in) return casFloor(p, Z); if (CMP.in) return cmpFloor(p, Z); if (MIC.in) return MIC.Y; if (CRO.on){ const h = croTop(p); return h !== null && h <= Z + STEP ? h : S.fl; } if (PON.in) return PON.trip ? 0 : PON.Y + .03; if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return 0; let f = 0; const b = bits(p);
   if (bldReady(p)){ const bb = bldFind(p); if (bb && bb.h <= Z + STEP) f = bldTop(bb, p); }   // piante vere degli edifici
   else if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
   for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
@@ -5272,7 +5292,7 @@ function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity =
    (al massimo zoom 21, oltre la mappa di base sul telefono non si disegna: su schermi bassi gli occhi stanno un po' più su).
    Il mirino sta sulla linea orizzontale degli occhi (5° sopra il centro dello schermo). Non vale in barca né arrampicandosi. */
 const FP = { fov: 60, eye: 1.62, shotT: 0, aim: -4, NPC_H: 1.76 };   // aim = mira in gradi sopra (+) o sotto (−) l'orizzonte; altezza degli NPC × MAN_K
-const fpActive = () => !!(VIEWS[S.view] && VIEWS[S.view].fp && !S.boat && !S.car && !S.cl);
+const fpActive = () => !!(((VIEWS[S.view] && VIEWS[S.view].fp) || (PON.in && !PON.trip)) && !S.boat && !S.car && !S.cl);   // negli imbarcaderi sempre (richiesta di Pietro)
 function fpSet(on){
   if (on === FP.on) return; FP.on = on; document.documentElement.classList.toggle("gtvFP", on); if (!on){ GUN.adsOn = false; GUN.ads = 0; FP.fov = 60; }
   if (VIEWS[S.view] && VIEWS[S.view].fp){ S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; }   // in barca o arrampicandosi la prima persona lascia la visuale normale
@@ -5936,7 +5956,7 @@ function footCam(R, th, tpA){
 }
 function camSet(o, now){
   const tr = map.transform;
-  try{ window.GTV_UP = !SKY.on && ((S.camE || 0) > 3 || MIC.in || TAB.in || CAS.in || !!(S.boat && S.boat.croY > 3));
+  try{ window.GTV_UP = !SKY.on && ((S.camE || 0) > 3 || MIC.in || TAB.in || CAS.in || (PON.in && !PON.trip) || !!(S.boat && S.boat.croY > 3));
     // in quota serve l'inclinazione vera (85°): con gli 80° di Naviga la telecamera finiva al doppio dell'altezza e il personaggio spariva. A terra resta com'è
     if (EMB){ const mp = window.GTV_UP ? 85 : 80; if (map.getMaxPitch() !== mp) map.setMaxPitch(mp); }
     tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
@@ -5976,6 +5996,7 @@ function step(now){
     else if (!S.cruise) S.fwdT = 0;
     const on = !!(S.cruise && S.cruise.rel); if (on !== S.cruiseOn){ S.cruiseOn = on; $("#cruise").classList.toggle("on", on); } }
   if (VITA.ko){ ix = iy = 0; S.cruise = null; }
+  if (PON.in){ S.cruise = null; S.fwdT = 0; if (PON.fermo){ if (Math.hypot(ix, iy) < .12) PON.fermo = false; else ix = iy = 0; } }   // appena entrati ci si ferma: si riparte lasciando e ripremendo la levetta
   const mag = playing && !SKY.on && !S.boat && !S.car && !S.pass ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
@@ -7566,7 +7587,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
