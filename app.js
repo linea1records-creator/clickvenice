@@ -13835,7 +13835,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -19932,7 +19932,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }
