@@ -9351,6 +9351,50 @@ const MEET_ZONES = { "Cannaregio": [45.4445, 12.3285], "Castello": [45.4350, 12.
   "Sant'Erasmo": [45.4560, 12.4050], "Mestre": [45.4900, 12.2420], "Marghera": [45.4710, 12.2350], "Pellestrina": [45.2800, 12.3030], "Chioggia": [45.2190, 12.2790] };
 let STATI = [], meetFilter = "", meetMarkers = [], meetTimer = null, chatTimer = null;
 const rpc = (fn, body) => api("rpc/" + fn, { method: "POST", ret: true, body: { p_token: TOKEN, ...body } });
+/* ---------- Strumenti di tropss: regole dell'app che si cambiano con − e + ----------
+   Valori in `app_regole` (chiave → numero), letti da tutti con `app_regole_list`, scritti solo da tropss con `app_regola_set`. Chi non ha il valore usa `d`.
+   Nuovo strumento = nuova voce in `REG_DEF` (gruppo → righe); nel codice si legge con `regV("chiave")`. */
+const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvicini alla polizia, più il limite scende. Oltre la distanza più grande non c'è nessun limite.", scala: true, r: [
+    { k: "pol_vicino", n: "Limite accanto alla polizia", u: "km/h", d: 20, min: 5, max: 100, p: 5 },
+    { k: "pol_lontano", n: "Limite più alto della scala", u: "km/h", d: 150, min: 20, max: 300, p: 10 },
+    { k: "pol_d0", n: "Fin qui vale il limite più basso", u: "m", d: 30, min: 0, max: 300, p: 10 },
+    { k: "pol_d1", n: "Da qui in poi nessun limite", u: "m", d: 300, min: 50, max: 2000, p: 50 },
+    { k: "pol_toll", n: "Tolleranza prima di farti notare", u: "km/h", d: 10, min: 0, max: 50, p: 5 }] },
+  { t: "Polizia: inseguimento", s: "", r: [
+    { k: "pol_barche", n: "Pattuglie che ti inseguono", u: "", d: 2, min: 0, max: 4, p: 1 },
+    { k: "pol_vel", n: "Velocità massima delle pattuglie", u: "km/h", d: 90, min: 20, max: 200, p: 10 },
+    { k: "pol_fuga", n: "Distanza per seminarle", u: "m", d: 250, min: 50, max: 1500, p: 50 },
+    { k: "pol_tempo", n: "Per quanto ti cercano ancora", u: "s", d: 20, min: 5, max: 180, p: 5 },
+    { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] }];
+const REG_ALL = Object.fromEntries(REG_DEF.flatMap(g => g.r).map(r => [r.k, r]));
+let REG = store.get("ln_regole", {}) || {};
+const regV = k => { const v = REG[k]; return v == null || isNaN(v) ? REG_ALL[k].d : +v; };
+async function regLoad(){ try{ const j = await api("rpc/app_regole_list", { method: "POST", ret: true, body: {} }); if (j && typeof j === "object" && !j.errore && !Array.isArray(j)){ REG = Object.assign({}, j, REG_T.w); store.set("ln_regole", REG); if ($("#strP")) strPaint(); } }catch(e){} }
+const REG_T = { t: {}, w: {} };   // salvataggi in attesa: un invio solo quando smetti di premere
+function regSet(k, v){ REG[k] = REG_T.w[k] = v; store.set("ln_regole", REG); clearTimeout(REG_T.t[k]); strMsg("Salvo…");
+  REG_T.t[k] = setTimeout(async () => { const j = await rpc("app_regola_set", { p_chiave: k, p_valore: v }).catch(() => null); if (REG_T.w[k] === v) delete REG_T.w[k]; strMsg(j && j.ok ? "Salvato per tutti ✓" : j && j.errore === "non_autorizzato" ? "Solo tropss può cambiare questi valori" : "Non salvato: controlla la connessione"); }, 700); }
+function strMsg(t){ const e = $("#strMsg"); if (e) e.textContent = t; }
+// limite di velocità in barca a d metri dalla polizia (null = nessuno)
+function polLimite(d){ const a = regV("pol_d0"), b = Math.max(a + 1, regV("pol_d1")), v0 = regV("pol_vicino"), v1 = Math.max(v0, regV("pol_lontano")); return d >= b ? null : v0 + (v1 - v0) * Math.max(0, (d - a) / (b - a)); }
+function strPaint(){ const P = $("#strP"); if (!P) return; P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg], v = regV(r.k); e.querySelector("b").textContent = v + (r.u ? " " + r.u : ""); e.querySelector("[data-m]").disabled = v <= r.min; e.querySelector("[data-p]").disabled = v >= r.max; });
+  const s = P.querySelector(".strS"); if (s){ const b = regV("pol_d1"); s.innerHTML = [0, .25, .5, .75, 1].map(f => { const d = Math.round(b * f), l = polLimite(d); return `<span><b>${l == null ? "∞" : Math.round(l)}</b><small>${d} m</small></span>`; }).join(""); } }
+function strOpen(){ if (!isTropss()) return; let P = $("#strP"); if (P) P.remove(); P = document.createElement("div"); P.id = "strP";
+  P.innerHTML = `<style>#strP{position:fixed;inset:0;z-index:2147483000;background:#f3f5f7;color:#111;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:500 15px/1.35 "Plus Jakarta Sans",system-ui;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}#strP *{box-sizing:border-box}#strP .strW{max-width:620px;margin:0 auto}
+    #strP .strH{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:#f3f5f7;padding:4px 0 8px;z-index:1}#strP h2{margin:0;font-size:21px;font-weight:800}#strMsg{font-size:12.5px;color:#12A361;font-weight:700;min-height:17px}#strP .strX{width:42px;height:42px;border:0;border-radius:50%;background:#111;color:#fff;font-size:17px;flex:none}
+    #strP section{background:#fff;border-radius:18px;padding:14px 14px 6px;margin:8px 0 12px}#strP h3{margin:0 0 3px;font-size:16px;font-weight:800}#strP p{margin:0 0 8px;font-size:13px;color:#5b6570}#strP .strR{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eceff2}#strP .strR>span{flex:1;font-weight:600;font-size:14px}
+    #strP .strR b{min-width:86px;text-align:center;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}#strP .strR button{width:44px;height:44px;border:0;border-radius:14px;background:#111;color:#fff;font-size:23px;line-height:1;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}#strP .strR button:disabled{opacity:.25}
+    #strP .strS{display:flex;justify-content:space-between;margin:2px 0 10px}#strP .strS span{display:grid;justify-items:center;gap:4px}#strP .strS b{width:44px;height:44px;border-radius:50%;border:5px solid #d5121b;display:grid;place-items:center;font-size:14px;font-weight:800;background:#fff}#strP .strS small{font-size:11.5px;color:#5b6570}
+    #strP .strD{border:0;background:none;color:#5b6570;font:600 13px/1 inherit;padding:12px 0;text-decoration:underline}</style>
+    <div class="strW"><div class="strH"><div><h2>Strumenti tropss</h2><div id="strMsg"></div></div><button class="strX" aria-label="Chiudi">✕</button></div>` +
+    REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + g.r.map(r => `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
+  document.body.appendChild(P); ["pointerdown", "pointermove", "touchstart", "touchmove", "wheel", "keydown"].forEach(e => P.addEventListener(e, x => x.stopPropagation(), { passive: true }));
+  P.querySelector(".strX").onclick = () => P.remove();
+  P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg]; [["[data-m]", -1], ["[data-p]", 1]].forEach(([q, s]) => { const b = e.querySelector(q); let t = 0, n = 0;
+      const go = () => { const v = Math.min(r.max, Math.max(r.min, Math.round((regV(r.k) + s * r.p) * 100) / 100)); if (v === regV(r.k)) return stop(); regSet(r.k, v); strPaint(); t = setTimeout(go, n++ ? 90 : 420); }, stop = () => { clearTimeout(t); n = 0; };
+      b.addEventListener("pointerdown", ev => { ev.preventDefault(); stop(); go(); }); ["pointerup", "pointerleave", "pointercancel"].forEach(x => b.addEventListener(x, stop)); b.addEventListener("click", ev => { if (ev.detail === 0){ go(); stop(); } }); }); });   // tenendo premuto va avanti da solo
+  P.querySelectorAll(".strD").forEach(b => b.onclick = () => { if (!b.dataset.ok){ b.dataset.ok = 1; b.textContent = "Tocca ancora per confermare"; return; } REG_DEF[+b.dataset.g].r.forEach(r => { if (regV(r.k) !== r.d) regSet(r.k, r.d); }); delete b.dataset.ok; b.textContent = "Rimetti i valori iniziali"; strPaint(); });
+  strPaint(); regLoad(); }
+setTimeout(() => { regLoad(); try{ $("#pfStr").onclick = () => { haptic(); strOpen(); }; $("#pfStr").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 function adultGate(){
   openSheet(`<h3>🔞 Solo per maggiorenni</h3><p class="muted" style="line-height:1.45">Per entrare devi avere almeno 18 anni.</p>
     <button class="btn" id="agYes">Ho almeno 18 anni</button><button class="btn ghost" id="agNo" style="margin-top:10px">Non ho ancora 18 anni</button>`);
@@ -10482,7 +10526,7 @@ function hudPaint(){
   const on = !!(PROFILE && PROFILE.clickname); h.classList.toggle("hidden", !on);
   $("#hudCoin").innerHTML = SCHEO_SVG + `<b>${SCHEI.saldo == null ? "–" : SCHEI.saldo}</b>`;
   const adm = false;   // Valida e Nascondi ora stanno in meClick e sulle schede dei luoghi
-  try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); }catch(e){}
+  try{ $("#pfRadio").classList.toggle("hidden", !isTropss()); $("#pfStr").classList.toggle("hidden", !isTropss()); }catch(e){}
   try{ $("#pfValida").classList.toggle("hidden", !isTropss()); $("#pfValida i").textContent = SCHEI.pending || ""; $("#pfValida i").classList.toggle("hidden", !SCHEI.pending); }catch(e){}
   $("#hudAdm i").textContent = SCHEI.pending || ""; $("#hudAdm i").classList.toggle("hidden", !SCHEI.pending);
   requestAnimationFrame(() => document.documentElement.style.setProperty("--hudw", (on ? h.offsetWidth + 18 : 10) + "px"));
@@ -13870,7 +13914,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=172").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=173").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
