@@ -16462,6 +16462,7 @@ function smkBuild(T, pieces){
   const bas = [];
   P.forEach(q => { hide.push(salPole(q.p.rings)); if (q === cam || q === tor) return;
     if (cam && Math.hypot(q.c[0] - cam.c[0], q.c[1] - cam.c[1]) < 9) return;   // pezzi del campanile
+    if (cam && q.p.rh < 15 && q.A < 280 && Math.hypot(q.c[0] - cam.c[0], q.c[1] - cam.c[1]) < 18) return;   // Loggetta del Sansovino: copriva il portale (in gioco lì si passa, `cmpBits` di gtvenice.js)
     let k = "seminario", bd = 1; anch.forEach(a => { const d = Math.hypot(q.c[0] - a.x, q.c[1] - a.y) / a.r; if (d < bd){ bd = d; k = a.k; } });
     if (k === "basilica"){ bas.push(q); return; }
     const def = { ducale: 25, procV: 17, procN: 20, seminario: 15 }[k];

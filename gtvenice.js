@@ -789,7 +789,9 @@ function squBits(p){ if (!squOn() || Math.abs(p.lat - SQU.O[0]) > .0006 || Math.
 // dentro la tesa e il passaggio la telecamera resta tra i muri
 function squR(R){ if (!squOn() || Math.abs(S.lat - SQU.O[0]) > .0006 || Math.abs(S.lng - SQU.O[1]) > .0008) return R; const q = squLocal(S), tesa = q.x > -.6 && q.x < 5.55 && q.z < -14 && q.z > -27.3, pas = q.x > 6.6 && q.x < 9 && q.z < -23.8 && q.z > -28; if (!tesa && !pas) return R;
   for (let d = .4; d < R; d += .15){ const p = squLocal(gmOff(gmOff(S, (S.yaw + 90) % 360, SHOULDER * Math.min(1, d / 2.1)), (S.yaw + 180) % 360, d)); if (tesa ? p.z < -14 && (p.x < -.4 || p.x > 5.35 || p.z < -27) : p.z < -23.9 && p.z > -27.8 && (p.x < 6.85 || p.x > 8.75)) return Math.max(.6, d - .15); } return R; }
-function cavBits(p){ return squBits(p) || cavBits0(p); }
+// davanti alla porta del campanile di San Marco c'è la pianta della Loggetta (non disegnata): lì si cammina, altrimenti il portale non si raggiunge
+function cmpBits(p){ if (!cmpOn() || Math.abs(p.lat - 45.43405) > .0004 || Math.abs(p.lng - 12.33908) > .0005) return 0; const { x, z } = cmpLocal(p); return Math.abs(x) < 9.5 && z > SMK_CAMP.s / 2 + .45 && z < SMK_CAMP.s / 2 + 14.5 ? 4 : 0; }
+function cavBits(p){ return squBits(p) || cmpBits(p) || cavBits0(p); }
 function cavBits0(p){ if (!EMB || typeof VVF === "undefined" || !VVF.det) return 0; if (!CAV.o){ const a = vvfLL(0, 0), b = vvfLL(1, 0); CAV.o = a; CAV.k = gmM(a[1]); CAV.u = [(b[0] - a[0]) * CAV.k.x, (b[1] - a[1]) * CAV.k.y]; }
   const e = (p.lng - CAV.o[0]) * CAV.k.x, n = (p.lat - CAV.o[1]) * CAV.k.y; if (e * e + n * n > 1800) return 0; const s = e * CAV.u[0] + n * CAV.u[1], z = e * CAV.u[1] - n * CAV.u[0];
   if (s < 2.6 || s > 32.7) return 0; if (z <= 1.6 && z > -10.6) return z > -1.1 && !VVF.arc.some(c => Math.abs(s - c) < 2.6) ? 0 : 1; return z <= -10.6 && z > -12.9 ? 4 : 0; }
