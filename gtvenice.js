@@ -18,7 +18,7 @@ const START = { lat: 45.44525, lng: 12.33516, hdg: 0 };   // darsena della Miser
 const SWIM_V = 1.9, SWIM_FAST = 3.1, SWIM_Y = .02;   // nuoto: m/s di gioco e quanto si scende in acqua
 const JUMP = 4.6, GRAV = 11, SPD = 1.5;   // m/s; camminata, corsa e scatto vanno alla velocità naturale delle animazioni (rig.VW, rig.VJ, rig.VS)
 const VIEWS = [{ z: 21, p: 81, chase: true }, { z: 21, p: 85, fp: true }];   // a piedi: corpo intero alle spalle come Fortnite (`chaseCam`), prima persona (occhi del personaggio, si spara)
-const MAN_K = .8, BOAT_K = MAN_K, CK = MAN_K / 1.6, BRIC_H = 5.4;   // personaggio e barche alla stessa scala; CK = misure dell'arrampicata rispetto al corpo; bricole alte 5,4 m
+const MAN_K = .8, BOAT_K = MAN_K, CK = MAN_K / 1.6;   // personaggio e barche alla stessa scala; CK = misure dell'arrampicata rispetto al corpo
 // il personaggio un po' più grande del vero, così a zoom 21 si vede bene
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
 
@@ -3424,39 +3424,40 @@ function biaBuy(u){
   INV.biaSold = (INV.biaSold || []).concat(u.id); invSave(); return B;
 }
 
-/* ---------- bricole della mappa di clickVenice (BRIC di Naviga): in 3D attorno a te (320 m, max 400), come quelle della darsena;
-   sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS, rifatte ogni 40 m) ---------- */
-const BRI = { g: null, mesh: null, cap: null, lat: 0, lng: 0, n: -1, MAX: 400 };
+/* ---------- bricole della mappa di clickVenice (BRIC di Naviga): modello di Pietro `gtvenice/bricole.glb` ----------
+   Due varianti (A, B) coi pali inclinati, una versione leggera per quelle lontane, la testa colorata per quelle che sono segnali e il lampione (con la scatola e il vetro)
+   che sta in cima a una bricola su tre. Nel modello y 0 = pelo dell'acqua, quindi il gruppo sta a `WL`. Attorno a te (320 m, max 400), rifatte ogni 40 m;
+   sono anche pali su cui arrampicarsi e ostacoli per le barche (lastre "pole" in SLABS). ---------- */
+const BRI = { g: null, M: null, lat: 0, lng: 0, n: -1, MAX: 400, top: 5.95 };
+const briGeo = new Promise(ok => { const prova = n => new GLTFLoader().load("gtvenice/bricole.glb?v=1", g => ok(g.scene), undefined, () => setTimeout(() => prova(n + 1), Math.min(60, 5 * n) * 1000)); prova(1); });
+briGeo.then(sc => { const P = {}; let map = null; sc.updateMatrixWorld(true); sc.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); P[o.name] = g; if (o.material.map) map = o.material.map; });
+  if (map) map.anisotropy = 4; const legno = new THREE.MeshLambertMaterial({ map }), vetro = new THREE.MeshLambertMaterial({ map, emissive: 0xffd58a, emissiveIntensity: 0 }), testa = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const mk = (n, m) => { const I = new THREE.InstancedMesh(P[n], m, BRI.MAX); I.frustumCulled = false; I.count = 0; I.visible = false; return I; };
+  BRI.vetro = vetro; BRI.M = { A: mk("bricola_A", legno), B: mk("bricola_B", legno), Al: mk("bricola_A_lontana", legno), Bl: mk("bricola_B_lontana", legno), L: mk("lampione", legno), Ll: mk("lampione_lontano", legno), V: mk("lampione_vetro", vetro), tA: mk("testa_colorata_A", testa), tB: mk("testa_colorata_B", testa) };
+  // punta del palo più alto di ogni variante: lì sta il lampione
+  BRI.cima = {}; for (const k of ["A", "B"]){ const p = P["bricola_" + k].attributes.position; let my = -9; for (let i = 0; i < p.count; i++) my = Math.max(my, p.getY(i)); const c = new THREE.Vector3(); let n = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > my - .12){ c.x += p.getX(i); c.z += p.getZ(i); n++; } BRI.cima[k] = c.multiplyScalar(1 / n).setY(my - .04); }
+  BRI.halo = new THREE.InstancedMesh(new THREE.SphereGeometry(.85, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false }), BRI.MAX); BRI.halo.frustumCulled = false; BRI.halo.count = 0; BRI.halo.visible = false;
+  BRI.g = new THREE.Group(); BRI.g.add(...Object.values(BRI.M), BRI.halo); scene.add(BRI.g); BRI.n = -1; });
 function briRefresh(){
-  const L = (typeof BRIC !== "undefined" && Array.isArray(BRIC)) ? BRIC : null; if (!L || !L.length) return;
+  const L0 = (typeof BRIC !== "undefined" && Array.isArray(BRIC)) ? BRIC : null; if (!BRI.g || !L0 || !L0.length) return; const L = window.ARS_BRIC ? L0.concat(window.ARS_BRIC) : L0;
   const k = gmM(S.lat), R = 320, near = [];
   for (const b of L){ const e = (b.lng - S.lng) * k.x, n = (b.lat - S.lat) * k.y; if (Math.abs(e) < R && Math.abs(n) < R){ const d = e * e + n * n; if (d < R * R) near.push([d, b, e, n]); } }
   near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, BRI.MAX);
-  if (!BRI.g){ const G = bake(darsenaBricola([0, 0], 0, true)); let geo = null, mat = null; G.traverse(o => { if (o.isMesh && !geo){ geo = o.geometry; mat = o.material; } }); if (!geo) return;
-    BRI.mesh = new THREE.InstancedMesh(geo, mat, BRI.MAX); BRI.mesh.frustumCulled = false;
-    BRI.cap = new THREE.InstancedMesh(bricCaps(), new THREE.MeshLambertMaterial({ color: 0xffffff }), BRI.MAX); BRI.cap.frustumCulled = false;
-    BRI.lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe3a0 }), BRI.MAX); BRI.lamp.frustumCulled = false;
-    BRI.halo = new THREE.InstancedMesh(new THREE.SphereGeometry(.55, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false }), BRI.MAX); BRI.halo.frustumCulled = false;
-    BRI.lamp.visible = BRI.halo.visible = false;
-    BRI.g = new THREE.Group(); BRI.g.add(BRI.mesh, BRI.cap, BRI.lamp, BRI.halo); scene.add(BRI.g); }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-  near.forEach(([, b, e, n], i) => { const seed = Math.abs(Math.round(b.lat * 1e5) + Math.round(b.lng * 1e5));
-    q.setFromAxisAngle(up, seed % 628 / 100); m.compose(new THREE.Vector3(e, 0, -n), q, one); BRI.mesh.setMatrixAt(i, m);
-    const c = b.col && typeof bricTop === "function" ? bricTop(b.col) : null;
-    m.compose(new THREE.Vector3(e, 0, -n), q, one); col.set(c || "#4a1410"); BRI.cap.setColorAt(i, col); BRI.cap.setMatrixAt(i, m);
-    const lp = new THREE.Vector3(BRIC_P[0][0], 0, BRIC_P[0][1]).applyQuaternion(q);   // fanale sul palo centrale, il più alto
-    m.compose(new THREE.Vector3(e + lp.x, BRIC_H + .16, -n + lp.z), q, one); BRI.lamp.setMatrixAt(i, m); BRI.halo.setMatrixAt(i, m); });
-  BRI.lamp.count = BRI.halo.count = near.length; BRI.lamp.instanceMatrix.needsUpdate = BRI.halo.instanceMatrix.needsUpdate = true;
-  BRI.mesh.count = BRI.cap.count = near.length; BRI.mesh.instanceMatrix.needsUpdate = BRI.cap.instanceMatrix.needsUpdate = true; if (BRI.cap.instanceColor) BRI.cap.instanceColor.needsUpdate = true;
-  BRI.lat = S.lat; BRI.lng = S.lng; BRI.n = L.length;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), M = BRI.M, C = {}, put = n => { M[n].setMatrixAt(C[n] = C[n] || 0, m); return C[n]++; }; let nh = 0;
+  const RV = (Q.l ? 70 : 110) ** 2, NV = Q.l ? 24 : 50;   // da vicino il modello completo, oltre quello leggero
+  near.forEach(([d, b, e, n], i) => { const seed = Math.abs(Math.round(b.lat * 1e5) * 7 + Math.round(b.lng * 1e5) * 13), t = seed % 2 ? "A" : "B", vic = d < RV && i < NV, c = b.col && typeof bricTop === "function" ? bricTop(b.col) : null;
+    q.setFromAxisAngle(up, seed % 628 / 100); m.compose(v.set(e, 0, -n), q, one); put(vic ? t : t + "l"); if (c){ const h = put("t" + t); M["t" + t].setColorAt(h, col.set(c)); }
+    if (b.luce || (!c && seed % 3 === 0)){ v.copy(BRI.cima[t]).applyQuaternion(q); v.x += e; v.z -= n; m.compose(v, q, one); put(vic ? "L" : "Ll"); put("V"); v.y += 4.64; m.compose(v, q, one); BRI.halo.setMatrixAt(nh++, m); } });
+  for (const n in M){ const I = M[n]; I.count = C[n] || 0; I.visible = !!I.count; I.instanceMatrix.needsUpdate = true; if (I.instanceColor) I.instanceColor.needsUpdate = true; } BRI.halo.count = nh; BRI.halo.instanceMatrix.needsUpdate = true;
+  BRI.lat = S.lat; BRI.lng = S.lng; BRI.n = L0.length; BRI.na = (window.ARS_BRIC || []).length;
   for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].dyn) SLABS.splice(i, 1);
-  near.forEach(([, b]) => SLABS.push({ lat: b.lat, lng: b.lng, out: 0, hl: .7, hw: .7, bot: -2, top: BRIC_H, climb: "pole", dyn: 1 }));
+  near.forEach(([, b]) => SLABS.push({ lat: b.lat, lng: b.lng, out: 0, hl: .75, hw: .75, bot: -2, top: BRI.top + WL, climb: "pole", dyn: 1 }));
 }
-// di notte (la notte di clickVenice: sole 6° sotto l'orizzonte o scelta nelle impostazioni) ogni bricola ha il suo fanale acceso in cima, con l'alone che pulsa piano
+// di notte (la notte di clickVenice: sole 6° sotto l'orizzonte o scelta nelle impostazioni) i lampioni sulle bricole si accendono, con l'alone che pulsa piano
 function briNight(now){
   if (!BRI.nT || now - BRI.nT > 5000){ BRI.nT = now; let nt = false; try{ nt = typeof NIGHT !== "undefined" ? !!NIGHT : (typeof sunAlt === "function" && sunAlt(new Date()) < -6); }catch(e){} if (/[?&]notte=1/.test(location.search)) nt = true; BRI.night = nt; }
-  if (!BRI.g || !BRI.lamp) return;
-  BRI.lamp.visible = BRI.halo.visible = !!BRI.night; if (BRI.night) BRI.halo.material.opacity = .22 + .1 * Math.sin(now / 700); }
+  if (!BRI.g) return; BRI.vetro.emissiveIntensity = BRI.night ? 1 : 0;
+  BRI.halo.visible = !!BRI.night && BRI.halo.count > 0; if (BRI.night) BRI.halo.material.opacity = .22 + .1 * Math.sin(now / 700); }
 /* luci di via delle barche di notte (richiesta di Pietro): rossa a sinistra, verde a dritta, bianca a poppa su un'asta corta, con l'alone.
    Accese sulla barca che guidi, sulle barche NPC, sugli Alilaguna e su ogni barca in moto; spente sulle barche ormeggiate ferme, sulle gondole, su quelle che affondano. */
 /* luci di via (richiesta di Pietro): niente luci aggiunte, si accendono quelle vere dello scafo (`mbVie` e cofano MT in app.js: occhi rosso e verde, tonde bianche a poppa).
@@ -3486,7 +3487,7 @@ function navLightsTick(now){ if (now - NAVL.t < 300) return; NAVL.t = now;
   for (const B of boats) each(B, false);
   for (const B of NPC.boats) each(B, B.placed !== false);
   for (const B of ALI.list) each(B, true); }
-function briTick(){ if (!BRI.g) return; const k = gmM(S.lat); BRI.g.position.set((BRI.lng - S.lng) * k.x, 0, -(BRI.lat - S.lat) * k.y); }
+function briTick(){ if (!BRI.g) return; const k = gmM(S.lat); BRI.g.position.set((BRI.lng - S.lng) * k.x, WL, -(BRI.lat - S.lat) * k.y); }
 /* ---------- danni: urti forti (barca, cadute dall'alto, muri presi di corsa) sporcano lo schermo di sangue in proporzione alla gravità ----------
    macchie disegnate su un canvas sopra la mappa (gocce, schizzi, colature), che sbiadiscono piano; un lampo rosso ai bordi per ogni colpo */
 const BLOOD = { A: 0, t: 0, cv: null };
@@ -5159,7 +5160,7 @@ setInterval(() => { if (styled) tilesBuild();
   if (DU){ if (styled && !BLD.list.length && bits(DU.F) !== null) bldScan(); }   // duello: gli stessi edifici, letti una volta sola attorno al centro del campo, a ogni livello di qualità
   else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
   if (S.moored && !CRANE.built && !NOST) craneBuild();
-  if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && (BRI.n !== BRIC.length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null && (!BR.on || BR.ready)){ S.placed = true; if (!walkable(S) && !BR.on && !CRO.on) unstick(); }
+  if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && BRI.g && (BRI.n !== BRIC.length || BRI.na !== (window.ARS_BRIC || []).length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null && (!BR.on || BR.ready)){ S.placed = true; if (!walkable(S) && !BR.on && !CRO.on) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
   if (S.placed && !S.moored){ try{ S.moored = moorBoats() !== false; }catch(e){ S.moored = true; console.warn(e); }
     if (S.moored && !NOST){ try{ ownedRestore(); }catch(e){ console.warn(e); } let ld = false; try{ ld = loadGame(); }catch(e){ console.warn(e); } if (!ld){ INV.engs.forEach(E => { if (E.on && E.on[0] !== "h") E.on = null; }); INV.lifts.forEach(L => { if (L.on && L.on[0] !== "h") L.on = null; }); LIFT_V++; invSave();   /* partita nuova: le barche della darsena tornano al posto col loro motore, i motori comprati montati lì tornano in magazzino */ let dars = false; try{ dars = sessionStorage.getItem("gtv_dars") === "1"; sessionStorage.removeItem("gtv_dars"); }catch(_){} } invLevel(); lvShow(); if (S.wp) setTimeout(routeTo, 1200); } } }, 700);
@@ -6370,25 +6371,6 @@ function darsenaPier([x, z], out, len, w){
   return g;
 }
 // bricola veneziana: tre pali di rovere legati in cima con la fascia di ferro, la punta a diamante
-// bricola come quelle di Naviga (richiesta di Pietro): tre pali di legno grossi, dritti e legati, con la testa colorata (`BRIC_P`, testa a parte in `bricCaps`)
-const BRIC_P = [[0, .48, 0], [.41, -.24, .6], [-.41, -.24, .6]], BRIC_R = .28, BRIC_TOP = .6;   // [x, z, quanto è più basso del palo centrale]
-function darsenaBricola([x, z], seed, noTop){
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = seed * 1.3;
-  const H = BRIC_H, R = BRIC_R;
-  for (const [px, pz, dn] of BRIC_P){ const h = H - dn - BRIC_TOP;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h + 1.5, 10), wm(0x7a5230)); pole.position.set(px, (h + 1.5) / 2 - 1.5, pz); g.add(pole);
-    const wet = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.03, R * 1.03, .5, 10), wm(0x3a3a2a)); wet.position.set(px, .15, pz); g.add(wet);   // alghe sul pelo dell'acqua
-    if (!noTop){ const top = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.05, R * 1.05, BRIC_TOP, 10), wm(0x4a1410)); top.position.set(px, h + BRIC_TOP / 2, pz); g.add(top); } }
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(.8, .8, .3, 16), wm(0x2b2b2b)); band.position.y = H * .63; g.add(band);   // legatura di ferro
-  return g;
-}
-// le tre teste in un solo disegno bianco: il colore (testa scura o colore del segnale) arriva per ogni bricola dalle copie
-function bricCaps(){ const parts = BRIC_P.map(([px, pz, dn]) => new THREE.CylinderGeometry(BRIC_R * 1.05, BRIC_R * 1.05, BRIC_TOP, 10).translate(px, BRIC_H - dn - BRIC_TOP / 2, pz));
-  const pos = [], nor = [], idx = []; let off = 0;
-  parts.forEach(gm => { const P = gm.attributes.position, N = gm.attributes.normal, I = gm.index;
-    for (let k = 0; k < P.count; k++){ pos.push(P.getX(k), P.getY(k), P.getZ(k)); nor.push(N.getX(k), N.getY(k), N.getZ(k)); }
-    for (let k = 0; k < I.count; k++) idx.push(I.getX(k) + off); off += P.count; });
-  const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); G.setIndex(idx); return G; }
 function boatModel(b){
   if (typeof mbModel !== "function") return null;
   const keep = (typeof MB !== "undefined") ? MB.env : null;
@@ -7626,7 +7608,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ON, ONG, BUCO, VITA, WATER, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);

@@ -13879,7 +13879,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13917,7 +13917,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=178").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=179").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -18659,7 +18659,9 @@ function arsBuild(T){
       win("cotto", 1.02, 1.2, 4.3, .15); win("vetro", .72, 1.45, 4.3, .18); for (let k = -1; k <= 1; k++) quad("ring", P(c + k * .36 - .03, .2, 1.45), P(c + k * .36 + .03, .2, 1.45), P(c + k * .36 + .03, .2, 4.8), P(c + k * .36 - .03, .2, 4.8)); [2.4, 3.35, 4.3].forEach(y => quad("ring", P(c - .7, .2, y - .03), P(c + .7, .2, y - .03), P(c + .7, .2, y + .03), P(c - .7, .2, y + .03))); });
     const y0 = ARS.H2 - .1, w = 6.7, top = ARS.H2 + 3.4; [-.9, -6].forEach(o => quad("matt", P(-w, o, y0), P(w, o, y0), P(0, o, top), P(0, o, top), [0, 0], [w / 2, 0], [w / 4, .9], [w / 4, .9])); [-1, 1].forEach(k => quad("cotto", P(k * (w + .3), -.7, y0), P(k * (w + .3), -6, y0), P(0, -6, top + .12), P(0, -.7, top + .12))); });
   // 4) due bricole col lampione ai lati dell'arco
+  if (CV_GTV) window.ARS_BRIC = [];   // nel gioco si usa il modello delle bricole di Pietro (briRefresh in gtvenice.js), qui solo la posizione
   [-1, 1].forEach(k => { const x = ARS.AX + k * 5.4, a = ARS.P[4], b = ARS.P[5], t = (x - a[0]) / (b[0] - a[0]), p = E(lerp(a, b, t)), q = [p[0] + .24 * 2.3, p[1] + .97 * 2.3];
+    if (CV_GTV){ const l = salLL(SAL_O, q[0], q[1]); window.ARS_BRIC.push({ lat: l[1], lng: l[0], col: "", luce: 1 }); return; }
     [[-.28, -.2], [.28, -.2], [0, .3]].forEach(([i, f]) => { const c = [q[0] + i, q[1] + f]; bar("legno", [c[0] - .14, c[1]], [c[0] + .14, c[1]], -2, 1.7, -2, 1.7, .28, 0); }); bar("ring", [q[0] - .05, q[1]], [q[0] + .05, q[1]], 1.5, 4.6, 1.5, 4.6, .1, 0); bar("lamp", [q[0] - .22, q[1]], [q[0] + .22, q[1]], 4.6, 5, 4.6, 5, .44, 0);
     slab([q[0] - .4, q[1]], [q[0] + .4, q[1]], .8, 0, -3, 1.7, { hard: 1 }); });
   Object.keys(B).forEach(m => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(B[m].p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(B[m].n, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(B[m].u, 2)); G.add(new T.Mesh(g, M[m])); });
