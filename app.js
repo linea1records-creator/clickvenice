@@ -13889,6 +13889,7 @@ function gtvBoot(){
     const pick = br => { gtvLand(); if (br) try{ history.replaceState(null, "", "?modo=gtv&br=1"); }catch(e){} M.classList.add("wait"); gtvStart(); };
     $("#gmStoria").onclick = () => { haptic(); pick(false); };
     $("#gmBR").onclick = () => { haptic(); pick(true); };
+    $("#gmOn").onclick = () => { haptic(); onlineVia(() => pick(false)); };
     $("#gmDu").onclick = () => { haptic(); duelloVia(m => m.menu(() => { gtvLand(); M.classList.add("wait"); gtvStart(); }, () => {})); };
     $("#gmEsci").onclick = () => { location.href = "./"; };
     $("#gmCred").onclick = () => { haptic(); $("#gtvMenu").classList.toggle("cred"); };
@@ -13897,6 +13898,8 @@ function gtvBoot(){
   const du = new URLSearchParams(location.search).get("duello");   // link di un duello: si entra subito nella stanza, il gioco si carica intanto
   if (du) duelloVia(m => m.daLink(du, gtvStart)); else gtvStart();
 }
+// Online (online.js): la Storia con gli altri giocatori; si carica solo se serve, gtvenice.js lo trova in window.CV_ON
+function onlineVia(f){ import("./online.js?v=1").then(m => { window.CV_ON = m.ON; m.entra(f); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire Online: controlla la connessione"); }); }
 // Duello 1 contro 1 (duello.js): si carica solo se serve; gtvenice.js lo trova in window.CV_DU
 function duelloVia(f){ import("./duello.js?v=1").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
 /* GTVenice sempre in orizzontale: schermo intero + blocco dell'orientamento (Android; serve un tocco, quindi si riprova al primo tocco se il telefono è in verticale).
@@ -13914,7 +13917,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=177").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=178").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 

@@ -28,7 +28,9 @@ const EMB = window.CV_GTV || null;
 // Battle Royale (clickvenice.com/battle → ?modo=gtv&br=1): 100 in patana (tu + 99 NPC), 60 cofani da rubare, Bora che si stringe
 const BR = { on: !!EMB && /[?&]br=1(&|$)/.test(location.search), ready: false, placed: false, npcs: [], cof: [], hold: 0 };
 // Duello 1 contro 1 a Campo San Polo (duello.js, caricato da app.js solo per quella modalità): stanza, rete, regole e schermo; qui sotto solo il collegamento col gioco
-const DU = EMB && window.CV_DU && window.CV_DU.on ? window.CV_DU : null, DUG = { n: null, rig: null, w: "", arms: {}, pro: 0, p0: null, muro: null, bora: null, ph: null, fx: null };
+const DU = EMB && window.CV_DU && window.CV_DU.on ? window.CV_DU : null; let DUG = { n: null, rig: null, w: "", arms: {}, pro: 0, p0: null, muro: null, bora: null, ph: null, fx: null };
+// Online (online.js, caricato da app.js solo per quella modalità): la Storia con gli altri giocatori; `NOST` resta falso
+const ON = EMB && !BR.on && !DU && window.CV_ON && window.CV_ON.on ? window.CV_ON : null, ONG = { P: new Map(), boats: [], pool: [], mk: new Map() };
 const NOST = BR.on || !!DU;   // non è la Storia: niente traghetto, salvataggi, soldi, negozi, missioni, armi per terra
 const UI_CSS = `
   #blood{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;width:100%;height:100%}
@@ -604,7 +606,7 @@ function lite(){
 // altezza degli edifici della mappa con la stessa regola dei piani delle case (bldFloors): così non spuntano sopra i tetti delle case
 const CASE_RH = ["coalesce", ["get", "render_height"], 0], CASE_N = ["round", ["/", CASE_RH, 3.66]], CASE_HX = new Set();
 const CASE_HEXPR = ["case", ["<=", CASE_RH, 5.5], 3.2, ["all", [">=", CASE_N, 1], ["<", CASE_RH, 45], ["<", ["abs", ["-", CASE_RH, ["*", CASE_N, 3.66]]], .6]], ["*", CASE_N, 3.2], CASE_RH];
-const WATER_HEX = "#378288";   // il colore con cui si vede l'acqua del gioco (verde laguna illuminato)
+const WATER_HEX = "#3d7d6d";   // il colore con cui si vede l'acqua del gioco (verde laguna illuminato)
 if (EMB){ setInterval(lite, 4000); EMB.pos = S; }
 
 /* ---------- personaggio (three.js nella mappa) ---------- */
@@ -882,6 +884,7 @@ function ambBoats(){ const L = [];
   const add = (B, kind) => { if (B && B.lat && !B.sink && !B.gone && !B.dead && !B.gond && !(B.dv && B.dv.oar) && B !== S.boat) L.push([B, kind]); };
   if (BR.on){ for (const o of BR.npcs || []) if (o.alive && o.st === "boat") add(o, o.kind === "cof" ? 70 : 40); return L; }
   for (const B of NPC.boats) if (B.placed) add(B, (B.dv && B.dv.hp) || 60);
+  for (const B of ONG.boats) if (B.placed) add(B, (B.dv && B.dv.hp) || 60);
   for (const A of ALI.list) add(A, 400);
   for (const C of MIS.cops || []) add(C, 150); for (const C of RIC.cops) add(C, 150);
   if (MIS.pat) add(MIS.pat, 40);
@@ -1083,7 +1086,7 @@ function taxiTick(dt, now){
 /* gondola contro una barca a motore: affonda sempre la gondola (più fragile di tutte, dopo le patanelle che arriveranno: `B.patanella` la salverà) */
 function gondCrash(B, o){ const now = performance.now();
   if (o.gond && !B.patanella){ if (o.sink) return; o.sink = { t0: now }; o.v = 0; NPC.loot = { b: o, amt: lootAmount(), until: now + 25000 }; hint("Hai affondato la gondola!", 2600); }
-  else if (B.gond){ if (B.sink) return; B.sink = { t0: now }; hint("Una barca ha affondato la tua gondola!", 3200); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000); }
+  else if (B.gond){ if (B.sink) return; B.sink = { t0: now }; hint("Una barca ha affondato la tua gondola!", 3200); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
 function boatCrash(B, o, rel){
   // vince lo scafo più pesante (il motore non conta); stesso peso = nessuno affonda
@@ -1092,20 +1095,22 @@ function boatCrash(B, o, rel){
   if (ko < kp){ o.sink = { t0: performance.now() }; o.v = 0; NPC.loot = { b: o, amt, until: performance.now() + 25000 };
     hint("Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
   else { const lost = -addSchei(-amt) || 0; B.sink = { t0: performance.now() };
-    hint("Il tuo scafo è più leggero (" + kp + " kg contro " + ko + ") e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000); }
+    hint("Il tuo scafo è più leggero (" + kp + " kg contro " + ko + ") e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
 }
+// barche affondate: vanno giù e spariscono il doppio più in fretta di prima (richiesta di Pietro): SINK_V moltiplica il tempo dall'affondamento
+const SINK_V = 2;
 function lootTick(){
   const L = NPC.loot; let show = false;
-  if (L){ if (performance.now() > L.until || !L.b.placed){ NPC.loot = null; }
-    else { const k = gmM(S.lat), d = Math.hypot((L.b.lat - S.lat) * k.y, (L.b.lng - S.lng) * k.x); show = d < 20; } }
+  if (L){ if (!L.p) L.p = { lat: L.b.lat, lng: L.b.lng };   /* il punto dove è affondata: i soldi restano lì anche se la barca è già sparita */ if (performance.now() > L.until){ NPC.loot = null; }
+    else { const k = gmM(S.lat), d = Math.hypot((L.p.lat - S.lat) * k.y, (L.p.lng - S.lng) * k.x); show = d < 20; } }
   if (show !== NPC.lootShown){ NPC.lootShown = show; $("#bLoot").style.display = show ? "flex" : "none"; }
 }
 function takeLoot(){ const L = NPC.loot; if (!L) return; NPC.loot = null; const n = addSchei(L.amt); hint("Hai rubato " + n + " schei", 2600); $("#bLoot").style.display = "none"; NPC.lootShown = false; }
 // la tua barca che affonda: dopo un attimo finisci in acqua, poi la barca torna al suo posto in darsena
 function sinkTick(now){
-  for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000;
-    if (S.boat === B && t > 1.1){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
+  for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000 * SINK_V;
+    if (S.boat === B && t > 1.1 * SINK_V){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
       boardShown = ""; boardTick(); S.sankT = now; hint(BR.on ? (BR.out ? "Sei stato eliminato" : "Sei in acqua con metà salute: nuota fino a una barca libera (gialli e azzurri sul radar)") : B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca rubata è persa", 4200); }
     if (t > 9 && S.boat !== B && B.br){ B.sink = null; B.gone = true; B.lat = 0; B.lng = 0; B.g.visible = false; continue; }   // Battle Royale: la barca affondata non torna
@@ -3180,7 +3185,7 @@ function biaModel(){
     const g = new THREE.ShapeGeometry(fl); g.rotateX(Math.PI / 2); const p = g.attributes.position, uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++){ uv[i * 2] = p.getX(i) / 3; uv[i * 2 + 1] = p.getZ(i) / 3; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     const m = new THREE.Mesh(g, M.cem); m.position.y = .03; G.add(m); }
-  plane(3.5, 9.5, -1.5, 19, WL + .03, new THREE.MeshLambertMaterial({ color: 0x2f7177 }));   // acqua (anche appena fuori dalla bocca)
+  plane(3.5, 9.5, -1.5, 19, WL + .03, new THREE.MeshLambertMaterial({ color: 0x356f61 }));   // acqua (anche appena fuori dalla bocca)
   // muri della darsena (pietra) giù fino all'acqua e bordo d'acciaio della banchina
   [[3.5, 0, 3.5, 19], [9.5, 0, 9.5, 19], [3.5, 19, 9.5, 19]].forEach(([a, b, c, d]) => { seg(a, b, c, d, -1.1, 1.13, .12, M.pietra); seg(a, b, c, d, -.02, .07, .2, 0x3c4146); });
   for (let d = 2; d < 19; d += 4){ [3.62, 9.38].forEach(x => { const f = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .5, 10), cm(0x1b1b1b)); f.rotation.x = Math.PI / 2; f.position.set(x, -.2, -d); G.add(f); }); }   // parabordi
@@ -3853,11 +3858,11 @@ function npcTick(dt, now){
 }
 function npcPunch(){
   const kn = S.gun && ARM().melee, k = gmM(S.lat); let best = null, bd = kn ? 1.4 : 1.15;
-  for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; const e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
+  for (const n of NPC.peds.concat(onlGente())){ if (!n.placed || !n.alive) continue; const e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
     const a = Math.atan2(e, nn) * 180 / Math.PI; if (d < bd && Math.abs(angDiff(S.hdg, a)) < 55){ bd = d; best = n; } }
   if (!best) return; const n = best;
   if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
-  const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(n.du ? DU.colpisci("pugno", ARMI.coltello.dmg, false) : npcDamage(n, ARMI.coltello.dmg)); if (n.p) perOffeso(n); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
+  const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(n.du ? DU.colpisci("pugno", ARMI.coltello.dmg, false) : n.on ? ON.colpisci(n.on, kn ? "coltello" : "pugno", ARMI.coltello.dmg, 0) : npcDamage(n, ARMI.coltello.dmg)); if (n.p) perOffeso(n); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
 }
 /* punti vita degli NPC: 100, come in Fortnite; danni nella tabella ARMI (pugno e coltello 20) */
 function npcDamage(n, dmg){
@@ -3967,7 +3972,7 @@ function npcBoatTick(dt, now){
     if (B.dead){ B.v = Math.max(0, B.v - 2.2 * dt); const nx = gmOff(B, B.h, B.v * dt); if (B.v > 0 && waterOk(gmOff(nx, B.h, B.L / 2))){ B.lat = nx.lat; B.lng = nx.lng; } else B.v = 0;
       e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; pilotRevive(B); continue; }
       B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05, -n); B.g.rotation.set(Math.sin(t * .9 + B.ph) * .03, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .03, "YXZ"); continue; }
-    if (B.sink){ const st = (now - B.sink.t0) / 1000, sk = Math.min(1, st / 6); B.v = 0;
+    if (B.sink){ const st = (now - B.sink.t0) / 1000 * SINK_V, sk = Math.min(1, st / 6); B.v = 0;
       B.g.position.set(e, -sk * 2.6, -n); B.g.rotation.set(sk * .55, (90 - B.h) * Math.PI / 180, sk * .25, "YXZ");
       if (st > 12){ B.sink = null; B.placed = false; B.g.visible = false; pilotRevive(B); } continue; }
     if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; continue; }
@@ -4550,7 +4555,7 @@ function ricOffesa(B){ if (RIC.on || ricNo() || !B || B === S.boat || !(B.cop ||
   if (RIC.cops.some(C => C.placed && !C.sink && !C.dead) && regV("pol_barche") > 0){ RIC.on = true; RIC.perso = RIC.fermo = 0; sirenOn(true); } else ricStart(); }
 // affonda, o senza pilota va alla deriva: true = non guida nessuno
 function copFuori(C, dt, now){ if (!C.sink && !C.dead) return false; const k = gmM(S.lat), t = now / 1000; if (C.sink) C.v = 0; else { C.v = Math.max(0, C.v - 2.2 * dt); const nx = gmOff(C, C.h, C.v * dt); if (C.v > 0 && waterOk(gmOff(nx, C.h, C.L / 2)) && !copUrto(C, nx, now)){ C.lat = nx.lat; C.lng = nx.lng; } else C.v = 0; }
-  const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, st = C.sink ? (now - C.sink.t0) / 1000 : 0, sk = Math.min(1, st / 6);
+  const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, st = C.sink ? (now - C.sink.t0) / 1000 * SINK_V : 0, sk = Math.min(1, st / 6);
   if (st > 12 || Math.hypot(e, n) > 480){ C.placed = C.g.visible = false; return true; }
   C.g.visible = true; C.g.position.set(e, C.sink ? -sk * 2.6 : Math.sin(t * 1.1 + C.ph) * .05, -n); C.g.rotation.set(C.sink ? sk * .55 : Math.sin(t * .9 + C.ph) * .03, (90 - C.h) * Math.PI / 180, C.sink ? sk * .25 : Math.sin(t * 1.3 + C.ph) * .03, "YXZ"); C.lights.forEach(l => l.color.setHex(0x0a0a30)); return true; }
 // distanza tra due scafi (rettangoli girati): > 0 staccati, < 0 quanto sono uno dentro l'altro lungo l'asse (e, n) che va da `o` ad A
@@ -5462,12 +5467,12 @@ function rocketTick(dt){ for (let i = RKT.length - 1; i >= 0; i--){ const R = RK
     R.sm += dt; if (R.sm > .035 && PART.length < PART_N - 50){ R.sm = 0; const c = .55 + Math.random() * .3; PART.push({ a: { lat: S.lat, lng: S.lng }, p: p.clone().addScaledVector(R.d, -.5), v: new THREE.Vector3((Math.random() - .5) * .5, .3, (Math.random() - .5) * .5), life: .9, t: 0, s: .16, c: new THREE.Color(c, c, c), g: -.4 }); } } }
 const BOOM = new THREE.Sprite(gunFlashMat.clone()); BOOM.visible = false; BOOM.renderOrder = 9; scene.add(BOOM);
 function rocketBoom(P, h){ const A = ARMI.razzi, k = gmM(S.lat), a = { lat: S.lat, lng: S.lng }; let any = false, dead = false;
-  for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; const x = (n.lng - S.lng) * k.x, z = -(n.lat - S.lat) * k.y, y = n.y || 0, H = FP.NPC_H * MAN_K, q = new THREE.Vector3(x, Math.max(y, Math.min(y + H, P.y)), z), dd = q.distanceTo(P);
-    if (n === h.npc || dd < A.R){ if (npcDamage(n, A.dmg)) dead = true; any = true; rispondi(n); dmgNum(new THREE.Vector3(x, y + H, z), A.dmg); }
-    else if (dd < 120 && n.st !== "aim" && n.st !== "flee" && !n.fuoco && !(n.g && n.g.armi)){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
-  for (const B of [...boats, ...NPC.boats, ...copAttive()]){ if (!B || B.sink || B.gone || B.placed === false || !B.lat || !B.L || (B.croL && B === CRO.B)) continue; const e = (B.lng - S.lng) * k.x - P.x, n = (B.lat - S.lat) * k.y + P.z; if (Math.hypot(e, n) > A.R + B.L) continue;
+  for (const n of NPC.peds.concat(onlGente())){ if (!n.placed || !n.alive) continue; const x = (n.lng - S.lng) * k.x, z = -(n.lat - S.lat) * k.y, y = n.y || 0, H = FP.NPC_H * MAN_K, q = new THREE.Vector3(x, Math.max(y, Math.min(y + H, P.y)), z), dd = q.distanceTo(P);
+    if (n === h.npc || dd < A.R){ if (n.on ? ON.colpisci(n.on, 'razzi', A.dmg, 0) : npcDamage(n, A.dmg)) dead = true; any = true; if (!n.on) rispondi(n); dmgNum(new THREE.Vector3(x, y + H, z), A.dmg); }
+    else if (!n.on && dd < 120 && n.st !== "aim" && n.st !== "flee" && !n.fuoco && !(n.g && n.g.armi)){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+  for (const B of [...boats, ...NPC.boats, ...copAttive(), ...ONG.boats]){ if (!B || B.sink || B.gone || B.placed === false || !B.lat || !B.L || (B.croL && B === CRO.B)) continue; const e = (B.lng - S.lng) * k.x - P.x, n = (B.lat - S.lat) * k.y + P.z; if (Math.hypot(e, n) > A.R + B.L) continue;
     const r = B.h * Math.PI / 180, u = Math.max(0, Math.abs(e * Math.sin(r) + n * Math.cos(r)) - B.L / 2), w = Math.max(0, Math.abs(e * Math.cos(r) - n * Math.sin(r)) - B.Bw / 2);
-    if (Math.hypot(u, w, Math.max(0, P.y - WL - 1.2)) < A.R || B === h.boat || B === h.pilot){ dmgNum(new THREE.Vector3(P.x + e, 1, P.z - n), A.struct); boatShot(B, false, A.struct); any = true; } }
+    if (Math.hypot(u, w, Math.max(0, P.y - WL - 1.2)) < A.R || B === h.boat || B === h.pilot){ dmgNum(new THREE.Vector3(P.x + e, 1, P.z - n), A.struct); boatShot(B, false, A.struct, 'razzi'); any = true; } }
   if (any) hitMark(dead);
   { const my = S.fl + (S.y || 0) * MAN_K, dd = Math.hypot(P.x, P.z, P.y - Math.max(my, Math.min(my + 1.5, P.y))); if (dd < A.R) hurt(1, "razzo"); boomSnd(Math.hypot(P.x, P.y, P.z)); }
   const C = [0xfff0b0, 0xffb347, 0xff7a1a, 0xd8450c], G = [0x3a3632, 0x57514a, 0x6f6860];
@@ -5531,7 +5536,7 @@ function gunFxTick(dt){ rocketTick(dt); boomTick(dt); dmgTick(dt); const k = gmM
       TRACER.position.set(T.o.x + T.d.x * b + ox, T.o.y + T.d.y * b, T.o.z + T.d.z * b + oz); TRACER.lookAt(TRACER.position.clone().add(T.d)); TRACER.scale.set(1, 1, Math.max(.01, b - a)); } }
   if (GUN.flashT > 0){ GUN.flashT -= dt; if (GUN.flashT <= 0){ gunLight.intensity = 0; gunWFlash.visible = false; VM.flashL.intensity = 0; if (GUN.vm) GUN.vm.fl.visible = false; } } }
 /* dove va il colpo: il primo tra persone (testa = sfera, corpo = capsula), muri, tetti, barche, terra e acqua */
-function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K;
+function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K, GENTE = ONG.P.size ? NPC.peds.concat(onlGente()) : NPC.peds;
   let best = null, bt = maxD, head = false;
   const segHit = (ax, ay, az, by, r) => {   // capsula verticale da (ax,ay,az) a (ax,by,az): distanza minima tra raggio e segmento
     const ux = d.x, uy = d.y, uz = d.z, w0x = o.x - ax, w0y = o.y - ay, w0z = o.z - az, L = by - ay;
@@ -5541,7 +5546,7 @@ function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K;
     return Math.hypot(px, py, pz) < r ? sc : null; };
   const sph = (cx, cy, cz, r) => { const lx = o.x - cx, ly = o.y - cy, lz = o.z - cz, b = lx * d.x + ly * d.y + lz * d.z, c = lx * lx + ly * ly + lz * lz - r * r, h = b * b - c;
     if (h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; };
-  for (const n of NPC.peds){ if (!n.placed || !n.alive || !n.root || !n.root.visible) continue;
+  for (const n of GENTE){ if (!n.placed || !n.alive || !n.root || !n.root.visible) continue;
     const x = (n.lng - S.lng) * k.x, z = -(n.lat - S.lat) * k.y, y = n.y || 0; if (Math.hypot(x - o.x, z - o.z) > bt + 1) continue;
     const th = sph(x, y + H * .925, z, .13 * MAN_K * 1.15); if (th !== null && th < bt){ bt = th; best = n; head = true; continue; }
     const tb = segHit(x, y + H * .08, z, y + H * .82, .24 * MAN_K); if (tb !== null && tb < bt){ bt = tb; best = n; head = false; } }
@@ -5560,7 +5565,7 @@ function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K;
     if (CAS.in){ if (casMuro(ll, y)){ hit = { t, kind: "muro" }; break; } continue; }
     if (CMP.in){ if (cmpMuro(ll, y)){ hit = { t, kind: "muro" }; break; } continue; }
     if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in){ if (y < 3.2 && (HOUSE.in ? houseBlocked(ll) : BIA.in ? biaBlocked(ll) : PON.in ? ponBlocked(ll) : CHI.in ? chiBlocked(ll, .02, y) : shipBlocked(ll))){ hit = { t, kind: "muro" }; break; } if (y < 0){ hit = { t, kind: "terra" }; break; } continue; }
-    if (y < 1.6){ const bh = boatHitAt(ll, y, pB); if (bh){ hit = { t, kind: "metallo", boat: bh.B, eng: bh.eng }; break; } }
+    if (y < 1.6){ const bh = boatHitAt(ll, y, pB || (best && best.on && ONG.P.get(best.on) ? ONG.P.get(best.on).B : null)); if (bh){ hit = { t, kind: "metallo", boat: bh.B, eng: bh.eng }; break; } }
     let solid = false; for (const s of slabAt(ll)) if (y >= s.bot && y <= s.top){ solid = true; break; }
     if (solid){ hit = { t, kind: "muro" }; break; }
     const b = bits(ll);
@@ -5663,7 +5668,7 @@ function snipeSnd(){ const c = SND.ensure(); if (!c || !SND.on) return; const ou
 function snipeShoot(){ const now = performance.now();
   if (now - SNIPE.shotT < SNIPE.CYC * 1000) return;   // l'otturatore non è ancora richiuso
   if (!GUN.inf){ if (SNIPE.ammo <= 0){ SNIPE.shotT = now - 700; gunSnd("dry"); hint("Colpi da cecchino finiti: cercane un altro in giro per Venezia", 2200); return; } SNIPE.ammo--; setTimeout(gunHud, 0); }
-  SNIPE.shotT = now; GUN.last = now; GUN.shotT = now; snipeSnd(); if (navigator.vibrate) try{ navigator.vibrate(45); }catch(e){}
+  SNIPE.shotT = now; GUN.last = now; GUN.shotT = now; if (ON) ON.spari = (ON.spari + 1) % 100000; snipeSnd(); if (navigator.vibrate) try{ navigator.vibrate(45); }catch(e){}
   setTimeout(() => gunSnd("out"), 330); setTimeout(() => gunSnd("in"), 760);
   const k = gmM(S.lat), base = S.swim ? WL - .9 * MAN_K : S.fl + (S.y || 0) * MAN_K, yr = S.yaw * Math.PI / 180, scoped = FP.on && GUN.ads > .85;
   let o, d, mz;
@@ -5760,7 +5765,7 @@ function tapAction(e){ if (playing && e && e.clientX !== undefined && !SKY.on &&
   if (!playing || SKY.on || ((S.boat || S.car) && !S.drv) || S.pass || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) S.hdg = S.yaw; punchNow(); } }
 /* colpito qualcosa: danno, numero, sangue o schegge */
 function hitTarget(r, dmg, P, d){ const back = d.clone().negate(); dmg = Math.round(dmg);
-  if (r.npc){ const dead = r.npc.du ? DU.colpisci(curW(), dmg, r.head) : npcDamage(r.npc, dmg); if (!r.npc.du) rispondi(r.npc); gunBurst(P, "sangue", back); hitMark(dead); dmgNum(P, dmg, r.head); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){} }
+  if (r.npc){ const dead = r.npc.du ? DU.colpisci(curW(), dmg, r.head) : r.npc.on ? ON.colpisci(r.npc.on, curW(), dmg, r.head ? 1 : 0) : npcDamage(r.npc, dmg); if (!r.npc.du && !r.npc.on) rispondi(r.npc); gunBurst(P, "sangue", back); hitMark(dead); dmgNum(P, dmg, r.head); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){} }
   else if (r.pilot){ const B = r.pilot; ricOffesa(B); if (!(B.php > 0)) B.php = 100; B.php = Math.max(0, B.php - dmg); gunBurst(P, "sangue", back); hitMark(B.php <= 0); dmgNum(P, dmg, r.head); if (B.php <= 0) pilotKill(B); }
   else if (r.kind){ gunBurst(P.addScaledVector(d, -.05), r.kind, back); if (r.boat && dmg > 0){ const v = r.eng ? 200 : dmg; dmgNum(P, v); boatShot(r.boat, r.eng, v); } } }
 function shoot(){
@@ -5772,7 +5777,7 @@ function shoot(){
   if (now - GUN.shotT < 1000 / A.rate - 8 || GUN.rl > 0) return;
   if (A.melee){ if (S.y > 0) return; GUN.shotT = now; if (FP.on) S.hdg = S.yaw; punchNow(); return; }
   if (GUN.inf) GUN.mag = GUN.cap; if (GUN.mag <= 0){ GUN.shotT = now; gunSnd("dry"); if (GUN.res) gunReload(); else hint("Caricatore vuoto", 1200); return; }
-  GUN.shotT = now; GUN.last = now; if (!GUN.inf) GUN.mag--; gunHud(); if (DU) DU.sparato(w);
+  GUN.shotT = now; GUN.last = now; if (!GUN.inf) GUN.mag--; gunHud(); if (DU) DU.sparato(w); if (ON) ON.spari = (ON.spari + 1) % 100000;
   if (w !== "razzi"){ wpnSnd(w); gunSnd("shell"); } if (w === "pompa") setTimeout(() => gunSnd("rack"), 450); if (navigator.vibrate) try{ navigator.vibrate(28); }catch(e){}
   const k = gmM(S.lat), base = S.swim ? WL - .9 * MAN_K : S.fl + (S.y || 0) * MAN_K, yr = S.yaw * Math.PI / 180;   // a nuoto si spara dal pelo dell'acqua
   let o, d, mz;
@@ -5834,15 +5839,17 @@ function boatHitAt(ll, y, skip){ const k = gmM(S.lat);
   for (const B of boats){ const h = test(B); if (h) return h; }
   for (const B of NPC.boats){ const h = test(B); if (h) return h; }
   for (const B of copAttive()){ const h = test(B); if (h) return h; }
+  for (const B of ONG.boats){ const h = test(B); if (h) return h; }
   return null; }
-function boatShot(B, eng, dmg){
+function boatShot(B, eng, dmg, arma){
+  if (B.on){ ON.colpisci(B.on, arma || curW(), dmg, 2); hitMark(false); return; }   // barca di un altro giocatore: il danno lo conta lui
   if (B.sink || B.gone) return; ricOffesa(B); if (!(B.hp > 0)) B.hp = BOAT_HP;
   B.hp = Math.max(0, B.hp - dmg); hitMark(B.hp <= 0);
   if (B.hp > 0) return;
   const now = performance.now();
   if (NPC.boats.includes(B) || B.cop){ B.sink = { t0: now }; B.v = 0; NPC.loot = { b: B, amt: lootAmount(), until: now + 25000 }; return; }
   B.sink = { t0: now }; B.v = 0; B.thr = 0; if (B.hullId) hint("Hai affondato la tua barca: torna nel magazzino", 2600);
-  if (B.hullId) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000);
+  if (B.hullId) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000);
 }
 /* ogni fotogramma: pistola in prima persona (posa dal fianco ↔ mira, passo, rinculo, carrello, ricarica), effetti, rinculo del mirino */
 function gunTick(dt, now){
@@ -6088,7 +6095,7 @@ function step(now){
       z -= Math.log2(1 + S.camE / (Math.cos(pr) * D0)); }
     camSet({ center: c, bearing: S.yaw, pitch: S.pitch, zoom: z }, now); }
   map.triggerRepaint();
-  if (DU) waterTick(); else { boatsTick(now / 1000); waterTick(); boardTick(); }
+  if (DU) waterTick(); else { boatsTick(now / 1000); if (ON) try{ onlFrame(dt, now); }catch(e){ console.warn('online', e); } bucoTick(now); waterTick(); boardTick(); }
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
     beam.visible = d > 6 && !S.wp.taxi; beam.position.set(e, 0, -n);
@@ -6157,7 +6164,7 @@ function drawRadar_(){
       const e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y; if (Math.hypot(e, n) > RR * 1.6 && on) break;
       const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR, x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; on ? RG.lineTo(x, y) : RG.moveTo(x, y); on = true; }
     RG.stroke(); RG.restore(); }
-  if (BR.on) brRadar(s, k, cy, sy); if (DU) duRadar(s, k, cy, sy);
+  if (BR.on) brRadar(s, k, cy, sy); if (DU) duRadar(s, k, cy, sy); if (ON) onlRadar(s, k, cy, sy);
   // destinazione: dentro il radar la bandierina, fuori una freccia sul bordo (come GTA)
   if (S.wp){ const e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y;
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const edge = rOut(u, v); if (edge) [u, v] = rClamp(u, v);
@@ -6173,18 +6180,18 @@ function drawRadar_(){
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#12A361"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
     RG.fillStyle = "#111"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
-  for (const t of (TAB.L || [])){ const e = (t.lng - S.lng) * k.x, n = (t.lat - S.lat) * k.y; if (Math.hypot(e, n) > RR) continue; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const c = rClamp(u, v); if (Math.abs(c[0] - u) + Math.abs(c[1] - v) > .01) continue;
-    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 22; RG.fillStyle = "#103a8c"; RG.fillRect(x - z, y - z, 2 * z, 2 * z); RG.fillStyle = "#fff"; RG.font = `900 ${Math.round(z * 1.7)}px system-ui`; RG.textAlign = "center"; RG.textBaseline = "middle"; RG.fillText("T", x, y + z * .1); }   // tabaccherie
-  // armi sparse: puntini del colore dell'arma dentro il radar; col bordo bianco quelle sui tetti
-  for (const w of WLOOT.list){ if (performance.now() < w.back) continue; const e = (w.lng - S.lng) * k.x, n = (w.lat - S.lat) * k.y; if (Math.abs(e) > RR || Math.abs(n) > RR) continue;
-    const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; if (rOut(u, v)) continue; RG.fillStyle = "#" + ARMI[w.kind].col.toString(16).padStart(6, "0"); RG.strokeStyle = w.where === "tetto" ? "#fff" : "#111"; RG.lineWidth = s / 80; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / 42, 0, 7); RG.fill(); RG.stroke(); }
+  // le tue barche in acqua: barchetta bianca e azzurra (sul bordo se lontane entro 3 km); niente armi né tabaccherie sul radar (richiesta di Pietro)
+  for (const B of DU || BR.on ? [] : boats){ if (!B.hullId || B === S.boat || B.sink || B.gone || !B.lat) continue; const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > 3000) continue; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
+    const z = s / 17; RG.save(); RG.translate((u + 1) / 2 * s, (1 - v) / 2 * s); RG.fillStyle = "#37b6ff"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 80; RG.beginPath(); RG.moveTo(-z * 1.15, -z * .1); RG.lineTo(z * 1.15, -z * .1); RG.lineTo(z * .7, z * .75); RG.lineTo(-z * .7, z * .75); RG.closePath(); RG.fill(); RG.stroke(); RG.beginPath(); RG.moveTo(0, -z * .25); RG.lineTo(0, -z * 1.1); RG.lineTo(z * .7, -z * .3); RG.closePath(); RG.fillStyle = "#fff"; RG.fill(); RG.restore(); }
   // casa (livello 2): casetta bianca
-  if (!DU){ const e = (HOME.lng - S.lng) * k.x, n = (HOME.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
+  if (!DU) for (const H of radCase()){ const e = (H.lng - S.lng) * k.x, n = (H.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
     const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
   // io al centro: freccia bianca nella direzione del personaggio rispetto alla visuale
   RG.save(); RG.translate(s / 2, s / 2); RG.rotate((S.hdg - S.yaw) * Math.PI / 180); const a = s / 13;
   RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(0, -a); RG.lineTo(a * .7, a * .8); RG.lineTo(0, a * .4); RG.lineTo(-a * .7, a * .8); RG.closePath(); RG.fill(); RG.stroke(); RG.restore();
 }
+// casa principale e altre case comprate
+function radCase(){ const L = [HOME]; for (const c of new Set([...(AFF.own || []), AFF.k])){ const p = c && casC(c); if (p && isFinite(p.lat) && Math.abs(p.lat - HOME.lat) + Math.abs(p.lng - HOME.lng) > 1e-5) L.push(p); } return L; }
 let radar = null, meMk = null, wpMk = null, big = false;
 const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
 function radarPaint(){
@@ -6229,7 +6236,7 @@ function radarWp(){
 }
 radarWp();
 function radarTick(){
-  if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } return; }
+  if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } if (ON) onlMappa(); return; }
   drawRadar(); $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
 }
 function openBig(){ document.documentElement.classList.add("gtvBig"); hint("Tocca la mappa per segnare la destinazione", 2600);
@@ -6586,9 +6593,22 @@ function lodTick(now){
   LOD.im.forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
 }
 function lodPos(){ if (!LOD.g) return; const k = gmM(S.lat); LOD.g.position.set((DARS_O.lng - S.lng) * k.x, 0, -(DARS_O.lat - S.lat) * k.y); }
-const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x2f7d86, transparent: true, opacity: .93, depthWrite: false }),
+const WATER = { g: null, lat: 0, lng: 0, mat: new THREE.MeshLambertMaterial({ color: 0x3c7d70, transparent: true, opacity: .93, depthWrite: false }),
   occ: new THREE.MeshBasicMaterial({ colorWrite: false }), wall: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
 WATER.mat.polygonOffset = true; WATER.mat.polygonOffsetFactor = -1;
+/* niente acqua dentro le barche (richiesta di Pietro): il pagliolo sta pochi centimetri sopra l'acqua e da lontano o di sbieco l'acqua lo copriva. Il piano dell'acqua
+   non si disegna dentro la pianta degli scafi vicini (al massimo 6): [x, z del centro, rotta in radianti, alta sull'acqua sì/no] e [mezza lunghezza, mezza larghezza]. */
+const BUCO = { a: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 0, 0)) }, b: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector2()) }, t: 0, L: [] };
+WATER.mat.customProgramCacheKey = () => "buco";
+WATER.mat.onBeforeCompile = h => { h.uniforms.uBa = BUCO.a; h.uniforms.uBb = BUCO.b;
+  h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu;").replace("#include <project_vertex>", "#include <project_vertex>\nvBu = (modelMatrix * vec4(transformed, 1.)).xz;");
+  h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu; uniform vec4 uBa[6]; uniform vec2 uBb[6];").replace("void main() {", `void main() {
+    for (int i = 0; i < 6; i++){ if (uBa[i].w < .5) continue; vec2 d = vBu - uBa[i].xy, f = vec2(sin(uBa[i].z), -cos(uBa[i].z)); float u = dot(d, f) / uBb[i].x, w = dot(d, vec2(-f.y, f.x)) / uBb[i].y;
+      if (u > -1. && u < 1. && abs(w) < (u < .1 ? 1. : sqrt(max(0., 1. - pow((u - .1) / .9, 1.8))))) discard; }`); };
+function bucoTick(now){ const k = gmM(S.lat); if (now - BUCO.t > 400){ BUCO.t = now; const L = [], put = B => { if (!B || !B.lat || !B.L || B.gond || B.sink || B.cap || B.gone || B.placed === false || B.croL || !B.g || !B.g.visible || (B.m && !B.m.visible)) return; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < 45) L.push([B === S.boat ? -1 : d, B]); };
+    boats.forEach(put); NPC.boats.forEach(put); copAttive().forEach(put); ONG.boats.forEach(put); L.sort((a, b) => a[0] - b[0]); BUCO.L = L.slice(0, 6).map(x => x[1]); }
+  for (let i = 0; i < 6; i++){ const B = BUCO.L[i], v = BUCO.a.value[i]; if (!B || !B.g.visible || B.sink || B.g.position.y > .45){ v.w = 0; continue; }   // in volo sull'onda l'acqua sotto si vede
+    v.set(B.g.position.x, B.g.position.z, B.h * Math.PI / 180, 1); BUCO.b.value[i].set(B.L * .43, B.Bw * .4); } }
 // per i ponticelli di app.js: c'è acqua qui? (null = tessera non ancora pronta); i ponti contano come acqua
 window.GTV_WET = (lat, lng) => { const p = { lat, lng }, b = bits(p); if (b === null) return null; return !!(b & 1) || basinHas(p); };
 /* ---------- terra e acqua vettoriali (richiesta di Pietro: niente quadrati di griglia, rive e calli non seghettate) ----------
@@ -7070,7 +7090,7 @@ function boatDrive(B, dt, ix, iy){
   B.h = (B.h + rate * dt + 360) % 360;
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
   if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
-    const wet = q => { if (biaMouth(q)) return true; const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && boatDistP(o, q) < .05) || copAttive().some(o => !o.sink && boatDistP(o, q) < .05) || (BR.on && brHit(q)) || SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, q));
+    const wet = q => { if (biaMouth(q)) return true; const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && boatDistP(o, q) < .05) || copAttive().some(o => !o.sink && boatDistP(o, q) < .05) || ONG.boats.some(o => o.placed && boatDistP(o, q) < .05 && boatDistP(o, q) < boatDistP(o, B)) || (BR.on && brHit(q)) || SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, q));
     const nb = B === S.boat && !B.sink ? NPC.boats.find(o => o.placed && !o.sink && boatDistP(o, tip) < .3) : null;
     if (nb && (B.gond || nb.gond) && !(B.gond && nb.gond) && (sv + Math.abs(nb.v) * .6) * 3.6 > 4) gondCrash(B, nb);   // la gondola è la più fragile: qualsiasi barca la affonda
     else if (nb && (sv + Math.abs(nb.v) * .6) * 3.6 > 18) boatCrash(B, nb, sv + Math.abs(nb.v) * .6);
@@ -7223,7 +7243,7 @@ function wakeInit(){
         cov += vQ.z * corpo * .55 * smoothstep(vTl - .35, vTl + .15, vA) * exp(-max(0., vA - vTl) / 1.1);   // dove ricade la colonna
         float r = mix(n1.r, n2.r, .28), F = trina(min(cov, 1.25), r, lod) * (1. - smoothstep(.72, 1., a));
         float V = step(0., vQ.y) * dens * (1. - smoothstep(.25, .95, e)) * orlo * (1. - smoothstep(.45, 1., a)) * (.34 + .34 * n1.g) * smoothstep(.0, .25, dens);   // acqua piena d'aria: verde chiaro
-        vec3 bianco = uCol * (.82 + .07 * n1.g + .14 * n1.r), verde = vec3(.58, .84, .78) * uCol; F *= .95;
+        vec3 bianco = uCol * (.82 + .07 * n1.g + .14 * n1.r), verde = vec3(.6, .84, .7) * uCol; F *= .95;
         float al = F + V * (1. - F); if (al < .01) discard; gl_FragColor = vec4((bianco * F + verde * V * (1. - F)) / al, al); }` }));
   WAKE.mesh.frustumCulled = false; WAKE.mesh.renderOrder = 1; WAKE.mesh.visible = false; WGRP.add(WAKE.mesh);
 }
@@ -7275,7 +7295,7 @@ function wakeTick(dt){
   if (NOST){ if (BR.on){ wakeRib(WAKE.rib[1], B, dt, 1); wakeRib(WAKE.rib[2], B, dt, -1); } }
   else {   // barche vicine: solo al livello 0 e sopra i 50 fotogrammi al secondo (si spegne sotto 42)
     WAKE.alt = WAKE.forza ?? (Q.l === 0 && fl > (WAKE.alt ? 42 : 50)); WAKE.aT = (WAKE.aT || 0) - dt;
-    if (WAKE.alt && WAKE.aT <= 0){ WAKE.aT = .5; const k = gmM(S.lat), L = []; for (const o of NPC.boats.concat(copAttive())) if (o.placed && !o.sink && !o.dead && waveMaker(o) && o.L && Math.abs(o.v) > 1){ const d = Math.hypot((o.lat - S.lat) * k.y, (o.lng - S.lng) * k.x); if (d < 70) L.push([d, o]); }
+    if (WAKE.alt && WAKE.aT <= 0){ WAKE.aT = .5; const k = gmM(S.lat), L = []; for (const o of NPC.boats.concat(copAttive(), ONG.boats)) if (o.placed && !o.sink && !o.dead && waveMaker(o) && o.L && Math.abs(o.v) > 1){ const d = Math.hypot((o.lat - S.lat) * k.y, (o.lng - S.lng) * k.x); if (d < 70) L.push([d, o]); }
       L.sort((a, b) => a[0] - b[0]); const V = L.slice(0, 3).map(q => q[1]), F = [1, 2, 3].map(i => WAKE.rib[i]); F.forEach(R => { if (!V.includes(R.C)) R.C = null; }); V.forEach(o => { if (!F.some(R => R.C === o)){ const R = F.find(R => !R.C); if (R) R.C = o; } }); }
     for (let i = 1; i < 4; i++){ const R = WAKE.rib[i]; if (R.live || (WAKE.alt && R.C)) wakeRib(R, WAKE.alt ? R.C : null, dt); } }
   const [x, z] = scLoc(S); WAKE.mesh.position.set(-x, 0, -z); WAKE.mesh.visible = SC.t < SC.die;
@@ -7367,6 +7387,7 @@ function waveEmit(dt, now){
   // tutte le barche a motore fanno onda (non le gondole): NPC, quelle della darsena/tue e gli Alilaguna
   for (const B of NPC.boats) if (B.placed && !B.sink && waveMaker(B)) list.push(B);
   for (const B of boats) if (!B.sink && !B.gone && waveMaker(B) && Math.abs(B.v || 0) > .1) list.push(B);
+  for (const B of ONG.boats) if (B.placed && waveMaker(B)) list.push(B);
   for (const A of ALI.list) if (A.lat){ A.v = ALI.V; A.wk = 1; list.push(A); }
   const k = gmM(S.lat);
   for (const B of list){ const v = Math.abs(B.v || 0), d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x);
@@ -7450,7 +7471,7 @@ function waveCapsize(B, now){
   if (B.cap || B.sink) return; B.cap = { t0: now, sd: Math.sign(B.wr || 1) }; B.v *= .2; B.thr = 0;
   B.sink = { t0: now + 1500 };   // si rovescia, poi va giù come un'affondata
   hint("Onda presa storta a tutta velocità: la barca si è ribaltata!", 3800); if (navigator.vibrate) try{ navigator.vibrate([120, 60, 200]); }catch(e){}
-  if (B === S.boat && !BR.on) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 4000);
+  if (B === S.boat && !BR.on) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000);
 }
 // creste disegnate: nastri bianchi rialzati lungo le creste (fino a 250 m da te)
 /* creste disegnate con la stessa schiuma della scia: `color` = (di lato −1…1, altezza, quanto è fresca, visibilità). Fisica e posizioni restano quelle di WAVE.cr:
@@ -7466,7 +7487,7 @@ function waveInit(){
       void main(){ float A = vC.y * vC.w; if (A < .008) discard; vec4 n1 = texture2D(uTex, vW * .25), n2 = texture2D(uTex, vW * .0833 + .37); float u = vC.x, lod = scLod();
         float e = abs(u + .08) * 2.1 + (n2.b - .5) * .55 + (n1.b - .5) * .4, cr = 1. - smoothstep(.1, .85, e), orlo = 1. - smoothstep(.7, 1., abs(u));
         float cov = min(1.05, A * 1.35 + .16) * cr * orlo * mix(.35, 1.4, n2.b) * mix(.75, 1.25, vC.z), F = trina(cov, mix(n1.r, n2.r, .28), lod) * .92;
-        float on = min(1., A * 2.6) * orlo * (1. - abs(u)), luce = smoothstep(-.5, .5, u); vec3 ac = mix(vec3(.12, .36, .4), vec3(.42, .69, .7), luce) * mix(vec3(.75), uCol, .6);   // la faccia dell'onda: una chiara e una scura
+        float on = min(1., A * 2.6) * orlo * (1. - abs(u)), luce = smoothstep(-.5, .5, u); vec3 ac = mix(vec3(.14, .36, .31), vec3(.44, .69, .6), luce) * mix(vec3(.75), uCol, .6);   // la faccia dell'onda: una chiara e una scura
         float V = on * .42, al = F + V * (1. - F); if (al < .01) discard; gl_FragColor = vec4((uCol * (.86 + .14 * n1.r) * F + ac * V * (1. - F)) / al, al); }` }));
   WAVE.mesh.frustumCulled = false; WAVE.mesh.renderOrder = 1; WAVE.mesh.visible = false; WGRP.add(WAVE.mesh);
 }
@@ -7605,7 +7626,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { ON, ONG, BUCO, VITA, WATER, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, SHIP, shipEnter, shipExit, shipGo, shipBuildDeck, shipLocal, shipBlocked, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -7613,7 +7634,7 @@ function boatsTick(t){
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
     B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d);
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
-    const sk = B.sink ? Math.min(1, Math.max(0, (performance.now() - B.sink.t0) / 6000)) : 0;
+    const sk = B.sink ? Math.min(1, Math.max(0, (performance.now() - B.sink.t0) * SINK_V / 6000)) : 0;
     const cap = !!B.cap; if (cap) B.roll = 0;   // ribaltata: comanda la rotazione dell'onda
     B.bob = Math.sin(t * 1.1 + B.ph) * .05 * calm + (B.lift || 0) - sk * 2.6 + (B.wy || 0) + (B.croY || 0); B.g.position.set(e, B.bob, -n); if (sk && !cap) B.roll = sk * .5;   // dondolano sull'acqua (+ onde dei taxi)
     B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * calm + (B.roll || 0) + (B.wr || 0), (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * calm + (B.pitch || 0) + (B.wp || 0), "YXZ"); });
@@ -7636,17 +7657,17 @@ if (EMB){
 function duAvv(){
   const root = new THREE.Group(), body = cloneSkinned(NPC.src.scene); root.add(body); root.scale.setScalar(MAN_K);
   body.traverse(o => { if (!o.isMesh) return; const mn = (o.material && o.material.name) || ""; if (/eyelash|LACRIMAL|Eye1|MOUTH/i.test(mn)){ o.visible = false; return; }
-    o.frustumCulled = false; o.material = o.material.clone(); if (/Cloth|shoe|pant|shirt/i.test(mn)){ o.material.color.setHex(0xff2a2a); if (o.material.emissive) o.material.emissive.setHex(0x5a0505); } });
+    o.frustumCulled = false; o.material = o.material.clone(); if (/Cloth|shoe|pant|shirt/i.test(mn)){ o.material.color.set(DUG.col || 0xff2a2a); if (o.material.emissive) o.material.emissive.set(DUG.col || 0x5a0505).multiplyScalar(DUG.col ? .12 : 1); } });
   scene.add(root); root.visible = false; DUG.rig = makeRig(body, NPC.src.idle, NPC.src.A);
   DUG.n = { du: true, kind: "duello", root, body, placed: false, alive: true, hp: 100, lat: 0, lng: 0, y: 0, hdg: 0, acts: {}, w: {}, st: "du" };
-  try{ duGiacca(body); }catch(e){ console.warn("maglietta", e); } NPC.peds.push(DUG.n);
+  try{ duGiacca(body); }catch(e){ console.warn("maglietta", e); } if (!DUG.on) NPC.peds.push(DUG.n);
   const f = re => { let b = null; body.traverse(o => { if (o.isBone && re.test(o.name)) b = o; }); return b; }, L = s => ({ u: f(new RegExp("CC_Base_" + s + "_Upperarm_\\d*$")), f: f(new RegExp("CC_Base_" + s + "_Forearm_\\d*$")), h: f(new RegExp("CC_Base_" + s + "_Hand_\\d*$")) }), G = s => ({ u: f(new RegExp("CC_Base_" + s + "_Thigh_\\d*$")), f: f(new RegExp("CC_Base_" + s + "_Calf_\\d*$")), h: f(new RegExp("CC_Base_" + s + "_Foot_\\d*$")) });
   DUG.limb = [L("L"), L("R"), G("L"), G("R")];
 }
 // maglietta rossa (colore nei vertici del busto e delle braccia fino al gomito) e fascia in testa: si riconosce da ogni lato
-function duGiacca(body){ body.updateMatrixWorld(true); const P = new THREE.Vector3(), M = new THREE.MeshLambertMaterial({ color: 0xe01b1b, emissive: 0x3a0404 }), put = (o, b, y, z) => { if (!b) return; b.getWorldPosition(P); body.worldToLocal(P); o.position.set(P.x, P.y + y, P.z + z); body.add(o); body.updateMatrixWorld(true); b.attach(o); };
+function duGiacca(body){ body.updateMatrixWorld(true); const P = new THREE.Vector3(), M = new THREE.MeshLambertMaterial({ color: DUG.col || 0xe01b1b, emissive: DUG.col ? 0 : 0x3a0404 }), cv = DUG.col ? new THREE.Color(DUG.col) : null, put = (o, b, y, z) => { if (!b) return; b.getWorldPosition(P); body.worldToLocal(P); o.position.set(P.x, P.y + y, P.z + z); body.add(o); body.updateMatrixWorld(true); b.attach(o); };
   body.traverse(o => { if (!o.isSkinnedMesh || !/Body/i.test((o.material && o.material.name) || "")) return; const g = o.geometry = o.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, B = o.skeleton.bones, c = new Float32Array(I.count * 3);
-    for (let v = 0; v < I.count; v++){ let k = 0, m = -1; for (const q of ["getX", "getY", "getZ", "getW"]){ const w = W[q](v); if (w > m){ m = w; k = I[q](v); } } const s = /Spine|Waist|Hip|Pelvis|Clavicle|Upperarm|Rib|Breast|ElbowShare/i.test(B[k] ? B[k].name : ""); c.set(s ? [1, .02, .02] : [1, 1, 1], v * 3); }
+    for (let v = 0; v < I.count; v++){ let k = 0, m = -1; for (const q of ["getX", "getY", "getZ", "getW"]){ const w = W[q](v); if (w > m){ m = w; k = I[q](v); } } const s = /Spine|Waist|Hip|Pelvis|Clavicle|Upperarm|Rib|Breast|ElbowShare/i.test(B[k] ? B[k].name : ""); c.set(s ? (cv ? [cv.r, cv.g, cv.b] : [1, .02, .02]) : [1, 1, 1], v * 3); }
     g.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.material.vertexColors = true; o.material.needsUpdate = true; });
   const h = new THREE.Mesh(new THREE.CylinderGeometry(.098, .1, .035, 16, 1, true), M); M.side = THREE.DoubleSide; put(h, npcBone(body, /CC_Base_Head_?\d*$/), .115, .015); }
 // tutto pronto: tessere delle collisioni, edifici, case e armi. Prima di allora non si può partire (i ripari devono esserci per tutti e due)
@@ -7667,8 +7688,8 @@ function duRound(p){
   if (blockedAt(S, 0) || inWater(S)) unstick(); S.hdg = S.yaw = (Math.atan2(-p.x, -p.y) * 180 / Math.PI + 360) % 360; S.tpA = -2; S.camE = 0; if (S.view){ S.view = 0; S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; }
   if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } rig.cade(false); duArmi(); GUN.shotT = 0; BLOOD.A = Math.min(BLOOD.A, .01); RLAST = null;
   DUG.n.placed = false; DUG.n.root.visible = false; DUG.rig.cade(false); DUG.sh = null; }
-const DU_W = ["pistola", "pompa", "fucile"];
-function duStato(){ const i = S.gun ? DU_W.indexOf(curW()) : 3; return [Math.round((S.lng - DU.F.lng) * DU.KX * 100), Math.round((S.lat - DU.F.lat) * DU.KY * 100), Math.round(feetZ() * 100), Math.round(S.hdg * 10), Math.round(S.yaw * 10), Math.round((S.tpA ?? -2) * 10),
+const DU_W = ["pistola", "pompa", "fucile", "mitra", "cecchino", "razzi", "coltello"];   // le prime tre valgono nel duello, tutte in Online
+function duStato(){ const i = S.gun ? Math.min(3, DU_W.indexOf(curW())) : 3; return [Math.round((S.lng - DU.F.lng) * DU.KX * 100), Math.round((S.lat - DU.F.lat) * DU.KY * 100), Math.round(feetZ() * 100), Math.round(S.hdg * 10), Math.round(S.yaw * 10), Math.round((S.tpA ?? -2) * 10),
   (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0), i < 0 ? 3 : i, Math.round(S.v * 10), DU.spari]; }
 // non si esce dal confine, nemmeno arrampicandosi o a nuoto: si scivola lungo il bordo
 function duConfine(){ const F = DU.F, x = (S.lng - F.lng) * DU.KX, y = (S.lat - F.lat) * DU.KY, r = Math.hypot(x, y), M = DU.R0 - .5; if (r <= M || !DUG.p0) return;
@@ -7679,17 +7700,21 @@ function duSuono(f, vol, e, n){ const c = SND.ctx, F0 = stepFx(); if (!c || !F0 
 function duFrame(dt, now0){
   const now = performance.now(), n = DUG.n, R = DUG.rig; duConfine(); duMuri(); if (!n || !R) return;
   const V = DU.ph !== DU.FASI.ATTESA ? DU.vista(now, dt) : null, o = DU.op; if (!V || !o){ n.placed = false; n.root.visible = false; return; }
-  const ko = o.hp <= 0; n.placed = true; n.alive = !ko; n.lat = DU.F.lat + V.y / DU.KY; n.lng = DU.F.lng + V.x / DU.KX; n.hdg = V.d; if (ko !== R.morto) R.cade(ko);
+  n.lat = DU.F.lat + V.y / DU.KY; n.lng = DU.F.lng + V.x / DU.KX; duDisegna(V, o.hp <= 0, dt, now, null);
+}
+// disegna un avversario (duello) o un altro giocatore (Online): V = stato interpolato; X = { pose, metti } per chi è seduto in barca
+function duDisegna(V, ko, dt, now, X){
+  const n = DUG.n, R = DUG.rig; n.placed = true; n.alive = !ko; n.hdg = V.d; if (ko !== R.morto) R.cade(ko);
   const sw = !!(V.b & 2), cl = !!(V.b & 4), k = gmM(S.lat), e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
   n.y = sw ? WL - .9 * MAN_K : V.h;                                       // dove si colpisce: a nuoto spunta solo la testa
   DUG.sy = (DUG.sy || 0) + ((sw ? WL + SWIM_Y : 0) - (DUG.sy || 0)) * Math.min(1, dt * 6);
   n.root.visible = !duCoperto(e, nn, n.y + .8, now); const g = V.h > .2 && !cl ? .04 : 0;
-  n.root.position.set(e, V.h + g + DUG.sy + R.lift * MAN_K, -nn); n.root.rotation.y = Math.PI - V.d * Math.PI / 180;
+  n.root.position.set(e, V.h + g + DUG.sy + R.lift * MAN_K, -nn); n.root.rotation.set(0, Math.PI - V.d * Math.PI / 180, 0); if (X && X.metti) X.metti(n);
   if ((V.b & 16) && !DUG.pu) R.doPunch(); DUG.pu = !!(V.b & 16);
-  R.aiming = !!(V.b & 8) && !ko; const ph0 = R.ph; R.update(dt, ko || cl ? 0 : V.v, !!(V.b & 1), SPD, sw, null, cl ? "ik" : null);
+  R.aiming = !!(V.b & 8) && !ko; const ph0 = R.ph; R.update(dt, ko || cl ? 0 : V.v, !!(V.b & 1), SPD, sw, X && X.pose && !ko ? X.pose : null, cl ? "ik" : null);
   if (cl && !ko) duArrampica(V);
   // arma in mano, puntata dove guarda lui
-  const w = ko ? "" : DU_W[V.arma] || "", A = DUG.arms; if (w && !A[w]) duMano(w); for (const x in A) A[x].visible = x === w && !cl && !sw; const H = w && A[w];
+  const w = ko || (DU && V.arma > 2) ? "" : DU_W[V.arma] || "", A = DUG.arms; if (w && !A[w]) duMano(w); for (const x in A) A[x].visible = x === w && !cl && !sw; const H = w && A[w];
   if (H){ const a = (R.aiming ? V.a : -32) * Math.PI / 180; DUG.ha = (DUG.ha ?? a) + (a - (DUG.ha ?? a)) * Math.min(1, dt * 10); n.root.updateMatrixWorld(true); H.parent.getWorldQuaternion(HQ[0]).invert(); n.root.getWorldQuaternion(HQ[1]); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
     if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, DUG.ha)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -DUG.ha));
     if (!cl && !sw){ const q = Math.min(1, R.aimW * 1.15); impugna(DUG.n.body, H, w, q); appoggio(DUG.n.body, DUG.limb[0], H, w, q * (1 - R.punch)); } }
@@ -7704,7 +7729,7 @@ function duCoperto(e, n, y, now){ if (now - (DUG.copT || 0) < 80) return DUG.cop
 function duMano(w){ const g = w === "pistola" ? pistolMesh() : armModel(w), h = npcBone(DUG.n.body, /CC_Base_R_Hand_?\d*$/); if (!g || !h) return; g.rotation.y = Math.PI; const root = DUG.n.root; root.updateMatrixWorld(true); const P = new THREE.Vector3(); h.getWorldPosition(P); root.worldToLocal(P); g.position.set(P.x - .02, P.y - .02, P.z + .05); root.add(g); root.updateMatrixWorld(true); h.attach(g); DUG.arms[w] = g; }
 function duSparo(w, V, H, e, n, d){
   const y = V.w * Math.PI / 180, a = V.a * Math.PI / 180, dir = new THREE.Vector3(Math.sin(y) * Math.cos(a), Math.sin(a), -Math.cos(y) * Math.cos(a)), mz = new THREE.Vector3(e, V.h + 1.3 * MAN_K, -n), q = H && H.getObjectByName("muzzle"); if (q) q.getWorldPosition(mz); else mz.addScaledVector(dir, .5);
-  duSuono(() => wpnSnd(w), Math.max(.1, Math.pow(1 - Math.min(1, d / 170), 2)), e, n);
+  if (w === "coltello") return; duSuono(() => w === "cecchino" ? snipeSnd() : wpnSnd(w), Math.max(.1, Math.pow(1 - Math.min(1, d / 170), 2)), e, n);
   gunWFlash.position.copy(mz); gunWFlash.visible = true; gunLight.position.copy(mz); gunLight.intensity = 25; GUN.flashT = .055;
   const p0 = DUG.n.placed; DUG.n.placed = false; const h = gunTrace(mz, dir, 170); DUG.n.placed = p0; if (h.t > 1){ GUN.tr = { a: { lat: S.lat, lng: S.lng }, o: mz.clone(), d: dir, len: h.t, t: 0 }; if (h.kind) gunBurst(mz.clone().addScaledVector(dir, h.t - .05), h.kind, dir.clone().negate()); } }
 // arrampicata: mani e piedi sul muro davanti, a turno con l'altezza
@@ -8019,7 +8044,7 @@ function brTick(dt, now){
     if (BR.nswim){ if (o.alive && o.st === "swim" && d < 200 && brWet(o)){ M.compose(Pv.set(x, .08 + Math.sin(t * 2 + o.ph) * .03, -y), q.identity(), one); BR.nswim.setMatrixAt(o.id, M); } else hide(BR.nswim, o.id); } }
   BR.nim.concat([BR.ncof, BR.nswim]).forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
   // relitti che affondano (modelli veri degli NPC battuti vicino a te)
-  BR.wrecks = BR.wrecks.filter(W => { const st = (now - W.t0) / 1000, sk = Math.min(1, st / 6); if (st > 8){ scene.remove(W.g); return false; }
+  BR.wrecks = BR.wrecks.filter(W => { const st = (now - W.t0) / 1000 * SINK_V, sk = Math.min(1, st / 6); if (st > 8){ scene.remove(W.g); return false; }
     W.g.position.set((W.lng - S.lng) * k.x, -sk * 2.6, -(W.lat - S.lat) * k.y); W.g.rotation.set(sk * .55, (90 - W.h) * Math.PI / 180, sk * .25, "YXZ"); return true; });
   // Bora: muro e prossimo cerchio
   { const Z = BR.Z; BR.wall.position.set((Z.c.lng - S.lng) * k.x, 60, -(Z.c.lat - S.lat) * k.y); BR.wall.scale.set(Math.max(1, Z.R), 160, Math.max(1, Z.R));
@@ -8208,3 +8233,70 @@ function brRadar(s, k, cy, sy){
   if (best && bd > RR * .9) dot(best, "#ffc400", s / 30, true);
   if (Z && brOutside(S.boat || S)) dot(Z.nc, "#7fd0ff", s / 24, true);
 }
+
+/* ---------- Online: gli altri giocatori nella Storia (rete e regole in online.js) ----------
+   Ogni giocatore vicino è un avversario del duello con la maglietta del suo colore (`ONG.P`: id → un «DUG» suo, scambiato durante il disegno) e, se è in barca, la sua barca
+   vera costruita da `boatModel` (`ONG.boats`: si colpiscono, sono solide, fanno onda e scia). Mai più di `ONL_N` disegnati: i più vicini. NPC, polizia e armi per terra
+   restano di ogni telefono: non sono gli stessi per tutti. */
+const ONL_N = ANDR ? 5 : 8, ONL_COL = ["#ff3b30", "#0a84ff", "#ffd60a", "#30d158", "#bf5af2", "#ff9f0a", "#64d2ff", "#ff375f"];
+const onlGente = () => { if (!ONG.P.size) return []; const L = []; for (const G of ONG.P.values()) if (G.n && G.n.placed) L.push(G.n); return L; };
+const onlCol = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ONL_COL[h % ONL_COL.length]; };
+const onlVia = () => !playing || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || S.pass || PON.trip;   // qui gli altri non ti vedono
+function onlStato(){ if (onlVia()) return null; const B = S.boat, C = S.car, i = S.gun ? DU_W.indexOf(curW()) : 7, now = performance.now();
+  return [Math.round(S.lat * 1e7), Math.round(S.lng * 1e7), Math.round((B || C ? 0 : feetZ()) * 100), Math.round((B ? B.h : C ? C.h : S.hdg) * 10), Math.round(S.yaw * 10), Math.round((FP.on ? FP.aim : S.tpA ?? -2) * 10),
+    (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0) | (B ? 32 : 0) | (C ? 64 : 0) | (VITA.ko ? 128 : 0) | (SK.on ? 256 : 0) | (now < (ONG.prot || 0) ? 512 : 0),
+    i < 0 ? 7 : i, Math.round((B ? B.v : C ? C.v : S.v) * 10), ON.spari, Math.ceil(VITA.hp), ...(B ? [Math.round(((B.pitch || 0) + (B.wp || 0)) * 573), Math.round(((B.roll || 0) + (B.wr || 0)) * 573), Math.round((B.steer || 0) * 100), Math.round(B.trim || 0), Math.round(((B.lift || 0) + (B.wy || 0)) * 100), B.jpH || 0] : [])]; }
+function onlSpec(){ const B = S.boat; if (!B) return null; if (B.onSp !== B.spec || !B.onK){ B.onSp = B.spec; const s = Object.assign({}, B.spec || {}); if (B.gond) s.gond = true; B.onK = { k: Math.random() + "", d: null };
+    const d = {}; for (const q of ["name", "bbCat", "bbBrand", "model", "engType", "engBrand", "engModel", "liftType", "propType", "colorHull", "colorStripe", "colorDeck", "colorCop", "colorRub", "colorInt", "colorSport", "colorCasse", "colorBitte", "colorSeat", "colorCusc", "hp", "loa", "beam", "parts", "gond"]) if (s[q] !== undefined && s[q] !== null) d[q] = s[q]; B.onK.d = d; } return B.onK; }
+function onlFerito(d, come, o){ if (onlVia() || VITA.ko || performance.now() < (ONG.prot || 0)) return false;
+  if (come === 2){ const B = S.boat; if (!B || B.sink || B.croL) return false; if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = Math.max(0, B.hp - d); hurt(.12, "colpo"); if (B.hp > 0) return false;
+    B.sink = { t0: performance.now() }; B.v = B.thr = 0; hint(o.nm + " ha affondato la tua barca", 3200); if (B.hullId || INV.engs.some(e => e.on === boatKey(B))) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); return false; }
+  colpito(d); if (VITA.ko){ hint(o.nm + " ti ha steso", 2600); ONG.koV = true; return true; } return false; }
+if (ON){ ON.collega({ dove: () => S, stato: onlStato, barca: onlSpec, ferito: onlFerito, elenco: () => onlHud(), steso: nm => { ONG.stesi = (ONG.stesi || 0) + 1; hint("Hai steso " + nm, 3000); if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){} } });
+  const st = document.createElement("style"); st.textContent = `#onl{position:fixed;z-index:4;left:192px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:14px;background:rgba(5,7,6,.62);color:#fff;font:800 13px/1 system-ui;pointer-events:none;white-space:nowrap}
+#onl i{width:8px;height:8px;border-radius:50%;background:#30d158}#onl.no i{background:#ff453a}@media (orientation:portrait){#onl{left:170px}}html:is(.gtvBig,.gtvMenu) #onl{display:none}
+.onT{position:fixed;left:0;top:0;z-index:3;pointer-events:none;font:800 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap;display:none;will-change:transform}.onT u{display:block;height:3px;border-radius:2px;margin-top:3px;background:#30d158;text-decoration:none}
+.onMk{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #000}.onMk span{position:absolute;left:18px;top:-1px;font:800 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}`; document.head.appendChild(st);
+  const h = document.createElement("div"); h.id = "onl"; h.innerHTML = "<i></i><b></b>"; (document.querySelector(".gtvUI") || document.body).appendChild(h); ONG.hud = h; }
+function onlHud(){ const h = ONG.hud; if (!h) return; const n = ON.lista.length, t = !ON.rete ? "Online · senza rete" : ON.pieno ? "Online · tutto pieno, riprovo" : ON.chiuso ? "Online in pausa fino al mese prossimo" : n ? (n === 1 ? "1 altro giocatore" : n + " altri giocatori") : "Online · per ora solo tu"; h.classList.toggle("no", !ON.rete || ON.pieno || ON.chiuso); h.lastChild.textContent = t; }
+function onlNuovo(id){ const keep = DUG, G = { on: id, col: onlCol(id), n: null, rig: null, arms: {}, limb: null, fx: null }; DUG = G; try{ duAvv(); G.n.on = id; G.n.du = false; G.n.kind = "online"; }finally{ DUG = keep; }
+  const t = document.createElement("div"); t.className = "onT"; t.innerHTML = "<span></span><u></u>"; (document.querySelector(".gtvUI") || document.body).appendChild(t); G.tag = t; return G; }
+function onlBarca(G, o, now){ const s = o.spec, k = o.specK; if (G.B && G.B.k === k) return G.B; if (!s || now - (ONG.bT || 0) < 900) return G.B || null; ONG.bT = now; onlBarcaVia(G);
+  let B = ONG.pool.find(b => !b.on && b.k === k); if (!B){ let m = null; try{ m = s.gond ? gondModel(0) : boatModel(Object.assign({}, s, { noAvatar: true })); }catch(e){ console.warn("barca online", e); } if (!m) return null; if (m.userData.len === undefined){ const b = new THREE.Box3().setFromObject(m); m.userData.len = b.max.x - b.min.x; m.userData.beam = b.max.z - b.min.z; }
+    const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); WGRP.add(g);
+    const dv = Object.assign({}, s.gond ? GOND_DRIVE : m.userData.drive || { kg: 700, C: 170, hp: 40, trim: 6 }); B = { k, g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, helm: m.userData.helm, eng: m.userData.eng, dv, vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6, spec: s, name: s.name || "", gond: !!s.gond, ph: Math.random() * 6, thr: 0, steer: 0, trim: 0, lift: 0, pitch: 0, roll: 0 }; ONG.pool.push(B); }
+  B.on = o.id; B.placed = true; G.B = B; if (!ONG.boats.includes(B)) ONG.boats.push(B); return B; }
+function onlBarcaVia(G){ const B = G.B; if (!B) return; B.on = null; B.placed = false; B.g.visible = false; B.v = 0; ONG.boats = ONG.boats.filter(b => b !== B); G.B = null; const L = ONG.pool.filter(b => !b.on); if (L.length > 4){ WGRP.remove(L[0].g); L[0].g.traverse(x => { if (x.geometry) x.geometry.dispose(); }); ONG.pool.splice(ONG.pool.indexOf(L[0]), 1); } }
+function onlAuto(G){ if (G.C || !CARS.glb) return G.C; const m = CARS.glb.clone(true), g = new THREE.Group(), i = new THREE.Group(); i.add(m); i.rotation.y = Math.PI / 2; m.scale.setScalar(CAR_K); g.add(i); scene.add(g); return G.C = g; }
+function onlNascondi(G){ if (G.n){ G.n.placed = false; G.n.root.visible = false; } onlBarcaVia(G); if (G.C) G.C.visible = false; if (G.sk) G.sk.visible = false; if (G.tag) G.tag.style.display = "none"; }
+function onlVia1(id, G){ onlNascondi(G); if (G.n) scene.remove(G.n.root); if (G.C) scene.remove(G.C); if (G.sk) scene.remove(G.sk); if (G.tag) G.tag.remove(); ONG.P.delete(id); }
+const ONV = new THREE.Vector3(), ONQ = new THREE.Quaternion();
+function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const now = performance.now(), k = gmM(S.lat), dentro = onlVia(); if (ONG.koV && !VITA.ko){ ONG.koV = false; ONG.prot = now + 9000; }   // appena rialzato: qualche secondo in cui non ti si può colpire
+  const L = []; for (const o of ON.P.values()){ const V = dentro ? null : ON.vista(o, now, dt); if (V){ const d = Math.hypot((V.lat - S.lat) * k.y, (V.lng - S.lng) * k.x); if (d < 480) L.push({ o, V, d }); } }
+  L.sort((a, b) => a.d - b.d); L.length = Math.min(L.length, ONL_N); const vis = new Set(L.map(x => x.o.id));
+  for (const [id, G] of ONG.P) if (!vis.has(id)){ if (!ON.P.has(id)) onlVia1(id, G); else onlNascondi(G); }
+  for (const { o, V, d } of L){ let G = ONG.P.get(o.id); if (!G){ if (now - (ONG.nT || 0) < 250) continue; ONG.nT = now; try{ G = onlNuovo(o.id); }catch(e){ console.warn("giocatore", e); continue; } ONG.P.set(o.id, G); }
+    const e = (V.lng - S.lng) * k.x, n = (V.lat - S.lat) * k.y, inB = !!(V.b & 32), inC = !!(V.b & 64), N = G.n; let X = null, B = null;
+    if (inB){ B = onlBarca(G, o, now); if (B){ B.lat = V.lat; B.lng = V.lng; B.h = V.d; B.v = V.v; B.thr = Math.min(1, Math.abs(V.v) / Math.max(4, B.vmax)); B.steer = V.st; B.trim = V.tr; B.jpH = V.li; B.planed = Math.abs(V.v) > Math.min(B.vmax, 16) * .5; B.pitch = V.pi / 57.3; B.roll = V.ro / 57.3; B.lift = V.bo; B.sink = null;
+        const c = 1 / (1 + Math.abs(V.v) * .6), t = now / 1000; B.g.visible = true; B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05 * c + V.bo, -n); B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * c + B.roll, (90 - V.d) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * c + B.pitch, "YXZ");
+        if (B.eng) B.eng.rotation.set(0, V.st * (B.dv.disl ? .7 : .45), B.dv.disl ? 0 : -V.tr * 1.6 * Math.PI / 180, "YZX"); B.g.updateMatrixWorld(true); } } else onlBarcaVia(G);
+    if (inC){ const C = onlAuto(G); if (C){ C.visible = true; C.position.set(e, 0, -n); C.rotation.y = (90 - V.d) * Math.PI / 180; } } else if (G.C) G.C.visible = false;
+    const skate = !!(V.b & 256); if (skate && !G.sk){ G.sk = new THREE.Mesh(new THREE.BoxGeometry(.2, .03, .78), new THREE.MeshLambertMaterial({ color: G.col })); scene.add(G.sk); } if (G.sk){ G.sk.visible = skate; if (skate){ G.sk.position.set(e, V.h + .1, -n); G.sk.rotation.y = Math.PI - V.d * Math.PI / 180; } }
+    N.lat = V.lat; N.lng = V.lng; const keep = DUG; DUG = G;
+    if (B){ const H = B.helm, st = !H ? new THREE.Vector3(-B.L / BOAT_K * .25, .3, 0) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
+      X = { pose: H && H.type === "volante" ? "volante" : "manetta", metti: q => { ONV.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); B.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(B.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }
+    const Vd = inB || skate ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12;
+    try{ duDisegna(Vd, !!(V.b & 128), dt, now, X); }finally{ DUG = keep; }
+    if (B){ if (!G.head) G.head = npcBone(N.body, /CC_Base_Head_?\d*$/); if (G.head){ G.head.getWorldPosition(ONV); N.y = ONV.y - FP.NPC_H * MAN_K * .9; } if (B.eng && B.eng.userData.grip && X.pose === "manetta" && G.limb) try{ limbIK(G.limb[0], B.eng.localToWorld(B.eng.userData.grip.clone()), new THREE.Vector3(0, -1, 0), 1); }catch(x){} }
+    if (inC || (inB && !B)) N.root.visible = false; if (inC){ N.placed = true; N.root.visible = false; }
+    // nome sopra la testa: solo entro 90 m e se non c'è un muro in mezzo
+    const T = G.tag; let on = d < 90 && !(V.b & 128) && N.root.visible; if (on){ N.vdT = N.vdT || 0; on = rispVede(N, now); } if (on){ ONV.set((N.lng - S.lng) * k.x, N.y + FP.NPC_H * MAN_K * 1.12, -(N.lat - S.lat) * k.y); const w = cam.projectionMatrix.elements, W = w[3] * ONV.x + w[7] * ONV.y + w[11] * ONV.z + w[15]; if (W <= 0) on = false; else { ONV.applyMatrix4(cam.projectionMatrix); on = Math.abs(ONV.x) < 1.05 && Math.abs(ONV.y) < 1.05; if (on) T.style.transform = `translate(${((ONV.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - ONV.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; } }
+    if (on !== G.tOn){ G.tOn = on; T.style.display = on ? "block" : "none"; } if (on){ if (G.nm !== o.nm){ G.nm = o.nm; T.firstChild.textContent = o.nm; } const hp = Math.round(o.hp); if (G.hp !== hp){ G.hp = hp; T.lastChild.style.width = hp + "%"; T.lastChild.style.background = hp > 60 ? "#30d158" : hp > 25 ? "#ffd60a" : "#ff453a"; } }
+  } }
+const IMV_Y = new THREE.Vector3(0, 1, 0);
+// dove sono gli altri: posizione viva se vicini, altrimenti quella dell'elenco (ogni 5-12 s)
+const onlDove = () => ON.lista.map(g => { const o = ON.P.get(g.id), q = o && o.dis && performance.now() - o.last < 7000 ? o.dis : g; return { id: g.id, nm: g.nm, lat: q.lat, lng: q.lng }; });
+function onlRadar(s, k, cy, sy){ for (const g of onlDove()){ const e = (g.lng - S.lng) * k.x, n = (g.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const f = rOut(u, v); if (f) [u, v] = rClamp(u, v);
+    RG.fillStyle = onlCol(g.id); RG.strokeStyle = "#fff"; RG.lineWidth = s / 70; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / (f ? 34 : 24), 0, 7); RG.fill(); RG.stroke(); } }
+function onlMappa(){ if (!radar) return; const viv = new Set(); for (const g of onlDove()){ viv.add(g.id); let m = ONG.mk.get(g.id); if (!m){ const el = document.createElement("div"); el.className = "onMk"; el.style.background = onlCol(g.id); el.appendChild(document.createElement("span")).textContent = g.nm; m = new maplibregl.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(radar); ONG.mk.set(g.id, m); } else m.setLngLat([g.lng, g.lat]); }
+  for (const [id, m] of ONG.mk) if (!viv.has(id)){ m.remove(); ONG.mk.delete(id); } }
