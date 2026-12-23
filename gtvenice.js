@@ -1935,7 +1935,7 @@ function casLoadIn(){ if (CAS.g || CAS.ld) return; CAS.ld = true;
     CAS.mg = new THREE.Group(); G.add(CAS.mg); G.add(g.scene); G.visible = false; scene.add(G); CAS.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { CAS.ld = false; }, 15000)); }
 // motori comprati e non montati sui cavalletti
 function casMotori(){ const L = casMot(), key = L.map(E => E.id).join(); if (key === CAS.mk) return; CAS.mk = key; CAS.mg.clear();
-  L.forEach((E, i) => { let M = CAS.mot[E.id]; if (!M){ try{ const keep = MB.env; MB.env = null; const sel = /selva/i.test(E.brand || ""), m = new THREE.Group(), e = mbYamaha(THREE, E.hp || 40, { style: sel || /yamaha/i.test(E.brand || "") ? "" : "merc", verado: /verado/i.test(E.name || "") ? E.hp : 0 }); e.userData.ob = true; m.add(e); if (sel) selvaCowl(m); MB.env = keep; M = CAS.mot[E.id] = bake(m); }catch(x){ console.warn("motore", x); return; } }
+  L.forEach((E, i) => { let M = CAS.mot[E.id]; if (!M){ try{ const keep = MB.env; MB.env = null; const sel = /selva/i.test(E.brand || ""), m = new THREE.Group(), e = mbYamaha(THREE, E.hp || 40, { vecchio: sel, mod: E.name, style: sel || /yamaha/i.test(E.brand || "") ? "" : "merc", verado: /verado/i.test(E.name || "") ? E.hp : 0 }); e.userData.ob = true; m.add(e); if (sel) selvaCowl(m); MB.env = keep; M = CAS.mot[E.id] = bake(m); }catch(x){ console.warn("motore", x); return; } }
     const B = new THREE.Box3().setFromObject(M); M.position.set(CAS_CAV[i][0] - 5.2, Math.max(.02 - B.min.y + M.position.y, .98), -(CAS_CAV[i][1] + .3)); M.rotation.y = Math.PI / 2; CAS.mg.add(M); }); }
 // ---- affitto
 const casIt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "."), casData = t => new Date(t).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
@@ -2321,7 +2321,7 @@ function skyCam(){
    «Scendi dalla nave» (`#bBoard`, sempre attivo): sali sul tender (Cofano MT appeso alla gru di dritta), la gru lo cala in acqua e lo guidi da lì.
    La nave prosegue da sola e si ormeggia al suo posto; dopo, si sale dalla passerella come prima. */
 const CRO = { D: null, H: null, on: false, done: false, mv: false, t: 0, i: 0, lat: 0, lng: 0, h: 0, v: 0, L: null, low: 0, B: null, g: null,
-  T0: 145.7, K: 2, X: 40, Z: 20, Y: 27.2, START: [60, 4], VY: 10 };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va al doppio della velocità registrata; gru: x del tender, z fuori bordo, altezza da appeso; partenza sul tetto; m/s della calata
+  T0: 145.7, K: 4, X: 40, Z: 20, Y: 27.2, START: [60, 4], VY: 20 };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va a quattro volte la velocità registrata; gru: x del tender, z fuori bordo, altezza da appeso; partenza sul tetto; m/s della calata
 async function croLoad(){
   try{ const D = await (await fetch("gtvenice/inizio.json?v=1")).json(), b = atob(D.tetto.b); CRO.H = Uint8Array.from(b, c => c.charCodeAt(0)); CRO.D = D; croAt(CRO.T0); }catch(e){ console.warn("inizio sul traghetto", e); return; }
   try{ CRO.tpl = boatModel(CRO_SPEC); }catch(e){ console.warn("tender", e); }
@@ -6388,6 +6388,7 @@ function boatModel(b){
   try{ if (typeof MB !== "undefined") MB.env = null;
     const gen = b.engBrand === "Selva Marine" && !/ritmo|vizianello|taxi/i.test((b.model || "") + " " + (b.name || ""));
     const bb = gen ? Object.assign({}, b, { engBrand: "Yamaha", engModel: "", hp: Math.max(30, Math.min(90, +b.hp || 40)) }) : b;
+    if (typeof MB !== "undefined") MB.selva = gen;
     const m = mbModel(THREE, Object.assign({ id: "gtv" + Math.random(), bb: 1 }, bb)); if (gen) selvaCowl(m);
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
     m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
@@ -6409,8 +6410,23 @@ function boatModel(b){
     out.userData.lamp = lamp; out.userData.helm = helm; out.userData.eng = piv; out.userData.drive = driveOf(b);
     return out;
   }catch(e){ console.warn("barca", b.name, e); return null; }
-  finally{ if (typeof MB !== "undefined") MB.env = keep; }
+  finally{ if (typeof MB !== "undefined"){ MB.env = keep; MB.selva = false; } }
 }
+// vernice lucida (`userData.lucido` 0-1 sui materiali di app.js, per ora il motore Yamaha): riflesso di cielo, case, acqua e sole calcolato nello shader, col colore dell'ora (`SC.U`);
+// la posizione della telecamera si ricava dalla matrice della mappa, una volta per fotogramma
+const LUC = { cam: { value: new THREE.Vector3(0, 3, 5) }, col: { value: new THREE.Vector3(.96, .985, 1) }, I: new THREE.Matrix4(), v: new THREE.Vector4() };
+function lucidoMat(m, k){
+  m.onBeforeRender = (R, s, c) => { const v = LUC.v.set(0, 0, 1, 0).applyMatrix4(LUC.I.copy(c.projectionMatrix).invert()); LUC.cam.value.set(v.x / v.w, v.y / v.w, v.z / v.w); };
+  m.customProgramCacheKey = () => "lucido";
+  m.onBeforeCompile = h => { Object.assign(h.uniforms, { uLc: LUC.cam, uLk: { value: k }, uCol: LUC.col, uSole: SC.U.uSole });
+    h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn;").replace("#include <project_vertex>", "#include <project_vertex>\nvLp = (modelMatrix * vec4(transformed, 1.)).xyz; vLn = mat3(modelMatrix) * objectNormal;");
+    h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn; uniform vec3 uLc, uCol; uniform vec4 uSole; uniform float uLk;").replace("#include <opaque_fragment>", `#include <opaque_fragment>
+      { vec3 V = normalize(vLp - uLc), N = normalize(vLn); if (dot(V, N) > 0.) N = -N; vec3 R = reflect(V, N); float a = atan(R.z, R.x), f = .05 + .95 * pow(1. - max(0., dot(-V, N)), 5.);
+        float ca = .16 + .05 * sin(a * 7.) + .035 * sin(a * 17. + 1.3);   // profilo delle case all'orizzonte
+        vec3 cielo = mix(vec3(.92, .95, .98), vec3(.34, .50, .74), smoothstep(.05, .85, R.y)), casa = vec3(.34, .25, .19) * (.8 + .3 * sin(a * 23.)), acqua = mix(vec3(.13, .18, .19), vec3(.03, .05, .06), smoothstep(0., -.6, R.y));
+        vec3 E = mix(acqua, mix(casa, cielo, smoothstep(ca - .03, ca + .03, R.y)), smoothstep(-.02, .02, R.y));
+        gl_FragColor.rgb += (E * (f + .02) + vec3(1., .95, .86) * uSole.w * 5. * pow(max(0., dot(R, uSole.xyz)), 260.)) * uCol * uLk; }`); };
+  return m; }
 // una barca ferma è fatta di centinaia di pezzi: si fondono in un pezzo per materiale (da centinaia di disegni a pochi per fotogramma)
 function bake(root){
   // tutti i pezzi a tinta unita diventano una sola geometria con il colore nei vertici e un solo materiale leggero (Lambert);
@@ -6424,19 +6440,20 @@ function bake(root){
     let geo = o.geometry.clone(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     if (geo.index) geo = geo.toNonIndexed();
     if (!geo.attributes.normal) geo.computeVertexNormals();
-    const tex = mt.map || null, tr = !!mt.transparent && (mt.opacity ?? 1) < .99;
-    const key = tex ? "t" + tex.uuid + (tr ? "a" + mt.opacity : "") : tr ? "a" + (mt.opacity).toFixed(2) + (mt.color ? mt.color.getHexString() : "") : "vc";
+    const tex = mt.map || null, tr = !!mt.transparent && (mt.opacity ?? 1) < .99, lu = mt.userData && mt.userData.lucido ? (tex ? mt.userData.lucido : .5) : 0;
+    const key = tex ? "t" + tex.uuid + (tr ? "a" + mt.opacity : "") : tr ? "a" + (mt.opacity).toFixed(2) + (mt.color ? mt.color.getHexString() : "") : "vc" + (lu || "");
     Object.keys(geo.attributes).forEach(a => { if (!(a === "position" || a === "normal" || (tex && a === "uv"))) geo.deleteAttribute(a); });
     if (tex && !geo.attributes.uv) return;
-    if (key === "vc"){ cc.copy(mt.color || cc.set(0xffffff)); if (mt.emissive && mt.emissiveIntensity) cc.add(mt.emissive.clone().multiplyScalar(Math.min(1, mt.emissiveIntensity) * .6));
+    if (key.startsWith("vc") || lu){ if (tex) cc.set(0x0b0c0f); else cc.copy(mt.color || cc.set(0xffffff)); if (mt.emissive && mt.emissiveIntensity) cc.add(mt.emissive.clone().multiplyScalar(Math.min(1, mt.emissiveIntensity) * .6));
       const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++){ a[k * 3] = cc.r; a[k * 3 + 1] = cc.g; a[k * 3 + 2] = cc.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(a, 3)); }
-    if (!groups.has(key)) groups.set(key, { mt, tex, tr, geos: [] }); groups.get(key).geos.push(geo);
+    if (!groups.has(key)) groups.set(key, { mt, tex, tr, lu, geos: [] }); groups.get(key).geos.push(geo);
   });
   const G = new THREE.Group();
-  groups.forEach(({ mt, tex, tr, geos }, key) => {
-    const mat = key === "vc" ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  groups.forEach(({ mt, tex, tr, lu, geos }, key) => {
+    const mat = key.startsWith("vc") ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
       : new THREE.MeshLambertMaterial({ map: tex, color: mt.color ? mt.color.clone() : 0xffffff, transparent: tr, opacity: tr ? mt.opacity : 1, side: THREE.DoubleSide, depthWrite: !tr });
+    if (lu) lucidoMat(mat, lu);
     const merged = mergeGeometries(geos, false);
     if (merged) G.add(new THREE.Mesh(merged, mat)); else geos.forEach(x => G.add(new THREE.Mesh(x, mat)));
   });
@@ -7157,13 +7174,14 @@ function scBlob(){
     a *= scS(1, .82, r); const o = (j * W + i) * 4; D[o] = D[o + 1] = D[o + 2] = 255 * Math.min(1, .8 + .2 * f + .1 * (.5 + y * .5)); D[o + 3] = Math.max(0, Math.min(1, a)) * 255; }
   const T = new THREE.DataTexture(D, W, H); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearFilter; T.needsUpdate = true; return T;
 }
-// colore della schiuma dall'altezza del sole: bianco freddo di giorno, caldo al tramonto, grigio-blu scuro di notte
+// colore della schiuma dall'altezza del sole: bianco freddo di giorno, caldo al tramonto, bianco anche di notte
 function luceTick(){
   const now = performance.now(); if (now - LUCE.t < 5000) return; LUCE.t = now;
   let alt = 30, az = 180; try{ const d = new Date(); alt = sunAlt(d); const h = d.getTime() / 36e5 % 24 + 12.335 / 15; az = 180 + (h - 12) * 15; }catch(e){}   // rotta del sole: 180 a mezzogiorno vero, 15° l'ora (basta per il controluce)
   if (/[?&]notte=1/.test(location.search) || BRI.night || (typeof NIGHT !== "undefined" && NIGHT)) alt = Math.min(alt, -14); else if (alt < -6) alt = 25;   // notte spenta nelle impostazioni = luce di giorno
   LUCE.alt = alt; const nt = 1 - scS(-8, -1, alt), tr = Math.exp(-Math.pow((alt - 1.5) / 5, 2)) * (1 - nt), g = 1 - nt, C = SC.U.uCol.value;
-  C.set((.965 * (1 - tr) + 1 * tr) * g + .5 * nt, (.985 * (1 - tr) + .89 * tr) * g + .62 * nt, (1 * (1 - tr) + .77 * tr) * g + .7 * nt);
+  C.set(.965 * (1 - tr) + tr, .985 * (1 - tr) + .89 * tr, 1 - .23 * tr);   // di notte la schiuma resta bianca come di giorno (richiesta di Pietro)
+  LUC.col.value.set(C.x * g + .16 * nt, C.y * g + .2 * nt, C.z * g + .27 * nt);   // la vernice lucida invece di notte riflette un cielo scuro
   const a = az * Math.PI / 180, e = Math.max(0, alt) * Math.PI / 180; SC.U.uSole.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e), scS(-4, 2, alt) * .55);
 }
 const scLoc = p => { const O = SC.O || (SC.O = { lat: S.lat, lng: S.lng, k: Object.assign({}, gmM(S.lat)) }); return [(p.lng - O.lng) * O.k.x, -(p.lat - O.lat) * O.k.y]; };

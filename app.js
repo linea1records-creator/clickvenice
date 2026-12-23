@@ -13914,7 +13914,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=176").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=177").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -15442,7 +15442,7 @@ function mbBoatNow(){ return mbBuiltNow() || starterBoat(); }
    (tabella barche_valori su Supabase; li cambia tropss). Nel gioco la velocità della barca di partenza è in km/h. ---------- */
 const STARTERS = {
   cofano_mt: { name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: "#ffffff", colorStripe: "#1fb5a8", colorDeck: "#c89b62",
-    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
+    engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40/70", hp: 70, parts: { deck: true, pl: true, ws: false }, liftType: "Manuale" },
   patana: { name: "Patana Studioplast", bbCat: "Barche da lavoro e trasporto (targa RV)", bbBrand: "Patente / Patana / Patantone", model: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516",
     engType: "Fuoribordo", engBrand: "Yamaha", engModel: "F40", hp: 40, parts: {} } };
 function starterBoat(){ const s = store.get("ln_starter", null) || { k: "cofano_mt" }, base = STARTERS[s.k] || STARTERS.cofano_mt;
@@ -15644,7 +15644,7 @@ function mbModelBase(T, b){
   if (k === "gondola"){ const fe = add(new T.BoxGeometry(0.05, 0.55, 0.22), M(0xd5d9dd, { metalness: 0.8, roughness: 0.25 })); fe.position.set(X(0.985), top(0.985) + 0.2, 0); }
   // motore fuoribordo dietro lo specchio di poppa
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "") && k !== "kayak" && k !== "gondola" && k !== "jet";
-  if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40, { prop: b.propType, tiller: k === "cofano" }); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E);
+  if (hasOb && mbIsYam(b)){ const E = mbYamaha(T, +b.hp || 40, { prop: b.propType, tiller: k === "cofano", mod: b.engModel }); E.position.set(-L / 2, (k === "gommone" ? 0.6 : top(0)) + 0.02, 0); G.add(E);
     if (E.userData.grip){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()); mbHelm(T, G, "manetta", hand, floor); }
     if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone());   // cofano: il tuo avatar seduto al timone
       mbSeatedMan(T, G, hand, floor, new T.Color(b.colorCusc || "#e9eaec"), null); } }
@@ -15712,9 +15712,157 @@ function mbLabelTex(T, txt, sub, col){
   if (sub){ x.font = "900 60px Arial, Helvetica, sans-serif"; x.fillStyle = "#d6dbe0"; x.fillText(sub, 512 - x.measureText(sub).width - 8, 66); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+/* ---------- Yamaha 40/70 (F40-F70) dalle 3 foto di Pietro: `mbYam40` (chiamato da `mbYamaha` per gli Yamaha fino a 70 CV).
+   Misure prese dalla foto da dietro (calandra larga 38 cm, alto 1,5 m) e da quella di lato; x verso la barca, origine = attacco sullo specchio.
+   Calandra = una superficie sola (`mbLoop`, sezioni che cambiano con l'altezza) con vernice, scritte e fascia rossa in un'immagine (`mbYamTex`). ---------- */
+const mbLoop = (T, rings, o) => {   // rings = anelli chiusi di punti [x, y, z], stesso numero di punti; uv = giro × posizione
+  o = o || {}; const n = rings[0].length, pos = [], uv = [], idx = [];
+  rings.forEach((R, j) => { for (let i = 0; i <= n; i++){ const p = R[i % n]; pos.push(p[0], p[1], p[2]); uv.push(i / n, o.v ? o.v[j] : j / (rings.length - 1)); } });
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++){ const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const cap = (j, su) => { const R = rings[j], c = [0, 0, 0], k = pos.length / 3; R.forEach(p => { c[0] += p[0] / n; c[1] += p[1] / n; c[2] += p[2] / n; }); pos.push(...c); uv.push(.5, su ? 1 : 0);
+    R.forEach((p, i) => { pos.push(...p); uv.push(i / n, su ? 1 : 0); }); for (let i = 0; i < n; i++){ const a = k + 1 + i, b = k + 1 + (i + 1) % n; su ? idx.push(k, b, a) : idx.push(k, a, b); } };
+  if (o.giu !== false) cap(0, false); if (o.su !== false) cap(rings.length - 1, true);
+  let vol = 0; const c0 = [0, 1, 2].map(k => { let m = 0; for (let i = k; i < pos.length; i += 3) m += pos[i]; return m / (pos.length / 3); }); for (let i = 0; i < idx.length; i += 3){ const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; const A = [0, 1, 2].map(k => pos[a + k] - c0[k]), B = [0, 1, 2].map(k => pos[b + k] - c0[k]), C = [0, 1, 2].map(k => pos[c + k] - c0[k]); vol += A[0] * (B[1] * C[2] - B[2] * C[1]) + A[1] * (B[2] * C[0] - B[0] * C[2]) + A[2] * (B[0] * C[1] - B[1] * C[0]); }
+  if (vol < 0) for (let i = 0; i < idx.length; i += 3){ const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; }   // facce sempre verso fuori
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal; for (let j = 0; j < rings.length; j++){ const a = j * (n + 1), b = a + n, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); }
+  return g; };
+// pianta della calandra: pannello di dietro piatto, due smussi, fianchi quasi dritti, muso tondo (a: -1 dietro, 1 davanti; b: mezza larghezza)
+const YAM_PL = (() => { const H = [[-1, 0], [-1, .24], [-.985, .47], [-.93, .64], [-.8, .83], [-.62, .95], [-.36, 1], [0, .99], [.34, .94], [.62, .84], [.84, .64], [.965, .36], [1, 0]];
+  const P = H.concat(H.slice(1, -1).reverse().map(p => [p[0], -p[1]])), n = P.length, D = [], cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++){ const q = [-1, 0, 1, 2].map(j => P[(i + j + n) % n]), t = k / 24; D.push([cr(q[0][0], q[1][0], q[2][0], q[3][0], t), cr(q[0][1], q[1][1], q[2][1], q[3][1], t)]); }
+  return D; })();
+const YAM_N = 72, YAM_A = .31, YAM_B = .192;   // mezza lunghezza e mezza larghezza alla base
+const YAM_U = (() => { const L = [0], D = YAM_PL; for (let i = 0; i < D.length; i++){ const a = D[i], b = D[(i + 1) % D.length]; L.push(L[i] + Math.hypot((a[0] - b[0]) * YAM_A, (a[1] - b[1]) * YAM_B)); } return L; })();
+const yamPt = u => { const s = ((u % 1) + 1) % 1 * YAM_U[YAM_U.length - 1]; let i = 0, j = YAM_U.length - 1; while (j - i > 1){ const m = (i + j) >> 1; if (YAM_U[m] <= s) i = m; else j = m; } const t = (s - YAM_U[i]) / (YAM_U[j] - YAM_U[i]), a = YAM_PL[i], b = YAM_PL[j % YAM_PL.length]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+const yamLerp = (K, v) => { let i = 0; while (i < K.length - 2 && K[i + 1][0] < v) i++; const a = K[i], b = K[i + 1], t = Math.max(0, Math.min(1, (v - a[0]) / (b[0] - a[0]))), p = K[i - 1] || a, q = K[i + 2] || b, h = b[0] - a[0];
+  return a.slice(1).map((x, k) => { const y = b[k + 1], m0 = i ? (y - p[k + 1]) / (b[0] - p[0]) * h : y - x, m1 = K[i + 2] ? (q[k + 1] - x) / (q[0] - a[0]) * h : y - x, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * x + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * y + (t3 - t2) * m1; }); };
+// profilo: [altezza, dietro, davanti, mezza larghezza]
+const YAM_PR = [[.318, -.560, .060, .190], [.38, -.566, .056, .193], [.46, -.566, .048, .191], [.54, -.556, .036, .186], [.62, -.532, .018, .176], [.68, -.500, -.006, .161], [.725, -.458, -.045, .138], [.752, -.410, -.092, .110], [.766, -.355, -.150, .074], [.771, -.300, -.210, .034]];
+function yamCowl(T){
+  const Y = []; for (let i = 0; i <= 17; i++) Y.push(.318 + (.70 - .318) * i / 17); [.722, .738, .75, .759, .765, .769, .771].forEach(y => Y.push(y));
+  const R = Y.map(y => { const [r, f, w] = yamLerp(YAM_PR, y), A = []; for (let i = 0; i < YAM_N; i++){ const u = i / YAM_N, [a, b] = yamPt(u); let x = (r + f) / 2 + a * (f - r) / 2, z = b * w;
+      // presa d'aria dietro in alto: la superficie rientra
+      const zz = Math.abs(z), k = (a < -.8 ? 1 : 0) * Math.max(0, Math.min(1, (.083 - zz) / .012)) * Math.max(0, Math.min(1, (y - .668) / .012)) * Math.max(0, Math.min(1, (.742 - y) / .012)); x += k * .075;
+      A.push([x, y, z]); } return A; });
+  return mbLoop(T, R, { giu: false, v: Y.map(y => (y - .318) / (.771 - .318)) }); }
+const YAM_TX = {};
+function mbYamTex(T, num){
+  if (YAM_TX[num] && YAM_TX[num].T === T) return YAM_TX[num].t;
+  const W = 2048, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), per = YAM_U[YAM_U.length - 1], hh = .771 - .318, X = m => m / per * W, Yp = y => H - (y - .318) / hh * H, ppm = W / per;
+  const sy = H / hh / ppm;   // l'immagine ha scale diverse nei due versi: le scritte si correggono con sy
+  x.fillStyle = "#07080a"; x.fillRect(0, 0, W, H);
+  const uOf = a => { let k = 0; while (YAM_PL[k][0] < a) k++; return YAM_U[k]; }, uF = uOf(.02);   // u: 0 = dietro al centro, poi fianco +z, muso, fianco -z
+  // metallizzato appena blu e riflessi morbidi lungo gli spigoli, come nelle foto
+  for (let i = 0; i < 5200; i++){ x.fillStyle = `rgba(${90 + Math.random() * 60 | 0},${100 + Math.random() * 60 | 0},${150 + Math.random() * 70 | 0},${.05 + Math.random() * .09})`; x.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); }
+  const lama = (m, w, a, y0, y1) => { [m, per - m].forEach(q => { const g = x.createLinearGradient(X(q - w), 0, X(q + w), 0); g.addColorStop(0, "rgba(190,205,225,0)"); g.addColorStop(.5, `rgba(205,218,235,${a})`); g.addColorStop(1, "rgba(190,205,225,0)"); x.save(); x.beginPath(); x.rect(0, Yp(y1), W, Yp(y0) - Yp(y1)); x.clip(); x.fillStyle = g; x.fillRect(X(q - w), 0, X(2 * w), H); x.restore(); }); };
+  lama(.118, .016, .26, .33, .7); lama(.093, .004, .3, .33, .73); lama(.18, .03, .1, .33, .66); lama(uF + .19, .035, .12, .33, .66);
+  { const g = x.createLinearGradient(0, Yp(.771), 0, Yp(.62)); g.addColorStop(0, "rgba(150,165,190,.30)"); g.addColorStop(1, "rgba(150,165,190,0)"); x.fillStyle = g; x.fillRect(0, 0, W, Yp(.62)); }
+  // fianchi: sul lato -z il giro va da davanti a dietro, su +z da dietro a davanti; da fuori si legge sempre da sinistra a destra
+  const lato = (m, dir) => { x.save(); x.translate(X(m), 0); if (dir) 0;
+    const P = v => v * ppm, y = Yp, dl = dir;   // dl = verso della poppa nell'immagine (+1 o -1)
+    // riga argento e triangolo rosso che sfuma verso il muso e verso il basso
+    const g = x.createLinearGradient(P(dl * .2), 0, P(-dl * .22), 0); g.addColorStop(0, "#7d0d14"); g.addColorStop(.25, "#c5121c"); g.addColorStop(.62, "#8a0f16"); g.addColorStop(1, "rgba(40,6,10,0)");
+    x.fillStyle = g; x.beginPath(); x.moveTo(P(-dl * .2), y(.507)); x.lineTo(P(dl * .185), y(.507)); x.lineTo(P(dl * .185), y(.405)); x.closePath(); x.fill();
+    const g2 = x.createLinearGradient(P(dl * .19), 0, P(-dl * .12), 0); g2.addColorStop(0, "rgba(176,172,140,.75)"); g2.addColorStop(1, "rgba(90,90,80,0)"); x.fillStyle = g2; x.beginPath(); x.moveTo(P(-dl * .12), y(.482)); x.lineTo(P(dl * .185), y(.405)); x.lineTo(P(dl * .185), y(.372)); x.closePath(); x.fill();
+    const g3 = x.createLinearGradient(0, y(.45), 0, y(.35)); g3.addColorStop(0, "rgba(7,8,10,0)"); g3.addColorStop(1, "rgba(7,8,10,.85)"); x.fillStyle = g3; x.fillRect(P(-.23), y(.45), P(.46), y(.35) - y(.45));
+    const g4 = x.createLinearGradient(P(dl * .19), 0, P(-dl * .21), 0); g4.addColorStop(0, "#f1efe6"); g4.addColorStop(.7, "#cfcfca"); g4.addColorStop(1, "rgba(160,160,160,0)"); x.fillStyle = g4; x.beginPath(); x.moveTo(P(-dl * .21), y(.51)); x.lineTo(P(dl * .19), y(.513)); x.lineTo(P(dl * .19), y(.505)); x.closePath(); x.fill();
+    x.textBaseline = "middle"; x.textAlign = "center";
+    x.save(); x.translate(P(dl * .01), y(.572)); x.scale(1, sy); emb(x, P(-.135), 0, P(.027), "#f4f5f6"); x.fillStyle = "#f6f7f8"; x.save(); x.translate(P(.037), P(.002)); x.scale(.7, 1); x.font = `900 ${P(.079)}px "Arial Narrow", "Liberation Sans Narrow", Arial, Helvetica, sans-serif`; x.lineWidth = P(.0022); x.strokeStyle = "#f6f7f8"; const tw = x.measureText("YAMAHA").width; x.scale(P(.265) / .7 / tw, 1); x.fillText("YAMAHA", 0, 0); x.strokeText("YAMAHA", 0, 0); x.restore(); x.restore();
+    x.save(); x.translate(P(dl * .085), y(.488)); x.scale(1, sy); x.fillStyle = "#f3eee6"; x.font = `italic 700 ${P(.026)}px Verdana, "DejaVu Sans", Arial, sans-serif`; x.fillText("fourstroke", 0, 0, P(.15)); x.restore();
+    x.restore(); };
+  function emb(x, a, b, r, col){ x.save(); x.translate(a, b); x.strokeStyle = x.fillStyle = col; x.lineWidth = r * .15; x.beginPath(); x.arc(0, 0, r * .92, 0, 7); x.stroke();   // tondo coi tre diapason
+    for (let i = 0; i < 3; i++){ x.save(); x.rotate(i * Math.PI * 2 / 3); x.lineWidth = r * .1; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -r * .38); x.moveTo(-r * .15, -r * .86); x.lineTo(-r * .15, -r * .5); x.quadraticCurveTo(-r * .14, -r * .36, 0, -r * .36); x.quadraticCurveTo(r * .14, -r * .36, r * .15, -r * .5); x.lineTo(r * .15, -r * .86); x.stroke(); x.restore(); } x.restore(); }
+  lato(uF, -1); lato(per - uF, 1);
+  // dietro (a cavallo dell'inizio dell'immagine: si disegna due volte): emblema, numero, due viti, presa d'aria
+  [0, per].forEach(m => { x.save(); x.translate(X(m), 0); const P = v => v * ppm;
+    x.save(); x.translate(0, Yp(.553)); x.scale(1, sy); x.textAlign = "center"; x.textBaseline = "middle"; x.transform(1, 0, -.2, 1, 0, 0); x.scale(1.5, 1); x.font = `900 ${P(.056)}px "Arial Black", Arial, Helvetica, sans-serif`; const g = x.createLinearGradient(0, P(-.025), 0, P(.025)); g.addColorStop(0, "#ffffff"); g.addColorStop(.55, "#d9d9d4"); g.addColorStop(1, "#f4f3ee"); x.fillStyle = g; x.strokeStyle = g; x.lineWidth = P(.004); const tw = x.measureText(num).width; x.scale(P(.108) / 1.5 / tw, 1); x.fillText(num, 0, 0); x.strokeText(num, 0, 0); x.restore();
+    x.save(); x.translate(0, Yp(.628)); x.scale(1, sy); emb(x, 0, 0, P(.021), "#c9cdd2"); x.restore();
+    [.375, .402].forEach(q => { x.save(); x.translate(0, Yp(q)); x.scale(1, sy); x.fillStyle = "#b9bec4"; x.beginPath(); x.arc(0, 0, P(.0055), 0, 7); x.fill(); x.fillStyle = "#3a3d42"; x.beginPath(); x.arc(0, 0, P(.0028), 0, 7); x.fill(); x.restore(); });
+    x.fillStyle = "#000"; x.fillRect(P(-.1), Yp(.738), P(.2), Yp(.672) - Yp(.738)); x.restore(); });
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.anisotropy = 8; YAM_TX[num] = { T, t }; return t;
+}
+function mbYam40(T, hp, o){
+  const md = String(o.mod || ""), num = /F?\s?40/.test(md) ? "40" : /70/.test(md) ? "70" : /60/.test(md) ? "60" : /50/.test(md) ? "50" : hp >= 65 ? "70" : hp >= 55 ? "60" : hp >= 45 ? "50" : "40";
+  const s = 1.16, G = new T.Group(), H = new T.Group(), env = MB.env; H.scale.setScalar(s); G.add(H);
+  const M = (c, p) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .38, metalness: .4, envMap: env }, p || {}));
+  const luc = (m, k) => { m.userData.lucido = k; return m; };   // GTVenice: riflessi disegnati da `lucidoMat`
+  const grey = luc(M(0x505761), .5), grey2 = luc(M(0x5d646e), .5), dark = M(0x23262b, { roughness: .6, metalness: .2 }), blk = M(0x0c0d0f, { roughness: .75, metalness: .05 }), gum = M(0x3c4046, { roughness: .7, metalness: .1 }), steel = luc(M(0xc4c9ce, { roughness: .2, metalness: .9 }), .7), zinc = M(0x9a9fa4, { roughness: .6, metalness: .5 });
+  const add = (geo, mat, x, y, z, P) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = m.receiveShadow = true; (P || H).add(m); return m; };
+  const box = (a, b, c, mat, x, y, z, P) => add(new T.BoxGeometry(a, b, c), mat, x, y, z, P);
+  const cyl = (r, h, mat, x, y, z, ax, P, n) => { const g = new T.CylinderGeometry(r, r, h, n || 14); if (ax === "x") g.rotateZ(Math.PI / 2); if (ax === "z") g.rotateX(Math.PI / 2); return add(g, mat, x, y, z, P); };
+  const vern = luc(new T.MeshPhysicalMaterial({ map: mbYamTex(T, num), roughness: .16, metalness: .1, clearcoat: 1, clearcoatRoughness: .04, envMap: env }), 1);
+  add(yamCowl(T), vern);
+  // labbro della presa d'aria e fondo nero
+  { const lip = []; [[-.083, .674], [-.079, .668], [.079, .668], [.083, .674], [.083, .732], [.073, .739], [-.073, .739], [-.083, .732]].forEach(([z, y]) => { const [r] = yamLerp(YAM_PR, y); lip.push(new T.Vector3(r - .001 + Math.pow(Math.abs(z) / .16, 4) * .03, y, z)); });
+    add(new T.TubeGeometry(new T.CatmullRomCurve3(lip, true, "catmullrom", .12), 40, .0035, 6, true), luc(M(0x0b0c0f, { roughness: .2 }), 1)); }
+  // guarnizione grigia tra le due metà e coppa inferiore che si stringe verso il gambo
+  const pianta = (y, r, f, w, N) => { const A = []; for (let i = 0; i < (N || 48); i++){ const [a, b] = yamPt(i / (N || 48)); A.push([(r + f) / 2 + a * (f - r) / 2, y, b * w]); } return A; };
+  add(mbLoop(T, [pianta(.296, -.562, .062, .191), pianta(.299, -.570, .068, .197), pianta(.317, -.570, .067, .197), pianta(.321, -.562, .060, .190)]), gum);
+  add(mbLoop(T, [pianta(.200, -.500, .010, .132), pianta(.212, -.528, .030, .152), pianta(.235, -.546, .048, .170), pianta(.262, -.556, .057, .182), pianta(.298, -.560, .060, .188)]), grey);
+  // leva di chiusura nell'incavo a sinistra, sfiati, adesivo delle avvertenze
+  box(.012, .036, .118, dark, -.553, .262, -.052); box(.016, .015, .108, grey2, -.560, .268, -.050); box(.018, .024, .016, grey2, -.560, .262, .001); cyl(.006, .012, blk, -.546, .246, .108, "x");
+  box(.034, .03, .002, M(0xe9e6da, { roughness: .8, metalness: 0 }), -.40, .285, -.1885).rotation.y = -.05; box(.034, .009, .0024, M(0xe08a1c, { metalness: 0 }), -.40, .2965, -.1888).rotation.y = -.05;
+  // gambo superiore: di lato lo spigolo dietro scende in diagonale, da dietro si stringe
+  const goc = (y, r, f, w, q, N) => { const A = []; N = N || 36; for (let i = 0; i < N; i++){ const t = i / N * Math.PI * 2, c = -Math.cos(t), sn = Math.sin(t), e = q || .62; A.push([(r + f) / 2 + Math.sign(c) * Math.pow(Math.abs(c), .8) * (f - r) / 2, y, Math.sign(sn) * Math.pow(Math.abs(sn), e) * w * (c > 0 ? 1 - .35 * c * c : 1 - .18 * c * c)]); } return A; };
+  add(mbLoop(T, [[-.012, -.348, -.100, .080], [.02, -.366, -.098, .087], [.075, -.408, -.095, .099], [.135, -.458, -.090, .114], [.185, -.500, -.080, .130], [.215, -.522, -.06, .140]].map(a => goc(...a, .5))), grey);
+  // pannello di dietro con lo scasso e i tre fori
+  { const an = Math.atan2(.522 - .348, .215 + .012), P = new T.Group(); P.position.set(-.436, .1, 0); P.rotation.z = -(-an) ; H.add(P);
+    box(.012, .236, .088, grey2, 0, 0, 0, P); box(.014, .062, .078, dark, -.002, .075, 0, P); box(.02, .016, .026, blk, -.004, .062, 0, P); cyl(.0085, .02, steel, -.004, 0, 0, "x", P); cyl(.0055, .022, blk, -.005, 0, 0, "x", P); cyl(.011, .02, blk, -.004, -.07, 0, "x", P); }
+  // gambo inferiore: profilo a goccia, poi si allarga dietro fin sopra la piastra
+  add(mbLoop(T, [[-.375, -.418, -.052, .034], [-.35, -.410, -.056, .040], [-.31, -.392, -.062, .046], [-.26, -.368, -.072, .050], [-.2, -.348, -.084, .053], [-.12, -.343, -.094, .062], [-.05, -.345, -.099, .073], [-.014, -.347, -.1, .079]].map(a => goc(...a, .72))), grey);
+  add(mbLoop(T, [goc(-.0150, -.349, -.0985, .0805, .6), goc(-.0115, -.349, -.0985, .0805, .6)]), blk); box(.03, .05, .03, blk, -.392, -.262, 0);
+  // nervature che scendono verso poppa ai due lati
+  [1, -1].forEach(sd => { [[-.205, -.245, .058], [-.262, -.300, .055]].forEach(([y0, y1, w], q) => { const sh = [[-.05, y0, sd * .036], [-.19, (y0 + y1) / 2, sd * (w + .008)], [-.385, y1, sd * .05]].map(p => new T.Vector3(...p)); const g = new T.TubeGeometry(new T.CatmullRomCurve3(sh), 16, .0075, 6); add(g, grey); });
+    // tampone laterale (attacco inferiore) coi bulloni
+    const P = add(new T.CapsuleGeometry(.03, .038, 5, 12), grey, -.115, -.148, sd * .07); P.scale.set(1.15, 1, .75); cyl(.009, .012, steel, -.115, -.150, sd * .096, "z");
+    // griglia dell'acqua sul piede
+    for (let i = 0; i < 4; i++) box(.028, .0045, .004, blk, -.145, -.415 - i * .013, sd * .0325); });
+  // paraspruzzi e piastra anticavitazione (lame sottili, bordo tondo dietro)
+  const lama = (P, y, h, tilt) => { const c = new T.CatmullRomCurve3(P.map(p => new T.Vector3(p[0], 0, p[1])), true, "catmullrom", .35), q = c.getPoints(40).slice(0, 40), R = (k, d) => q.map(p => [p.x * k, y + d + (p.x + .25) * tilt, p.z * k]); return add(mbLoop(T, [R(.985, 0), R(1, h * .4), R(1, h * .6), R(.985, h)]), grey); };
+  const sim = L => L.concat(L.slice().reverse().filter(p => p[1]).map(p => [p[0], -p[1]]));
+  lama(sim([[.005, 0], [-.04, .06], [-.13, .094], [-.24, .092], [-.36, .064], [-.415, .03]]), -.243, .008, .1);
+  lama(sim([[-.03, 0], [-.07, .045], [-.17, .068], [-.30, .064], [-.405, .034]]), -.284, .007, .06);
+  lama(sim([[-.03, 0], [-.065, .036], [-.18, .062], [-.33, .086], [-.45, .092], [-.505, .075], [-.518, .035]]), -.388, .012, -.02);
+  // piede: collo, siluro, pinna
+  add(mbLoop(T, [[-.60, -.33, -.052, .018], [-.565, -.335, -.05, .024], [-.51, -.345, -.05, .024], [-.45, -.37, -.05, .023], [-.38, -.40, -.05, .030]].map(a => goc(...a, .8, 28))), grey);
+  { const R = [[-.052, .002], [-.062, .016], [-.085, .031], [-.13, .046], [-.19, .054], [-.26, .056], [-.33, .055], [-.372, .052]].map(([x, r]) => { const A = []; for (let i = 0; i < 22; i++){ const t = -i / 22 * Math.PI * 2; A.push([x, -.566 + Math.sin(t) * r, Math.cos(t) * r]); } return A; }); add(mbLoop(T, R), grey); }
+  add(mbLoop(T, [[-.732, -.30, -.258, .005], [-.70, -.318, -.212, .007], [-.62, -.326, -.092, .010], [-.595, -.33, -.053, .014]].map(a => goc(...a, .8, 20))), grey);
+  { const a = box(.05, .012, .03, zinc, -.415, -.393, 0); a.rotation.z = -.05; box(.055, .05, .008, grey, -.44, -.42, 0); }   // correttore e anodo
+  // elica bianca a tre pale (acciaio solo se scelta): mozzo aperto da cui esce lo scarico
+  const ac = /acciaio/i.test(o.prop || ""), pm = ac ? luc(M(0xd9dee2, { roughness: .06, metalness: 1 }), .8) : luc(M(0xe9eae6, { roughness: .32, metalness: .1 }), .25), px = -.425, py = -.566, E = new T.Group(); E.position.set(px, py, 0); H.add(E); E.name = "elica"; pm.side = T.DoubleSide;
+  add(new T.CylinderGeometry(.056, .053, .1, 28, 1, true).rotateZ(Math.PI / 2), pm, 0, 0, 0, E); add(new T.RingGeometry(.047, .0565, 28).rotateY(-Math.PI / 2), pm, -.05, 0, 0, E); add(new T.CylinderGeometry(.047, .047, .098, 24, 1, true).rotateZ(Math.PI / 2), Object.assign(blk.clone(), { side: T.DoubleSide }), 0, 0, 0, E);
+  add(new T.CircleGeometry(.05, 24).rotateY(-Math.PI / 2), blk, .02, 0, 0, E); cyl(.026, .07, dark, -.012, 0, 0, "x", E, 20); cyl(.017, .03, steel, -.05, 0, 0, "x", E, 6); cyl(.008, .05, steel, -.055, 0, 0, "x", E, 10);
+  for (let i = 0; i < 3; i++){ const v = box(.06, .024, .006, dark, -.012, 0, 0, E); v.rotation.x = i * Math.PI * 2 / 3; v.translateY(.036); }
+  { const nr = 10, nc = 9, pos = [], idx = [];   // pala: elicoide con la punta tonda, passo ~33 cm
+    for (let k = 0; k < 3; k++) for (let f = 0; f < 2; f++){ const b0 = pos.length / 3; for (let i = 0; i <= nr; i++){ const q = i / nr, r = .05 + q * .115, wd = .92 * Math.pow(Math.sin(Math.min(1, .30 + q * .62) * Math.PI * .93), .62) * (q > .7 ? Math.sqrt(Math.max(0, 1 - Math.pow((q - .7) / .305, 2))) : 1), pit = .33 / (Math.PI * 2);
+        for (let j = 0; j <= nc; j++){ const e = j / nc - .5, th = k * Math.PI * 2 / 3 + e * wd * 1.25 + q * .28, sp = .004 * (1 - q * .7) * (1 - 4 * e * e) * (f ? 1 : -1); pos.push(-pit * e * wd * 1.25 * 1.0 - q * .012 + sp, Math.cos(th) * r, Math.sin(th) * r); } }
+      for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++){ const a = b0 + i * (nc + 1) + j, b = a + 1, c = a + nc + 1, d = c + 1; f ? idx.push(a, c, b, b, c, d) : idx.push(a, b, c, b, d, c); } }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, pm, 0, 0, 0, E); }
+  // staffe di attacco: due piastre coi fori e l'asola, perno, cilindro del trim
+  [1, -1].forEach(sd => { const sh = new T.Shape(); [[.085, .17], [.160, .165], [.172, .155], [.172, .078], [.150, .06], [.132, .02], [.130, -.09], [.118, -.115], [.074, -.115], [.066, -.02]].forEach(([z, y], i) => i ? sh.lineTo(z, y) : sh.moveTo(z, y));
+    for (let i = 0; i < 4; i++){ const h = new T.Path(); h.absarc(.158, .146 - i * .019, .0055, 0, 7); sh.holes.push(h); }
+    { const h = new T.Path(); h.absarc(.119, -.045, .0055, 0, Math.PI); h.absarc(.119, -.083, .0055, Math.PI, Math.PI * 2); h.closePath(); sh.holes.push(h); }
+    const g = new T.ExtrudeGeometry(sh, { depth: .012, bevelEnabled: true, bevelThickness: .002, bevelSize: .002, bevelSegments: 1, curveSegments: 6 }), p = add(g, grey, .012, 0, 0); p.rotation.y = sd > 0 ? -Math.PI / 2 : -Math.PI / 2; if (sd < 0) p.scale.z = 1, p.geometry = g.clone().scale(-1, 1, 1), p.geometry.index || flip(p.geometry);
+    const fia = new T.Shape(); [[.02, .19], [-.06, .19], [-.09, .13], [-.075, -.06], [-.03, -.115], [.02, -.115]].forEach((q, i) => i ? fia.lineTo(...q) : fia.moveTo(...q)); add(new T.ExtrudeGeometry(fia, { depth: .014, bevelEnabled: false }).translate(0, 0, -.007), dark, 0, 0, sd * .094);
+    cyl(.012, .012, steel, -.03, .155, sd * .106, "z"); cyl(.008, .01, steel, -.04, -.05, sd * .105, "z"); box(.022, .045, .016, zinc, -.04, -.115, sd * .085); });
+  function flip(g){ const a = g.attributes; for (const k in a){ const A = a[k].array, n = a[k].itemSize; for (let i = 0; i < A.length; i += n * 3) for (let j = 0; j < n; j++){ const t = A[i + j]; A[i + j] = A[i + n * 2 + j]; A[i + n * 2 + j] = t; } } g.computeVertexNormals(); }
+  cyl(.017, .23, steel, -.03, .155, 0, "z"); box(.085, .27, .1, dark, -.062, .05, 0); cyl(.022, .17, dark, -.012, -.01, .036); cyl(.022, .17, dark, -.012, -.01, -.036); cyl(.0105, .1, steel, -.014, .1, .036); cyl(.0105, .1, steel, -.014, .1, -.036); cyl(.013, .2, dark, -.035, -.09, 0, "z");
+  // guaina corrugata dei cavi (fa il giro a sinistra) e tubi neri
+  { const V = L => new T.CatmullRomCurve3(L.map(p => new T.Vector3(...p))), c = V([[-.12, .25, -.165], [-.115, .205, -.20], [-.10, .19, -.262], [-.075, .205, -.298], [-.04, .232, -.29], [.0, .235, -.235], [.03, .22, -.19]]), t = new T.TubeGeometry(c, 84, .0125, 8), p = t.attributes.position; for (let i = 0; i <= 84; i++){ const q = c.getPointAt(i / 84), k = i % 2 ? 1 : .8; for (let j = 0; j <= 8; j++){ const n = i * 9 + j; p.setXYZ(n, q.x + (p.getX(n) - q.x) * k, q.y + (p.getY(n) - q.y) * k, q.z + (p.getZ(n) - q.z) * k); } } t.computeVertexNormals(); add(t, blk);
+    add(new T.TubeGeometry(V([[-.08, .25, -.17], [-.09, .19, -.165], [-.1, .1, -.118], [-.1, .03, -.1]]), 20, .006, 6), blk); add(new T.TubeGeometry(V([[-.06, .24, .172], [-.055, .205, .196], [-.02, .20, .2], [.02, .215, .175]]), 18, .013, 7), blk); }
+  // barra del timone con la manopola dell'acceleratore, come sui cofani
+  if (o.tiller){ const a0 = new T.Vector3(.08, .20, 0), a1 = new T.Vector3(1.02, .30, 0), d = a1.clone().sub(a0), len = d.length(), rz = Math.atan2(d.y, d.x);
+    const am = add(new T.CylinderGeometry(.022, .038, len, 16).rotateZ(-Math.PI / 2), dark); am.position.copy(a0.clone().add(a1).multiplyScalar(.5)); am.rotation.z = rz;
+    box(.14, .075, .11, dark, .07, .20, 0); cyl(.02, .13, steel, .075, .2, 0, "z");
+    const gr = new T.Group(); gr.position.set(a1.x + .06, a1.y + .008, 0); gr.rotation.z = rz; H.add(gr); const gm = M(0x0b0b0c, { roughness: .9, metalness: 0 }); cyl(.028, .16, gm, 0, 0, 0, "x", gr, 18); for (let i = 0; i < 7; i++) cyl(.0305, .008, gm, -.066 + i * .021, 0, 0, "x", gr, 16); cyl(.031, .016, M(0xd32f2f, { metalness: 0 }), -.093, 0, 0, "x", gr, 16);
+    G.userData.grip = new T.Vector3(a1.x + .06, a1.y + .01, 0).multiplyScalar(s); }
+  G.userData.part = "motore"; G.userData.ob = true; return G;
+}
 // Yamaha F40/F70. Origine = punto di attacco sullo specchio (davanti alla staffa, in alto); il motore va verso -x (poppa)
 function mbYamaha(T, hp, o){
   o = o || {};
+  if (o.style !== "merc" && !o.vecchio && !MB.selva && hp >= 30 && hp <= 70) return mbYam40(T, hp, o);   // Selva e altre marche usano ancora la forma vecchia, ridipinta
   const s = o && o.style === "merc" ? (hp >= 80 ? 1.02 : 0.95) : (hp >= 60 ? 1 : hp >= 50 ? 0.95 : 0.88) * 1.2, G = new T.Group(), env = MB.env;
   const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.35, metalness: 0.15, envMap: env }, o || {}));
   const cowl = o.style === "merc" ? M(0x0c0d0f, { roughness: 0.18, metalness: 0.3 }) : M(0x2a2d31, { roughness: 0.25, metalness: 0.35 }), low = o.style === "merc" ? M(0x16181b, { roughness: 0.35 }) : M(0x3a3e44, { roughness: 0.4 }), blk = M(0x15171a, { roughness: 0.55 }), alu = M(0xc3c8cd, { roughness: 0.22, metalness: 0.9 }), chrome = M(0xe8ecef, { roughness: 0.08, metalness: 1 });
@@ -15922,7 +16070,7 @@ function mbMT(T, b){
   // motore
   const hasOb = !/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "");
   if (hasOb){ const hp = +b.hp || 40;
-    const E = mbIsYam(b) || !b.engBrand ? mbYamaha(T, hp, { tiller: true, prop: b.propType }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
+    const E = mbIsYam(b) || !b.engBrand ? mbYamaha(T, hp, { tiller: true, prop: b.propType, mod: b.engModel }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
     E.position.copy(mount); E.position.y += 0.02; G.add(E);
     // l'omino al timone, con la mano sulla manetta
     if (E.userData.grip){ G.updateMatrixWorld(true); mbHelm(T, G, "manetta", E.localToWorld(E.userData.grip.clone()), fy); }
@@ -15933,7 +16081,7 @@ function mbMT(T, b){
 }
 // fuoriborbo generico (altre marche) con lo stesso schema del Yamaha ma i colori della marca
 function mbGenericOb(T, b, o){
-  const E = mbYamaha(T, +b.hp || 40, o), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"];
+  const E = mbYamaha(T, +b.hp || 40, Object.assign({}, o, { vecchio: true })), cw = BB_COWL[b.engBrand] || ["#1b1d20", "#d95f26"];
   E.traverse(o => { if (o.isMesh && o.material && o.material.map){ o.visible = false; } });
   const c0 = new T.Color(cw[0]); let n = 0; E.traverse(o => { if (o.isMesh && o.material && o.material.color && n < 1 && o.geometry.type === "ExtrudeGeometry"){ o.material = o.material.clone(); o.material.color = c0; n++; } });
   E.userData.ob = true;
@@ -19965,7 +20113,7 @@ function mbPatana(T, b){
   tag = "carena";
   if (!/Nessuno|Entrobordo|Entrofuoribordo/.test(b.engType || "")){
     const style = mbIsMerc(b) ? "merc" : "";
-    const E = mbIsYam(b) || style || !b.engBrand ? mbYamaha(T, +b.hp || 40, { tiller: true, prop: b.propType, style }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
+    const E = mbIsYam(b) || style || !b.engBrand ? mbYamaha(T, +b.hp || 40, { tiller: true, prop: b.propType, style, mod: b.engModel }) : mbGenericOb(T, b, { tiller: true, prop: b.propType });
     E.position.set(X(0) - 0.02, ys(0) + 0.03, 0); G.add(E);
     if (E.userData.grip){ G.updateMatrixWorld(true); const h0 = E.localToWorld(E.userData.grip.clone()); mbHelm(T, G, "manetta", h0, Math.max(fy, h0.y - 4.3 * 0.155)); }
     if (E.userData.grip && !b.noAvatar){ G.updateMatrixWorld(true); const hand = E.localToWorld(E.userData.grip.clone()), base = Math.max(fy, hand.y - 4.3 * 0.155);
