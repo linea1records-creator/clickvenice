@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ nave2Tick(); }catch(e){} try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13870,7 +13870,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=168").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=169").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17884,6 +17884,27 @@ function naveTick(){
     // nel gioco è solida: un rettangolo (lastra «hard») che blocca barche, chi nuota e chi cammina; ci si può arrampicare sulla fiancata
     try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.nave).concat([{ lat: NAVE.lat, lng: NAVE.lng, out: NAVE.h, hl: 121, hw: 17, bot: -NAVE.draft, top: 13, hard: 1, nave: 1 }]); }catch(e){}
   }).catch(e => { console.warn("nave", e); setTimeout(() => { NAVE.loading = false; }, 30000); });
+}
+/* Nave ristorante Michelangelo (110 × 11,4 m, dalle foto di Pietro): sempre ormeggiata, dritta alla riva, subito dopo il ponte di Riva Ca' di Dio (davanti a Ca' di Dio c'è l'imbarcadero
+   Arsenale). Modello gtvenice/michelangelo-fuori.glb fatto da strumenti/michelangelo/mich.py: x verso prua, y dal pelo dell'acqua, z verso la riva. Dentro: `MIC` in gtvenice.js. */
+const NAVE3 = { lat: 45.4325 - 36.5 / 111320, lng: 12.3490 + 68.5 / (111320 * Math.cos(45.4325 * Math.PI / 180)), h: 306.1, g: null, loading: false };
+function nave3Tick(){
+  if (!map || !SAL.T || !SAL.scene) return;
+  if (NAVE3.g){ if (NAVE3.g.parent !== SAL.scene){ SAL.scene.add(NAVE3.g); SAL.O = SAL.O || SAL_O; SAL.any = true; } return; }
+  if (NAVE3.loading || map.getZoom() < 14) return;
+  const c = window.CV_GTV && window.CV_GTV.pos ? window.CV_GTV.pos : map.getCenter(); if (!c || Math.hypot((c.lng - NAVE3.lng) * 78100, (c.lat - NAVE3.lat) * 111320) > 1300) return;
+  NAVE3.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/michelangelo-fuori.glb?v=1")).then(gl => {
+    const T = SAL.T, P = new T.Group(); P.name = "michelangelo"; P.userData.fuso = true;
+    gl.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; o.material = new T.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, transparent: m.transparent, depthWrite: !m.transparent, side: T.DoubleSide }); });
+    P.add(gl.scene); P.position.set(vdE(NAVE3.lng), -.5, -vdN(NAVE3.lat)); P.rotation.y = (90 - NAVE3.h) * Math.PI / 180;
+    NAVE3.g = P; SAL.scene.add(P); SAL.O = SAL.O || SAL_O; SAL.any = true; try{ map.triggerRepaint(); }catch(e){}
+    // solida nel gioco (la prua si stringe) + passerella dalla riva, che si sale a piedi
+    const h = NAVE3.h * Math.PI / 180, k = 111320, kx = k * Math.cos(NAVE3.lat * Math.PI / 180), L = (x, z, hl, hw, bot, top, o) => Object.assign({ lng: NAVE3.lng + (x * Math.sin(h) + z * Math.cos(h)) / kx, lat: NAVE3.lat + (x * Math.cos(h) - z * Math.sin(h)) / k, out: NAVE3.h, hl, hw, bot, top, mich: 1 }, o);
+    const Q = [L(-9.5, 0, 45.5, 5.7, -2, 5, { hard: 1 }), L(40, 0, 4, 4.7, -2, 5, { hard: 1 }), L(47, 0, 3, 2.9, -2, 5, { hard: 1 }), L(51.5, 0, 1.5, 1.2, -2, 5, { hard: 1 })];
+    for (let i = 0; i < 4; i++) Q.push(L(-26, 9.4 - .46 - i * .925, .7, .47, -.6, .13 + .14 * i));
+    window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.mich).concat(Q); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1;
+  }).catch(e => { console.warn("michelangelo", e); setTimeout(() => { NAVE3.loading = false; }, 30000); });
 }
 /* ---------- traghetto ormeggiato alla Marittima, a nord della nave da crociera lungo la stessa banchina (Bacino Stazione Marittima, OSM way 306834561) ----------
    navi/traghetto.glb = «Viking Line M/S Viking Grace (2013)» di FHA_studios (Sketchfab, CC BY 4.0): prua verso +x, scala 218 m / 2,17 unità,
