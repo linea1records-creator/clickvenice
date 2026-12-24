@@ -585,7 +585,7 @@ setPR(PR);
    ped = quante persone, brc = barche NPC (m), lod = barche vere vicine, upd = ricalcolo tessere (ms), cap = fotogrammi al secondo massimi */
 const ANDR = /Android/i.test(navigator.userAgent), QT = /[?&]q=([0-3])/.exec(location.search);
 const QL = [
-  { l: 0, hor: .995, cull: 900, bld: 220, det: 999, alb: 6000, albR: 650, ponti: 320, npc: 70, ped: 99, brc: 420, lod: 12, upd: 150, cap: 0 },
+  { l: 0, hor: .995, cull: 900, bld: 220, det: 999, alb: 6000, albR: 650, ponti: 320, npc: 70, ped: 99, brc: 700, lod: 12, upd: 150, cap: 0 },
   { l: 1, hor: .99, cull: 700, bld: 180, det: 90, alb: 2500, albR: 450, ponti: 240, npc: 55, ped: 12, brc: 350, lod: 8, upd: 200, cap: 0 },
   { l: 2, hor: .98, cull: 450, bld: 150, det: 60, alb: 1200, albR: 300, ponti: 180, npc: 42, ped: 9, brc: 260, lod: 5, upd: 250, cap: 0 },
   { l: 3, hor: .965, cull: 300, bld: 150, det: 40, alb: 500, albR: 220, ponti: 150, npc: 32, ped: 6, brc: 180, lod: 3, upd: 300, cap: 30 }];
@@ -598,8 +598,9 @@ function setQ(l){ Q = QL[Math.max(0, Math.min(3, l))]; HORIZ_K = Q.hor; window.G
    alberi e case lontane, metà delle barche in giro, mai più di 1x di risoluzione. Se si chiude anche così, distanze ancora più corte. `?legg=1|2` per le prove. */
 const LEGG = (() => { const p = window.SCAT && window.SCAT.prima, u = /[?&]legg=([12])/.exec(location.search); let v = store.get("ln_gtv_legg", null) || { l: 0, n: 0 };
   if (p && p.mod !== "naviga" && p.tipo !== "in sottofondo") v = { l: Math.min(2, (v.l || 0) + 1), n: 3 }; else if (v.n > 0) v = v.n > 1 ? { l: v.l, n: v.n - 1 } : { l: 0, n: 0 };
-  store.set("ln_gtv_legg", v); return u ? +u[1] : ANDR ? 0 : v.l; })();
-if (LEGG && !ANDR && !QT){ Object.assign(QL[0], LEGG > 1 ? { cull: 420, bld: 160, alb: 1500, albR: 350, ponti: 200, ped: 6, brc: 280, lod: 5 } : { cull: 600, bld: 190, alb: 3000, albR: 500, ponti: 260, ped: 8, brc: 340, lod: 7 }); window.GTV_Q = DU ? null : QL[0]; }
+  store.set("ln_gtv_legg", v); const D = window.SCAT && window.SCAT.D, vecchio = D && /^iP/.test(D.tel) && parseInt(D.os) > 0 && parseInt(D.os) <= 16;   // iPadOS/iOS fino al 16: poca memoria, leggera da subito
+  return u ? +u[1] : ANDR ? 0 : Math.max(v.l, vecchio ? 1 : 0); })();
+if (LEGG && !ANDR && !QT){ Object.assign(QL[0], LEGG > 1 ? { cull: 420, bld: 160, alb: 1500, albR: 350, ponti: 200, ped: 6, brc: 430, lod: 5 } : { cull: 600, bld: 190, alb: 3000, albR: 500, ponti: 260, ped: 8, brc: 560, lod: 7 }); window.GTV_Q = DU ? null : QL[0]; }
 if (LEGG) setPR(Math.min(1, PR_MAX));
 if (ANDR) setPR(Math.min(1, PR_MAX));
 function autoRes(fps){ QS.fps = fps;
@@ -1624,10 +1625,10 @@ function houseTick(){
     const { x, z } = houseLocal(S); return Math.abs(x) < .8 && z < 1.3 && !S.boat ? (HOUSE.outObj = HOUSE.outObj || { house: "out" }) : null; }
   if (HOUSE.g) HOUSE.g.visible = false; if (HOME.casa) return null;
   const o = gmOff(HOME, HOME.out, .8), d = Math.hypot((o.lat - S.lat) * k.y, (o.lng - S.lng) * k.x);
-  if (d < 12 && !CAS.P) casLoadIn(); return d < 2.4 && !S.boat && !S.cl && !S.swim ? (HOUSE.inObj = HOUSE.inObj || { house: "in" }) : null;
+  return d < 2.4 && !S.boat && !S.cl && !S.swim ? (HOUSE.inObj = HOUSE.inObj || { house: "in" }) : null;
 }
 function houseHide(on){ GTVH.home = on ? [{ type: "Polygon", coordinates: [[[-7.3, -.3], [7.3, -.3], [7.3, 10.3], [-7.3, 10.3], [-7.3, -.3]].map(([x, z]) => { const q = houseWorld(x, z); return [q.lng, q.lat]; })] }] : null; hideApply(); }
-function houseEnter(){ if (!CAS.P) casLoadIn(); casEnter("casa0", "casa", { lat: HOME.lat, lng: HOME.lng, out: HOME.out }); }
+function houseEnter(){ casEnter("casa0", "casa", { lat: HOME.lat, lng: HOME.lng, out: HOME.out }); }
 function houseEnterVecchia(){ HOUSE.in = true; HOUSE.v0 = { z: S.zoom, p: S.pitch }; S.zoom = 21; S.pitch = 38; const p = houseWorld(0, 1.6); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.cruise = null;
   S.hdg = S.yaw = houseBi(); if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } houseHide(true); hint("Sei a casa: " + HOME.via + ", " + HOME.civ, 2600); }
 function houseExit(){ HOUSE.in = false; if (HOUSE.v0){ S.zoom = HOUSE.v0.z; S.pitch = HOUSE.v0.p; } const p = gmOff(HOME, HOME.out, 1.6); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } houseHide(false); saveGame(); }
@@ -1675,7 +1676,7 @@ addEventListener("pagehide", () => store.set("ln_gtv_chi", null));
 function chiLoad(c){ const C = CHC[c]; if (C.G || C.loading) return; C.loading = true; for (const q in CHC) if (q !== c) chiLibera(q); chiSegna(c);
   new GLTFLoader().load("gtvenice/" + C.file, g => { const G = new THREE.Group(), tx = new Set(); C.luce = []; C.mat = [];
     g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.fog = false; m.toneMapped = false; if (c === "ges") o.frustumCulled = false; if (m.map){ m.map.anisotropy = 4; tx.add(m.map); } (m.name === "luce" ? C.luce : C.mat).push([m, m.color.clone()]); });
-    G.add(g.scene); G.visible = false; C.gl = g.scene; const L = [...tx];
+    G.add(g.scene); g.scene.userData.int = 1; G.visible = false; C.gl = g.scene; const L = [...tx];
     const passo = () => { const t = L.pop(); if (t){ try{ chiTex(t); }catch(e){} return void setTimeout(passo, 40); }
       scene.add(G); C.G = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} chiSegna(c); if (C.vuole && performance.now() - C.vuole < 25000 && CHI.near === c) chiEnter(c); C.vuole = 0; };
     passo(); }, undefined, e => { console.warn("interno", c, e); chiSegna(null); setTimeout(() => { C.loading = false; }, 15000); }); }
@@ -1705,7 +1706,31 @@ function tesTick(id, p, now){ const L = TESG[id]; if (!L) return;
   for (const T of L){ const q = TES[id][T.i], U = T.g.userData;
     if (!T.preso && Math.hypot(p.x - q[0], p.z - q[1]) < 1.15){ T.preso = true; T.t = now; U.oro.visible = true; const a = TESP[id] || (TESP[id] = []); a[T.i] = 1; store.set("ln_gtv_tes", TESP); addSchei(q[3]); hint("Tesoro: " + q[3] + " schei", 2600); if (navigator.vibrate) try{ navigator.vibrate([20, 40, 30]); }catch(e){} }
     if (T.t){ const s = (now - T.t) / 1000, k = Math.min(1, s / .7); U.cop.rotation.x = -1.9 * k * (2 - k); U.oro.visible = s < 2.6; U.oro.position.y = s > 1.6 ? -(s - 1.6) * .12 : 0; if (s > 2.7) T.t = 0; } } }
-function chiTick(now){
+/* ---------- Interni in memoria solo mentre si è dentro (richiesta di Pietro) ----------
+   Niente si carica passando vicino: si carica toccando il tasto (`intApri`, poi si entra da soli) e uscendo si cancella tutto: modello, immagini e copia sulla scheda
+   grafica. Un interno nuovo = una voce in `INT_L` { c: caricato?, l: carica, u: in uso?, v: dimentica } e `intApri(chiave, entra)` nella sua funzione d'ingresso. */
+const INT = { w: null, t: 0, uso: {} };
+function intApri(k, entra){ INT.w = { k, entra, t: performance.now(), lat: S.lat, lng: S.lng }; INT_L()[k].l(); }
+function intVia(G){ if (!G) return; const T = new Set(), mio = new Set(); G.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); let q = o; while (q && q !== G && !q.userData.int) q = q.parent; const m = q && q.userData.int;
+    if (o.material) [].concat(o.material).forEach(x => matTex(x).forEach(t => { T.add(t); if (m) mio.add(t); })); });
+  T.forEach(t => { const im = t.image; if (!im) return; t.dispose(); if (mio.has(t) && im.close) im.close(); }); if (G.parent) G.parent.remove(G); }
+let INT_X = null;
+function INT_L(){ if (INT_X) return INT_X; const X = INT_X = {
+    cmp: { c: () => CMP.g, l: cmpLoad, u: () => CMP.in, v: () => { intVia(CMP.g); CMP.g = CMP.cab = CMP.pa = CMP.pb = null; CMP.mat = []; CMP.nt = undefined; } },
+    mic: { c: () => MIC.g, l: micLoad, u: () => MIC.in, v: () => { intVia(MIC.g); MIC.g = null; MIC.mat = []; MIC.ist = []; MIC.nt = undefined; } },
+    tab: { c: () => TAB.g && !TAB.in ? TAB.g : TAB.in && !TAB.sup && !TAB.neg ? TAB.g : null, l: tabIn, u: () => TAB.in, v: () => { intVia(TAB.g); TAB.g = null; TAB.ing = 0; } },
+    sup: { c: () => SUP.g, l: supIn, u: () => TAB.sup, v: () => { intVia(SUP.g); SUP.g = null; SUP.ing = 0; } },
+    casP: { c: () => CAS.P, l: casLoadIn, u: () => !!CAS.in, v: () => { const g = CAS.P.g; if (CAS.g === g) CAS.g = null; intVia(g); CAS.P = null; CAS.ld = false; CAS.mk = "-"; CAS.mot = {}; } },
+    casB: { c: () => CAS.B, l: belLoad, u: () => !!(CAS.in || BEL.gru || BEL.int || BEL.nero), v: () => { const g = CAS.B.g; if (CAS.g === g) CAS.g = null; intVia(g); CAS.B = null; CAS.Bl = false; CAS.mk = "-"; CAS.mot = {}; } },
+    yac: { c: () => CRO.dg, l: yacLoad, u: () => CRO.lv >= 0 && CRO.on, att: 15000, v: () => { intVia(CRO.dg); CRO.dg = null; CRO.dl = 0; CRO.lv = -1; } } };
+  for (const q in NEG_P) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; } };
+  for (const q in CHC) X["chi_" + q] = { c: () => CHC[q].G, l: () => chiLoad(q), u: () => CHI.in, v: () => chiLibera(q) };
+  return X; }
+function intTick(now){ const W = INT.w, X = INT_L();
+  if (W){ if (X[W.k].c()){ const k = gmM(S.lat), vic = Math.hypot((W.lat - S.lat) * k.y, (W.lng - S.lng) * k.x) < 9; INT.w = null; INT.uso[W.k] = now; if (vic) W.entra(); } else if (now - W.t > 40000) INT.w = null; }
+  if (now - INT.t < 1000) return; INT.t = now;
+  for (const k in X){ const q = X[k]; if (!q.c()){ delete INT.uso[k]; continue; } if (!INT.uso[k] || q.u() || (INT.w && INT.w.k === k)){ INT.uso[k] = now; continue; } if (now - INT.uso[k] > (q.att || 3000)) try{ q.v(); delete INT.uso[k]; if (window.SCAT) window.SCAT.passo("libera " + k); }catch(e){ console.warn("interno " + k, e); delete INT.uso[k]; } } }
+function chiTick(now){ try{ intTick(now); }catch(e){ console.warn(e); INT.w = null; }
   if (!EMB) return null;
   if (CHI.in){ const C = chiC(), k = gmM(S.lat), G = CHI.g, o = C.o || (C.o = chiWorld(0, 0)); G.visible = true; G.position.set((o.lng - S.lng) * k.x, .012, -(o.lat - S.lat) * k.y); G.rotation.y = (90 - C.rt()) * Math.PI / 180;
     if (C.g()) C.g().visible = false; tesFai(CHI.c, G); const p = chiLocal(S); tesTick(CHI.c, p, now);
@@ -1713,7 +1738,7 @@ function chiTick(now){
     return C.porta(p.x, p.z) ? (C.outO = C.outO || { chi: "out", lab: C.tOut }) : null; }
   for (const c in CHC) if (CHC[c].G) CHC[c].G.visible = false;
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in) return null;
-  if (now - (CHI.t || 0) > 250){ CHI.t = now; CHI.near = null; for (const c in CHC){ const C = CHC[c]; if (!C.on()) continue; const { x, z } = chiLocal(S, c); const dp = Math.hypot(x, z - C.usc[1]); if (dp > 140) chiLibera(c); if (dp > C.R) continue; chiLoad(c); if (C.vicino(x, z)) CHI.near = c; } }
+  if (now - (CHI.t || 0) > 250){ CHI.t = now; CHI.near = null; for (const c in CHC){ const C = CHC[c]; if (!C.on()) continue; const { x, z } = chiLocal(S, c); const dp = Math.hypot(x, z - C.usc[1]); if (C.vicino(x, z)) CHI.near = c; } }
   if (!CHI.near) return null; const C = CHC[CHI.near]; return C.inO = C.inO || { chi: "in", c: CHI.near, lab: C.tIn }; }
 function chiPut(x, z, h){ const p = chiWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.camE = 0; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
 function chiEnter(c){ const C = CHC[c]; if (!C) return; if (!C.G){ C.vuole = performance.now(); chiLoad(c); hint(c === "smb" ? "Apro la Basilica…" : "Apro la chiesa…", 1800); return; }
@@ -1759,7 +1784,7 @@ function cmpCam(R){ const C = CMP, k = gmM(S.lat), y0 = (S.camE || 0) + 1.35, fr
 function cmpLoad(){ if (CMP.g || CMP.loading) return; CMP.loading = true;
   new GLTFLoader().load("gtvenice/campanile.glb?v=1", g => { const G = new THREE.Group(), C = CMP; C.mat = [];
     g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, V = { vetro: .16, scurov: .72 }[m.name]; m.fog = false; m.toneMapped = false; o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; if (V){ m.transparent = true; m.opacity = V; } if (m.transparent) m.depthWrite = false; if (!C.mat.some(q => q[0] === m)) C.mat.push([m, m.color.clone()]); });
-    G.add(g.scene); C.cab = g.scene.getObjectByName("cab"); const p = g.scene.getObjectByName("porta"); C.y0 = C.cab.position.y; C.pa = p; C.pb = p.clone(); C.pb.position.y += C.Y; p.parent.add(C.pb); G.visible = false; scene.add(G); C.g = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
+    G.add(g.scene); g.scene.userData.int = 1; C.cab = g.scene.getObjectByName("cab"); const p = g.scene.getObjectByName("porta"); C.y0 = C.cab.position.y; C.pa = p; C.pb = p.clone(); C.pb.position.y += C.Y; p.parent.add(C.pb); G.visible = false; scene.add(G); C.g = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
     undefined, e => { console.warn("campanile dentro", e); setTimeout(() => { CMP.loading = false; }, 15000); }); }
 function cmpTick(dt, now){ const C = CMP;
   if (!cmpOn()) return null;
@@ -1774,10 +1799,10 @@ function cmpTick(dt, now){ const C = CMP;
     return S.fl < .3 && Math.abs(x) < 1.6 && z > 2.9 ? (C.oO = C.oO || { cmp: "out", lab: "Esci dal campanile" }) : null; }
   if (C.g) C.g.visible = false;
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2.5 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in) return null;
-  if (now - (C.t || 0) > 250){ C.t = now; const { x, z } = cmpLocal(S), d = Math.hypot(x, z - SMK_CAMP.s / 2); C.near = d < 6.5 && z > SMK_CAMP.s / 2 - .5 && Math.abs(x) < 4.5; if (d < 70) cmpLoad(); }
+  if (now - (C.t || 0) > 250){ C.t = now; const { x, z } = cmpLocal(S), d = Math.hypot(x, z - SMK_CAMP.s / 2); C.near = d < 6.5 && z > SMK_CAMP.s / 2 - .5 && Math.abs(x) < 4.5; }
   return C.near ? (C.oI = C.oI || { cmp: "in", lab: "Entra nel campanile" }) : null; }
 function cmpPut(x, z, h, y){ const p = cmpWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = y || 0; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.cruise = null; S.camE = y || 0; S.hdg = S.yaw = h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function cmpEnter(){ if (!CMP.g){ cmpLoad(); hint("Apro il campanile…", 1800); return; } CMP.from = { lat: S.lat, lng: S.lng };
+function cmpEnter(){ if (!CMP.g){ intApri("cmp", cmpEnter); hint("Apro il campanile…", 1800); return; } CMP.from = { lat: S.lat, lng: S.lng };
   CMP.in = true; CMP.near = false; CMP.ride = null; CMP.at = 0; CMP.R = 2; document.documentElement.classList.add("gtvCmp"); cmpPut(0, 3.6, (SMK_CAMP.b + 180) % 360, 0); hint("Campanile di San Marco: scale a sinistra in fondo o ascensore", 3200); }
 function cmpExit(){ const f = CMP.from; CMP.in = false; CMP.ride = null; if (CMP.g) CMP.g.visible = false; document.documentElement.classList.remove("gtvCmp"); SMK_CAMP.g.visible = true; cmpPut(0, 7, SMK_CAMP.b, 0); if (f){ S.lat = f.lat; S.lng = f.lng; S.cam && Object.assign(S.cam, f); } CMP.t = 0; try{ saveGame(); }catch(e){} }
 function cmpLift(){ const C = CMP; if (C.ride) return; const a = S.fl > 20 ? C.Y : 0; C.at = a; cmpPut(0, 0, SMK_CAMP.b, a); C.ride = { a, b: a ? 0 : C.Y, y: a, t: 0, T: 9 }; }
@@ -1820,7 +1845,7 @@ function micLoad(){ if (MIC.g || MIC.loading) return; MIC.loading = true;
       for (const q of ms){ const I = new THREE.InstancedMesh(q.geometry, q.material, L.length), E = new THREE.Euler();
         const M = L.map(a => new THREE.Matrix4().makeRotationFromEuler(E.set(0, a[2], 0)).setPosition(a[0], 3, a[1]).multiply(q.matrixWorld)); I.frustumCulled = false; I.count = 0; G.add(I);
         C.ist.push({ I, M, L, d: n === "sedia" ? (ANDR ? 24 : 60) : /tovaglia_i/.test(q.material.name) ? 99 : (ANDR ? 9 : 18) }); } }
-    G.add(g.scene); G.visible = false; scene.add(G); C.g = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
+    G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); C.g = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
     undefined, e => { console.warn("michelangelo dentro", e); setTimeout(() => { MIC.loading = false; }, 15000); }); }
 // copie disegnate: solo davanti (o appena dietro) e, per bicchieri e posate, solo vicine
 function micIst(){ const C = MIC, { x, z } = micLocal(S), a = (S.yaw - NAVE3.h) * Math.PI / 180, dx = Math.cos(a), dz = Math.sin(a);
@@ -1842,11 +1867,11 @@ function micTick(dt, now){ const C = MIC;
     if (now - (C.ti || 0) > 120){ C.ti = now; micIst(); } micStaff(dt);
     const { x, z } = micLocal(S); return Math.abs(x + 38.6) < 1.3 && z > 3.2 ? (C.oO = C.oO || { mic: "out", lab: "Scendi a terra" }) : null; }
   if (C.g) C.g.visible = false; micStaff(dt);
-  if (now - (C.t || 0) > 250){ C.t = now; const { x, z } = micLocal(S), d = Math.hypot(x + 26, z - 9.4); C.near = d < 4.2 && z > 5.7; if (d < 90 && !NOST) micLoad(); const v = Math.hypot(x, z) < 950; if (NAVE3.g.visible !== v) NAVE3.g.visible = v; }
+  if (now - (C.t || 0) > 250){ C.t = now; const { x, z } = micLocal(S), d = Math.hypot(x + 26, z - 9.4); C.near = d < 4.2 && z > 5.7; const v = Math.hypot(x, z) < 950; if (NAVE3.g.visible !== v) NAVE3.g.visible = v; }
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2.5 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in) return null;
   return C.near ? (C.oI = C.oI || { mic: "in", lab: "Sali sulla Michelangelo" }) : null; }
 function micPut(x, z, h, y){ const p = micWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = y; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.cruise = null; S.camE = y; S.hdg = S.yaw = (h + 720) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function micEnter(){ if (!MIC.g){ micLoad(); hint("Apro il ristorante…", 1800); return; }
+function micEnter(){ if (!MIC.g){ intApri("mic", micEnter); hint("Apro il ristorante…", 1800); return; }
   MIC.in = true; MIC.near = false; MIC.R = 1; document.documentElement.classList.add("gtvCmp"); micPut(-38, 1.2, NAVE3.h, MIC.Y); hint("Ristorante Michelangelo: il bar è in fondo alla sala", 3000); }
 function micExit(){ MIC.in = false; if (MIC.g) MIC.g.visible = false; document.documentElement.classList.remove("gtvCmp"); NAVE3.g.visible = true; micPut(-26, 10.2, NAVE3.h + 90, 0); MIC.t = 0; try{ saveGame(); }catch(e){} }
 /* ---------- Squero di San Trovaso: maestro d'ascia e gondola in vendita (richiesta di Pietro: 20.000 schei) ----------
@@ -1890,7 +1915,7 @@ function tabFace(t, W0 = 1.85, LM = 2, via){ if (!bldReady(t)) return null; cons
   return best; }
 function tabLoad(){ if (TAB.L || TAB.ask) return; TAB.ask = 1; fetch("gtvenice/tabacchi.json?v=1").then(r => r.json()).then(j => { TAB.L = j.p.map(q => ({ lat: q[0], lng: q[1], n: q[2], f: null, bt: 0 })); }).catch(() => setTimeout(() => { TAB.ask = 0; }, 20000));
   new GLTFLoader().load("gtvenice/tabacchi-fuori.glb?v=1", g => { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material, lit = /^(T|scritta)$/.test(m0.name); o.material = new THREE.MeshLambertMaterial({ color: m0.color, map: m0.map || null, vertexColors: true, side: THREE.DoubleSide }); if (lit){ o.material.emissive.set(0xffffff); o.material.emissiveMap = m0.map; o.material.emissiveIntensity = .6; } else if (/^(vetrin|porta)/.test(m0.name)){ o.material.emissive.set(0xffe8c0); o.material.emissiveMap = m0.map; o.material.emissiveIntensity = .28; } }); TAB.F = g.scene; }, undefined, e => console.warn("tabacchi", e)); }
-function tabIn(){ if (TAB.g || TAB.ing) return; TAB.ing = 1; new GLTFLoader().load("gtvenice/tabacchi-dentro.glb?v=1", g => { const G = new THREE.Group(); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); G.add(g.scene); G.visible = false; scene.add(G); TAB.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { TAB.ing = 0; }, 15000)); }
+function tabIn(){ if (TAB.g || TAB.ing) return; TAB.ing = 1; new GLTFLoader().load("gtvenice/tabacchi-dentro.glb?v=1", g => { const G = new THREE.Group(); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); TAB.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { TAB.ing = 0; }, 15000)); }
 function tabTick(dt, now){ const C = TAB; if (NOST || !playing) return null; tabLoad(); const k = gmM(S.lat);
   if (C.in){ C.pool.forEach(G => { G.visible = false; }); C.g.visible = true; C.g.position.set((C.o.lng - S.lng) * k.x, .012, -(C.o.lat - S.lat) * k.y); C.g.rotation.y = Math.PI - C.h * Math.PI / 180; const { x, z } = tabLocal(S);
     if (!C.N) try{ C.N = staffMake(5, "commesso"); }catch(e){} if (C.N){ if (C.N.p) C.N.p.pose = z > 2.6 && Math.abs(x + .4) < 3.2 ? "parla" : null; staffPut(C.N, tabWorld(-.55, 5.75), .012, (C.h + 180 + Math.max(-35, Math.min(35, (x + .55) * 12)) + 360) % 360, dt); }
@@ -1899,7 +1924,7 @@ function tabTick(dt, now){ const C = TAB; if (NOST || !playing) return null; tab
   if (now - (C.t || 0) > 300){ C.t = now; const D = ANDR ? 90 : 170, V = []; let nr = null, nd = 2.4, one = false;
     for (const t of C.L){ const d = Math.hypot((t.lng - S.lng) * k.x, (t.lat - S.lat) * k.y); if (d > D + 30) continue;
       if (!t.f && !one && now > t.bt && bldReady(t)){ one = true; const f = tabFace(t); if (f) t.f = f; else { t.n0 = (t.n0 || 0) + 1; t.bt = now + Math.min(12000, 1500 * t.n0); } }   // la mappa può arrivare dopo: si riprova
-      if (!t.f || d > D) continue; V.push(t); if (d < 40) tabIn(); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; nr = t; } }
+      if (!t.f || d > D) continue; V.push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; nr = t; } }
     C.V = V; C.near = nr; }
   while (C.pool.length < C.V.length && C.pool.length < 14){ const G = new THREE.Group(); G.add(C.F.clone()); scene.add(G); C.pool.push(G); }
   C.pool.forEach((G, i) => { const t = C.V[i]; G.visible = !!t && !HOUSE.in && !CHI.in && !CMP.in && !SHIP.in && !PON.in && !vetCop(t.f); if (!G.visible) return; const f = t.f; G.position.set((f.C.lng - S.lng) * k.x, .02, -(f.C.lat - S.lat) * k.y); G.rotation.y = Math.PI - f.out * Math.PI / 180; G.scale.set(f.s, 1, 1); });
@@ -1908,7 +1933,7 @@ function tabTick(dt, now){ const C = TAB; if (NOST || !playing) return null; tab
 // uscendo la telecamera sta dietro la vetrina: finché ci sta non si disegna
 const vetCop = f => { const k = gmM(S.lat), a = f.out * Math.PI / 180, b = S.yaw * Math.PI / 180, x = (S.lng - f.C.lng) * k.x, y = (S.lat - f.C.lat) * k.y; if (x * x + y * y > 30) return false; return (x - Math.sin(b) * 3) * Math.sin(a) + (y - Math.cos(b) * 3) * Math.cos(a) < .35; };
 function tabPut(p, h){ S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.cruise = null; S.camE = 0; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function tabEnter(t){ if (!t || !t.f) return; if (!TAB.g){ tabIn(); hint("Apro la tabaccheria…", 1600); return; } TAB.cur = t; TAB.o = t.f.C; TAB.h = (t.f.out + 180) % 360; TAB.in = true; TAB.R = 1; TAB.near = null; document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.5), TAB.h); hint("Tabaccheria" + (t.n ? " · " + t.n : ""), 2400); }
+function tabEnter(t){ if (!t || !t.f) return; if (!TAB.g){ intApri("tab", () => tabEnter(t)); hint("Apro la tabaccheria…", 1600); return; } TAB.cur = t; TAB.o = t.f.C; TAB.h = (t.f.out + 180) % 360; TAB.in = true; TAB.R = 1; TAB.near = null; document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.5), TAB.h); hint("Tabaccheria" + (t.n ? " · " + t.n : ""), 2400); }
 function tabExit(){ if (TAB.neg) return negExit(); if (TAB.sup) return supExit(); const f = TAB.cur.f; TAB.in = false; TAB.g.visible = false; if (TAB.N) TAB.N.root.visible = false; document.documentElement.classList.remove("gtvCmp"); shopClose(); tabPut(gmOff(f.C, f.out, 1.1), f.out); TAB.t = 0; try{ saveGame(); }catch(e){} }
 function tabBuy(i){ const m = TAB_M[i]; if (!m || S.schei < m.p) return false; addSchei(-m.p); ZAI[m.k] += m.n; zaiSave(); return true; }
 function tabOpen(){ const body = $("#shopB"); $("#shopT").textContent = "Tabaccheria"; $("#shopS").textContent = "«Buongiorno, cosa le do?»"; $("#shopTabs").innerHTML = "";
@@ -1961,7 +1986,7 @@ function supTocca(o){ if (o.sup === "in") supEnter(SUP.near); else if (o.sup ===
 const supO = (sup, lab) => { const o = SUP.O[sup] || (SUP.O[sup] = { sup }); if (o.lab !== lab) SUP.O[sup] = { sup, lab }; return SUP.O[sup]; };
 function supLoad(){ if (SUP.L || SUP.ask) return; SUP.ask = 1; fetch("gtvenice/supermercati.json?v=1").then(r => r.json()).then(j => { SUP.L = j.p.map(q => ({ lat: q[0], lng: q[1], f: null, bt: 0 })); }).catch(() => setTimeout(() => { SUP.ask = 0; }, 20000));
   new GLTFLoader().load("gtvenice/supermercato-fuori.glb?v=1", g => { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material, lit = /^(scritta|cesto)$/.test(m0.name); o.material = new THREE.MeshLambertMaterial({ color: m0.color, map: m0.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m0.map){ o.material.emissive.set(0xffffff); o.material.emissiveMap = m0.map; o.material.emissiveIntensity = lit ? .6 : .42; } }); SUP.F = g.scene; }, undefined, e => console.warn("supermercati", e)); }
-function supIn(){ if (SUP.g || SUP.ing) return; SUP.ing = 1; new GLTFLoader().load("gtvenice/supermercato-dentro.glb?v=1", g => { const G = new THREE.Group(); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); G.add(g.scene); G.visible = false; scene.add(G); SUP.g = G; try{ renderer.compile(G, cam); }catch(e){} if (SUP.vuole && performance.now() - SUP.vuole < 20000 && SUP.near) supEnter(SUP.near); SUP.vuole = 0; }, undefined, () => setTimeout(() => { SUP.ing = 0; }, 15000)); }
+function supIn(){ if (SUP.g || SUP.ing) return; SUP.ing = 1; new GLTFLoader().load("gtvenice/supermercato-dentro.glb?v=1", g => { const G = new THREE.Group(); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); SUP.g = G; try{ renderer.compile(G, cam); }catch(e){} if (SUP.vuole && performance.now() - SUP.vuole < 20000 && SUP.near) supEnter(SUP.near); SUP.vuole = 0; }, undefined, () => setTimeout(() => { SUP.ing = 0; }, 15000)); }
 // commessi e clienti fermi: [x, z, verso (0 = fondo, 90 = verso x−), ruolo, seme]
 const SUP_ST = [[2.98, 2.75, 90, "commesso", 12], [-6.05, 8.9, -90, "commesso", 23], [-5.25, 3.5, 90, null, 41], [1.75, 8.3, -90, null, 57], [-1.35, 10.75, 0, null, 66]];
 function supStaff(dt){ const C = TAB, me = C.sup ? tabLocal(S) : null; SUP_ST.forEach(([x, z, h, ru, se], i) => { let N = SUP.st[i]; if (!me){ if (N) N.root.visible = false; return; }
@@ -1975,13 +2000,13 @@ function supTick(dt, now){ const C = TAB, k = gmM(S.lat); if (NOST || !playing) 
   if (now - (SUP.t || 0) > 300){ SUP.t = now; const D = ANDR ? 100 : 190, V = []; let nr = null, nd = 2.6, one = false;
     for (const t of SUP.L){ const d = Math.hypot((t.lng - S.lng) * k.x, (t.lat - S.lat) * k.y); if (d > D + 30) continue;
       if (!t.f && !one && now > t.bt && bldReady(t)){ one = true; const f = tabFace(t, 3.25, 3.2, q => SUP.L.some(u => u !== t && u.f && distOf(u.f.C, q) < 8) || (TAB.L || []).some(u => u.f && distOf(u.f.C, q) < 5.2)); if (f) t.f = f; else { t.n0 = (t.n0 || 0) + 1; t.bt = now + Math.min(12000, 1500 * t.n0); } }
-      if (!t.f || d > D) continue; V.push(t); if (d < 40) supIn(); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; nr = t; } }
+      if (!t.f || d > D) continue; V.push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; nr = t; } }
     SUP.V = V; SUP.near = nr; }
   while (SUP.pool.length < SUP.V.length && SUP.pool.length < 10){ const G = new THREE.Group(); G.add(SUP.F.clone()); scene.add(G); SUP.pool.push(G); }
   SUP.pool.forEach((G, i) => { const t = SUP.V[i]; G.visible = !!t && !HOUSE.in && !CHI.in && !CMP.in && !SHIP.in && !PON.in && !vetCop(t.f); if (!G.visible) return; const f = t.f; G.position.set((f.C.lng - S.lng) * k.x, .02, -(f.C.lat - S.lat) * k.y); G.rotation.y = Math.PI - f.out * Math.PI / 180; G.scale.set(f.s, 1, 1); });
   if (!SUP.near || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 1.2 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || CAS.in) return null;
   return supO("in", "Entra al supermercato"); }
-function supEnter(t){ if (!t || !t.f) return; if (!SUP.g){ SUP.vuole = performance.now(); supIn(); hint("Apro il supermercato…", 1600); return; } if (SK.on) try{ skSet(false); }catch(e){}
+function supEnter(t){ if (!t || !t.f) return; if (!SUP.g){ intApri("sup", () => supEnter(t)); hint("Apro il supermercato…", 1600); return; } if (SK.on) try{ skSet(false); }catch(e){}
   if (TAB.g) TAB.g.visible = false; SUP.TAB = { W: TAB.W, D: TAB.D, H: TAB.H, g: TAB.g }; Object.assign(TAB, { W: 7, D: 12, H: 3.1, g: SUP.g, sup: true, cur: t, o: t.f.C, h: (t.f.out + 180) % 360, in: true, R: 1, near: null }); SUP.car = {}; document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.7), TAB.h); hint("Super Bricola", 2000); }
 function supExit(){ const f = TAB.cur.f, T = supTot(); SUP.g.visible = false; Object.assign(TAB, SUP.TAB, { sup: false, in: false }); SUP.car = {}; SUP.st.forEach(N => { if (N) N.root.visible = false; }); document.documentElement.classList.remove("gtvCmp"); shopClose(); tabPut(gmOff(f.C, f.out, 1.1), f.out); SUP.t = 0; if (T) hint("Hai rimesso la spesa sugli scaffali", 2400); try{ saveGame(); }catch(e){} }
 /* ---------- Armeria dell'Arsenale e negozio di nautica e pesca (`NEG`; richieste di Pietro) ----------
@@ -2001,7 +2026,7 @@ function negDove(k){ const N = NEG[k]; if (N.f) return N.f;
 const NEG_P = { armi: { lat: 45.43483, lng: 12.34991 }, pesca: { lat: 45.43248, lng: 12.353562 } };
 function negLoad(k, fuori){ const N = NEG[k], c = fuori ? "F" : "g"; if (N[c] || N["_" + c]) return; N["_" + c] = 1;
   new GLTFLoader().load("gtvenice/" + (fuori ? "nautica-fuori" : N.file) + ".glb?v=1", g => { const G = new THREE.Group(); g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; if (fuori){ o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m.map){ o.material.emissive.set(0xffffff); o.material.emissiveMap = m.map; o.material.emissiveIntensity = .42; } } else { m.fog = false; m.toneMapped = false; o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; } });
-    G.add(g.scene); G.visible = false; scene.add(G); N[c] = G; if (!fuori){ if (k === "armi") negArmi(N, G); try{ renderer.compile(G, cam); }catch(e){} if (N.vuole && performance.now() - N.vuole < 20000 && NEG.near === k) negEnter(k); N.vuole = 0; } }, undefined, () => setTimeout(() => { N["_" + c] = 0; }, 15000)); }
+    G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); N[c] = G; if (!fuori){ if (k === "armi") negArmi(N, G); try{ renderer.compile(G, cam); }catch(e){} if (N.vuole && performance.now() - N.vuole < 20000 && NEG.near === k) negEnter(k); N.vuole = 0; } }, undefined, () => setTimeout(() => { N["_" + c] = 0; }, 15000)); }
 // armi vere appese ai pannelli e sui tavoli
 function negArmi(N, G){ if (!GUN.armi || !GUN.glb) return void setTimeout(() => negArmi(N, G), 1500); const T = {}, L = ["fucile", "pompa", "mitra", "cecchino", "razzi"], put = (w, x, y, z, ry, rz, s = 1) => { if (!T[w]){ const m = armModel(w); if (!m) return; T[w] = w === "pistola" || w === "cecchino" ? bake(m) : m; } const o = T[w].clone(true); o.traverse(q => { if (q.isMesh) q.frustumCulled = false; }); const g = new THREE.Group(); o.rotation.z = rz || 0; g.add(o); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); G.add(g); };
   for (const s of [-1, 1]) for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) put(L[(i + r * 2 + (s > 0 ? 1 : 0)) % 5], s * 6.3, 1.22 + r * .56, 2.35 + i * 1.22, s > 0 ? 0 : Math.PI, 0);
@@ -2014,10 +2039,10 @@ function negTick(dt, now){ if (NOST || !playing || !EMB) return null; const k = 
     return z < 1.35 && Math.abs(x) < 1.5 ? negO("out", TAB.neg, N.esc) : z > N.banco - .2 && Math.abs(x) < 3.6 ? negO("banco", TAB.neg, N.lab) : null; }
   NEG.near = null; const via = TAB.in || CHI.in || CMP.in || HOUSE.in || CAS.in || MIC.in || PON.in;
   for (const q in NEG_P){ const N = NEG[q], d = Math.hypot((NEG_P[q].lng - S.lng) * k.x, (NEG_P[q].lat - S.lat) * k.y); if (N.g) N.g.visible = false; if (N.N) N.N.root.visible = false; if (N.F) N.F.visible = false; if (d > (ANDR ? 120 : 200) || via) continue;
-    const f = negDove(q); if (!f) continue; if (d < 45) negLoad(q); if (q === "pesca"){ negLoad(q, true); if (N.F && !vetCop(f)){ N.F.visible = true; N.F.position.set((f.C.lng - S.lng) * k.x, .02, -(f.C.lat - S.lat) * k.y); N.F.rotation.y = Math.PI - f.out * Math.PI / 180; N.F.scale.set(f.s, 1, 1); } }
+    const f = negDove(q); if (!f) continue; if (q === "pesca"){ negLoad(q, true); if (N.F && !vetCop(f)){ N.F.visible = true; N.F.position.set((f.C.lng - S.lng) * k.x, .02, -(f.C.lat - S.lat) * k.y); N.F.rotation.y = Math.PI - f.out * Math.PI / 180; N.F.scale.set(f.s, 1, 1); } }
     const p = gmOff(f.C, f.out, .9); if (Math.hypot((p.lng - S.lng) * k.x, (p.lat - S.lat) * k.y) < 2.4) NEG.near = q; }
   if (!NEG.near || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 1.2 || RESC.st) return null; return negO("in", NEG.near, NEG[NEG.near].ent); }
-function negEnter(q){ const N = NEG[q]; if (!N || !N.f) return; if (!N.g){ N.vuole = performance.now(); negLoad(q); hint("Apro…", 1200); return; } if (SK.on) try{ skSet(false); }catch(e){}
+function negEnter(q){ const N = NEG[q]; if (!N || !N.f) return; if (!N.g){ intApri("neg_" + q, () => negEnter(q)); hint("Apro…", 1200); return; } if (SK.on) try{ skSet(false); }catch(e){}
   if (TAB.g) TAB.g.visible = false; NEG.TAB = { W: TAB.W, D: TAB.D, H: TAB.H, g: TAB.g }; Object.assign(TAB, { W: N.W, D: N.D, H: N.H, g: N.g, neg: q, cur: { f: N.f }, o: N.f.C, h: (N.f.out + 180) % 360, in: true, R: 1, near: null }); document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.6), TAB.h); hint(N.tit, 2000); }
 function negExit(){ const N = NEG[TAB.neg], f = TAB.cur.f; N.g.visible = false; if (N.N) N.N.root.visible = false; Object.assign(TAB, NEG.TAB, { neg: null, in: false }); document.documentElement.classList.remove("gtvCmp"); shopClose(); tabPut(gmOff(f.C, f.out, N === NEG.armi ? 4.2 : 1.1), f.out); try{ saveGame(); }catch(e){} }
 function negTocca(o){ if (o.neg === "in") negEnter(o.k); else if (o.neg === "out") negExit(); else negApri(o.k); }
@@ -2161,14 +2186,14 @@ function casCam(R, a){ const C = CAS, eC = (a <= -2 ? Math.min(30, 8 + .4 * (-2 
 function casLoad(k){ const C = CAS_L[k]; if (C.g || C.ld) return; C.ld = true;
   new GLTFLoader().load("gtvenice/casa-" + k + ".glb?v=1", g => { const G = new THREE.Group(), MT = new Map();
     g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; let m = MT.get(m0); if (!m){ m = new THREE.MeshLambertMaterial({ map: m0.map || null, vertexColors: true, side: THREE.FrontSide }); if (m0.map) m0.map.anisotropy = 4; MT.set(m0, m); } o.material = m; });
-    C.vet = g.scene.getObjectByName("vetri"); C.car = g.scene.getObjectByName("cartello"); G.add(g.scene); G.visible = false; scene.add(G); C.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { C.ld = false; }, 15000)); }
+    C.vet = g.scene.getObjectByName("vetri"); C.car = g.scene.getObjectByName("cartello"); G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); C.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { C.ld = false; }, 15000)); }
 function casLoadIn(){ if (CAS.P || CAS.ld) return; CAS.ld = true;
   new GLTFLoader().load("gtvenice/casa-dentro.glb?v=1", g => { const G = new THREE.Group(); CAS.mat = []; CAS.N = {};
     g.scene.traverse(o => { if (!o.isMesh) return; o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; });
     ["terra", "primo", "scala", "vetro", "vetrod"].forEach(n => { CAS.N[n] = g.scene.getObjectByName(n); });
     [["vetro", .1], ["vetrod", .24]].forEach(([n, a]) => CAS.N[n].traverse(o => { if (o.isMesh){ o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = a; o.material.depthWrite = false; o.material.side = THREE.DoubleSide; o.renderOrder = 3; } }));
     g.scene.traverse(o => { if (o.isMesh && !CAS.mat.some(q => q[0] === o.material)) CAS.mat.push([o.material, o.material.color.clone()]); });
-    CAS.mg = new THREE.Group(); G.add(CAS.mg); G.add(g.scene); G.visible = false; scene.add(G); CAS.P = { g: G, N: CAS.N, mat: CAS.mat, mg: CAS.mg }; if (!CAS.g) CAS.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { CAS.ld = false; }, 15000)); }
+    CAS.mg = new THREE.Group(); G.add(CAS.mg); G.add(g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); CAS.P = { g: G, N: CAS.N, mat: CAS.mat, mg: CAS.mg }; if (!CAS.g) CAS.g = G; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { CAS.ld = false; }, 15000)); }
 // motori comprati e non montati sui cavalletti
 function casMotori(){ const L = casMot(), key = L.map(E => E.id).join(); if (key === CAS.mk) return; CAS.mk = key; CAS.mg.clear(); const C = casM();
   L.forEach((E, i) => { let M = CAS.mot[E.id]; if (!M){ try{ const keep = MB.env; MB.env = null; const sel = /selva/i.test(E.brand || ""), m = new THREE.Group(), e = mbYamaha(THREE, E.hp || 40, { vecchio: sel, mod: E.name, style: sel || /yamaha/i.test(E.brand || "") ? "" : "merc", verado: /verado/i.test(E.name || "") ? E.hp : 0 }); e.userData.ob = true; m.add(e); if (sel) selvaCowl(m); MB.env = keep; M = CAS.mot[E.id] = bake(m); }catch(x){ console.warn("motore", x); return; } }
@@ -2204,7 +2229,7 @@ function casOpen(k){ const C = casC(k), body = $("#shopB"); if (!C) return; $("#
 const casRiga = () => [AFF.k, AFF.b.k, ...AFF.own].filter(Boolean).map(k => { const bel = casTipo(k) === "b", A = k === AFF.k ? AFF : k === AFF.b.k ? AFF.b : null, pc = bel ? CAS_P.bcomp : CAS_P.comp; return `<div class="shRow"><div class="shN"><b>${bel ? "Casa bella · " : ""}${casNome(casC(k))}</b><small>${A ? "in affitto · pagata fino al " + casData(A.pag) + (A.cap ? " · caparra " + casIt(A.cap) : " · caparra usata") : "comprata"}${bel ? (AFF.d[k].gate ? " · con gru" : " · senza gru") : ""}${" · barche " + casDentro(k).length + "/" + casPosti(k)}${k === casPri() ? " · casa principale" : ""}</small></div>${k !== casPri() ? `<button class="shBuy" data-pri="${k}">Principale</button>` : ""}${A ? `<button class="shBuy" data-${bel ? "bcomp" : "comp"}="1" ${S.schei + A.cap < pc ? "disabled" : ""}>Compra · ${casIt(pc - A.cap)}</button><button class="shBuy" data-${bel ? "bdis" : "casa"}="1">Disdici</button>` : ""}</div>`; }).join("");
 // ---- ogni fotogramma
 function casPut(u, v, h, y){ const p = casW(CAS.in, u, v); S.lat = p.lat; S.lng = p.lng; S.fl = y; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.cruise = null; S.camE = y; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function casEnter(k, da, W, ex){ const bel = casTipo(k) === "b", M = bel ? CAS.B : CAS.P; if (!M || (CAS_L[k] && !W && !CAS_L[k].g)){ bel ? belLoad() : casLoadIn(); hint("Apro la casa…", 1600); return; } const C = W ? Object.assign({}, casC(k), gmOff(W, (W.out + 90) % 360, bel ? 6.85 : 4.57), { out: W.out, gen: true, ex: ex || { lat: S.lat, lng: S.lng } }) : CAS_L[k];
+function casEnter(k, da, W, ex){ const bel = casTipo(k) === "b", M = bel ? CAS.B : CAS.P; if (!M || (CAS_L[k] && !W && !CAS_L[k].g)){ if (!M) intApri(bel ? "casB" : "casP", () => casEnter(k, da, W, ex)); hint("Apro la casa…", 1600); return; } const C = W ? Object.assign({}, casC(k), gmOff(W, (W.out + 90) % 360, bel ? 6.85 : 4.57), { out: W.out, gen: true, ex: ex || { lat: S.lat, lng: S.lng } }) : CAS_L[k];
   if (CAS.g !== M.g){ if (CAS.g) CAS.g.visible = false; CAS.g = M.g; CAS.N = M.N; CAS.mat = M.mat; CAS.mg = M.mg; CAS.nt = CAS.gn = null; } skSet(false); CAS.in = C; CAS.k = k; CAS.R = .8; CAS.near = null; CAS.mk = "-"; document.documentElement.classList.add("gtvCmp");
   casPut(bel ? 14.35 : da === "mag" ? 4 : 9.77, da === "mag" ? 1.9 : 1.3, C.out + 180, 0); hint(bel ? "Casa bella" : casMia(k) ? "Casa tua" : "Visita libera: magazzino al piano terra, scala interna, appartamento di sopra", 2800); }
 function casExit(){ const C = CAS.in; if (!C) return; const { u } = casUV(C, S), m = u < 8; if (CAS.g) CAS.g.visible = false; if (C.gen){ casPut(9.77, 0, C.out, 0); S.lat = C.ex.lat; S.lng = C.ex.lng; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } } else casPut(m ? 4 : 9.77, -1.5, C.out, 0); CAS.in = null; CAS.t = 0; man.visible = true; shopClose(); document.documentElement.classList.remove("gtvCmp"); try{ saveGame(); }catch(e){} }
@@ -2221,9 +2246,9 @@ function casTick(now){ if (BEL.nero) return null; const k = gmM(S.lat), T = CAS;
     if (su < .3 && casMia(T.k) && u < 1.9 && v > .8 && v < 3.8) return T.oM = T.oM || { cas: "mag", lab: "Magazzino" };
     return null; }
   if (T.g) T.g.visible = false; if (T.B) T.B.g.visible = false; if (NOST || !playing) return null; if (bt || BEL.can) return bt;
-  if (now - T.t > 200){ T.t = now; T.near = null; for (const key in CAS_L){ const C = CAS_L[key]; if (C.d > 60) continue; casLoadIn(); const { u, v } = casUV(C, S), z = -v; if (z < 0 || z > 4 || !C.g) continue; let bd = 1.9;
+  if (now - T.t > 200){ T.t = now; T.near = null; for (const key in CAS_L){ const C = CAS_L[key]; if (C.d > 60) continue; const { u, v } = casUV(C, S), z = -v; if (z < 0 || z > 4 || !C.g) continue; let bd = 1.9;
         for (const [q, uu, zz] of [["mag", 4, .7], ["casa", 9.77, .7], ["cart", 6.8, 2.4]]){ if (q === "cart" && casMia(key)) continue; const d = Math.hypot((u - uu) * (q === "mag" ? .8 : 1), z - zz); if (d < bd){ bd = d; T.near = { cas: q, k: key, lab: q === "mag" ? "Entra nel magazzino" : q === "casa" ? "Entra in casa" : "Affitta o compra" }; } } }
-    if (!T.near && !S.boat && !S.car && S.fl < .4 && !S.swim && !S.cl) T.near = casMuroVicino(); if (T.near && T.near.cas === "gen" && casMia(T.near.k)) casTipo(T.near.k) === "b" ? belLoad() : casLoadIn(); }
+    if (!T.near && !S.boat && !S.car && S.fl < .4 && !S.swim && !S.cl) T.near = casMuroVicino(); }
   if (!T.near || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 1.2 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in) return null;
   return T.near; }
 function casTalk(o){ if (o.cas === "bdentro") return belDentro(o.k); if (o.cas === "bcan") return belCan(true); if (o.cas === "bgiu") return belScendi(o.k); if (o.cas === "bsu") return belSali();
@@ -2277,7 +2302,7 @@ function belLoad(){ if (CAS.B || CAS.Bl) return; CAS.Bl = true;
     g.scene.traverse(o => { if (!o.isMesh) return; o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; });
     ["terra", "primo", "scala", "vista", "vetro"].forEach(n => { M.N[n] = g.scene.getObjectByName(n); }); M.N.vetro.traverse(o => { if (o.isMesh){ o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .55; o.material.depthWrite = false; o.material.side = THREE.DoubleSide; o.renderOrder = 3; } });
     g.scene.traverse(o => { if (o.isMesh && !M.mat.some(q => q[0] === o.material)) M.mat.push([o.material, o.material.color.clone(), o.parent === M.N.vista || o === M.N.vista ? 1 : o.renderOrder === 3 ? 2 : 0]); });
-    M.mg = new THREE.Group(); M.bar = new THREE.Group(); M.sca = new THREE.Group(); M.N.vetroG = M.N.vetro; G.add(M.mg, M.bar, M.sca, g.scene); G.visible = false; scene.add(G); CAS.B = M; const p = belPorta("casaSemplice", true); p.position.set(BEL.UG - 7.5, 0, -12.5); p.rotation.y = Math.PI; G.add(p); M.porta = p; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { CAS.Bl = false; }, 15000)); }
+    M.mg = new THREE.Group(); M.bar = new THREE.Group(); M.sca = new THREE.Group(); M.N.vetroG = M.N.vetro; G.add(M.mg, M.bar, M.sca, g.scene); g.scene.userData.int = 1; G.visible = false; scene.add(G); CAS.B = M; const p = belPorta("casaSemplice", true); p.position.set(BEL.UG - 7.5, 0, -12.5); p.rotation.y = Math.PI; G.add(p); M.porta = p; try{ renderer.compile(G, cam); }catch(e){} }, undefined, () => setTimeout(() => { CAS.Bl = false; }, 15000)); }
 // ---- pezzi in un disegno solo, colori nei vertici
 function belK(){ const L = [], K = { L, add(geo, c, x, y, z, rx, ry, rz){ let g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute("uv"); if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0))); g.translate(x, y, z); const q = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++){ a[i * 3] = q.r; a[i * 3 + 1] = q.g; a[i * 3 + 2] = q.b; } g.setAttribute("color", new THREE.BufferAttribute(a, 3)); L.push(g); return K; },
     box: (w, h, d, c, x, y, z, rx, ry, rz) => K.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz), cyl: (r0, r1, h, c, x, y, z, n, rx, ry, rz) => K.add(new THREE.CylinderGeometry(r1, r0, h, n || 10), c, x, y, z, rx, ry, rz), ball: (r, c, x, y, z, sy) => K.add(new THREE.SphereGeometry(r, 9, 7).scale(1, sy || 1, 1), c, x, y, z),
@@ -2370,11 +2395,11 @@ function casLibera(){ if (!CAS.in || S.fl > 1) return; if (casG(CAS.in)) belMaga
 const belPosti = k => [0, 1].filter(i => !INV.hulls.some(H => H.inv && H.inv.k === k && H.inv.i === i));
 // si può portare dentro questa barca?
 function belVicina(){ const B = S.boat; if (!B || !B.hullId || B.bel || B.gond || B.sink || BEL.nero || Math.abs(B.v) > 1.2) return null; const k = gmM(S.lat), D = p => Math.hypot((p.lng - B.lng) * k.x, (p.lat - B.lat) * k.y); for (const key of belMie()){ const A = AFF.d[key], G = A.gate; if (!G) continue;
-    if (G.t ? A.dock && D(A.dock) < 16 : BEL.f[key] && D(gmOff(G, G.out, belLf(G) - .1)) < 3.6){ belLoad(); return key; } } return null; }
+    if (G.t ? A.dock && D(A.dock) < 16 : BEL.f[key] && D(gmOff(G, G.out, belLf(G) - .1)) < 3.6) return key;  } return null; }
 function belInizia(key, B, H, i, verso){ const C = belCG(key), G = AFF.d[key].gate, D = belDim(B.m), a = angDiff(C.out, B.h), a0 = verso > 0 ? (a > 0 ? 90 : -90) : 90;
   BEL.gru = { k: key, B, H, i, verso, C, D, f: belLf(G), terra: G.t === "t", s: verso > 0 ? 0 : BEL.TOT, a0, da: -a0, p0: { lat: B.lat, lng: B.lng }, h0: B.h, y0: WL + (B.bob || 0), porta: 0 }; B.bel = true; B.v = 0; B.thr = 0; B.steer = 0; belGru(); belLoad(); document.documentElement.classList.add("gtvGru"); boardShown = "bel"; BB.style.display = "none"; if (G.t === "t"){ BEL.gru.y0 = .42 - D.y0; belCarro(gmOff(G, G.out, 3.1), G.out + 90); } }
 function belDentro(key){ const B = S.boat, H = B && INV.hulls.find(h => h.id === B.hullId), L = belPosti(key); if (!H || BEL.gru) return; const loa = B.L / BOAT_K;
-  if (!CAS.B){ belLoad(); hint("Accendo la gru…", 1600); return; } if (/taxi|vizianello/i.test(B.name || "") || H.gond) return hint("Taxi e gondole non entrano nel magazzino", 3000); if (loa > 7.02) return hint("La gru porta barche fino a 7 metri: questa è lunga " + loa.toFixed(1).replace(".", ","), 3600); if (!L.length) return hint("I due invasi sono occupati", 3000);
+  if (!CAS.B){ intApri("casB", () => belDentro(key)); hint("Accendo la gru…", 1600); return; } if (/taxi|vizianello/i.test(B.name || "") || H.gond) return hint("Taxi e gondole non entrano nel magazzino", 3000); if (loa > 7.02) return hint("La gru porta barche fino a 7 metri: questa è lunga " + loa.toFixed(1).replace(".", ","), 3600); if (!L.length) return hint("I due invasi sono occupati", 3000);
   try{ SND.stop(); }catch(e){} const G = AFF.d[key].gate; if (!G.t) return belInizia(key, B, H, L[0], 1);
   B.bel = true; B.v = B.thr = B.steer = 0; const dentro = () => { BEL.gru = { B, H, i: L[0], k: key }; belFineIn(); casPut(10.4, 4.4, CAS.in.out + 122, 0); boardShown = ""; BB.style.display = "none"; BEL.int = { H, i: L[0], k: key, s: 10.5, v: 1 }; }; if (G.t === "i") return belNero(dentro);
   belNero(() => { const p = gmOff(G, G.out, 3.1); B.lat = S.lat = p.lat; B.lng = S.lng = p.lng; B.h = (G.out + 90) % 360; if (S.cam){ S.cam.lat = p.lat; S.cam.lng = p.lng; } BLD.t = 0; BEL.T = 0; }, () => BEL.f[key] && bldReady(S), () => BEL.f[key] ? belInizia(key, B, H, L[0], 1) : dentro()); }
@@ -2394,6 +2419,7 @@ function belEsceInt(I){ BEL.int = null; const H = I.H, at = belPosto(I.k); if (!
 // gru ferma sopra gli invasi
 function belFermo(G){ belBraccio(G, { h: .5, L: 5, w: 1 }, 0, BEL.UG, BEL.VB, 1.4, 0, 0, 3.1); }
 function belFuoriBarca(H){ const key = H.inv && H.inv.k; if (!key || BEL.gru || !AFF.d[key] || !AFF.d[key].gate) return false; const G = AFF.d[key].gate, i = H.inv.i; if (BEL.int || BEL.nero) return true; if (G.t === "i"){ if (!CAS.in) return false; shopClose(); if (!belPosto(key)) return false; if (S.fl < 2.4) BEL.int = { H, i, k: key, s: BEL.TOT, v: -1 }; else belNero(() => belEsceInt({ H, k: key })); return true; } const p = gmOff(G, G.out, belLf(G)), dk = G.t && belPosto(key); if (G.t && !dk) return false; const at = { lat: p.lat, lng: p.lng, h: (G.out + 90) % 360 }; shopClose();
+  if (!CAS.B){ intApri("casB", () => belFuoriBarca(H)); hint("Accendo la gru…", 1600); return true; }
   if (CAS.in){ CAS.B.g.visible = false; CAS.in = null; CAS.t = 0; man.visible = true; document.documentElement.classList.remove("gtvCmp"); } delete H.inv; H.at = dk || at; H.pier = dk ? gmOff(dk, (dk.h + 270) % 360, 3.5) : homeShore(at); H.fuel = H.tank || 22; invSave(); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.camE = 0; if (S.cam){ S.cam.lat = p.lat; S.cam.lng = p.lng; }
   const B = hullBoat(H, at); if (!B) return false; boatEnsure(B); boardNear = B; boardToggle(); try{ SND.stop(); }catch(e){} belInizia(key, B, H, i, -1); BEL.gru.p0 = { lat: at.lat, lng: at.lng }; BEL.gru.h0 = at.h; if (!G.t) BEL.gru.y0 = WL; BEL.gru.dk = dk; belPosa(BEL.TOT); return true; }
 // sotto la gru c'è un'altra barca o qualcuno che nuota?
@@ -2413,12 +2439,12 @@ function belMagazzino(){ const M = CAS.B, L = INV.hulls.filter(H => H.inv && H.i
 // ---- entrare, uscire, altana
 function belEntra(k, u, v, h, y){ const d = AFF.d[k], W = { lat: d.lat, lng: d.lng, out: d.out }; casEnter(k, "casa", W, gmOff(W, W.out, .9)); if (CAS.in) casPut(u, v, CAS.in.out + h, y); }
 function belSali(){ const F = BEL.f[CAS.k]; if (!F || !F.alt) return hint("Qui il tetto è troppo piccolo per l'altana", 3000); casExit(); S.lat = F.scI.lat; S.lng = F.scI.lng; S.fl = S.camE = F.Y; S.y = S.vy = 0; S.fallTop = null; S.v = 0; S.hdg = S.yaw = (Math.atan2(F.alt.ux, F.alt.uy) * 180 / Math.PI + 390) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } hint("L'altana di casa tua", 2200); }
-function belScendi(k){ if (!CAS.B){ belLoad(); hint("Apro la casa…", 1600); return; } belEntra(k, 14.35, 5.3, 0, 7.3); }
+function belScendi(k){ if (!CAS.B){ intApri("casB", () => belScendi(k)); hint("Apro la casa…", 1600); return; } belEntra(k, 14.35, 5.3, 0, 7.3); }
 function belCan(on){ if (on === BEL.can) return; BEL.can = on; let e = $("#belCan"); if (on && !e){ e = document.createElement("div"); e.id = "belCan"; e.innerHTML = `<style>#belCan{position:fixed;inset:0;z-index:60;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent calc(min(46vh,46vw) - 6px),rgba(0,0,0,.7) calc(min(46vh,46vw) - 2px),#000 min(47vh,47vw))}#belCan button{pointer-events:auto;position:absolute;right:calc(20px + env(safe-area-inset-right,0px));width:54px;height:54px;border:0;border-radius:50%;background:#1f3d36;color:#fff;font:700 26px/1 system-ui;touch-action:manipulation}#belCan .x{left:calc(20px + env(safe-area-inset-left,0px));right:auto;top:18px;width:auto;padding:0 20px;height:46px;border-radius:23px;font-size:16px}#belCan b{position:absolute;right:calc(20px + env(safe-area-inset-right,0px));width:54px;text-align:center;bottom:94px;color:#fff;font:700 15px system-ui}html.gtvCan #xhair,html.gtvCan .ab,html.gtvCan #wbar,html.gtvCan #bTalk,html.gtvCan #stick{visibility:hidden!important}</style><button class="x">Esci</button><button class="p" style="bottom:124px">+</button><b></b><button class="m" style="bottom:28px">−</button>`;
     (document.querySelector(".gtvUI") || document.body).append(e); const z = d => { BEL.z = Math.max(1.5, Math.min(6, BEL.z + d)); e.querySelector("b").textContent = BEL.z.toFixed(1).replace(".", ",") + "×"; }; z(0); e.querySelector(".x").onclick = () => belCan(false); e.querySelector(".p").onclick = () => z(.75); e.querySelector(".m").onclick = () => z(-.75); }
   e.style.display = on ? "block" : "none"; document.documentElement.classList.toggle("gtvCan", on); if (on) FP.aim = 0; }
 function belTick(now){ const k = gmM(S.lat); if (AFF.d && now - BEL.T > 400){ BEL.T = now; const L = belMie(); for (const q in BEL.f) if (!L.includes(q)) belVia(q);
-    for (const q of L){ const p = belPt(q), d = Math.hypot((p.lng - S.lng) * k.x, (p.lat - S.lat) * k.y); if (d < 60) belLoad(); if (!BEL.f[q] && d < 115 && !NOST) try{ const F = belFuori(q); if (F) BEL.f[q] = F; }catch(e){ console.warn("casa bella", e); } const F = BEL.f[q], A = AFF.d[q]; if (F && !A.gate && WATER.vec && belVe(p) && bldFind(p)){ A.gate = belGate(bldFind(p)); belOrm(A); affSave(); belVia(q); continue; } if (F && A.gate && !A.dock && now - (F.dT || 0) > 4000){ F.dT = now; belOrm(A); if (A.dock) affSave(); } if (F){ F.d = d; const b = S.fl < 2 && OCC.key ? bldFind(p) : null, i = b ? BLD.list.indexOf(b) : -1; F.oc = i >= 0 && OCC.key.split("@")[0].split(",").includes(String(i)); if (F.al) F.al.visible = !!BRI.night; } } if (BEL.ml) BEL.ml.color.setHex(BRI.night ? 0xffd58a : 0xece6d6); }
+    for (const q of L){ const p = belPt(q), d = Math.hypot((p.lng - S.lng) * k.x, (p.lat - S.lat) * k.y); if (!BEL.f[q] && d < 115 && !NOST) try{ const F = belFuori(q); if (F) BEL.f[q] = F; }catch(e){ console.warn("casa bella", e); } const F = BEL.f[q], A = AFF.d[q]; if (F && !A.gate && WATER.vec && belVe(p) && bldFind(p)){ A.gate = belGate(bldFind(p)); belOrm(A); affSave(); belVia(q); continue; } if (F && A.gate && !A.dock && now - (F.dT || 0) > 4000){ F.dT = now; belOrm(A); if (A.dock) affSave(); } if (F){ F.d = d; const b = S.fl < 2 && OCC.key ? bldFind(p) : null, i = b ? BLD.list.indexOf(b) : -1; F.oc = i >= 0 && OCC.key.split("@")[0].split(",").includes(String(i)); if (F.al) F.al.visible = !!BRI.night; } } if (BEL.ml) BEL.ml.color.setHex(BRI.night ? 0xffd58a : 0xece6d6); }
   for (const q in BEL.f){ const F = BEL.f[q]; F.g.visible = F.d < (ANDR ? 170 : 320) && !F.oc && !(HOUSE.in || SHIP.in || CHI.in || PON.in || CMP.in); if (F.g.visible) F.g.position.set((F.lng - S.lng) * k.x, 0, -(F.lat - S.lat) * k.y); }
   if (BEL.can && (S.fl < 2 || CAS.in || S.boat)) belCan(false); if (CAS.in || BEL.gru || BEL.can) return null;
   if (S.boat){ const q = belVicina(); return q ? belO("bdentro", q, "Porta dentro") : null; }
@@ -2456,7 +2482,7 @@ function belMese(){ const A = AFF.b; if (!A.k || NOST || !playing || BEL.gru || 
 // invasi di una casa che non è più mia: la barca resta in magazzino
 function belPulisci(){ let n = 0; INV.hulls.forEach(H => { if (H.inv && (H.at || !casMia(H.inv.k) || (H.inv.k === "casa0" && !casTutte().includes("casa0")) || H.inv.i >= casPosti(H.inv.k))){ delete H.inv; n++; } }); if (n) invSave(); casSistema(); if (CAS.B) CAS.B.bk = null; if (CAS.P) CAS.P.bk = null; }
 // la gru si usa se sei nella casa bella o lì accanto, a piedi; da lontano la barca torna in acqua davanti a casa come le altre
-const belVicino = H => { if (!H.inv || S.boat || S.car || S.swim) return false; if (CAS.in) return CAS.k === H.inv.k; const G = (AFF.d[H.inv.k] || {}).gate, k = gmM(S.lat); return !!G && G.t !== "i" && !!CAS.B && Math.hypot((G.lng - S.lng) * k.x, (G.lat - S.lat) * k.y) < 45; };
+const belVicino = H => { if (!H.inv || S.boat || S.car || S.swim) return false; if (CAS.in) return CAS.k === H.inv.k; const G = (AFF.d[H.inv.k] || {}).gate, k = gmM(S.lat); return !!G && G.t !== "i" && Math.hypot((G.lng - S.lng) * k.x, (G.lat - S.lat) * k.y) < 45; };
 
 /* ---------- Interni degli imbarcaderi ACTV (`PON`; richiesta di Pietro: uno solo, uguale per tutti) ----------
    Si entra da soli a metà passerella (`ponPasso`; dal pontone se ci si sale dall'acqua); il tasto resta solo a nuoto o dove la passerella non c'è.
@@ -2857,7 +2883,7 @@ function yacLoad(){ if (CRO.dg || CRO.dl) return; CRO.dl = 1; new GLTFLoader().l
     g.scene.children.slice().forEach(o => { if (!o.isMesh) return; const m0 = o.material; if (m0.map) m0.map.anisotropy = 4;
       o.material = M[m0.name] || (M[m0.name] = m0.name === "vetro" ? new THREE.MeshBasicMaterial({ color: 0xcfe6ee, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshBasicMaterial({ map: m0.map, vertexColors: m0.name !== "luci" }));
       o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; o.userData.p = YA.ponti.findIndex(p => o.name.startsWith("ponte_" + p.n)); o.visible = false; G.add(o); });
-    G.position.y = WL; CRO.dg = G; CRO.dm = M; CRO.g.add(G); CRO.lv = -1; try{ renderer.compile(G, cam); }catch(e){} }, undefined, e => { console.warn("interni yacht", e); setTimeout(() => { CRO.dl = 0; }, 15000); }); }
+    G.position.y = WL; G.userData.int = 1; CRO.dg = G; CRO.dm = M; CRO.g.add(G); CRO.lv = -1; try{ renderer.compile(G, cam); }catch(e){} }, undefined, e => { console.warn("interni yacht", e); setTimeout(() => { CRO.dl = 0; }, 15000); }); }
 // personale fermo: barista del salone, cuoco, comandante, barista del ponte di comando [ponte, x, z, rotta locale]
 const YAC_ST = [[1, -15.9, 3.4, 180], [1, .1, 4.55, 270], [3, 8.6, -.1, 0], [3, -9.45, 0, 180], [0, -28.3, 2.6, 180]];
 function yacDentro(dt){
@@ -4307,13 +4333,16 @@ function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search
 // zona di casa di una barca NPC (spec.zona): il punto più vicino e quanto è lontano
 function npcZona(B, da){ const Z = B.spec && B.spec.zona; if (!Z) return null; const k = gmM(S.lat); let b = null; for (const [lat, lng] of Z.p){ const d = Math.hypot((lat - da.lat) * k.y, (lng - da.lng) * k.x); if (!b || d < b.d) b = { lat, lng, d }; } b.R = Z.R; return b; }
 function npcBoatSpawn(B){
-  const Zn = npcZona(B, S); if (Zn && Zn.d > 420) return;   // chi ha una zona di casa nasce solo lì
+  const Zn = npcZona(B, S); if (Zn && Zn.d > Q.brc) return;   // chi ha una zona di casa nasce solo lì
   if (B.spec && B.spec.raro && Math.random() > .35){ B.tryT = performance.now() + 45000; return; }   // moto d'acqua: ogni tanto
-  for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = Zn ? Math.random() * Zn.R : 40 + Math.random() * 260, p = gmOff(Zn || S, a, r);
-    if (Zn){ const k = gmM(S.lat), d = Math.hypot((p.lat - S.lat) * k.y, (p.lng - S.lng) * k.x); if (d < 40 || d > 460) continue; }
+  for (let t = 0; t < 40; t++){ const a = Math.random() * 360, r = Zn ? Math.random() * Zn.R : 40 + Math.random() * (B.nato ? Q.brc - 60 : 300), p = gmOff(Zn || S, a, r);
+    if (B.nato && !npcNascosto(p)) continue;   // mai comparire davanti agli occhi
+    if (Zn){ const k = gmM(S.lat), d = Math.hypot((p.lat - S.lat) * k.y, (p.lng - S.lng) * k.x); if (d < 40 || d > Q.brc) continue; }
     let ok = waterOk(p); for (let j = 0; ok && j < 8; j++) ok = waterOk(gmOff(p, j * 45, Math.max(6, B.L * .62)));
-    if (ok){ B.lat = p.lat; B.lng = p.lng; B.h = Math.random() * 360; B.v = 0; B.placed = true; B.g.visible = true; return; } }
+    if (ok){ B.lat = p.lat; B.lng = p.lng; B.h = Math.random() * 360; B.v = 0; B.placed = B.nato = true; B.g.visible = true; return; } }
 }
+// una barca nuova compare solo dove non si nota: lontana, o alle spalle oltre 90 m
+function npcNascosto(p){ const k = gmM(S.lat), d = Math.hypot((p.lat - S.lat) * k.y, (p.lng - S.lng) * k.x); return d > Math.min(330, Q.brc * .7) || (d > 90 && Math.abs(angDiff(S.yaw, bearOf(S, p))) > 75); }
 function npcBoatTick(dt, now){
   if (!NPC.boats.length || !S.placed) return;
   const k = gmM(S.lat), t = now / 1000;
@@ -4326,12 +4355,12 @@ function npcBoatTick(dt, now){
     let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
     if (B.isFar && (B.dead || B.sink)) farShow(B, 0);
     if (B.dead){ B.v = Math.max(0, B.v - (B.moto ? 9 : 2.2) * dt); const nx = gmOff(B, B.h, B.v * dt); if (B.v > 0 && waterOk(gmOff(nx, B.h, B.L / 2))){ B.lat = nx.lat; B.lng = nx.lng; } else B.v = 0;
-      e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; pilotRevive(B); continue; }
+      e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > Math.max(480, Q.brc + 80)){ B.placed = false; B.g.visible = false; pilotRevive(B); continue; }
       B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05, -n); B.g.rotation.set(Math.sin(t * .9 + B.ph) * .03, (90 - B.h) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .03, "YXZ"); continue; }
     if (B.sink){ const st = (now - B.sink.t0) / 1000 * SINK_V, sk = Math.min(1, st / 6); B.v = 0;
       B.g.position.set(e, -sk * 2.6, -n); B.g.rotation.set(sk * .55, (90 - B.h) * Math.PI / 180, sk * .25, "YXZ");
       if (st > 12){ B.sink = null; B.placed = false; B.g.visible = false; pilotRevive(B); } continue; }
-    if (Math.hypot(e, n) > 480){ B.placed = false; B.g.visible = false; continue; }
+    if (Math.hypot(e, n) > Math.max(480, Q.brc + 80)){ B.placed = false; B.g.visible = false; continue; }
     // ogni 0,25 s: dove andare (prima dritto, poi a ventaglio sempre più largo)
     if (SIR.F.length && !B.resc && now - (B.cdT || 0) > 150){ B.cdT = now; const c = sirCede(B); B.cede = !!c; if (c){ B.want = c.want; B.vt = c.vt; B.dec = .3; } } else if (!SIR.F.length) B.cede = false;
     if (!B.resc) B.dec -= dt; if (!B.resc && B.dec <= 0){ B.dec = .25;
@@ -5101,7 +5130,7 @@ function motoLibero(q, h, L, W, k){ for (let i = -3; i <= 3; i++) for (const j o
   const vic = (o, r) => Math.hypot((o.lat - q.lat) * k.y, (o.lng - q.lng) * k.x) < r;
   return !(boats.some(o => !o.gone && vic(o, o.L / 2 + L) && [-1, 0, 1].some(i => boatDistP(o, gmOff(q, h, i * L / 2)) < W / 2 + .4)) || Object.values(PARK.sp).some(A => A.some(([lat, lng]) => vic({ lat, lng }, 9))) || Object.values(ACTV_P).some(o => vic(ponLL(o.c), 14))); }
 function motoTick(now){ if (!MOTO.N) return false; if (!MOTO.st) MOTO.st = POLIZIA.map(([lat, lng], k) => ({ lat, lng, k, i: 0, n: 0 })); const k = gmM(S.lat), L = 3.81 * BOAT_K, W = 1.28 * BOAT_K;
-  for (const s of MOTO.st){ if (s.ok || now < (s.t || 0) || Math.hypot((s.lat - S.lat) * k.y, (s.lng - S.lng) * k.x) > 260) continue; const t0 = performance.now();
+  for (const s of MOTO.st){ if (s.ok || now < (s.t || 0) || Math.hypot((s.lat - S.lat) * k.y, (s.lng - S.lng) * k.x) > 480) continue; const t0 = performance.now();
     for (;; s.i++){ const r = 4 + Math.floor(s.i / 96) * 1.5; if (r > 110){ s.ok = true; return false; } if (performance.now() - t0 > 3) return true;
       const q = gmOff(s, s.i * 3.75 + r * 3, r), b = bits(q); if (b === null){ s.t = now + 3000; return false; } if (!(b & 1) || (b & 6)) continue;
       let riva = -1; for (let a = 0; a < 360; a += 22.5) if (landOk(gmOff(q, a, W / 2 + .75)) && waterOk(gmOff(q, a + 180, W / 2 + 1.6))){ riva = a; break; } if (riva < 0) continue;
@@ -5563,7 +5592,7 @@ const TC = (() => {
 function tilesBuild(){ const _t0 = performance.now(); try{ return tilesBuild_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:tilesBuild", ms); } }
 function tilesBuild_(){
   const need = new Set(); const add = q => { const t = tileOf(q.lat, q.lng); need.add(t.tx + "/" + t.ty); };
-  add(S); [0, 90, 180, 270].forEach(a => add(gmOff(S, a, 300)));
+  add(S); [0, 45, 90, 135, 180, 225, 270, 315].forEach(a => add(gmOff(S, a, 420)));
   const now = performance.now();
   // in barca si prepara più lontano davanti
   if (S.boat) [0, 40, -40].forEach(a => add(gmOff(S, (S.hdg + a + 360) % 360, 600)));   // in barca solo davanti (a piedi bastano 300 m)
@@ -6721,6 +6750,12 @@ const matTex = m => { const r = []; for (const k in m){ const v = m[k]; if (v &&
 function zonaLibera(L){ const usate = new Set();
   Object.values(SAL.site).forEach(s => { if (s && s.group && !s.lib && !L.includes(s)) s.group.traverse(o => { if (o.material) [].concat(o.material).forEach(m => matTex(m).forEach(t => usate.add(t))); }); });
   for (const s of L){ s.lib = 1; s.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) [].concat(o.material).forEach(m => matTex(m).forEach(t => { if (!usate.has(t) && t.image && (t.image.width || t.image.length)) t.dispose(); })); }); } }
+/* Poi la zona si toglie del tutto dalla memoria: restano solo i punti che nascondono le case della mappa. Tornando si rifà (piante salvate sul telefono, modelli dalla cache).
+   Restano gli imbarcaderi e gli stazi delle gondole: pesano poco e altri elenchi puntano a loro. */
+function zonaTogli(id, st){ const M = { gesuiti: () => GES, foscari: () => CAF, rialto: () => RIA, basilica: () => SMB, pompieri: () => VVF, squero: () => SQU }[id];
+  if ((id === "smk" && CMP.in) || CHI.in) return; if (id === "smk") SMB.old = null;
+  if (M){ const X = M(); X.gl = X.det = X.lon = null; X.loading = false; if ("g" in X) X.g = null; if (id === "basilica"){ X.fatto = false; X.mat = []; if (X.old) X.old.visible = true; } }
+  SAL.scene.remove(st.group); st.group.clear(); st.group = null; st.tolta = 1; }
 /* per la scatola nera (scatola.js): stima dei MB di modelli e immagini tenuti dalle due scene, ogni 9 s */
 const MEMO = { t: 0, v: null };
 function memStima(){ if (performance.now() - MEMO.t < 9000 && MEMO.v) return MEMO.v; MEMO.t = performance.now(); const g = new Set(), x = new Set(); let gb = 0, tb = 0;
@@ -6737,10 +6772,11 @@ function cull3d(){
   try{
     if (typeof SAL === "undefined" || !SAL.site || typeof salAll !== "function") return;
     const k = gmM(S.lat), L = [];
-    salAll().forEach(z => { const st = SAL.site[z.id]; if (!st || !st.group || !z.box) return;
+    salAll().forEach(z => { const st = SAL.site[z.id]; if (!st || !(st.group || st.tolta) || !z.box) return;
       const cx = (z.box[0] + z.box[2]) / 2, cy = (z.box[1] + z.box[3]) / 2, rx = (z.box[2] - z.box[0]) / 2 * k.x, ry = (z.box[3] - z.box[1]) / 2 * k.y;
       const d = Math.max(0, Math.hypot((cx - S.lng) * k.x, (cy - S.lat) * k.y) - Math.hypot(rx, ry));
-      st.group.visible = d < Q.cull; if (d < Q.cull){ st.lib = 0; st.via = 0; } else if (!st.lib && d > Q.cull + 150){ if (!st.via) st.via = Date.now(); else if (Date.now() - st.via > 5000) L.push(st); } });
+      if (st.tolta){ if (d < Math.min(700, Q.cull)) delete SAL.site[z.id]; return; }   // salTryBuild la rifà
+      st.group.visible = d < Q.cull; if (d < Q.cull){ st.lib = 0; st.via = 0; } else if (st.lib && d > Q.cull + 300 && Date.now() - st.via > 12000 && !/^(actv_|gond|pol_)/.test(z.id)) zonaTogli(z.id, st); else if (!st.lib && d > Q.cull + 150){ if (!st.via) st.via = Date.now(); else if (Date.now() - st.via > 5000) L.push(st); } });
     if (L.length) zonaLibera(L.slice(0, 6));
   }catch(e){}
 }
@@ -6780,7 +6816,7 @@ const POLIZIA = [[45.440295, 12.304471], [45.427176, 12.31712], [45.442875, 12.3
    geometria), lontano una copia leggera; si rubano come quelle della darsena e affondate tornano al loro posto. */
 function parkTick(now){
   if (NOST || !EMB || !LOD.im || now - PARK.T < 250) return; PARK.T = now; const k = gmM(S.lat);
-  for (const t in PARK.sp){ const L = PARK.sp[t], i = L.findIndex(q => Math.hypot((q[0] - S.lat) * k.y, (q[1] - S.lng) * k.x) < 450); if (i < 0) continue;
+  for (const t in PARK.sp){ const L = PARK.sp[t], i = L.findIndex(q => Math.hypot((q[0] - S.lat) * k.y, (q[1] - S.lng) * k.x) < 700); if (i < 0) continue;
     let P = PARK.tpl[t]; if (!P){ const m = boatModel(LAVORO[t]); P = PARK.tpl[t] = { m, geo: m && lodGeo(m, .16) }; return; } if (!P.m){ PARK.sp[t] = []; return; }
     const [lat, lng, h] = L.splice(i, 1)[0]; parkAdd(P, LAVORO[t], lat, lng, h); return; }
   if (motoTick(now)) return;
@@ -6814,7 +6850,7 @@ function mtPosto(o, L, Bw){
   return false; }
 function parkMT(now){
   if (!PARK.mt || typeof ACTV_P === "undefined" || typeof SAL_O === "undefined") return; const D = PARK.mtD, kx = 111320 * Math.cos(SAL_O.lat * Math.PI / 180), e = (S.lng - SAL_O.lng) * kx, n = (S.lat - SAL_O.lat) * 111320;
-  const T = [ACTV_P, ACTV_PX]; for (const X of T) for (const id in X){ if (D[id] === 1 || D[id] > now) continue; const o = X[id]; if (!o.pas || Math.hypot(o.c[0] - e, o.c[1] - n) > 210) continue;
+  const T = [ACTV_P, ACTV_PX]; for (const X of T) for (const id in X){ if (D[id] === 1 || D[id] > now) continue; const o = X[id]; if (!o.pas || Math.hypot(o.c[0] - e, o.c[1] - n) > 480) continue;
     const i = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7) >>> 0, j = i % PARK.mt.length, m = PARK.mt[j]; if (!m){ D[id] = 1; return; }
     const q = mtPosto(o, m.userData.len * BOAT_K, m.userData.beam * BOAT_K); if (q === null){ D[id] = now + 3000; continue; } D[id] = 1; if (!q) return;
     parkAdd({ m, geo: LOD.geo && LOD.geo[j] }, FLEET[j], q.lat, q.lng, q.h).mt = id; boats[boats.length - 1].pier = q.pier; return; } }
@@ -7052,7 +7088,8 @@ function lodTick(now){
   const near = boats.map(B => [Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x), B]).filter(([d]) => d < 26).sort((a, b) => a[0] - b[0]).slice(0, Q.lod).map(x => x[1]);
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), P = new THREE.Vector3();
   let mk = 0; boats.forEach(B => { B.full = B === S.boat || !!B.sink || near.includes(B) || B.lodI == null || !LOD.im[B.lodV];
-    if (B.full && !B.m && B.tpl && (B === S.boat || mk++ < 2)) boatEnsure(B); if (B.full && !B.m) B.full = false;
+    const lon = !B.m && B.far && !FP.on && B !== S.boat && Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x) > (B.farR || FAR_R) + 25;   // da lontano basta la copia leggera: prima la barca restava invisibile finché non arrivava il suo turno
+    if (!lon && B.full && !B.m && B.tpl && (B === S.boat || mk++ < 3)) boatEnsure(B); if (B.full && !B.m && !(B.far && B !== S.boat)) B.full = false;
     if (B.lodI == null || !LOD.im[B.lodV]) return;
     const kk = DARS_K, x = (B.lng - DARS_O.lng) * kk.x, y = (B.lat - DARS_O.lat) * kk.y;
     q.setFromAxisAngle(up, (90 - B.h) * Math.PI / 180); P.set(x, .02, -y); M.compose(P, q, B.full || B.gone ? z0 : sc); LOD.im[B.lodV].setMatrixAt(B.lodI, M); });
@@ -8101,13 +8138,13 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { INT, intApri, CHC, Q, NEG_P, zonaTogli, shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
   if (DOCK.g){ const e = (DOCK.lng - S.lng) * k.x, n = (DOCK.lat - S.lat) * k.y; DOCK.g.visible = Math.hypot(e, n) < 450; DOCK.g.position.set(e, 0, -n); }
   boats.forEach(B => { const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y, d = Math.hypot(e, n);
-    B.g.visible = d < 400 && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d); if (B.gond) gondVivo(B, d, t);
+    B.g.visible = d < Math.min(600, Q.brc + 40) && B.full !== false && !B.gone; if (!B.g.visible) return; farShow(B, d); if (B.gond) gondVivo(B, d, t);
     const calm = 1 / (1 + Math.abs(B.v) * .6);   // in planata dondola meno
     const sk = B.sink ? Math.min(1, Math.max(0, (performance.now() - B.sink.t0) * SINK_V / 6000)) : 0;
     const cap = !!B.cap; if (cap) B.roll = 0;   // ribaltata: comanda la rotazione dell'onda

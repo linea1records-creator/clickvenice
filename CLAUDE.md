@@ -559,3 +559,9 @@
 
 ## Spigoli delle case (`caseGen`: `spig`, `x0`/`x1`)
 - I muri rivestiti stanno 6 cm fuori dalla pianta: sugli angoli in fuori ogni muro si allunga fino a incontrare quello accanto, e anche i lati sotto 40 cm hanno il loro muro (prima gli angoli restavano aperti). Nessun triangolo in più per gli angoli.
+
+## Interni, zone lontane e barche in vista (`INT`, `intApri`, `intTick`, `zonaTogli`, `npcNascosto` in gtvenice.js; 8.52, richieste di Pietro)
+- Interni in memoria SOLO mentre si è dentro: niente si carica passando vicino. Il tasto chiama `intApri(chiave, entra)`, che carica e poi fa entrare da solo; 3 s dopo l'uscita (15 per lo yacht) `intTick` cancella tutto. Nuovo interno = voce in `INT_L`. La casa bella resta caricata anche mentre lavora la gru. Vale al posto delle distanze di caricamento scritte più su (45, 60, 70, 90 m).
+- Zone 3D: 12 s oltre `Q.cull` + 300 m `zonaTogli` le toglie del tutto (`st.tolta`: restano solo i punti che nascondono le case della mappa); sotto 700 m si rifanno. Non per imbarcaderi, stazi `gond`, `pol_`. Zone con un modello scaricato: azzerare anche `gl`, `det`, `lon`, `loading` del loro oggetto.
+- iPad e iPhone con sistema fino al 16: modalità leggera da subito.
+- Barche: visibili fino a 600 m (ferme) e 700 m (in giro); quelle ferme si aggiungono da 480-700 m e da lontano basta la copia leggera; una barca in giro nuova nasce solo lontana o alle spalle (`npcNascosto`), mai davanti agli occhi. Registro del 24/12: iPad con iPadOS 15.5 chiuso davanti alla Basilica (interno caricato a 45 m) e dopo 92 zone.
