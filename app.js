@@ -9397,6 +9397,12 @@ function strMsg(t){ const e = $("#strMsg"); if (e) e.textContent = t; }
 function polLimite(d){ const a = regV("pol_d0"), b = Math.max(a + 1, regV("pol_d1")), v0 = regV("pol_vicino"), v1 = Math.max(v0, regV("pol_lontano")); return d >= b ? null : v0 + (v1 - v0) * Math.max(0, (d - a) / (b - a)); }
 function strPaint(){ const P = $("#strP"); if (!P) return; P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg], v = regV(r.k); e.querySelector("b").textContent = v + (r.u ? " " + r.u : ""); e.querySelector("[data-m]").disabled = v <= r.min; e.querySelector("[data-p]").disabled = v >= r.max; });
   const s = P.querySelector(".strS"); if (s){ const b = regV("pol_d1"); s.innerHTML = [0, .25, .5, .75, 1].map(f => { const d = Math.round(b * f), l = polLimite(d); return `<span><b>${l == null ? "∞" : Math.round(l)}</b><small>${d} m</small></span>`; }).join(""); } }
+/* Registro delle chiusure (solo tropss): RPC `gtv_chiusure` sulle righe di scatola.js in gtv_log */
+async function chiusure(E){ E.innerHTML = "<p>Carico…</p>"; let d = null; try{ d = await rpc("gtv_chiusure", {}); }catch(e){} if (!d || d.errore){ E.innerHTML = "<p>Il registro non si carica adesso.</p>"; return; }
+  const ora = x => new Date(x).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), dur = s => s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : (s || 0) + " s";
+  E.innerHTML = (d.giorni || []).map(g => `<div class="strR"><span>${esc(g.g)}</span><b style="min-width:0;font-size:14px">${+g.chiuse} chiuse su ${+g.partite} partite</b></div>`).join("") +
+    ((d.righe || []).map(r => { const i = r.info || {}, g = i.g || {}, m = g.mem || {}; return `<details class="strR" style="display:block"><summary style="font-weight:700;font-size:14px;padding:4px 0">${esc(ora(r.at))} · ${esc(r.fn === "chiusura improvvisa" ? "Chiusa " + (i.tipo || "") : r.fn === "errore" ? "Errore" : "Scheda grafica persa")}<br><span style="font-weight:500;color:#5b6570">${esc([i.tel, i.os, i.mod, "versione " + (i.ver || "?")].filter(Boolean).join(" · "))}, dopo ${esc(dur(+i.t || 0))}</span></summary>
+      <p style="margin:6px 0;overflow-wrap:anywhere">${[i.msg && "Errore: " + i.msg, i.dove, g.dove && "Dov'eri: " + g.dove + (g.lat ? ` (${g.lat}, ${g.lng})` : ""), g.fps != null && "Fotogrammi al secondo: " + g.fps, m.mod != null && `Memoria stimata: ${m.mod} MB di modelli, ${m.img} MB di immagini`, g.legg && "Modalità leggera: livello " + g.legg, g.zone != null && `Zone 3D: ${g.zone}, liberate ${g.libere}`, (i.err || []).length && "Errori prima: " + i.err.join(" | "), (i.passi || []).length && "Ultimi passi: " + i.passi.join(" › ")].filter(Boolean).map(x => esc(String(x))).join("<br>")}</p></details>`; }).join("") || "<p>Nessuna chiusura registrata finora.</p>"); }
 function strOpen(){ if (!isTropss()) return; let P = $("#strP"); if (P) P.remove(); P = document.createElement("div"); P.id = "strP";
   P.innerHTML = `<style>#strP{position:fixed;inset:0;z-index:2147483000;background:#f3f5f7;color:#111;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:500 15px/1.35 "Plus Jakarta Sans",system-ui;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}#strP *{box-sizing:border-box}#strP .strW{max-width:620px;margin:0 auto}
     #strP .strH{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:#f3f5f7;padding:4px 0 8px;z-index:1}#strP h2{margin:0;font-size:21px;font-weight:800}#strMsg{font-size:12.5px;color:#12A361;font-weight:700;min-height:17px}#strP .strX{width:42px;height:42px;border:0;border-radius:50%;background:#111;color:#fff;font-size:17px;flex:none}
@@ -9405,8 +9411,10 @@ function strOpen(){ if (!isTropss()) return; let P = $("#strP"); if (P) P.remove
     #strP .strS{display:flex;justify-content:space-between;margin:2px 0 10px}#strP .strS span{display:grid;justify-items:center;gap:4px}#strP .strS b{width:44px;height:44px;border-radius:50%;border:5px solid #d5121b;display:grid;place-items:center;font-size:14px;font-weight:800;background:#fff}#strP .strS small{font-size:11.5px;color:#5b6570}
     #strP .strD{border:0;background:none;color:#5b6570;font:600 13px/1 inherit;padding:12px 0;text-decoration:underline}</style>
     <div class="strW"><div class="strH"><div><h2>Strumenti tropss</h2><div id="strMsg"></div></div><button class="strX" aria-label="Chiudi">✕</button></div>` +
+    `<section><h3>Chiusure improvvise</h3><p>Quando il gioco o l'app si chiudono da soli, e com'era la situazione.</p><button id="strCh" style="border:0;font:700 15px/1 inherit;background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri il registro</button><div id="strChL"></div></section>` +
     REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + g.r.map(r => `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
   document.body.appendChild(P); ["pointerdown", "pointermove", "touchstart", "touchmove", "wheel", "keydown"].forEach(e => P.addEventListener(e, x => x.stopPropagation(), { passive: true }));
+  P.querySelector("#strCh").onclick = () => chiusure(P.querySelector("#strChL"));
   P.querySelector(".strX").onclick = () => P.remove();
   P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg]; [["[data-m]", -1], ["[data-p]", 1]].forEach(([q, s]) => { const b = e.querySelector(q); let t = 0, n = 0;
       const go = () => { const v = Math.min(r.max, Math.max(r.min, Math.round((regV(r.k) + s * r.p) * 100) / 100)); if (v === regV(r.k)) return stop(); regSet(r.k, v); strPaint(); t = setTimeout(go, n++ ? 90 : 420); }, stop = () => { clearTimeout(t); n = 0; };
@@ -13898,7 +13906,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/marinaio.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=1", "gtvenice/moto-vigili.webp?v=1", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13936,7 +13944,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=192").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=194").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -17670,6 +17678,7 @@ window.GTV_MAT = function mt(o, force){
 };
 function salSiteDone(z, res, O){
   if (CV_GTV) try{ const P = /^actv_/.test(z.id) && ACTV_P[z.id.slice(5)]; salBake(SAL.T, P ? P.P : res.group); }catch(e){ console.warn("fusione 3D", z.id, e); }
+  if (window.SCAT && !/^actv_/.test(z.id)) window.SCAT.passo("zona " + z.id);
   SAL.scene.add(res.group);
   SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
     shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };

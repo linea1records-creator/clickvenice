@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
+<script src="scatola.js?v=1"></script>
 <script>if(!/(^|[?&])modo=gtv(&|$)/.test(location.search))history.replaceState(null,"",location.pathname+"?modo=gtv"+(location.search?"&"+location.search.slice(1):""));</script>
 <script>/* GTVenice: menu del gioco subito, prima che si veda la mappa (solo /?modo=gtv senza br=1 né duello=) */
 (function(){var q=location.search;if(!window.CV_PAGE&&/(^|[?&])modo=gtv(&|$)/.test(q)){var c=document.documentElement.classList;c.add("gtv");if(!/[?&](br=1(&|$)|duello=)/.test(q))c.add("gtvMenu");}})();</script>
@@ -825,6 +826,6 @@ html.gtvMenu #gtvMenu{display:flex;position:fixed;inset:0;z-index:2147483000;fle
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script src="officina.js?v=6.84"></script>
-<script src="app.js?v=8.48"></script>
+<script src="app.js?v=8.49"></script>
 </body>
 </html>

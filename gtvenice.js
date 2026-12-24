@@ -593,9 +593,16 @@ let Q = QL[0]; const QS = { up: 0, dn: 0, ban: -1 };
 const qApp = () => Q.l ? (DU ? Object.assign({}, Q, { ponti: QL[0].ponti }) : Q) : null;
 function setQ(l){ Q = QL[Math.max(0, Math.min(3, l))]; HORIZ_K = Q.hor; window.GTV_Q = qApp(); if (ANDR && !QT) try{ localStorage.setItem("ln_gtv_q", Q.l); }catch(e){} if (!DU) try{ BLD.t = 0; BLD.O && (BLD.O = { lat: 0, lng: 0 }); }catch(e){} }
 { let l = 0; if (QT) l = +QT[1]; else if (ANDR){ l = 1; try{ const v = localStorage.getItem("ln_gtv_q"); if (v !== null) l = Math.min(2, Math.max(0, +v || 0)); }catch(e){} } Q = QL[l]; HORIZ_K = Q.hor; window.GTV_Q = qApp(); }
+/* Modalità leggera (iPhone, iPad, computer): se la partita prima si è chiusa da sola (scatola.js) le 3 partite dopo partono più leggere: 3D di Naviga fino a 600 m, meno
+   alberi e case lontane, metà delle barche in giro, mai più di 1x di risoluzione. Se si chiude anche così, distanze ancora più corte. `?legg=1|2` per le prove. */
+const LEGG = (() => { const p = window.SCAT && window.SCAT.prima, u = /[?&]legg=([12])/.exec(location.search); let v = store.get("ln_gtv_legg", null) || { l: 0, n: 0 };
+  if (p && p.mod !== "naviga" && p.tipo !== "in sottofondo") v = { l: Math.min(2, (v.l || 0) + 1), n: 3 }; else if (v.n > 0) v = v.n > 1 ? { l: v.l, n: v.n - 1 } : { l: 0, n: 0 };
+  store.set("ln_gtv_legg", v); return u ? +u[1] : ANDR ? 0 : v.l; })();
+if (LEGG && !ANDR && !QT){ Object.assign(QL[0], LEGG > 1 ? { cull: 420, bld: 160, alb: 1500, albR: 350, ponti: 200, ped: 6, brc: 280, lod: 5 } : { cull: 600, bld: 190, alb: 3000, albR: 500, ponti: 260, ped: 8, brc: 340, lod: 7 }); window.GTV_Q = DU ? null : QL[0]; }
+if (LEGG) setPR(Math.min(1, PR_MAX));
 if (ANDR) setPR(Math.min(1, PR_MAX));
 function autoRes(fps){ QS.fps = fps;
-  if (!ANDR || QT){ if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25)); else if (fps > 52 && PR < PR_MAX) setPR(Math.min(PR_MAX, PR + .25)); return; }
+  if (!ANDR || QT){ if (fps < 30 && PR > .75) setPR(Math.max(.75, PR - .25)); else if (fps > 52 && PR < (LEGG ? Math.min(1, PR_MAX) : PR_MAX)) setPR(Math.min(PR_MAX, PR + .25)); return; }
   // Android: i primi 15 s non contano (sta ancora costruendo), poi servono 2 misure basse di fila (5 s) per scendere e 6 alte (15 s) per risalire
   if (performance.now() - (S.goT || (S.goT = performance.now())) < 15000) return;
   if (fps < 28){ QS.up = 0; if (++QS.dn >= 2){ QS.dn = 0; if (Q.l < 3){ QS.ban = Q.l; setQ(Q.l + 1); } else if (PR > .75) setPR(Math.max(.75, PR - .25)); } }
@@ -639,9 +646,9 @@ let model = null, rig = null, renderer = null;
 const SLOW = { n: "", ms: 0, t: 0 };
 /* Registro dei rallentamenti sul server (tabella gtv_log, RPC gtv_log_add): ogni chiamata > 40 ms, ogni lavoro lungo > 80 ms
    e ogni 10 s un riassunto con fps; spedito ogni 15 s e quando chiudi. Così si vedono tutti, non solo l'ultimo. */
-const LOG = { q: [], sess: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), depth: 0 };   // una sessione per partita
+const LOG = { q: [], sess: window.SCAT ? window.SCAT.sess : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), depth: 0 };   // una sessione per partita
 const LOG_URL = "https://lzqedhmiwywrgeypivbt.supabase.co/rest/v1/rpc/gtv_log_add", LOG_KEY = "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
-function logRow(fn, ms, extra){ if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
+function logRow(fn, ms, extra){ if (window.SCAT && !/^(riassunto|fotogramma|app:)/.test(fn)) window.SCAT.passo(fn); if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
 /* i programmi della scheda grafica (shader) si preparano durante il caricamento: su Android il primo disegno di ogni materiale nuovo costa 50-300 ms e dava scatti giocando */
 function warmUp(root){ try{ if (renderer && cam) renderer.compile(root || scene, cam, scene); }catch(e){ console.warn("preparazione", e); } }
 function slowNote(name, ms){ if (ms > 40){ logRow(name, ms, LOG.depth ? { dentro: LOG.depth } : null); if (ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = name; SLOW.ms = ms; SLOW.t = performance.now(); } } }
@@ -781,7 +788,7 @@ const bar = $("#bar i");
 const ANIMS = loadAnims();
 const GOND_P = EMB && !NOST ? Promise.race([gondCarica(), new Promise((ok, no) => setTimeout(no, 15000, "lente"))]).catch(() => null) : null;   // gondole: subito, servono alla darsena
 let MOTO_P = null; if (EMB && !NOST) MOTO_P = new Promise(ok => { setTimeout(ok, 15000); setTimeout(() => motoCarica().catch(e => console.warn("moto d'acqua", e)).then(ok), 0); });   // dopo un giro: MOTO è definita più giù nel file
-new GLTFLoader().load("gtvenice/marinaio.glb?v=1", async g => {
+new GLTFLoader().load("gtvenice/marinaio.glb?v=2", async g => {
   model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4;
     // luce opaca: la telecamera di MapLibre sta nella matrice di proiezione, quindi i riflessi (che dipendono da dove si guarda) uscivano a chiazze grigie
     const m = o.material; if (m && m.isMeshStandardMaterial && !m.transparent) o.material = new THREE.MeshLambertMaterial({ name: m.name, color: m.color, map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, side: m.side }); } });
@@ -795,7 +802,7 @@ new GLTFLoader().load("gtvenice/marinaio.glb?v=1", async g => {
   else if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } try{ PRE_TAXI = boatModel(TAXI_SPEC); }catch(e){ PRE_TAXI = null; }
     try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
-    try{ NPC.preBoats = npcBoatDefs().map(boatModel); npcBoatsBuild(); }catch(e){ console.warn(e); }
+    try{ NPC.preBoats = npcBoatDefs().map((d, i) => LEGG && i % 2 ? null : boatModel(d)); npcBoatsBuild(); }catch(e){ console.warn(e); }
     if (Q.l) for (const B of NPC.boats) farMake(B); }
   // le persone in giro usano una copia leggera del personaggio (gtvenice/npc.glb: ~1/6 dei triangoli, texture piccole), stesso scheletro e stesse animazioni
   try{ $("#lt").textContent = "Preparo le persone…"; const lo = await new Promise(ok => new GLTFLoader().load("gtvenice/npc.glb?v=1", ok, undefined, () => ok(null)));
@@ -3631,10 +3638,15 @@ function biaModel(){
   plane(5, 33.8, 24.3, 57.7, SH + 2.55, M.assi, true, R, 1.6);
   return { G: bake(G), R: bake(R) };
 }
+/* Memoria: il cantiere (23 MB) si costruisce solo giocando e a meno di 500 m, e oltre 800 m si butta via tutto */
+function biaVia(){ if (!BIA.g || BIA.in || BIA.boat) return; const T = new Set();
+  [BIA.g, BIA.roof, BIA.dock].forEach(o => { if (!o) return; o.traverse(q => { if (q.geometry) q.geometry.dispose(); [].concat(q.material || []).forEach(m => { matTex(m).forEach(t => T.add(t)); m.dispose(); }); }); scene.remove(o); });
+  scene.traverse(q => { if (T.size && q.material) [].concat(q.material).forEach(m => matTex(m).forEach(t => T.delete(t))); }); T.forEach(t => t.dispose());
+  BIA.g = BIA.roof = BIA.dock = BIA.used = null; const i = PIERS.indexOf(BIA.pier); if (i >= 0) PIERS.splice(i, 1); }
 function biaBuild(){
   const m = biaModel(); BIA.g = m.G; BIA.roof = m.R; [BIA.g, BIA.roof].forEach(o => { o.rotation.y = (90 - BIA.out) * Math.PI / 180; scene.add(o); });
   // pontiletto di legno davanti alle vetrate, che si attacca al pontile del Selva
-  const c = biaWorld(26, -.95); PIERS.push({ lat: c.lat, lng: c.lng, out: BIA.out, hl: 14.2, hw: .85 });
+  const c = biaWorld(26, -.95); PIERS.push(BIA.pier = { lat: c.lat, lng: c.lng, out: BIA.out, hl: 14.2, hw: .85 });
   const D = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6e5338 }), pole = new THREE.MeshLambertMaterial({ color: 0x7d6a55 });
   const dk = new THREE.Mesh(new THREE.BoxGeometry(28.4, .14, 1.7), wood); dk.position.set(26, .03, .95); D.add(dk);
   const pg = new THREE.CylinderGeometry(.11, .13, 2.2, 7); for (let x = 12; x <= 40; x += 2.4) [.2, 1.7].forEach(z => { const p = new THREE.Mesh(pg, pole); p.position.set(x, -.95, z); D.add(p); });
@@ -3647,7 +3659,8 @@ function biaMouth(q){ if (!BIA.g || BIA.in) return false; const L = biaLocal(q);
 function biaTick(dt){
   const k = gmM(S.lat), e = (BIA.A.lng - S.lng) * k.x, n = (BIA.A.lat - S.lat) * k.y, dd = Math.hypot(e, n);
   if (BIA.g){ biaSeller(dt || 0, k); try{ biaUsedTick(dd, performance.now()); }catch(err){ console.warn("usato", err); } }
-  if (!BIA.g){ if (dd < 500) try{ biaBuild(); }catch(err){ console.warn("biasin", err); BIA.g = BIA.g || new THREE.Group(); } return null; }
+  if (!BIA.g){ if (dd < 500 && playing) try{ biaBuild(); }catch(err){ console.warn("biasin", err); BIA.g = BIA.g || new THREE.Group(); } return null; }
+  if (dd > 800 && !BIA.in && !BIA.boat){ biaVia(); return null; }
   const vis = dd < 650; [BIA.g, BIA.roof, BIA.dock].forEach(o => { if (!o) return; o.position.set(e, 0, -n); o.visible = vis; });
   if (BIA.roof) BIA.roof.visible = vis && (!BIA.in || FP.on);
   const L = biaLocal(S);
@@ -5038,14 +5051,9 @@ function gondNpcBuild(){
 }
 // 5 gondole ormeggiate di fianco al pontile di bordo della darsena, lato laguna
 function gondDarsena(){
-  // lato esterno del pontile di bordo (verso la laguna), sul tratto lungo a nord-ovest
-  const all = DARS_SHORE.concat(DARS_EDGE), c0 = { lat: all.reduce((s, q) => s + q[0], 0) / all.length, lng: all.reduce((s, q) => s + q[1], 0) / all.length };
-  const pts = DARS_EDGE.slice(2).map(([la, lo]) => ({ lat: la, lng: lo }));
-  const segs = []; for (let i = 0; i + 1 < pts.length; i++) segs.push({ a: pts[i], b: pts[i + 1], len: distOf(pts[i], pts[i + 1]), out: bearOf(pts[i], pts[i + 1]) });
-  const tot = segs.reduce((s, q) => s + q.len, 0), L = 10.8 * BOAT_K, Bw = 1.4 * BOAT_K;
-  for (let i = 0; i < 5; i++){ let s = 4 + i * (L + 1.6); if (s + L > tot) break; let q = segs[0]; for (const z of segs){ if (s <= z.len){ q = z; break; } s -= z.len; }
-    const mid = gmOff(q.a, q.out, Math.min(q.len, s + L / 2));
-    const toBasin = bearOf(mid, c0), side = angDiff(q.out, toBasin) > 0 ? -90 : 90, at = gmOff(mid, (q.out + side + 360) % 360, 1.2 + Bw / 2 + .4);
+  // due gondole di fianco al pontile centrale, una per lato, subito dopo i taxi
+  const [a, b] = DARS_FINGERS[1], pa = { lat: a[0], lng: a[1] }, out = bearOf(pa, { lat: b[0], lng: b[1] }), L = 10.8 * BOAT_K, Bw = 1.4 * BOAT_K, q = { out };
+  for (let i = 0; i < 2; i++){ const mid = gmOff(pa, out, 34 + L / 2), at = gmOff(mid, (out + (i ? 90 : 270)) % 360, 1 + Bw / 2 + .4);
     const m = gondModel(0, i % 2 ? "rosso" : "damasco"); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); WGRP.add(g);
     const dv = Object.assign({}, GOND_DRIVE);
     boats.push({ g, m, lat: at.lat, lng: at.lng, h: q.out, ph: i * 1.3, L, Bw, name: "Gondola", pier: mid, deck: .5 * BOAT_K, helm: null, eng: null, home: { lat: at.lat, lng: at.lng, h: q.out },
@@ -5057,7 +5065,7 @@ function gondDarsena(){
    I vigili hanno la stessa moto con un'altra immagine (`moto-vigili.webp`, da `strumenti/moto/skin.py`). 120 km/h (`vfix`), senza trim. Due ormeggiate (una per tipo) all'acqua
    più vicina a ogni caserma di `POLIZIA` (`motoTick`) e due guidate in giro lì attorno, che compaiono di rado (`raro`). */
 const MOTO = { N: null, P: {}, mat: {}, C: {}, st: null, tpl: {}, v: [0, 1].map(() => new THREE.Vector3()) };
-async function motoCarica(){ const [gl, tx, ty] = await Promise.all([new GLTFLoader().loadAsync("gtvenice/moto-acqua.glb?v=1"), new THREE.TextureLoader().loadAsync("gtvenice/moto-vigili.webp?v=1"), new THREE.TextureLoader().loadAsync("gtvenice/moto-yacht.webp?v=1")]); let map = null; const N = {}; gl.scene.updateMatrixWorld(true);
+async function motoCarica(){ const [gl, tx, ty] = await Promise.all([new GLTFLoader().loadAsync("gtvenice/moto-acqua.glb?v=2"), new THREE.TextureLoader().loadAsync("gtvenice/moto-vigili.webp?v=2"), new THREE.TextureLoader().loadAsync("gtvenice/moto-yacht.webp?v=1")]); let map = null; const N = {}; gl.scene.updateMatrixWorld(true);
   gl.scene.traverse(o => { if (o.isMesh){ N[o.name] = o.geometry; if (o.material.map) map = o.material.map; } if (/^punto_|^manubrio$/.test(o.name)) MOTO.P[o.name.replace("punto_", "")] = o.position.clone(); }); if (!N.moto_acqua || !N.manubrio || !MOTO.P.sella) throw new Error("moto-acqua.glb incompleto");
   tx.flipY = ty.flipY = false; tx.colorSpace = ty.colorSpace = THREE.SRGBColorSpace; map.anisotropy = tx.anisotropy = ty.anisotropy = 4; const L = t => new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }); MOTO.mat = { ps: lucidoMat(L(map), .16), pl: lucidoMat(L(tx), .16), yt: lucidoMat(L(ty), .16), ytL: L(ty), psL: L(map), plL: L(tx) };
   const g = N.lampeggianti, I = g.index, p = g.attributes.position; [N.luceS, N.luceD] = [-1, 1].map(s => { const q = g.clone(), ix = []; for (let i = 0; i < I.count; i += 3){ const v = [0, 1, 2].map(j => I.getX(i + j)); if ((p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) * s > 0) ix.push(...v); } q.setIndex(ix); return q; });
@@ -6700,15 +6708,34 @@ $("#rwpx").addEventListener("click", e => { e.stopPropagation(); S.wp = null; S.
 addEventListener("keydown", e => { if (e.code === "KeyM" && !DU){ big ? closeBig() : openBig(); } if (e.code === "Escape" && big) closeBig(); });
 
 /* ---------- 3D di Naviga solo vicino al personaggio (distanza visiva) ---------- */
+/* Memoria: le zone lontane si toglievano solo dalla vista e la scheda grafica se le teneva tutte (girando per la città: +170 MB, e iPhone/iPad chiudono la pagina).
+   Dopo 5 s oltre la distanza si libera la loro copia sulla scheda grafica; quella nel gioco resta, quindi tornando si ricarica da sola. Mai una texture usata da
+   una zona vicina, né quelle senza più l'immagine d'origine (`chiTex`), che non potrebbero tornare. */
+const matTex = m => { const r = []; for (const k in m){ const v = m[k]; if (v && v.isTexture) r.push(v); } return r; };
+function zonaLibera(L){ const usate = new Set();
+  Object.values(SAL.site).forEach(s => { if (s && s.group && !s.lib && !L.includes(s)) s.group.traverse(o => { if (o.material) [].concat(o.material).forEach(m => matTex(m).forEach(t => usate.add(t))); }); });
+  for (const s of L){ s.lib = 1; s.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) [].concat(o.material).forEach(m => matTex(m).forEach(t => { if (!usate.has(t) && t.image && (t.image.width || t.image.length)) t.dispose(); })); }); } }
+/* per la scatola nera (scatola.js): stima dei MB di modelli e immagini tenuti dalle due scene, ogni 9 s */
+const MEMO = { t: 0, v: null };
+function memStima(){ if (performance.now() - MEMO.t < 9000 && MEMO.v) return MEMO.v; MEMO.t = performance.now(); const g = new Set(), x = new Set(); let gb = 0, tb = 0;
+  const giro = (r, on) => { if (on && !r.visible) return; const m = r.material; if (r.geometry && !g.has(r.geometry)){ g.add(r.geometry); const q = r.geometry; for (const k in q.attributes){ const a = q.attributes[k].array; if (a) gb += a.byteLength; } if (q.index) gb += q.index.array.byteLength; }
+    if (m) for (const u of Array.isArray(m) ? m : [m]) for (const t of matTex(u)) if (!x.has(t.source)){ x.add(t.source); const i = t.image; if (i && i.width) tb += i.width * i.height * 5.33; }
+    for (const c of r.children) giro(c, on); };
+  giro(scene, false); const sd = typeof SAL !== "undefined" && SAL.scene; if (sd) giro(sd, true); const I = renderer ? renderer.info.memory : {}, J = typeof SAL !== "undefined" && SAL.r ? SAL.r.info.memory : {};
+  return MEMO.v = { mod: Math.round(gb / 1e6), img: Math.round(tb / 1e6), geo: (I.geometries || 0) + (J.geometries || 0), tex: (I.textures || 0) + (J.textures || 0), js: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; }
+if (window.SCAT) window.SCAT.gioco = () => { let z = 0, zl = 0; try{ for (const s of Object.values(SAL.site)) if (s && s.group){ z++; if (s.lib) zl++; } }catch(e){}
+  const dove = CHI.in ? "chiesa" : CMP.in ? "campanile" : MIC.in ? "michelangelo" : TAB.in ? "negozio" : CAS.in ? "casa" : PON.in ? "imbarcadero" : BIA.in ? "cantiere" : ELI.on ? "elicottero" : CRO.on ? "yacht" : S.boat ? "barca" : S.car ? "macchina" : S.swim ? "a nuoto" : "a piedi";
+  return { fase: playing ? "in gioco" : "caricamento", lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), dove, v: Math.round((S.v || 0) * 3.6), fps: S.fpsLast ?? null, q: Q.l, pr: PR, on: typeof ON !== "undefined" && ON ? 1 : 0, legg: LEGG, zone: z, libere: zl, mem: memStima() }; };
 function cull3d(){
   if (!EMB) return;
   try{
     if (typeof SAL === "undefined" || !SAL.site || typeof salAll !== "function") return;
-    const k = gmM(S.lat);
+    const k = gmM(S.lat), L = [];
     salAll().forEach(z => { const st = SAL.site[z.id]; if (!st || !st.group || !z.box) return;
       const cx = (z.box[0] + z.box[2]) / 2, cy = (z.box[1] + z.box[3]) / 2, rx = (z.box[2] - z.box[0]) / 2 * k.x, ry = (z.box[3] - z.box[1]) / 2 * k.y;
       const d = Math.max(0, Math.hypot((cx - S.lng) * k.x, (cy - S.lat) * k.y) - Math.hypot(rx, ry));
-      st.group.visible = d < Q.cull; });
+      st.group.visible = d < Q.cull; if (d < Q.cull){ st.lib = 0; st.via = 0; } else if (!st.lib && d > Q.cull + 150){ if (!st.via) st.via = Date.now(); else if (Date.now() - st.via > 5000) L.push(st); } });
+    if (L.length) zonaLibera(L.slice(0, 6));
   }catch(e){}
 }
 if (EMB) setInterval(cull3d, 700);
@@ -6787,7 +6814,7 @@ function parkMT(now){
     parkAdd({ m, geo: LOD.geo && LOD.geo[j] }, FLEET[j], q.lat, q.lng, q.h).mt = id; boats[boats.length - 1].pier = q.pier; return; } }
 const TAXI_SPEC = Object.assign({}, FLEET_NPC.find(b => /Taxi/.test(b.name)) || { name: "Taxi Vizianello", bbCat: "Taxi veneziano", bbBrand: "Cantiere Vizianello", model: "Taxi Vizianello", parts: {} }, { noAvatar: true });
 // darsena: solo Cofani MT 530 con Yamaha F40, di colori diversi
-const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#2a6a46", "#f2efe6"], ["#141516", "#d23a2a"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
+const FLEET = [["#ffffff", "#1fb5a8"], ["#f4efe6", "#8c2d19"], ["#1d3f8a", "#ffffff"], ["#b8182a", "#ffffff"]].map(([h, s], i) =>
   ({ noAvatar: true, name: "Cofano MT 530", bbCat: "Cofani", bbBrand: "Mardegan / Cantiere MT", model: "Cofano MT 530", colorHull: h, colorStripe: s, colorDeck: "#c89b62", engType: "Fuoribordo", engBrand: "Selva Marine", engModel: "Amberjack 25 E.F.I.", hp: 25, parts: { deck: true, pl: false, ws: false }, liftType: "Manuale" }));
 /* Guida: velocità massima con la formula di Crouch per le carene plananti, V = C · √(CV / peso):
    C calibrato perché il Tullio Abbate Ritmo Mare con 60 CV faccia 70 km/h (C = 221 con 610 kg); i cofani e la patana hanno carene
@@ -6970,11 +6997,12 @@ function moorDars_(){
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const poles = [];
   fingers.forEach((F, fi) => {
-    for (let s = 5; s <= F.len - 4; s += PITCH) for (const side of [-1, 1]){
+    // poche barche (richiesta di Pietro, per la memoria): un cofano per colore, tutti accanto al punto di partenza; gli altri posti restano vuoti coi loro pali
+    for (let s = 5, w = 0; s <= F.len - 4; s += PITCH) for (const side of [-1, 1]){
       const ax = gmOff(F.pa, F.out, s), h = (F.out + 90 * side + 360) % 360, gap = 1 + .45;
       if (s + PITCH <= F.len - 4) poles.push(gmOff(gmOff(F.pa, F.out, s + PITCH / 2), h, gap + L + .7));
-      if (rnd() > .66) continue;
-      const v = Math.floor(rnd() * tpls.length) % tpls.length, tpl = tpls[v] || TL, c = gmOff(ax, h, gap + L / 2);
+      if (fi !== 1 || s < 15.5 || w >= tpls.length) continue;
+      const v = w++, tpl = tpls[v] || TL, c = gmOff(ax, h, gap + L / 2);
       // il modello vero si clona solo quando la barca ti è vicina (`boatEnsure`): clonarle tutte all'avvio costava 3-15 s sul telefono
       const g = new THREE.Group(); g.visible = false; WGRP.add(g);
       const dv = Object.assign({}, tpl.userData.drive || { kg: 700, C: 227, hp: 40, trim: 6 });
@@ -6983,11 +7011,11 @@ function moorDars_(){
         v: 0, thr: 0, steer: 0, trim: 0, pitch: 0, roll: 0, porp: 0, lodV: v, full: false });
     } });
   // pali d'ormeggio (un solo disegno)
-  // due taxi da rubare: ormeggiati di fianco al pontile di bordo, lato interno della darsena (tratto lungo a nord-est)
+  // due taxi da rubare: di fianco al pontile centrale, uno per lato, subito dopo i cofani
   { const tt = PRE_TAXI || boatModel(TAXI_SPEC); PRE_TAXI = null;
-    if (tt){ const a = { lat: DARS_EDGE[1][0], lng: DARS_EDGE[1][1] }, b = { lat: DARS_EDGE[2][0], lng: DARS_EDGE[2][1] }, out = bearOf(a, b), inn = (out + 270) % 360;
+    if (tt){ const a = fingers[1].pa, out = fingers[1].out;
       const TL = tt.userData.len * BOAT_K, TB = tt.userData.beam * BOAT_K, dv0 = Object.assign({}, tt.userData.drive || driveOf(TAXI_SPEC));
-      [22, 22 + TL + 6].forEach((s, i) => { const ax = gmOff(a, out, s + TL / 2), c = gmOff(ax, inn, 1.2 + TB / 2 + .35);
+      [24, 24].forEach((s, i) => { const inn = (out + (i ? 90 : 270)) % 360, ax = gmOff(a, out, s + TL / 2), c = gmOff(ax, inn, 1 + TB / 2 + .35);
         const m = i ? tt.clone(true) : tt; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
         const eng = m.getObjectByName("engPiv"), h = (out + 180) % 360;
         boats.push({ g, m, lat: c.lat, lng: c.lng, h, ph: rnd() * 6, L: TL, Bw: TB, name: "Taxi Vizianello", pier: gmOff(ax, inn, .3), deck: (tt.userData.hy || .5) * BOAT_K,
@@ -8035,7 +8063,7 @@ let NOSAVE = false;
 function saveGame(){
   if (!S.moored || NOSAVE || MIS.on || NOST) return;
   const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat && !S.boat.noSave ? boats.indexOf(S.boat) : -1,
-    v: 3, boats: boats.filter(B => !B.hullId && !B.noSave).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
+    v: 4, boats: boats.filter(B => !B.hullId && !B.noSave).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
   store.set("ln_gtv_save", sv); armSalva();
   // le barche comprate: posizione, benzina e tanica nel magazzino
   boats.forEach(B => { if (!B.hullId || B.sink) return; const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = { lat: B.lat, lng: B.lng, h: B.h }; H.fuel = B.fuel; H.tank = B.tank; } }); invSave();
@@ -8045,11 +8073,13 @@ function loadGame(){
   const sv = store.get("ln_gtv_save", null); if (!sv || !isFinite(sv.lat)) return false;
   ownedRestore();
   const dars = boats.filter(B => !B.hullId && !B.noSave);
-  (sv.v >= 2 ? sv.boats || [] : []).forEach((b, i) => { const B = dars[i]; if (!B || !isFinite(b.lat)) return; B.lat = b.lat; B.lng = b.lng; B.h = b.h; B.trim = b.trim || 0;
+  (sv.v >= 2 ? sv.boats || [] : []).forEach((b, i) => { const B = dars[i];
     // salvataggi vecchi: il motore comprato diventa un motore del magazzino, montato su questa barca
     if (typeof b.eng === "string" && !INV.engs.some(e => e.on === "d:" + i)){ const m = MERC.find(x => x.name === b.eng) || SELVA_ENG.find(x => x.name === b.eng);
-      if (m){ const E = engItem(Object.assign({ brand: SELVA_ENG.includes(m) ? "Selva Marine" : "Mercury / Mariner" }, m)); E.on = "d:" + i; INV.engs.push(E); invSave(); } }
-    if (b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
+      if (m){ const E = engItem(Object.assign({ brand: SELVA_ENG.includes(m) ? "Selva Marine" : "Mercury / Mariner" }, m)); INV.engs.push(E); invSave(); } }
+    if (sv.v >= 4 && B && b.tank){ B.tank = b.tank; B.fuel = Math.min(b.tank, b.fuel ?? b.tank); } });
+  // dalla 8.49 la darsena ha poche barche, sempre al loro posto accanto alla partenza: i motori montati su quelle di prima tornano in magazzino
+  if (!(sv.v >= 4)){ INV.engs.forEach(E => { if (E.on && E.on[0] === "d") E.on = null; }); if (/^d:/.test(sv.myKey || "")) sv.myKey = null; if (!sv.myKey) sv.my = -1; invSave(); }
   INV.lifts.forEach(L => { if (L.on && L.on[0] !== "h") L.on = null; }); LIFT_V++;
   INV.engs.forEach(E => { if (E.on && E.on[0] === "n" && !boatByKey(E.on)) E.on = null; if (E.on && E.on[0] === "d"){ const B = boatByKey(E.on); if (B) try{ rebuildBoat(B); }catch(e){} else E.on = null; } });
   if (sv.my != null) S.myBoat = sv.my; if (sv.myKey) S.myKey = sv.myKey;
