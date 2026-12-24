@@ -177,6 +177,12 @@
 - Trattoria: «Siediti» (`locSiedi`, posa seduta «manetta»), menu, il cameriere va al passavivande e porta il piatto (`locTick`), dopo 6 s fa effetto (`locFinito`, anche alzandosi prima); levetta = ci si alza; andandosene prima che arrivi i soldi tornano. Bar: «Ordina» al banco. Regola del cibo di Pietro: solo velocità in più, i piatti completi durano di più, gli zuccheri poco; prezzi e minuti scelti da Claude (`loc_prezzi` negli Strumenti tropss).
 - Clienti e cameriere (persone.js, pose `siede`, `tavola`, `mangia`, `brinda`, `cucina`, `vassoio`; ruolo `cuoco`) sono figli del modello e si cancellano con lui. Non si possono ferire: se si spara alzano le mani.
 
+## Mappa grande e Impostazioni gioco (`mappa.js`; dall'immagine di Pietro del 25/12/2026)
+- Vale al posto di quello che dicono le righe vecchie su `#rbar`, `.shopMk` e il menu tenendo premuto DARSENA. `mappa.js` (alzare `?v=` in gtvenice.js; è in SHELL): `MAPPA_HTML`, `MAPPA_CSS`, `mappaStile` (colori), `mappaSegno` (segnaposto), `mappaInit` (tasti e impostazioni). Carattere Exo 2 (OFL) in `gtvenice/exo2-*.woff2`.
+- Tasti: Magazzino, Casa, Darsena (`tpGo`), Impostazioni gioco; a destra suoni, info, Esci; in basso + e −, coordinate, Indietro (chiude la mappa). La rosa dei venti centra su di te. Riquadro in basso a sinistra = destinazione.
+- Richieste di Pietro: niente filtri e pochi segni. Solo tu, le tue case, i cantieri e la destinazione; i distributori da zoom 14,2 (`#radar.lontano`). Niente negozi, banche, tabaccherie. Si apre su tutta Venezia se sei in città.
+- Impostazioni (`ln_gtv_imp`, solo su quel telefono): volume, radio, velocità della visuale, vibrazione, fotogrammi e dati tecnici. «Strumenti tropss» (`#bStr`) è dentro, solo per tropss. L'impostazione «Grafica» aspetta per scelta di Pietro.
+
 ## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
 - `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
 - Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.

@@ -10,6 +10,7 @@ import { caseAtlante, coppiCanvas, CASA_STILE, CASA_BAY, CASA_FL, CASA_PAL, CASA
 import { YA, yFloor, yBlocked, yWall, yLevel, yDentro } from "./yacht.js?v=1";
 import { PS, personeLoad, personaMake, personaPose, gondoliereGeo, motociclistaGeo } from "./persone.js?v=8";
 import { negozio } from "./negozio.js?v=3";
+import { MAPPA_HTML, MAPPA_CSS, IMP as MPV, mappaStile, mappaSegno, mappaInit } from "./mappa.js?v=1";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -70,21 +71,6 @@ const UI_CSS = `
   #gsRes button{display:block;width:100%;text-align:left;border:0;background:none;color:#fff;padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.08);font:700 14px/1.25 system-ui}
   #gsRes button small{display:block;font-weight:500;font-size:12px;opacity:.7;margin-top:2px}
   #gsRes p{margin:0;padding:12px 14px;color:#fff;opacity:.75;font:600 13px/1.3 system-ui}
-  #rbar #bInfo{margin-left:auto}
-  #rbar .rb{width:36px;height:36px;flex:none}
-  #rbar .rb svg{width:18px;height:18px}
-  #rbar .rb.txt{width:auto;height:32px;padding:0 10px;color:#fff;font:italic 800 11px/1 system-ui;text-decoration:none;letter-spacing:.03em;white-space:nowrap}
-  #rbar .rbBr{display:none}
-  #tpMenu{display:none;position:absolute;z-index:6;flex-direction:column;gap:6px;padding:6px;border-radius:14px;background:rgba(10,12,12,.92);box-shadow:0 6px 18px rgba(0,0,0,.5)}
-  #tpMenu.on{display:flex}
-  #tpMenu button{min-width:116px;height:36px;border-radius:99px;border:2px solid rgba(255,255,255,.85);background:rgba(255,255,255,.08);color:#fff;font:italic 800 12px/1 system-ui;letter-spacing:.04em}
-  #bNew{-webkit-touch-callout:none;user-select:none}
-  #bAud.off{border-color:rgba(255,255,255,.45);opacity:.75}
-  @media (orientation:portrait){   /* in verticale: tasti tondi in alto, tasti scritti tutti su una seconda riga */
-    #rbar{flex-wrap:wrap;row-gap:8px;gap:8px;padding:calc(10px + var(--safe-t)) 10px 12px}
-    #rbar .rbBr{display:block;order:1;flex:0 0 100%;height:0}
-    #rbar .rb.txt{order:2;flex:1 1 0;min-width:0;padding:0 4px;font-size:10.5px}
-  }
   #perf{top:calc(118px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:calc(100vw - 160px)}
   #sp small{display:block;font-size:11px;opacity:.85;margin-top:3px;font-style:normal;font-weight:600;letter-spacing:.08em}
   #btns{right:calc(16px + var(--safe-r));bottom:calc(22px + var(--safe-b));display:grid;grid-template-columns:auto auto;gap:14px;align-items:end}
@@ -192,12 +178,7 @@ const UI_CSS = `
   .shBuy{border:0;border-radius:99px;background:#ffd54a;color:#111;font:italic 900 13px system-ui;padding:9px 12px;white-space:nowrap}
   .shBuy:disabled{opacity:.35}
   .shCol{display:flex;gap:6px;margin-top:6px}.shCol i{width:20px;height:20px;border-radius:50%;border:3px solid;display:block}.shCol i.on{outline:2px solid #fff}
-  .shopMk{width:16px;height:16px;cursor:pointer;padding:6px;margin:-6px}   /* solo il pallino, centrato sul punto (6 px di bordo invisibile per toccarlo) */
-  .shopMk span{display:none}
-  .homeMk b{background:#fff!important}
   #lvl{font:italic 900 10px/1 system-ui;margin-left:4px;padding:3px 6px;border-radius:99px;background:#111;color:#ffc400;letter-spacing:.04em}
-  .pumpMk b{background:#12A361!important}
-  .supMk{width:15px;height:15px} .supMk b{width:15px;height:15px;border-radius:4px;background:#16743f;border:1.5px solid #fff;color:#ffc43c;font:900 10px/12px system-ui;text-align:center}
   #bGun{border-color:var(--lv,#fff)!important} #bGun span small{display:block;font:700 10px/1.2 system-ui;font-style:normal;color:var(--lv,#fff);letter-spacing:0;text-transform:none;margin-top:2px}
   .lvs{display:flex;gap:6px;margin-top:6px} .lvs button{width:30px;height:26px;border-radius:7px;border:2px solid var(--c);background:none;color:var(--c);font:800 12px/1 system-ui;padding:0} .lvs button.on{background:var(--c);color:#101318} .lvs button:disabled{opacity:.25}
   #pesC{position:absolute;left:50%;top:calc(70px + var(--safe-t));transform:translateX(-50%);width:250px;background:rgba(14,18,24,.94);border-radius:14px;overflow:hidden;color:#fff;text-align:center;font:700 15px/1.3 system-ui;padding-bottom:8px;pointer-events:none} #pesC img{width:100%;height:120px;object-fit:contain;background:#fff;display:block;margin-bottom:6px} #pesC small{display:block;font:500 12px/1.35 system-ui;opacity:.85} #pesC i{display:block;font:400 8.5px/1.3 system-ui;opacity:.6;margin-top:3px}
@@ -206,11 +187,7 @@ const UI_CSS = `
   #cibo button b{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#16a05a;color:#fff;font:800 11px/18px system-ui;text-align:center} #cibo button b:empty{display:none}
   #cibo i{display:none;align-items:center;gap:5px;height:28px;padding:0 10px 0 7px;border-radius:14px;background:rgba(12,14,18,.78);color:#fff;font:italic 800 13px/1 system-ui;font-variant-numeric:tabular-nums} #cibo i.on{display:flex} #cibo i svg{width:17px;height:17px;fill:none;stroke:#6df0a0;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round} #cibo i.sk svg{stroke:#7fd0ff}
   .supP{display:flex;align-items:center;gap:8px;flex:none} .supP button{width:38px;height:38px;border-radius:50%;border:0;background:#2b3038;color:#fff;font:800 20px/1 system-ui} .supP button.p{background:#16743f} .supP button:disabled{opacity:.3} .supP b{min-width:18px;text-align:center;font:800 16px/1 system-ui}
-  .banMk{width:16px;height:16px} .banMk b{width:16px;height:16px;border-radius:4px;background:#16305e;border:1.5px solid #f0ce7a;color:#f0ce7a;font:900 11px/13px system-ui;text-align:center}
-  .gioMk{width:12px;height:12px} .gioMk b{width:12px;height:12px;border-radius:3px;background:#1a1212;border:1px solid #e6b95a;color:#f0c86c;font:900 8px/10px system-ui;text-align:center}
   #rapP{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;align-items:center;gap:9px;padding:7px 14px 7px 10px;border-radius:99px;background:rgba(10,14,22,.7);border:1px solid rgba(255,255,255,.25);z-index:5;pointer-events:none} #rapP svg{width:20px;height:20px;fill:#ffc400} #rapP u{display:block;width:170px;height:10px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden} #rapP s{display:block;height:100%;width:0;background:#ffc400}
-  .tabMk{width:13px;height:13px} .tabMk b{width:13px;height:13px;border-radius:3px;background:#103a8c;border:1.5px solid #fff;color:#fff;font:900 9px/10px system-ui;text-align:center}
-  .shopMk b{display:block;width:16px;height:16px;border-radius:50%;background:#ffc400;border:2px solid #111;box-sizing:border-box;font-size:0;color:transparent;box-shadow:0 1px 3px rgba(0,0,0,.6)}   /* cantieri gialli, distributori verdi, casa bianca */
   #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
     border-radius:99px;border:3px solid #fff;background:#12A361;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
   #bBoard i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal}
@@ -288,11 +265,7 @@ const UI_CSS = `
   #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
   #rnorth b{position:absolute;left:50%;top:3px;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font:800 10px/16px system-ui;text-align:center}
   #radar.big #rnorth{display:none}
-  .me svg{width:22px;height:22px;fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
   .wp svg{width:26px;height:26px;fill:#c13cff;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-  #rbar{display:none;position:absolute;z-index:4;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 14px 14px;background:linear-gradient(rgba(0,0,0,.65),transparent);align-items:center;gap:10px}
-  #radar.big #rbar{display:flex}
-  #rbar p{margin:0;flex:1;font-weight:700;font-size:14px}
   #wpbox{position:fixed;z-index:4;left:calc(12px + var(--safe-l));top:calc(142px + var(--safe-t));max-width:calc(100vw - 24px);display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
   #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
   #rwpx{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.18);font-size:16px;line-height:1}
@@ -421,14 +394,7 @@ const UI_HTML = `
 <div id="limP" class="hud" aria-label="Limite di velocità"></div><div id="ricP" class="hud"><i></i><span>Ricercato</span></div>
 <div id="perf" class="hud out"></div>
 <div id="radar"><canvas id="rcv"></canvas><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
-  <div id="rbar"><button class="rb" id="rclose" aria-label="Chiudi la mappa"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <button class="rb" id="bInfo" aria-label="Comandi e crediti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
-  <button class="rb" id="bAud" aria-label="Suoni"></button><i class="rbBr"></i>
-  <button class="rb txt" id="bMag" aria-label="Magazzino">MAGAZZINO</button>
-  <button class="rb txt" id="bNew" aria-label="Vai in darsena (tieni premuto per casa)">DARSENA</button>
-  <button class="rb txt" id="bStr" style="display:none" aria-label="Strumenti di tropss">STRUMENTI</button>
-  <a class="rb txt" id="bExit" href="./" aria-label="Esci dal gioco">ESCI</a>
-  <button class="rb" id="rme" aria-label="Centra su di me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
+  ${MAPPA_HTML}</div>
 <div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
 
 
@@ -500,7 +466,7 @@ const UI_HTML = `
 
 `;
 (() => {
-  const st = document.createElement("style"); st.textContent = UI_CSS + `
+  const st = document.createElement("style"); st.textContent = UI_CSS + MAPPA_CSS + `
   html.gtv, html.gtv body{background:#050706}
   html.gtv #map{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:1}
   html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(script):not(style){display:none!important}
@@ -2374,7 +2340,7 @@ const casIt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "."), casDa
 function casBarche(){ let i = 0; HOMEM.fixed = false; INV.hulls.forEach(H => { if (!H.at) return; const at = Object.assign(homeSlot(i++), { h: HOME.cb }), B = boats.find(b => b.hullId === H.id); if (B && S.boat === B) return; H.at = at; H.pier = homeShore(at);
     if (B && !B.sink){ B.lat = at.lat; B.lng = at.lng; B.h = at.h; B.v = 0; B.pier = H.pier; B.home = { lat: at.lat, lng: at.lng, h: at.h }; } }); invSave(); }
 function casNuova(){ belPulisci(); for (const k in AFF.d) if (!casMia(k)) delete AFF.d[k]; if (AFF.pri && !casMia(AFF.pri)) AFF.pri = null; affSave(); casApply(); casBarche(); CAS.mk = "-"; CAS.t = 0; BEL.T = 0;
-  if (HOMEM.mk) try{ HOMEM.mk.setLngLat([HOME.lng, HOME.lat]); HOMEM.mk.getElement().querySelector("span").textContent = "Casa · " + (HOME.civ || HOME.via); }catch(e){} BLD.t = 0; try{ saveGame(); }catch(e){} }
+  if (HOMEM.mk) try{ HOMEM.mk.setLngLat([HOME.lng, HOME.lat]); HOMEM.mk.getElement().querySelector("span").textContent = "Casa"; }catch(e){} BLD.t = 0; try{ saveGame(); }catch(e){} }
 function casPrendi(k){ if (!CAS_L[k] && !AFF.d[k]){ const c = Object.assign({}, CAS_G[k]); delete c.bd; AFF.d[k] = Object.assign(c, casDock(gmOff(c, c.out, .8))); } AFF.pri = k; }
 function casAffitta(k){ if (!casC(k) || casMia(k)) return false; const back = AFF.k ? AFF.cap : 0, tot = CAS_P.mese + CAS_P.cap; if (S.schei + back < tot) return false; addSchei(back - tot);
   const t = Date.now(); casPrendi(k); AFF.k = k; AFF.dal = t; AFF.pag = t + CAS_M; AFF.cap = CAS_P.cap; casNuova(); return true; }
@@ -3299,7 +3265,7 @@ function radioEl(){
   if (RADIO.a) return RADIO.a; const a = new Audio(); a.crossOrigin = "anonymous"; a.preload = "auto";
   a.onended = () => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(); };
   a.onerror = () => { if (++RADIO.err < 4) setTimeout(() => { if (RADIO.a) RADIO.a.dataset.id = ""; radioPlay(1); }, 1200); };
-  const c = SND.ensure(); try{ if (!c) throw 0; const src = c.createMediaElementSource(a); RADIO.g = c.createGain(); RADIO.g.gain.value = .32; src.connect(RADIO.g); RADIO.g.connect(SND.pre || c.destination); }catch(e){ a.volume = .32; }
+  const c = SND.ensure(); try{ if (!c) throw 0; const src = c.createMediaElementSource(a); RADIO.g = c.createGain(); RADIO.g.gain.value = .32 * MPV.radio / 100; src.connect(RADIO.g); RADIO.g.connect(SND.pre || c.destination); }catch(e){ a.volume = .32 * MPV.radio / 100; }
   return RADIO.a = a;
 }
 function radioNow(st, skip){
@@ -5823,10 +5789,10 @@ pad.addEventListener("pointermove", e => {
     if (d > R){ dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px,${dy}px)`; S.jx = dx / R; S.jy = -dy / R; if (d > 12) T.move.far = true;
   } else if (T.look && T.look.id === e.pointerId){
-    const k = (e.pointerType === "mouse" ? .22 : .32) * (FP.on ? Math.max(.12, FP.fov / 60) : 1);
+    const vs = MPV.vista / 100, k = (e.pointerType === "mouse" ? .22 : .32) * vs * (FP.on ? Math.max(.12, FP.fov / 60) : 1);
     S.yaw = (S.yaw + (e.clientX - T.look.x) * k + 360) % 360;
-    if (!FP.on){ if (S.boat || S.car || S.pass || ELI.on || HOUSE.in || BIA.in || SHIP.in || PON.in) S.pitch = Math.max(52, Math.min(S.drv ? 110 : 82, S.pitch - (e.clientY - T.look.y) * .12)); else S.tpA = Math.max(-34, Math.min(20, (S.tpA ?? -2) - (e.clientY - T.look.y) * .12)); }
-    else FP.aim = Math.max(-28, Math.min(22, FP.aim - (e.clientY - T.look.y) * .12 * Math.max(.12, FP.fov / 60)));
+    if (!FP.on){ if (S.boat || S.car || S.pass || ELI.on || HOUSE.in || BIA.in || SHIP.in || PON.in) S.pitch = Math.max(52, Math.min(S.drv ? 110 : 82, S.pitch - (e.clientY - T.look.y) * .12 * vs)); else S.tpA = Math.max(-34, Math.min(20, (S.tpA ?? -2) - (e.clientY - T.look.y) * .12 * vs)); }
+    else FP.aim = Math.max(-28, Math.min(22, FP.aim - (e.clientY - T.look.y) * .12 * vs * Math.max(.12, FP.fov / 60)));
     T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
   }
 });
@@ -5883,6 +5849,7 @@ $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length
   if (VIEWS[S.view].fp) hint(S.gun ? "Prima persona · trascina per mirare, tocca lo schermo per sparare" : "Prima persona · prendi la pistola a un vigile per sparare", 2400); });
 $("#bInfo").addEventListener("click", e => { e.stopPropagation(); $("#info").style.display = "flex"; });
 $("#bExit").addEventListener("click", () => { try{ saveGame(); }catch(e){} });
+const MPI = mappaInit({ volume: v => { try{ if (SND.out) SND.out.gain.value = .95 * v; }catch(e){} }, radio: v => { if (RADIO.g) RADIO.g.gain.value = .32 * v; else if (RADIO.a) RADIO.a.volume = .32 * v; } });
 const audLab = () => { const b = $("#bAud"); b.classList.toggle("off", !SND.on); b.setAttribute("aria-label", SND.on ? "Suoni accesi: tocca per spegnere" : "Suoni spenti: tocca per accendere");
   b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/>' + (SND.on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>') + '</svg>'; };
 $("#bAud").addEventListener("click", e => { e.stopPropagation(); SND.on = !SND.on; store.set("ln_gtv_audio", SND.on); SND.mute(!SND.on); audLab(); });
@@ -5892,8 +5859,8 @@ $("#bMis") && $("#bMis").addEventListener("click", e => { e.stopPropagation(); t
 $("#rescPunch").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); rescPunch(); });
 $("#rescSkip").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); rescSkip(); });
 $("#misGo").addEventListener("click", e => { e.stopPropagation(); misStart(); });
-$("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; hint("La missione è nella mappa grande: MISSIONE", 2400); });
-// DARSENA: ti porta subito sul pontile centrale della darsena (senza uscire dal gioco); tenendo premuto compare anche «Casa»
+$("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; });
+// Darsena e Casa: ti portano subito lì senza uscire dal gioco
 function tpGo(to){
   if (MIS.on){ hint("Non durante la missione", 1800); return; } if (S.pass || RESC.st){ hint("Non mentre ti portano in barca", 1800); return; }
   try{ closeBig(); }catch(_){} S.cruise = null; eliLeave(); croLeave();
@@ -5908,16 +5875,7 @@ function tpGo(to){
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
   hint("Sei in darsena", 1600); saveGame();
 }
-{ const b = $("#bNew"); let lt = null, long = false;
-  const menu = document.createElement("div"); menu.id = "tpMenu"; menu.innerHTML = '<button data-to="darsena">DARSENA</button><button data-to="casa">CASA</button>'; $("#radar").appendChild(menu);
-  const hideM = () => menu.classList.remove("on");
-  menu.addEventListener("click", e => { e.stopPropagation(); const t = e.target.closest("button"); if (!t) return; hideM(); tpGo(t.dataset.to); });
-  b.addEventListener("pointerdown", e => { long = false; clearTimeout(lt); lt = setTimeout(() => { long = true; const r = b.getBoundingClientRect(), R0 = $("#radar").getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(R0.width - 130, r.left - R0.left)) + "px"; menu.style.top = (r.bottom - R0.top + 6) + "px"; menu.classList.add("on"); try{ navigator.vibrate && navigator.vibrate(20); }catch(_){} }, 500); });
-  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => b.addEventListener(ev, () => clearTimeout(lt)));
-  b.addEventListener("contextmenu", e => e.preventDefault());
-  b.addEventListener("click", e => { e.stopPropagation(); if (long){ long = false; return; } hideM(); tpGo("darsena"); });
-  $("#radar").addEventListener("pointerdown", e => { if (!menu.contains(e.target) && e.target !== b) hideM(); }); }
+$("#bNew").addEventListener("click", e => { e.stopPropagation(); tpGo("darsena"); }); $("#bCasa").addEventListener("click", e => { e.stopPropagation(); tpGo("casa"); });
 $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"; });
 
 const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
@@ -6855,40 +6813,23 @@ function drawRadar_(){
 }
 // casa principale e altre case comprate
 function radCase(){ const L = [HOME]; for (const c of new Set([...(AFF.own || []), AFF.k, AFF.b.k])){ const p = c && casC(c); if (p && isFinite(p.lat) && Math.abs(p.lat - HOME.lat) + Math.abs(p.lng - HOME.lng) > 1e-5) L.push(p); } return L; }
-let radar = null, meMk = null, wpMk = null, big = false;
+let radar = null, meMk = null, meMt = null, casMk = [], wpMk = null, big = false;
 const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
-function radarPaint(){
-  const set = (id, k, v) => { try{ if (radar.getLayer(id)) radar.setPaintProperty(id, k, v); }catch(e){} };
-  let ids = []; try{ ids = radar.getLayersOrder(); }catch(e){}
-  ids.forEach(id => { const l = radar.getLayer(id); if (!l) return;
-    if (l.type === "symbol" || /^(road_|tunnel_)/.test(id) || id === "building-3d" || /casing$/.test(id)) try{ radar.setLayoutProperty(id, "visibility", "none"); }catch(e){}
-    if (/^bridge_/.test(id)) set(id, "line-color", "#9aa0a8");
-    if (l.type === "fill" && /^(landuse|landcover|park)/.test(id)) set(id, "fill-color", /park|grass|wood/.test(id) ? "#4d6b45" : "#3d4148");
-  });
-  set("background", "background-color", "#3d4148"); set("water", "fill-color", "#3b6fa6");
-  if (radar.getLayer("building")) radar.setLayerZoomRange("building", 13, 24);
-  set("building", "fill-color", "#6c727c"); set("building", "fill-outline-color", "#575c65");
-}
+function radarPaint(){ mappaStile(radar); }
 function bigMap(){
   if (radar) return radar;
   radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 15.2, bearing: 0, pitch: 0, pixelRatio: 1,
     maxBounds: [[11.95, 45.12], [12.80, 45.68]], attributionControl: false, fadeDuration: 0, dragRotate: false, pitchWithRotate: false });
   radar.on("style.load", radarPaint);
   try{ radar.touchZoomRotate.disableRotation(); }catch(e){}
-  const meEl = document.createElement("div"); meEl.className = "me"; meEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg>';
-  meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
-  SHOPS.forEach(sh => { const el = document.createElement("div"); el.className = "shopMk"; el.innerHTML = "<b>C</b><span>" + sh.name + "</span>"; sh.mk = new maplibregl.Marker({ element: el }).setLngLat([sh.lng, sh.lat]).addTo(radar);
-    el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: sh.lat, lng: sh.lng, name: sh.name }); setTimeout(closeBig, 350); }); });
-  { const el = document.createElement("div"); el.className = "shopMk homeMk"; el.innerHTML = "<b>⌂</b><span>Casa · " + HOME.civ + "</span>"; HOMEM.mk = new maplibregl.Marker({ element: el }).setLngLat([HOME.lng, HOME.lat]).addTo(radar);
-    el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: HOME.lat, lng: HOME.lng, name: "Casa" }); setTimeout(closeBig, 350); }); }
-  (SUP.L || []).forEach(t => { const el = document.createElement("div"); el.className = "shopMk supMk"; el.innerHTML = "<b>S</b><span>Supermercato</span>"; new maplibregl.Marker({ element: el }).setLngLat([t.lng, t.lat]).addTo(radar); });
-  (SOL.L || []).forEach(t => { const b = t.k === "banca", el = document.createElement("div"); el.className = "shopMk " + (b ? "banMk" : "gioMk"); el.innerHTML = "<b>" + (b ? "€" : "◆") + "</b><span>" + (b ? "Banca" : "Gioielleria") + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([t.lng, t.lat]).addTo(radar);
-    el.addEventListener("click", ev => { ev.stopPropagation(); const p = t.f ? gmOff(t.f.C, t.f.out, 1) : t; setDest({ lat: p.lat, lng: p.lng, name: b ? "Banca" : "Gioielleria" }); setTimeout(closeBig, 350); }); });
-  (TAB.L || []).forEach(t => { const el = document.createElement("div"); el.className = "shopMk tabMk"; el.innerHTML = "<b>T</b><span>Tabaccheria</span>"; new maplibregl.Marker({ element: el }).setLngLat([t.lng, t.lat]).addTo(radar);
-    el.addEventListener("click", ev => { ev.stopPropagation(); const p = t.f ? gmOff(t.f.C, t.f.out, 1) : t; setDest({ lat: p.lat, lng: p.lng, name: "Tabaccheria" }); setTimeout(closeBig, 350); }); });
-  // distributori sulla mappa grande (tocco = navigatore fin lì)
-  pumpList().forEach(P => { const el = document.createElement("div"); el.className = "shopMk pumpMk"; el.innerHTML = "<b>⛽</b><span>" + esc2(P.nome) + "</span>"; new maplibregl.Marker({ element: el }).setLngLat([P.lng, P.lat]).addTo(radar);
-    el.addEventListener("click", ev => { ev.stopPropagation(); setDest({ lat: P.lat, lng: P.lng, name: P.nome }); setTimeout(closeBig, 350); }); });
+  // pochi segni (richiesta di Pietro): tu, le tue case, i cantieri e, ingrandendo, i distributori. Negozi e locali si trovano girando
+  const vai = (el, d) => el.addEventListener("click", ev => { ev.stopPropagation(); const p = d(); setDest({ lat: p.lat, lng: p.lng, name: p.name }); setTimeout(closeBig, 350); }), metti = (el, p) => new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(radar);
+  const meEl = document.createElement("div"); meEl.className = "me"; meEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg>'; const meT = document.createElement("div"); meT.className = "meT"; meT.textContent = "TU";
+  pumpList().forEach(P => { const el = mappaSegno("pompa", ""); metti(el, P); vai(el, () => ({ lat: P.lat, lng: P.lng, name: P.nome })); });
+  SHOPS.forEach(sh => { const el = mappaSegno("cant", sh.name); sh.mk = metti(el, sh); vai(el, () => sh); });
+  { const el = mappaSegno("casa", "Casa"); HOMEM.mk = metti(el, HOME); vai(el, () => ({ lat: HOME.lat, lng: HOME.lng, name: "Casa" })); }
+  meMt = new maplibregl.Marker({ element: meT, offset: [0, 34] }).setLngLat([S.lng, S.lat]).addTo(radar); meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
+  const lont = () => RAD.classList.toggle("lontano", radar.getZoom() < 14.2); radar.on("zoom", lont); lont();
   radar.on("click", e => {
     setDest({ lat: e.lngLat.lat, lng: e.lngLat.lng, name: "" });
     setTimeout(closeBig, 350);
@@ -6902,18 +6843,23 @@ function radarWp(){
 }
 radarWp();
 function radarTick(){
-  if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } if (ON) onlMappa(); return; }
+  if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMt.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } mpDest(); if (ON) onlMappa(); return; }
   drawRadar(); $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
 }
-function openBig(){ document.documentElement.classList.add("gtvBig"); hint("Tocca la mappa per segnare la destinazione", 2600);
-  big = true; RAD.classList.add("big"); S.jx = S.jy = 0; S.keys = {};
-  const r = bigMap(); requestAnimationFrame(() => { r.resize(); r.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 15.2 }); meMk.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); });
+// coordinate e riquadro della destinazione
+function mpDest(){ const w = S.wp, E = $("#mpDe"); $("#mpCo").textContent = S.lat.toFixed(4).replace(".", ",") + "° N  " + S.lng.toFixed(4).replace(".", ",") + "° E"; E.classList.toggle("on", !!w); if (!w) return; const k = gmM(S.lat), d = Math.hypot((w.lat - S.lat) * k.y, (w.lng - S.lng) * k.x); E.children[1].textContent = w.name || ""; E.children[2].textContent = d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1).replace(".", ",") + " km"; }
+// si apre su tutta Venezia (se sei in città), altrimenti su di te
+function openBig(){ document.documentElement.classList.add("gtvBig"); big = true; RAD.classList.add("big"); S.jx = S.jy = 0; S.keys = {};
+  const r = bigMap(); requestAnimationFrame(() => { r.resize(); const L = innerWidth > innerHeight, citta = S.lat > 45.422 && S.lat < 45.451 && S.lng > 12.300 && S.lng < 12.372; if (citta) r.fitBounds([[12.303, 45.4245], [12.3685, 45.4475]], { padding: L ? { top: 66, bottom: 40, left: 10, right: 40 } : { top: 130, bottom: 60, left: 8, right: 50 }, animate: false }); else r.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 14 });
+    meMk.setLngLat([S.lng, S.lat]); meMt.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); mpDest(); casMk.forEach(m => m.remove()); casMk = radCase().slice(1).map(c => new maplibregl.Marker({ element: mappaSegno("casa altra", ""), anchor: "bottom" }).setLngLat([c.lng, c.lat]).addTo(r)); });
 }
-function closeBig(){ big = false; RAD.classList.remove("big"); document.documentElement.classList.remove("gtvBig"); radarTick(); }
+function closeBig(){ big = false; MPI.chiudi(); RAD.classList.remove("big"); document.documentElement.classList.remove("gtvBig"); radarTick(); }
 $("#rtap").addEventListener("click", () => { if (!big && playing && !DU) openBig(); });
 $("#rclose").addEventListener("click", e => { e.stopPropagation(); closeBig(); });
 $("#rme").addEventListener("click", e => { e.stopPropagation(); if (radar) radar.easeTo({ center: [S.lng, S.lat], zoom: 16, duration: 500 }); });
-$("#rwpx").addEventListener("click", e => { e.stopPropagation(); S.wp = null; S.route = null; store.set("ln_gtv_wp", null); radarWp(); RLAST = null; });
+const wpVia = e => { e.stopPropagation(); S.wp = null; S.route = null; store.set("ln_gtv_wp", null); radarWp(); RLAST = null; if (big) mpDest(); };
+$("#rwpx").addEventListener("click", wpVia); $("#mpDe button").addEventListener("click", wpVia);
+$("#mpPiu").addEventListener("click", e => { e.stopPropagation(); if (radar) radar.zoomIn({ duration: 250 }); }); $("#mpMeno").addEventListener("click", e => { e.stopPropagation(); if (radar) radar.zoomOut({ duration: 250 }); });
 addEventListener("keydown", e => { if (e.code === "KeyM" && !DU){ big ? closeBig() : openBig(); } if (e.code === "Escape" && big) closeBig(); });
 
 /* ---------- 3D di Naviga solo vicino al personaggio (distanza visiva) ---------- */
@@ -7659,7 +7605,7 @@ const SND = { on: store.get("ln_gtv_audio", true) !== false, ctx: null, n: null,
     // limitatore finale: tutto quello che suona (motore, onde, motori che passano, radio, passi, monete) passa di qui, così la somma non supera mai il massimo e non distorce
     this.pre = this.ctx.createGain(); this.pre.gain.value = .8;
     this.lim = this.ctx.createDynamicsCompressor(); this.lim.threshold.value = -4; this.lim.knee.value = 0; this.lim.ratio.value = 20; this.lim.attack.value = .001; this.lim.release.value = .12;
-    this.out = this.ctx.createGain(); this.out.gain.value = .95; this.bus.connect(this.pre); this.pre.connect(this.lim); this.lim.connect(this.out); this.out.connect(this.ctx.destination);
+    this.out = this.ctx.createGain(); this.out.gain.value = .95 * MPV.vol / 100; this.bus.connect(this.pre); this.pre.connect(this.lim); this.lim.connect(this.out); this.out.connect(this.ctx.destination);
     const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0); let b = 0;
     for (let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = w * .6 + b * 3; } this.noise = buf;
     // il generatore degli scoppi gira nel canale audio (AudioWorklet); se il browser non lo ha, si usa il suono semplice
@@ -8361,7 +8307,7 @@ function duGiacca(body){ body.updateMatrixWorld(true); const P = new THREE.Vecto
 // tutto pronto: tessere delle collisioni, edifici, case e armi. Prima di allora non si può partire (i ripari devono esserci per tutti e due)
 function duPronto(){
   S.pist = true; armPistol(pistolMesh()); const t0 = performance.now(); $("#load").style.display = "none"; document.documentElement.classList.add("gtvDU");
-  const st = document.createElement("style"); st.textContent = `html.gtvDU :is(#schei,#lvl,#fuel,#bNew,#bMag,#wpbox,#taxiBox,#radio,#bTalk,#bGun,#bBoard,#bLoot,#misCard,#sp,#perf,#saved){display:none!important} html.gtvDU:not(.duGioca) .hud{visibility:hidden}`; document.head.appendChild(st);
+  const st = document.createElement("style"); st.textContent = `html.gtvDU :is(#schei,#lvl,#fuel,#bNew,#bCasa,#bMag,#wpbox,#taxiBox,#radio,#bTalk,#bGun,#bBoard,#bLoot,#misCard,#sp,#perf,#saved){display:none!important} html.gtvDU:not(.duGioca) .hud{visibility:hidden}`; document.head.appendChild(st);
   DU.collega({ dove: () => ({ x: (S.lng - DU.F.lng) * DU.KX, y: (S.lat - DU.F.lat) * DU.KY }), stato: duStato, round: duRound, tocco: () => { try{ const c = SND.ensure(); if (c && c.state === "suspended") c.resume(); }catch(e){} },
     ferito: (d, da, ko) => { hurt(Math.min(1, .12 + d / 90), "duello"); if (ko){ rig.cade(true); S.v = 0; GUN.adsOn = false; if (S.cl) clDrop(); } } });
   const w = setInterval(() => { const giu = GUN.armi || performance.now() - t0 > 20000;
@@ -8849,7 +8795,7 @@ function brClaimTick(){ const B = S.boat; if (!B || !B.claim) return; const o = 
 function brUI(){
   if ($("#brHud")) return;
   const st = document.createElement("style"); st.textContent = `
-  html.gtvBR #gs, html.gtvBR #gsRes, html.gtvBR #schei, html.gtvBR #lvl, html.gtvBR #fuel, html.gtvBR #bMis, html.gtvBR #bNew{display:none!important}
+  html.gtvBR #gs, html.gtvBR #gsRes, html.gtvBR #schei, html.gtvBR #lvl, html.gtvBR #fuel, html.gtvBR #bMis, html.gtvBR :is(#bNew,#bCasa){display:none!important}
   #brHud{position:fixed;z-index:6;top:calc(14px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
   #brHud b{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;border-radius:20px;background:rgba(5,7,6,.68);border:2px solid rgba(255,255,255,.85);color:#fff;font:italic 900 14px/1 system-ui;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
   #brHud i{font-style:normal;color:#ffd54a}
