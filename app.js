@@ -2526,7 +2526,7 @@ function initMap(){
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
     if ($("#sheet") && !$("#sheet").classList.contains("hidden")) return;   // appena dopo il tocco lungo si apre la scheda: il rilascio non conta
     if (HIDEMODE && isTropss()) return hideAtPoint(e);
-    if (!addMode && !EDITMODE && actvTap(e)) return;   // tropss tocca un imbarcadero ACTV 3D: lo può girare
+    if (!addMode && !EDITMODE && (actvTap(e) || ptTap(e))) return;   // tropss tocca un imbarcadero ACTV 3D: lo può girare
     if (!GM && lastPos && map.getLayer("meman") && !addMode){   // tocco sulla tua barca: scegli con quale barca vai
       const pp = map.project([lastPos.lng, lastPos.lat]), near = Math.hypot(pp.x - e.point.x, pp.y - e.point.y) < 34;
       if (near || map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["meman"] }).length) return bbChooser(); }
@@ -17980,6 +17980,25 @@ function ptGeos(T, L, W, lite){
    `ptForma(L, k)` = piano su cui si cammina: salita, tratto piano in cima, discesa. Coordinate: x lungo il ponte, y in su (0 = riva, acqua del gioco a -0,5), z di lato. */
 function ptTipo(p){ const x = Math.round((p.A[0] + p.B[0]) / 2), y = Math.round((p.A[1] + p.B[1]) / 2); let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); h = ((h ^ h >>> 16) >>> 0) / 4294967296; p.sm = h;
   return h < .34 ? 0 : h < .7 || p.L < 6 ? 1 : 2; }
+/* tipo scelto a mano da tropss toccando il ponte in Naviga (tabella ponti_tipo: id, lat, lng, tipo; RPC ponti_tipo_list / ponti_tipo_set): ogni punto vale per il ponte
+   la cui linea gli passa più vicina (entro 3 m), così è lo stesso in Naviga e nel gioco anche se le lunghezze sono diverse. Cambia solo il modello: posizione, direzione e lunghezza no */
+let PT_TIPI = store.get("ln_ponti_tipo", []) || [], ptTipiOk = false; const PT_NOMI = ["Ringhiera di ferro", "Mattoni", "Legno"];
+async function ptTipiLoad(){ try{ const j = await api("rpc/ponti_tipo_list", { method: "POST", ret: true, body: {} }); if (Array.isArray(j)){ const v = JSON.stringify(j) !== JSON.stringify(PT_TIPI); PT_TIPI = j; store.set("ln_ponti_tipo", j); if (v) ptRifai(); } }catch(e){} }
+function ptRifai(){ PONTI.keys = null; PONTI.at = null; try{ pontiTick(); }catch(e){ console.warn("ponti", e); } }
+function ptScelti(list){ list.forEach(p => { p.k = ptTipo(p); p.ov = null; }); PT_TIPI.forEach(t => { const x = vdE(t[2]), y = vdN(t[1]); let best = null, bd = 3; list.forEach(p => { const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], q = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * q - x, p.A[1] + dy * q - y); if (d < bd){ bd = d; best = p; } }); if (best){ best.k = t[3]; best.ov = t[0]; } }); }
+// tocco di tropss su un ponticello 3D: foglio coi tre tipi, la scelta si vede subito e si salva da sola
+function ptTap(e){
+  if (!isTropss() || !map || map.getZoom() < 16 || !PONTI.g || !PONTI.g.visible || !PONTI.lista || LY.d3 === false || mapMode === "sat") return false;
+  let best = null, bd = 20; const P = q => map.project(salLL(SAL_O, q[0], q[1])); PONTI.lista.forEach(p => { const u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], a = P([p.m[0] - u[0] * p.L / 2, p.m[1] - u[1] * p.L / 2]), b = P([p.m[0] + u[0] * p.L / 2, p.m[1] + u[1] * p.L / 2]), dx = b.x - a.x, dy = b.y - a.y, q = Math.max(0, Math.min(1, ((e.point.x - a.x) * dx + (e.point.y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + dx * q - e.point.x, a.y + dy * q - e.point.y); if (d < bd){ bd = d; best = p; } });
+  if (!best) return false; haptic(); const ll = salLL(SAL_O, best.m[0], best.m[1]); let id = best.ov, k = best.k, busy = false;
+  openSheet('<h3>Tipo di ponte</h3><div class="sub">Posizione e misure non cambiano</div><div id="ptK" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
+    PT_NOMI.map((n, i) => '<button class="btn ghost" data-k="' + i + '">' + n + '</button>').join("") + '<button class="btn small ghost" data-k="">Automatico</button></div>');
+  const box = $("#ptK"), segna = () => box.querySelectorAll("button").forEach(b => { const on = b.dataset.k !== "" ? +b.dataset.k === k : id == null; b.classList.toggle("ghost", !on || b.dataset.k === ""); b.textContent = (on ? "✓ " : "") + (b.dataset.k === "" ? "Automatico" : PT_NOMI[+b.dataset.k]); }); segna();
+  box.onclick = async ev => { const b = ev.target.closest("[data-k]"); if (!b || busy) return; const v = b.dataset.k === "" ? null : +b.dataset.k; if (v === null ? id == null : v === k && id != null) return; busy = true;
+    const j = v === null && id == null ? { ok: true } : await rpc("ponti_tipo_set", { p_id: id, p_lat: +ll[1].toFixed(7), p_lng: +ll[0].toFixed(7), p_tipo: v }).catch(() => null); busy = false;
+    if (!j || !j.ok) return toast("Non salvato"); const old = PT_TIPI.find(t => t[0] === id); PT_TIPI = PT_TIPI.filter(t => t[0] !== id); if (v !== null){ PT_TIPI.push(old && j.id === id ? [id, old[1], old[2], v] : [j.id, +ll[1].toFixed(7), +ll[0].toFixed(7), v]); id = j.id; k = v; } else { id = null; k = ptTipo(best); }
+    store.set("ln_ponti_tipo", PT_TIPI); ptRifai(); segna(); };
+  return true; }
 function ptForma(L, k){ if (!k) return ptShape(L); const a = L * (k === 1 ? .14 : .23), run = L / 2 - a, h0 = .12, H = Math.min(Math.max(1.2, Math.min(2.6, .2 * L)), .62 * run);
   return { a, run, h0, H, top: x => h0 + H * Math.max(0, Math.min(1, (L / 2 - Math.abs(x)) / run)) }; }
 function ptMats2(T, M){ if (M.muro) return M; let s = 11; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280, tela = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
@@ -18128,7 +18147,7 @@ function ptFind(c, R){
   return ok;
 }
 function pontiTick(){
-  if (!map || !SAL.T || !SAL.scene) return; const T = SAL.T, gtv = !!(window.CV_GTV && window.CV_GTV.pos);
+  if (!map || !SAL.T || !SAL.scene) return; if (!ptTipiOk){ ptTipiOk = true; ptTipiLoad(); } const T = SAL.T, gtv = !!(window.CV_GTV && window.CV_GTV.pos);
   if (!gtv && map.getZoom() < 15.5){ if (PONTI.g) PONTI.g.visible = false; return; }
   if (PONTI.g){ PONTI.g.visible = true; if (PONTI.g.parent !== SAL.scene){ SAL.scene.add(PONTI.g); SAL.O = SAL.O || SAL_O; SAL.any = true; } }
   const c = gtv ? window.CV_GTV.pos : map.getCenter(), ce = vdE(c.lng), cn = vdN(c.lat), R = gtv ? (window.GTV_Q ? window.GTV_Q.ponti : 320) : 600, now = Date.now();
@@ -18146,7 +18165,7 @@ function pontiTick(){
 function pontiJob(){
   const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats2(T, ptMats(T)), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [], muro: [], legno: [], pietra: [] }, ORD = Object.keys(acc), use = new Set();
   const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] }; AT.muro = AT.legno = AT.pietra = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]];
-  try{ list.forEach(p => { if (p.k === undefined) p.k = ptTipo(p); });
+  try{ if (!J.k){ J.k = 1; ptScelti(list); }
    for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k].join(); use.add(k); if (C.has(k)) continue;
     if (gtv && performance.now() - t0 > 5){ setTimeout(pontiJob, 30); return; }
     const parts = p.k === 1 ? ptMattoni(T, L, PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, PT_W, lite, p.sm) : ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
@@ -18168,7 +18187,7 @@ function pontiJob(){
     G.add(new T.Mesh(ptMerge(T, acc.stone, [["position", 3], ["normal", 3], ["color", 3]]), M.stone));
     if (acc.rail.length) G.add(new T.Mesh(ptMerge(T, acc.rail, [["position", 3], ["normal", 3], ["uv", 2]]), M.rail)); }
   if (old){ SAL.scene.remove(old); old.children.forEach(m => m.geometry.dispose()); }
-  PONTI.g = G; PONTI.n = list.length; SAL.scene.add(G); SAL.O = SAL.O || SAL_O; SAL.any = true;
+  PONTI.g = G; PONTI.n = list.length; PONTI.lista = list; SAL.scene.add(G); SAL.O = SAL.O || SAL_O; SAL.any = true;
   if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p" && !s.pt).concat(slabs); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
   try{ map.triggerRepaint(); }catch(e){}
 }
