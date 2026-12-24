@@ -9369,6 +9369,10 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
   { t: "Cibo del supermercato", s: "Quanta velocità in più dà il cibo finché dura l'effetto.", r: [
     { k: "cibo_corsa", n: "Corsa più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 },
     { k: "cibo_skate", n: "Skateboard più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 }] },
+  { t: "Tesori e armeria", s: "Schei nei forzieri per strada (ognuno varia un po') e prezzi dell'armeria dell'Arsenale.", r: [
+    { k: "tes_base", n: "Forziere nei posti comuni", u: "schei", d: 20, min: 0, max: 500, p: 5 },
+    { k: "tes_spec", n: "Forziere nei posti speciali", u: "schei", d: 120, min: 0, max: 5000, p: 10 },
+    { k: "armi_prezzi", n: "Prezzi dell'armeria", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
   { t: "Yacht: tender ed elicottero", s: "", r: [
     { k: "yt_vel", n: "Velocità massima del tender", u: "km/h", d: 85, min: 30, max: 160, p: 5 },
     { k: "eli_vel", n: "Velocità massima dell'elicottero", u: "km/h", d: 220, min: 60, max: 400, p: 10 },
@@ -13914,7 +13918,7 @@ function gtvBoot(){
   if (du) duelloVia(m => m.daLink(du, gtvStart)); else gtvStart();
 }
 // Online (online.js): la Storia con gli altri giocatori; si carica solo se serve, gtvenice.js lo trova in window.CV_ON
-function onlineVia(f){ import("./online.js?v=1").then(m => { window.CV_ON = m.ON; m.entra(f); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire Online: controlla la connessione"); }); }
+function onlineVia(f){ import("./online.js?v=2").then(m => { window.CV_ON = m.ON; m.entra(f); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire Online: controlla la connessione"); }); }
 // Duello 1 contro 1 (duello.js): si carica solo se serve; gtvenice.js lo trova in window.CV_DU
 function duelloVia(f){ import("./duello.js?v=1").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
 /* GTVenice sempre in orizzontale: schermo intero + blocco dell'orientamento (Android; serve un tocco, quindi si riprova al primo tocco se il telefono è in verticale).
@@ -13932,7 +13936,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=191").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=192").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -20393,7 +20397,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_armi", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }

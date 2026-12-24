@@ -154,6 +154,14 @@
 - `vetCop`: la vetrina non si disegna quando la telecamera le sta dietro (uscendo). Vale anche per le tabaccherie.
 - `bldScan` ora rilegge le case fino a 6 volte se le tessere della mappa non sono ancora arrivate (`BLD.riT`): prima, dopo un teletrasporto, mancavano finché non si camminava 40 m.
 
+## Livelli delle armi, armi e tesori per la mappa, armeria e nautica (richieste di Pietro)
+- Livelli `LIV` 1-5 = rarità di Fortnite; danno e ricarica in `ARM_LV` (tabella di Dot Esports, nel commento le eccezioni), `armLiv(w, l)` li mette in `ARMI`. Duello e colpi della polizia sempre livello 3 (`ARM_POL`), tropss 5. Se cambiano i danni aggiornare `MAXD` di online.js. Qui valgono questi numeri, non quelli della riga «Arsenale con i numeri di Fortnite».
+- Armi, livelli e colpi restano salvati (`ln_gtv_armi`, `armSalva`/`armCarica`). Barra delle armi: una sola icona, toccandola si apre (`wbOpen`, `wbApri`), anche alla guida.
+- `WLOOT`: posti comuni = armi livello 1-3 senza cecchino e lanciarazzi, forzieri piccoli; posti speciali (`wlSpec` = 20 m attorno alle zone 3D di `SAL_SITES`, più `WL_SP`) = livelli 4-5 e forzieri ricchi. Una zona 3D nuova diventa speciale da sola. Cecchino leggendario solo nella cella del Campanile (`WL_FISSI`). Munizioni (`munPrendi`) e colpi delle armi che si hanno già: passandoci sopra; armi: tasto «Raccogli arma». Forzieri: una volta al giorno (`ln_gtv_bau`), schei da `tes_base` / `tes_spec` (Strumenti tropss).
+- `NEG` (modelli da `strumenti/negozi/neg.py`, che usa sup.py; stessi solidi in `NEG.*.B`): armeria dietro il portone della Porta Magna (`armeria.glb`; alle pareti le armi vere, `negArmi`; prezzi `NEG_A` × 2 per livello, regola `armi_prezzi`) e «Nautica e pesca» in Via Garibaldi 1513 (`nautica-fuori.glb`, `nautica-dentro.glb`; nome generico, lì c'è davvero Citynautica). Dentro si usa `TAB.in` con `TAB.neg` = "armi" / "pesca". Ogni nuovo tipo di tasto va anche nella riga di `lab` in `shopTick`.
+- Pesca (`PES`, `ln_gtv_pes`): canna ed esche dal negozio, fermi davanti all'acqua a piedi o in barca «Pesca» → «Tira!»; pesci, taglie e foto dal catalogo (fonte e licenza sulla scheda). Prezzi e probabilità scelti da Claude.
+- Skateboard sempre disponibile camminando, anche negli interni e sullo yacht (`skNo`); non negli imbarcaderi (prima persona).
+
 ## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
 - `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
 - Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.

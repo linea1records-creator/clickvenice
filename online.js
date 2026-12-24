@@ -6,7 +6,7 @@
 // 2. canali dal vivo a quadrati di 700 m (`gtvon-<x>-<y>`), aperti solo quando qualcuno è entro 500 m: posizione, colpi e conferme in un solo messaggio «p».
 // Il server conta i messaggi (`gtv_online_uso`): a 1,4 milioni nel mese i canali restano chiusi fino al mese dopo, così amici, tris e duello continuano.
 export const W = ["pistola", "pompa", "fucile", "mitra", "cecchino", "razzi", "coltello"];   // 7 = pugni
-const MAXD = [52, 185, 50, 39, 275, 105, 20, 20], MAXB = [200, 200, 200, 200, 200, 300, 0, 0], RATE = [6.75, .7, 5.5, 7, .75, .75, 1, 1], DMAX = [170, 38, 170, 170, 1300, 400, 6, 6];
+const MAXD = [58, 256, 54, 49, 303, 130, 20, 20], MAXB = [200, 200, 200, 200, 200, 300, 0, 0], RATE = [6.75, .7, 5.5, 7, .75, .75, 1, 1], DMAX = [170, 38, 170, 170, 1300, 400, 6, 6];
 export const BIT = { aria: 1, nuoto: 2, muro: 4, mira: 8, pugno: 16, barca: 32, auto: 64, ko: 128, skate: 256, protetto: 512 };
 const KY = 111320, KX = 78060, CEL = 700, O = { lat: 45.43, lng: 12.33 }, VIA = 7000;   // VIA = ms senza messaggi: il giocatore sparisce
 const $ = s => document.querySelector(s), ora = () => performance.now(), num = v => typeof v === "number" && isFinite(v), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
