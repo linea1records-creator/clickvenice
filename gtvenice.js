@@ -2616,7 +2616,7 @@ function skyCam(){
    chiocciola in yacht.js (`yFloor`, `yBlocked`), generato da strumenti/yacht/ponti.py. Interni in yacht-dentro.glb: si disegna solo il ponte dove si è (`yacDentro`).
    «Scendi dalla nave» (`#bBoard`, sempre attivo): portellone di dritta, bracci fuori, il tender bimotore cala in acqua e lo guidi da lì. Da ormeggiato si sale dalla passerella di poppa, a nuoto o in barca. */
 const CRO = { D: null, on: false, done: false, mv: false, t: 0, i: 0, lat: 0, lng: 0, h: 0, v: 0, low: 0, lt: 0, port: 0, out: 0, B: null, g: null, R: 2, sh: 1, lv: -1, staff: [],
-  T0: 145.7, K: 4, X: -2.82, Z: 4.35, ZW: 11.2, Y: 1.66, START: [5.8, 0] };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va a quattro volte la velocità registrata; tender: x, z in garage e in acqua, altezza in garage
+  T0: 145.7, K: 4, X: -2.82, Z: 4.35, ZW: 11.2, Y: 1.66, START: [-28.2, -3], SY: 7.23 };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va a quattro volte la velocità registrata; tender: x, z in garage e in acqua, altezza in garage
 async function croLoad(){
   try{ CRO.D = await (await fetch("gtvenice/inizio.json?v=1")).json(); croAt(CRO.T0); }catch(e){ console.warn("inizio sullo yacht", e); return; }
   // il modello dello yacht (1,6 MB) si carica adesso, non a gioco iniziato
@@ -2696,7 +2696,7 @@ function croStart(){
   if (!CRO.D || !CRO.tpl || CRO.on) return false;
   CRO.t = CRO.T0; CRO.i = 0; croAt(CRO.t); CRO.g = new THREE.Group(); CRO.g.name = "yacht-dentro"; scene.add(CRO.g);
   CRO.on = CRO.mv = true; CRO.low = 0; if (!croTender()){ CRO.on = CRO.mv = false; return false; }
-  yacMetti(...CRO.START, 13.63, CRO.h); S.camT = 0; S.tpA = -2;
+  yacMetti(...CRO.START, CRO.SY, CRO.h); S.camT = 0; S.tpA = -2;
   S.cam = { lat: S.lat, lng: S.lng, z: 0 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null;
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: 16, pitch: 80, bearing: S.yaw }); }catch(e){}
   if (!CRO.el){ const el = CRO.el = document.createElement("div"); el.id = "croInfo"; el.innerHTML = "<b></b><i></i>"; (document.querySelector(".gtvUI") || document.body).appendChild(el); }
