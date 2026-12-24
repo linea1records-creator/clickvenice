@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ riaTick(); }catch(e){ console.warn("rialto", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ riaTick(); }catch(e){ console.warn("rialto", e); } try{ smbTick(); }catch(e){ console.warn("san marco", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13929,7 +13929,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=184").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=185").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16665,16 +16665,20 @@ function smkBuild(T, pieces){
       if (dot > best){ best = dot; nb = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360; w = l; } }
     const tw = smkTorre(T, M, w, Math.max(6, tor.A / w)); tw.position.set(tor.c[0], 0, -tor.c[1]); tw.rotation.y = (180 - nb) * Math.PI / 180; G.add(tw); }
   // gli altri: facciata secondo l'edificio più vicino
+  const nuova = q => { const l = smbXZ(...salLL(O, q.c[0], q.c[1])); return salInPoly([SMB.fp], l[0], l[1]); }, penn = q => { const l = smbXZ(...salLL(O, q.c[0], q.c[1])); return SMB.pen.some(p => Math.hypot(l[0] - p[0], l[1] - p[1]) < 4); };   // pezzi della Basilica; basamenti dei pennoni (diventavano palazzine)
   const anch = SMK_ANCH.map(([k, la, lo, r]) => { const e = salEN(O, lo, la); return { k, x: e[0], y: e[1], r }; });
   const bas = [];
   P.forEach(q => { hide.push(salPole(q.p.rings)); if (q === cam || q === tor) return;
     if (cam && Math.hypot(q.c[0] - cam.c[0], q.c[1] - cam.c[1]) < 9) return;   // pezzi del campanile
     if (cam && q.p.rh < 15 && q.A < 280 && Math.hypot(q.c[0] - cam.c[0], q.c[1] - cam.c[1]) < 18) return;   // Loggetta del Sansovino: copriva il portale (in gioco lì si passa, `cmpBits` di gtvenice.js)
+    if (penn(q)) return;
     let k = "seminario", bd = 1; anch.forEach(a => { const d = Math.hypot(q.c[0] - a.x, q.c[1] - a.y) / a.r; if (d < bd){ bd = d; k = a.k; } });
-    if (k === "basilica"){ bas.push(q); return; }
+    if (k === "basilica" || nuova(q)){ bas.push(q); return; }
     const def = { ducale: 25, procV: 17, procN: 20, seminario: 15 }[k];
     const H = q.p.rh > 4 && q.p.rh < 45 ? q.p.rh : def; salBlock(T, G, q.p.rings, H, k, M); });
-  // Basilica: corpo con le arcate e i mosaici, e cinque cupole (dove OSM ha le parti alte e tonde, altrimenti a croce greca)
+  // Basilica semplice: si vede solo finché non arriva il modello vero (`SMB`)
+  const G0 = G, B0 = new T.Group(); G0.add(B0); { const G = B0;
+  // corpo con le arcate e i mosaici, e cinque cupole (dove OSM ha le parti alte e tonde, altrimenti a croce greca)
   const isDome = q => { const r = q.p.rings[0]; let mx = 0; r.forEach(v => mx = Math.max(mx, Math.hypot(v[0] - q.c[0], v[1] - q.c[1]))); return q.p.rh >= 26 && q.A > 50 && q.A < 700 && q.A / (Math.PI * mx * mx) > 0.5; };
   const domes = bas.filter(isDome).sort((a, b) => b.A - a.A).slice(0, 5);
   bas.forEach(q => { if (domes.length >= 3 && domes.includes(q)) return; salBlock(T, G, q.p.rings, Math.min(q.p.rh > 4 ? q.p.rh : 22, 24), "basilica", M); });
@@ -16689,7 +16693,9 @@ function smkBuild(T, pieces){
     const pr = [-ax[1], ax[0]], at = (a, s) => [cx + ax[0] * a + pr[0] * s, cy + ax[1] * a + pr[1] * s];
     [[at(2, 0), 7.2], [at(-22, 0), 6.4], [at(26, 0), 6.4], [at(2, 21), 6.2], [at(2, -21), 6.2]].forEach(([p, r]) => { const D = smkDome(T, M, r, 27); D.position.set(p[0], 0, -p[1]); G.add(D); });
   }
-  SAL.dbgSmk = { campanile: !!cam, torre: !!tor, basilica: bas.length, cupole: domes.length, pezzi: P.length };
+  }
+  if (CV_GTV) try{ salBake(T, B0); }catch(e){} B0.userData.fuso = true; SMB.old = B0; B0.visible = !SMB.fatto;
+  SAL.dbgSmk = { campanile: !!cam, torre: !!tor, basilica: bas.length, pezzi: P.length };
   return { group: G, hide };
 }
 
@@ -19207,6 +19213,43 @@ function riaBuild(T, pieces){
   const E = (x, z) => { const l = q(x, z); return salEN(SAL_O, l[0], l[1]); };
   SAL.dbg_rialto = { nascosti: hide.length }; return { group: G, hide, shapes: [[E(-21, -10), E(21, -10), E(21, 10), E(-21, 10), E(-21, -10)]] }; }
 SAL_SITES.push({ id: "rialto", box: brBox("rialto"), pronta: () => !!RIA.gl, casa: [], fp: [[-27, -11.6], [27, -11.6], [27, 11.6], [-27, 11.6], [-27, -11.6]].map(q => riaLL(q[0], q[1])), build: (T, P) => riaBuild(T, P) });
+
+/* ---------- Basilica di San Marco (`SMB`, `smbLL`, `smbXZ`, `smbTick`, `smbBuild`; dalle 8 foto di Pietro) ----------
+   Modello già pronto `gtvenice/sanmarco-fuori.glb` da strumenti/sanmarco/fuori.py, sulla pianta di OpenStreetMap; l'interno è in gtvenice.js (`CHC.smb`).
+   Riferimento locale in metri: origine sotto la cupola centrale, x verso sud, z verso la Piazza, y 0 = pavimento. Finché il modello non arriva resta la Basilica semplice di `smkBuild`. */
+const SMB = { O: [45.43455, 12.33975], C: [12.1, 1.4], rt: 163.6, T0: 10.3, pen: [[-13.7, 73.8], [.6, 71.3], [14.9, 68.8]], fp: [[-25.6,-15.7],[-25.5,-12.8],[-15.5,-12.8],[-15.6,-19.2],[-15.7,-24.6],[-15.7,-34.8],[-15.2,-34.9],[-15.3,-35.4],[-13.4,-35.5],[-13.4,-39.9],[-11.4,-39.9],[-11.4,-43.4],[-2.2,-43.2],[-1.8,-32.0],[1.5,-32.0],[3.9,-31.2],[6.1,-29.6],[13.7,-29.5],[15.2,-29.4],[15.1,-13.3],[20.6,-13.3],[20.6,-14.1],[21.4,-14.1],[21.5,-13.7],[21.7,-13.4],[22.0,-13.3],[22.4,-13.2],[23.0,-13.2],[23.6,-13.3],[23.9,-13.4],[24.1,-13.8],[24.2,-14.1],[24.1,-14.4],[25.9,-14.3],[25.8,-13.8],[25.9,-13.4],[26.2,-13.2],[26.7,-13.2],[27.4,-13.1],[27.9,-13.2],[28.2,-13.5],[28.3,-14.0],[28.4,-14.4],[31.4,-14.4],[31.4,-13.3],[31.3,-6.4],[31.1,5.7],[30.9,18.4],[31.6,18.3],[31.5,24.3],[27.7,24.3],[23.3,24.2],[23.4,25.9],[23.8,25.9],[23.8,28.2],[23.3,28.2],[23.2,32.9],[23.5,32.9],[23.3,43.3],[23.0,43.2],[22.9,45.7],[21.1,45.7],[21.0,44.8],[20.9,44.2],[20.8,43.5],[20.3,43.1],[20.0,42.8],[19.3,42.6],[18.7,42.6],[16.4,42.7],[15.8,42.8],[15.2,43.2],[14.8,43.8],[14.5,44.3],[14.5,45.0],[14.5,45.6],[13.3,45.6],[13.4,42.6],[6.8,42.6],[6.7,45.7],[4.4,45.7],[4.5,45.0],[4.3,44.3],[4.2,43.9],[4.0,43.5],[3.6,43.1],[3.3,42.9],[2.9,42.7],[2.5,42.6],[1.8,42.5],[1.2,42.6],[-2.6,42.6],[-3.3,42.7],[-4.1,42.8],[-4.7,43.2],[-5.0,43.6],[-5.4,44.1],[-5.6,44.6],[-5.7,45.3],[-5.7,46.0],[-8.1,46.0],[-8.1,42.9],[-14.6,43.0],[-14.5,46.1],[-15.7,46.2],[-15.7,45.4],[-15.7,45.0],[-15.8,44.6],[-16.0,44.2],[-16.2,43.8],[-16.5,43.6],[-16.9,43.3],[-17.2,43.1],[-17.7,43.1],[-18.3,43.1],[-18.6,43.0],[-19.8,43.1],[-20.4,43.1],[-21.1,43.2],[-21.8,43.4],[-22.2,43.8],[-22.6,44.3],[-22.8,44.9],[-22.8,45.6],[-22.7,46.2],[-24.9,46.3],[-24.9,43.8],[-26.8,43.8],[-26.8,42.3],[-25.6,42.3],[-25.7,36.2],[-26.9,36.2],[-27.0,34.5],[-25.6,34.5],[-25.7,29.6],[-27.2,29.5],[-27.1,28.1],[-25.6,28.0],[-25.6,23.3],[-27.2,23.3],[-27.3,21.7],[-25.6,21.8],[-25.7,14.9],[-27.4,15.0],[-27.5,12.8],[-32.0,12.6],[-32.4,12.9],[-32.4,7.4],[-34.7,7.4],[-34.8,5.2],[-33.0,5.2],[-33.1,4.5],[-32.5,4.5],[-32.3,-3.8],[-32.4,-3.9],[-33.0,-3.9],[-33.1,-4.5],[-34.8,-4.6],[-34.8,-6.6],[-34.8,-7.3],[-32.4,-7.3],[-32.3,-9.4],[-32.3,-13.3],[-32.0,-13.3],[-32.1,-15.4],[-31.8,-15.4],[-25.6,-15.7]] };
+function smbLL(x, z){ const r = SMB.rt * Math.PI / 180, e = SMB.C[0] + Math.sin(r) * x + Math.cos(r) * z, n = SMB.C[1] + Math.cos(r) * x - Math.sin(r) * z; return [SMB.O[1] + e / (111320 * Math.cos(SMB.O[0] * Math.PI / 180)), SMB.O[0] + n / 111320]; }
+function smbXZ(lng, lat){ const r = SMB.rt * Math.PI / 180, e = (lng - SMB.O[1]) * 111320 * Math.cos(SMB.O[0] * Math.PI / 180) - SMB.C[0], n = (lat - SMB.O[0]) * 111320 - SMB.C[1]; return [e * Math.sin(r) + n * Math.cos(r), e * Math.cos(r) - n * Math.sin(r)]; }
+// pezzi della Basilica nella mappa: 1 = da togliere dalle case del gioco (ci sono le lastre), 2 = la pianta intera, alta come la terrazza
+window.SMB_VIA = (lng, lat, area) => { if (!SMB.fatto) return 0; const [x, z] = smbXZ(lng, lat); if (SMB.pen.some(p => Math.hypot(x - p[0], z - p[1]) < 4)) return 1; if (Math.abs(x) > 36 || z < -46 || z > 47) return 0; if (area > 2500 && area < 5000) return 2; return salInPoly([SMB.fp], x, z) ? 1 : 0; };
+function smbTick(){
+  const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
+  const d = Math.hypot((c.lng - 12.3394) * 78100, (c.lat - 45.4345) * 111320);
+  if (SMB.det){ const v = P ? d < (window.GTV_Q ? 95 : 210) : map.getZoom() > 16.6; if (SMB.det.visible !== v){ SMB.det.visible = v; SMB.lon.visible = !v; try{ map.triggerRepaint(); }catch(e){} }
+    if (SMB.nt !== NIGHT){ SMB.nt = NIGHT; SMB.mat.forEach(m => { const k = !NIGHT ? 0 : /^(atl|oro|stelle)$/.test(m.name) ? .75 : /^(marmo|liscia|marmoc|fregio|capit)$/.test(m.name) ? .55 : .14; m.emissive.setRGB(k, k * .92, k * .76); }); try{ map.triggerRepaint(); }catch(e){} }   // di notte la facciata è illuminata
+    return; }
+  if (SMB.gl || SMB.loading || !SAL.T || !SAL.scene) return;
+  if (P ? d > Math.min(620, window.GTV_Q ? window.GTV_Q.cull : 620) : (map.getZoom() < 15 || d > 700 || !LY.d3)) return;
+  SMB.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/sanmarco-fuori.glb?v=1")).then(gl => {
+    const T = SAL.T, L = new Map(); gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; let m = L.get(m0); if (!m){ m = new T.MeshLambertMaterial({ map: m0.map, vertexColors: true, emissive: 0, emissiveMap: m0.map }); m.name = m0.name; if (m0.map) m0.map.anisotropy = 8; L.set(m0, m); } o.material = m; });
+    SMB.mat = [...L.values()]; SMB.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("san marco", e); setTimeout(() => { SMB.loading = false; }, 30000); }); }
+function smbBuild(T, pieces){
+  const G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "smb"), F = K.fr(smbLL(0, 0), 90 - SMB.rt), M = SMB.gl, t = SMB.T0, L = (x0, x1, z0, z1, bot, top, o) => K.lastra(F, x0, x1, z0, z1, bot, top, o);
+  M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M); SMB.det = M.getObjectByName("det"); SMB.lon = M.getObjectByName("lon"); SMB.lon.visible = false; SMB.g = G;
+  // terrazza (anche sopra le nicchie dei portali), parapetti, piano dei cavalli
+  L(-27.3, 24.9, 41.2, 46.1, 9.6, t); L(-27.3, -25.6, 12.7, 41.2, 9.6, t); L(23.3, 24.9, 24.3, 41.2, 9.6, t); L(-6.9, 5.6, 41.4, 46.1, t - .3, 12);
+  [[-27.3, 24.9, 45.8, 46.3], [-27.5, -27.1, 12.7, 46.1], [24.7, 25.1, 24.3, 46.1], [-32.6, -32.2, -15.4, 12.8], [-32.4, -27.3, 12.6, 13], [24.9, 31.6, 24.1, 24.5], [31.4, 31.8, -14.3, 24.3]].forEach(q => L(q[0], q[1], q[2], q[3], t - .5, t + 1.1)); L(-6.9, 5.6, 45.9, 46.4, t, 13.1);
+  [-3.6, -1.55, .35, 2.4].forEach(x => L(x - .3, x + .3, 43, 45.4, 12, 14));
+  // corpo superiore, bracci e cupole
+  L(-19.6, 18.3, 12.8, 41.6, 9, 16.2); L(-8.5, 8.5, 9, 41.4, 9, 20.5); L(-32.2, 31.2, -13, 12.8, 9, 15.6); L(-32.2, 31.2, -8.5, 8.5, 9, 20.5); L(-15.6, 15.2, -35, -13, 9, 16.5); L(-8.5, 8.5, -29, -8, 9, 20.5);
+  [[0, 18.8, 6.4, 34], [0, 0, 6.4, 36], [20.1, 0, 5.4, 33], [-20.1, 0, 5.5, 33], [.3, -18, 6.4, 33]].forEach(([x, z, r, h]) => { L(x - r, x + r, z - r * .7, z + r * .7, 20, h - 3); L(x - r * .7, x + r * .7, z - r, z + r, 20, h - 3); });
+  SMB.pen.forEach(([x, z]) => { L(x - 1.35, x + 1.35, z - 1.35, z + 1.35, 0, .42); L(x - .75, x + .75, z - .75, z + .75, 0, 4); L(x - .2, x + .2, z - .2, z + .2, 0, 25); });   // pennoni
+  K.fine(new T.Group()); SMB.fatto = true; SMB.nt = null; if (SMB.old) SMB.old.visible = false;
+  const hide = []; pieces.forEach(p => { const c = salPole(p.rings), l = smbXZ(...salLL(SAL_O, c[0], c[1])); if (salInPoly([SMB.fp], l[0], l[1])) hide.push(c); });
+  SAL.dbg_smb = { nascosti: hide.length }; return { group: G, hide }; }
+SAL_SITES.push({ id: "basilica", box: [12.33935, 45.43425, 12.34035, 45.4349], min: 1, pronta: () => !!SMB.gl, casa: [], fp: SMB.fp.map(q => smbLL(q[0], q[1])), build: (T, P) => smbBuild(T, P) });
 /* ---------- Vigili del Fuoco sul rio di Ca' Foscari, con la cavana, in 3D (dalle 4 foto di Pietro) ----------
    Modello pronto in gtvenice/pompieri.glb (strumenti/foscari/vvf.py; pianta OpenStreetMap, relazione 2375846), stesso riferimento locale di CAF (`cafLL`).
    Facciata della cavana da `VVF.a` a `VVF.b`: quattro archi (centri `VVF.arc`, luce 5,1 m) dove si entra davvero in barca; l'acqua dentro la dà `cavBits` di gtvenice.js. */

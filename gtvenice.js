@@ -1197,7 +1197,7 @@ function shopTick(dt, now){
   const sq = squShop(dt); if (!near && sq) near = sq;
   const po = ponTick(now); if (PON.in) near = po; else if (!near && po) near = po;
   const cs = casTick(now); if (CAS.in) near = cs; else if (cs && (!near || cs.cas !== "gen")) near = cs;
-  const lab = near && (near.cmp || near.mic || near.tab || near.squ || near.cas || near.yac) ? near.lab : near && near.chi ? (near.chi === "in" ? "Entra nella chiesa" : "Esci dalla chiesa") : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const lab = near && (near.cmp || near.mic || near.tab || near.squ || near.cas || near.yac) ? near.lab : near && near.chi ? near.lab : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
@@ -1615,27 +1615,42 @@ function hideApply(){ window.GTV_HIDE = [].concat(...Object.values(GTVH).filter(
    pulpito, confessionali, banchi. La luce (finestre + lampade, con i rimbalzi) è già calcolata nei colori dei vertici: materiali senza luci, costa poco.
    Sta al posto vero, dentro la pianta della chiesa, a grandezza vera; dentro la telecamera è quella normale alle spalle (il soffitto si guarda) e fuori non si disegna niente.
    Coordinate locali = quelle di GES in app.js: x lungo la facciata (0 = asse), z verso il campo (dentro è negativo). Si scarica entro 70 m dal portale. */
-const CHI = { in: false, g: null, loading: false, out: null };
+const CHI = { in: false, c: "ges", g: null };
 const chiOn = () => EMB && typeof GES !== "undefined";
-function chiWorld(x, z){ const q = gesLL(x, z); return { lng: q[0], lat: q[1] }; }
-function chiLocal(p){ const o = chiWorld(0, 0), k = gmM(o.lat), e = (p.lng - o.lng) * k.x, n = (p.lat - o.lat) * k.y, r = GES.rt * Math.PI / 180; return { x: e * Math.sin(r) + n * Math.cos(r), z: e * Math.cos(r) - n * Math.sin(r) }; }
+/* Chiese con l'interno (`CHC`): file, riferimento locale (LL, rt), dove si cammina (W) e cosa è solido (S), modello esterno (g), punti d'entrata e d'uscita. `sim` = W e S valgono anche a x negativa.
+   Nuova chiesa = nuova voce qui, più i suoi tre tesori in `TES`. */
+const CHC = {
+  ges: { file: "gesuiti-dentro.glb?v=1", on: () => typeof GES !== "undefined" && !!GES.g, LL: (x, z) => gesLL(x, z), rt: () => GES.rt, g: () => GES.g, W: () => CHI_W, S: () => CHI_S, sim: true, ent: [0, -5], usc: [0, 4.3], R: 70,
+    vicino: (x, z) => Math.hypot(x, z - 1.5) < 3.6 && z > -.5, porta: (x, z) => Math.abs(x) < 2.6 && z > -5.8, nome: "Chiesa di Santa Maria Assunta, detta dei Gesuiti", tIn: "Entra nella chiesa", tOut: "Esci dalla chiesa" },
+  smb: { file: "sanmarco-dentro.glb?v=1", on: () => typeof SMB !== "undefined" && !!SMB.g, LL: (x, z) => smbLL(x, z), rt: () => SMB.rt, g: () => SMB.g, W: () => SMB_W, S: () => SMB_S, ent: [0, 28.4], usc: [-.6, 47.6], R: 85,
+    vicino: (x, z) => Math.hypot(x + .6, z - 44.4) < 3 && z > 42, porta: (x, z) => Math.abs(x) < 2.3 && z > 27.6, nome: "Basilica di San Marco", tIn: "Entra nella Basilica", tOut: "Esci dalla Basilica" } };
+/* Basilica di San Marco, interno (strumenti/sanmarco/dentro.py, stesse misure): croce greca a moduli di 18,8 m, pilastri di 5,8 m con due passaggi per lato, colonne, pulpiti, edicola, sedie.
+   Il presbiterio oltre l'iconostasi si vede e non si calpesta. [x0, x1, z0, z1] */
+const SMB_W = [[-12.05, 12.05, 6, 30.85], [-30.85, 30.85, -12.05, 12.05]];
+const SMB_S = [[-9.4, -9.4], [9.4, -9.4], [-9.4, 9.4], [9.4, 9.4], [-9.4, 28.2], [9.4, 28.2], [-28.2, -9.4], [-28.2, 9.4], [28.2, -9.4], [28.2, 9.4]].flatMap(([x, z]) => [[-2.98, -.95], [.95, 2.98]].flatMap(a => [[-2.98, -.95], [.95, 2.98]].map(b => [x + a[0], x + a[1], z + b[0], z + b[1]])))
+  .concat([-6.98, 6.98].flatMap(a => [16.63, 20.97].flatMap(b => [[a, b], [b, a], [-b, a]]).map(([x, z]) => [x - .52, x + .52, z - .52, z + .52])))
+  .concat([[-6.6, 6.6, -13, -6.75], [-1.6, 1.6, -7, -5.1], [-6.4, -3.6, -6.6, -3.8], [3.6, 6.4, -6.6, -3.8], [-6.65, -4.45, 22.9, 25.1], [-4.95, -1.25, 12.6, 21.25], [1.25, 4.95, 12.6, 21.25]]);
+const chiC = c => CHC[c || CHI.c];
+function chiWorld(x, z, c){ const q = chiC(c).LL(x, z); return { lng: q[0], lat: q[1] }; }
+function chiLocal(p, c){ const C = chiC(c), o = C.o || (C.o = chiWorld(0, 0, c)), k = gmM(o.lat), e = (p.lng - o.lng) * k.x, n = (p.lat - o.lat) * k.y, r = C.rt() * Math.PI / 180; return { x: e * Math.sin(r) + n * Math.cos(r), z: e * Math.cos(r) - n * Math.sin(r) }; }
 // dove si cammina (rettangoli in |x|, z) e cosa è solido: [x0, x1, z0, z1, lato (0 = tutti e due)]
 const CHI_W = [[-1, 6.55, -30.2, -1.75], [-1, 12.35, -43.65, -29.95], [7.4, 12.15, -48.6, -44.5], [8.1, 11.5, -44.7, -43.3]].concat([-6.5, -15.2, -23.9].flatMap(c => [[6.4, 7.95, c - 2.3, c + 2.3], [7.8, 12.2, c - 2.7, c + 2.7]]));
 const CHI_S = [[1.15, 4.22, -26.85, -3.85], [5.45, 6.9, -29.3, -26.9], [5.45, 6.9, -12.05, -9.65], [5.45, 6.9, -20.75, -18.35, 1], [0, 1.85, -2.4, -1.4], [2.55, 3.45, -2.9, -1.95], [0, 5.05, -44, -42.4], [8.95, 12.4, -40.3, -33.3], [10.9, 12.4, -42.8, -40.4, 1], [8.55, 10.95, -30.6, -29.8], [7.3, 12.2, -48.7, -46.6]]
   .concat([-6.5, -15.2, -23.9].flatMap(c => [[10.2, 12.3, c - 2.1, c + 2.1], [7.1, 7.6, c - 2.3, c - .65], [7.1, 7.6, c + .65, c + 2.3]]));
-function chiBlocked(p, r = .28, y = 0){ const { x, z } = chiLocal(p), a = Math.abs(x);
-  for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]){ const u = Math.abs(x + dx), w = z + dz; if (!CHI_W.some(q => u >= q[0] && u <= q[1] && w >= q[2] && w <= q[3])) return true; }
-  if (y < .3 && tesSolido("ges", x, z, r)) return true;
+function chiBlocked(p, r = .28, y = 0){ const C = chiC(), { x, z } = chiLocal(p), f = C.sim ? Math.abs : v => v, a = f(x), W = C.W();
+  for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]){ const u = f(x + dx), w = z + dz; if (!W.some(q => u >= q[0] && u <= q[1] && w >= q[2] && w <= q[3])) return true; }
+  if (y < .3 && tesSolido(CHI.c, x, z, r)) return true;
+  if (!C.sim) return C.S().some((q, i) => (y < 1 || i < 52) && x > q[0] - r && x < q[1] + r && z > q[2] - r && z < q[3] + r);   // in alto contano solo pilastri e colonne
   return CHI_S.some((q, i) => (y < 1 || (i && i !== 6 && q[1] - q[0] > .6)) && (!q[4] || q[4] * x > 0) && a > q[0] - r && a < q[1] + r && z > q[2] - r && z < q[3] + r); }
-function chiLoad(){ if (CHI.g || CHI.loading) return; CHI.loading = true;
-  new GLTFLoader().load("gtvenice/gesuiti-dentro.glb?v=1", g => { const G = new THREE.Group(); CHI.luce = []; CHI.mat = [];
-    g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.fog = false; m.toneMapped = false; o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; (m.name === "luce" ? CHI.luce : CHI.mat).push([m, m.color.clone()]); });
-    G.add(g.scene); G.visible = false; scene.add(G); CHI.g = G; CHI.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
-    undefined, e => { console.warn("gesuiti dentro", e); setTimeout(() => { CHI.loading = false; }, 15000); }); }
+function chiLoad(c){ const C = CHC[c]; if (C.G || C.loading) return; C.loading = true;
+  new GLTFLoader().load("gtvenice/" + C.file, g => { const G = new THREE.Group(); C.luce = []; C.mat = [];
+    g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.fog = false; m.toneMapped = false; if (c === "ges") o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; (m.name === "luce" ? C.luce : C.mat).push([m, m.color.clone()]); });
+    G.add(g.scene); G.visible = false; scene.add(G); C.G = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
+    undefined, e => { console.warn("interno", c, e); setTimeout(() => { C.loading = false; }, 15000); }); }
 /* ---------- Tesori nelle chiese (`TES`; richiesta di Pietro: 3 per ogni chiesa con l'interno, 100/150/200 schei) ----------
    Un forziere si apre avvicinandosi, una volta sola per giocatore (`ln_gtv_tes`, segue l'account), poi resta aperto e vuoto. Nuova chiesa con l'interno = nuova voce qui
    ([x, z, rotazione in gradi, schei] nelle coordinate del suo interno), `tesFai` quando il modello è pronto e `tesTick` mentre si è dentro. */
-const TES = { ges: [[-9.1, -26.1, 0, 100], [9.1, -17.4, 0, 150], [-11.7, -45.1, 90, 200]] }, TESP = Object.assign({}, store.get("ln_gtv_tes", {}) || {}), TESG = {};
+const TES = { ges: [[-9.1, -26.1, 0, 100], [9.1, -17.4, 0, 150], [-11.7, -45.1, 90, 200]], smb: [[-30.75, 2.6, 90, 100], [30.75, -2.6, -90, 150], [-11.95, 18.8, 90, 200]] }, TESP = Object.assign({}, store.get("ln_gtv_tes", {}) || {}), TESG = {};
 function tesModel(){ const M = c => new THREE.MeshBasicMaterial({ color: c, fog: false, toneMapped: false }), L = M(0x5a3517), L2 = M(0x42260f), O = M(0xc99a35), OS = M(0x8f6a1f), N = M(0x1c0f06), G = new THREE.Group(), W = .62, D = .4, H = .26;
   const box = (p, m, w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); p.add(b); return b; };
   box(G, L, W, .03, D, 0, .015, 0); box(G, L, W, H, .03, 0, H / 2, D / 2 - .015); box(G, L2, W, H, .03, 0, H / 2, -D / 2 + .015); [-1, 1].forEach(s => box(G, L2, .03, H, D, s * (W / 2 - .015), H / 2, 0)); box(G, N, W - .06, .01, D - .06, 0, .035, 0);
@@ -1654,19 +1669,19 @@ function tesTick(id, p, now){ const L = TESG[id]; if (!L) return;
     if (!T.preso && Math.hypot(p.x - q[0], p.z - q[1]) < 1.15){ T.preso = true; T.t = now; U.oro.visible = true; const a = TESP[id] || (TESP[id] = []); a[T.i] = 1; store.set("ln_gtv_tes", TESP); addSchei(q[3]); hint("Tesoro: " + q[3] + " schei", 2600); if (navigator.vibrate) try{ navigator.vibrate([20, 40, 30]); }catch(e){} }
     if (T.t){ const s = (now - T.t) / 1000, k = Math.min(1, s / .7); U.cop.rotation.x = -1.9 * k * (2 - k); U.oro.visible = s < 2.6; U.oro.position.y = s > 1.6 ? -(s - 1.6) * .12 : 0; if (s > 2.7) T.t = 0; } } }
 function chiTick(now){
-  if (!chiOn()) return null;
-  if (CHI.in){ const o = CHI.o || (CHI.o = chiWorld(0, 0)), k = gmM(S.lat), G = CHI.g; G.visible = true; G.position.set((o.lng - S.lng) * k.x, .012, -(o.lat - S.lat) * k.y); G.rotation.y = (90 - GES.rt) * Math.PI / 180;
-    if (GES.g) GES.g.visible = false; tesFai("ges", G); tesTick("ges", chiLocal(S), now);
-    const nt = !!BRI.night; if (CHI.nt !== nt){ CHI.nt = nt; CHI.luce.forEach(([m, c]) => nt ? m.color.setRGB(.012, .02, .05) : m.color.copy(c)); CHI.mat.forEach(([m, c]) => nt ? m.color.setRGB(c.r * .62, c.g * .5, c.b * .38) : m.color.copy(c)); }   // di notte: finestre buie, luce calda delle lampade
-    const { x, z } = chiLocal(S); return Math.abs(x) < 2.6 && z > -5.8 ? (CHI.outO = CHI.outO || { chi: "out" }) : null; }
-  if (CHI.g) CHI.g.visible = false;
-  if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in || !GES.g) return null;
-  if (now - (CHI.t || 0) > 250){ CHI.t = now; const { x, z } = chiLocal(S), d = Math.hypot(x, z - 1.5); CHI.near = d < 3.6 && z > -.5; if (d < 70) chiLoad(); }
-  return CHI.near ? (CHI.inO = CHI.inO || { chi: "in" }) : null; }
-function chiPut(x, z, h){ const p = chiWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.camE = 0; S.hdg = S.yaw = h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function chiEnter(){ if (!CHI.g){ chiLoad(); hint("Apro la chiesa…", 1800); return; }
-  CHI.in = true; CHI.near = false; document.documentElement.classList.add("gtvChi"); chiPut(0, -5, (GES.rt + 270) % 360); hint("Chiesa di Santa Maria Assunta, detta dei Gesuiti", 2800); }
-function chiExit(){ CHI.in = false; if (CHI.g) CHI.g.visible = false; document.documentElement.classList.remove("gtvChi"); if (GES.g) GES.g.visible = true; chiPut(0, 4.3, (GES.rt + 90) % 360); CHI.t = 0; try{ saveGame(); }catch(e){} }
+  if (!EMB) return null;
+  if (CHI.in){ const C = chiC(), k = gmM(S.lat), G = CHI.g, o = C.o || (C.o = chiWorld(0, 0)); G.visible = true; G.position.set((o.lng - S.lng) * k.x, .012, -(o.lat - S.lat) * k.y); G.rotation.y = (90 - C.rt()) * Math.PI / 180;
+    if (C.g()) C.g().visible = false; tesFai(CHI.c, G); const p = chiLocal(S); tesTick(CHI.c, p, now);
+    const nt = !!BRI.night; if (C.nt !== nt){ C.nt = nt; C.luce.forEach(([m, c]) => nt ? m.color.setRGB(.012, .02, .05) : m.color.copy(c)); C.mat.forEach(([m, c]) => nt ? m.color.setRGB(c.r * .62, c.g * .5, c.b * .38) : m.color.copy(c)); }   // di notte: finestre buie, luce calda delle lampade
+    return C.porta(p.x, p.z) ? (C.outO = C.outO || { chi: "out", lab: C.tOut }) : null; }
+  for (const c in CHC) if (CHC[c].G) CHC[c].G.visible = false;
+  if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in) return null;
+  if (now - (CHI.t || 0) > 250){ CHI.t = now; CHI.near = null; for (const c in CHC){ const C = CHC[c]; if (!C.on()) continue; const { x, z } = chiLocal(S, c); if (Math.hypot(x, z - C.usc[1]) > C.R) continue; chiLoad(c); if (C.vicino(x, z)) CHI.near = c; } }
+  if (!CHI.near) return null; const C = CHC[CHI.near]; return C.inO = C.inO || { chi: "in", c: CHI.near, lab: C.tIn }; }
+function chiPut(x, z, h){ const p = chiWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.camE = 0; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
+function chiEnter(c){ const C = CHC[c]; if (!C) return; if (!C.G){ chiLoad(c); hint(c === "smb" ? "Apro la Basilica…" : "Apro la chiesa…", 1800); return; }
+  CHI.c = c; CHI.g = C.G; CHI.in = true; CHI.near = null; document.documentElement.classList.add("gtvChi"); chiPut(C.ent[0], C.ent[1], C.rt() + 270); hint(C.nome, 2800); }
+function chiExit(){ const C = chiC(); CHI.in = false; if (CHI.g) CHI.g.visible = false; document.documentElement.classList.remove("gtvChi"); if (C.g()) C.g().visible = true; chiPut(C.usc[0], C.usc[1], C.rt() + 90); CHI.t = 0; try{ saveGame(); }catch(e){} }
 /* ---------- Interno del Campanile di San Marco (`CMP`; dalle 4 foto di Pietro) ----------
    gtvenice/campanile.glb (fatto da strumenti/campanile/camp.py; le misure qui sotto sono le stesse): atrio, 16 rampe metalliche attorno alla gabbia dell'ascensore,
    cella campanaria a 49,6 m con cinque campane. Luce già calcolata nei vertici. Sta al posto vero dentro la torre (`SMK_CAMP` di app.js); mentre si è dentro il campanile
@@ -4062,12 +4077,14 @@ function bldScan(){ const t0 = performance.now();
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of RR[0]){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 < -R || x0 > R || y1 < -R || y0 > R) continue;
       const key = Math.round(x0 * 5) + "," + Math.round(y0 * 5) + "," + Math.round(x1 * 5) + "," + Math.round(y1 * 5) + "," + h; if (seen.has(key)) continue; seen.add(key);
-      const i = list.push({ R: RR, h: Math.max(3, h || 10), rh: h, bb: [x0, y0, x1, y1] }) - 1;
+      let hB = 0; if (window.SMB_VIA && Math.abs(r0[0][1] - 45.4345) < .001 && Math.abs(r0[0][0] - 12.3397) < .0013){ let A = 0; const q0 = RR[0]; for (let i = 0, j = q0.length - 1; i < q0.length; j = i++) A += q0[j][0] * q0[i][1] - q0[i][0] * q0[j][1];
+        const v = SMB_VIA((x0 + x1) / 2 / k.x + O.lng, (y0 + y1) / 2 / k.y + O.lat, Math.abs(A / 2)); if (v === 1) continue; if (v === 2) hB = 10.3; }   // Basilica di San Marco: resta la pianta alta come la terrazza, sopra ci sono le lastre
+      const i = list.push({ R: RR, h: hB || Math.max(3, h || 10), rh: hB || h, bb: [x0, y0, x1, y1] }) - 1;
       for (let gx = Math.floor(x0 / BG); gx <= Math.floor(x1 / BG); gx++) for (let gy = Math.floor(y0 / BG); gy <= Math.floor(y1 / BG); gy++){ const kk = gx + "," + gy; let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(i); } } }
   if (list.length) casBld(list, grid, O, k, R);
   bldFloors(list, grid);
   if (list.length || !BLD.O){ BLD.O = O; BLD.k = k; BLD.list = list; BLD.grid = grid; }
-  BLD.ria = !!window.RIA_VIA && !!RIA.fatto; BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
+  BLD.ria = window.RIA_VIA ? !!RIA.fatto + 2 * !!SMB.fatto : 0; BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
 }
 /* piani veri degli edifici (case con gli STILI_CASE): l'altezza della mappa (render_height di OpenMapTiles) viene da height o da
    building:levels × 3,66 m (5 m se non c'è niente). Livelli → piani da 3,2 m; height esplicita → si tiene; niente dati → 3-4 piani
@@ -5224,7 +5241,7 @@ setInterval(() => { if (styled) tilesBuild();
   // case e altezze attorno: a piedi ogni 40 m, in barca ogni 60 m e al massimo ogni 1,2 s (prima in barca non si rileggevano e le case nuove non comparivano)
   const bD = S.boat ? 60 : 40;
   if (DU){ if (styled && !BLD.list.length && bits(DU.F) !== null) bldScan(); }   // duello: gli stessi edifici, letti una volta sola attorno al centro del campo, a ogni livello di qualità
-  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || (window.RIA_VIA && BLD.ria !== !!RIA.fatto) || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
+  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || (window.RIA_VIA && BLD.ria !== !!RIA.fatto + 2 * !!SMB.fatto) || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
   if (S.moored && !CRANE.built && !NOST) craneBuild();
   if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && BRI.g && (BRI.n !== BRIC.length || BRI.na !== (window.ARS_BRIC || []).length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null && (!BR.on || BR.ready)){ S.placed = true; if (!walkable(S) && !BR.on && !CRO.on) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
@@ -7194,7 +7211,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.yac){ yacTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.cas){ casTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.squ){ squOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.tab){ SHOP_NEAR.tab === "in" ? tabEnter(TAB.near) : SHOP_NEAR.tab === "out" ? tabExit() : tabOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.mic){ SHOP_NEAR.mic === "in" ? micEnter() : micExit(); return; } if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter() : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.yac){ yacTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.cas){ casTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.squ){ squOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.tab){ SHOP_NEAR.tab === "in" ? tabEnter(TAB.near) : SHOP_NEAR.tab === "out" ? tabExit() : tabOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.mic){ SHOP_NEAR.mic === "in" ? micEnter() : micExit(); return; } if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter(SHOP_NEAR.c) : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop") shopClose(); });
 addEventListener("keydown", e => { if (e.code === "KeyG") takeGun(); });
