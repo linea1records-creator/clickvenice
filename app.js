@@ -13929,7 +13929,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=187").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=188").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -19231,7 +19231,7 @@ function smbTick(){
   if (SMB.gl || SMB.loading || !SAL.T || !SAL.scene) return;
   if (P ? d > Math.min(620, window.GTV_Q ? window.GTV_Q.cull : 620) : (map.getZoom() < 15 || d > 700 || !LY.d3)) return;
   SMB.loading = true;
-  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/sanmarco-fuori.glb?v=1")).then(gl => {
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/sanmarco-fuori.glb?v=2")).then(gl => {
     const T = SAL.T, L = new Map(); gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; let m = L.get(m0); if (!m){ m = new T.MeshLambertMaterial({ map: m0.map, vertexColors: true, emissive: 0, emissiveMap: m0.map }); m.name = m0.name; if (m0.map) m0.map.anisotropy = 8; L.set(m0, m); } o.material = m; });
     SMB.mat = [...L.values()]; SMB.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
     .catch(e => { console.warn("san marco", e); setTimeout(() => { SMB.loading = false; }, 30000); }); }

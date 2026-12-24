@@ -1628,7 +1628,7 @@ const chiOn = () => EMB && typeof GES !== "undefined";
 const CHC = {
   ges: { file: "gesuiti-dentro.glb?v=1", on: () => typeof GES !== "undefined" && !!GES.g, LL: (x, z) => gesLL(x, z), rt: () => GES.rt, g: () => GES.g, W: () => CHI_W, S: () => CHI_S, sim: true, ent: [0, -5], usc: [0, 4.3], R: 70,
     vicino: (x, z) => Math.hypot(x, z - 1.5) < 3.6 && z > -.5, porta: (x, z) => Math.abs(x) < 2.6 && z > -5.8, nome: "Chiesa di Santa Maria Assunta, detta dei Gesuiti", tIn: "Entra nella chiesa", tOut: "Esci dalla chiesa" },
-  smb: { file: "sanmarco-dentro.glb?v=1", on: () => typeof SMB !== "undefined" && !!SMB.g, LL: (x, z) => smbLL(x, z), rt: () => SMB.rt, g: () => SMB.g, W: () => SMB_W, S: () => SMB_S, ent: [0, 28.4], usc: [-.6, 47.6], R: 85,
+  smb: { file: "sanmarco-dentro.glb?v=2", on: () => typeof SMB !== "undefined" && !!SMB.g, LL: (x, z) => smbLL(x, z), rt: () => SMB.rt, g: () => SMB.g, W: () => SMB_W, S: () => SMB_S, ent: [0, 28.4], usc: [-.6, 47.6], R: 45,
     vicino: (x, z) => Math.hypot(x + .6, z - 44.4) < 3 && z > 42, porta: (x, z) => Math.abs(x) < 2.3 && z > 27.6, nome: "Basilica di San Marco", tIn: "Entra nella Basilica", tOut: "Esci dalla Basilica" } };
 /* Basilica di San Marco, interno (strumenti/sanmarco/dentro.py, stesse misure): croce greca a moduli di 18,8 m, pilastri di 5,8 m con due passaggi per lato, colonne, pulpiti, edicola, sedie.
    Il presbiterio oltre l'iconostasi si vede e non si calpesta. [x0, x1, z0, z1] */
@@ -1648,11 +1648,24 @@ function chiBlocked(p, r = .28, y = 0){ const C = chiC(), { x, z } = chiLocal(p)
   if (y < .3 && tesSolido(CHI.c, x, z, r)) return true;
   if (!C.sim) return C.S().some((q, i) => (y < 1 || i < 52) && x > q[0] - r && x < q[1] + r && z > q[2] - r && z < q[3] + r);   // in alto contano solo pilastri e colonne
   return CHI_S.some((q, i) => (y < 1 || (i && i !== 6 && q[1] - q[0] > .6)) && (!q[4] || q[4] * x > 0) && a > q[0] - r && a < q[1] + r && z > q[2] - r && z < q[3] + r); }
-function chiLoad(c){ const C = CHC[c]; if (C.G || C.loading) return; C.loading = true;
-  new GLTFLoader().load("gtvenice/" + C.file, g => { const G = new THREE.Group(); C.luce = []; C.mat = [];
-    g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.fog = false; m.toneMapped = false; if (c === "ges") o.frustumCulled = false; if (m.map) m.map.anisotropy = 4; (m.name === "luce" ? C.luce : C.mat).push([m, m.color.clone()]); });
-    G.add(g.scene); G.visible = false; scene.add(G); C.G = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} },
-    undefined, e => { console.warn("interno", c, e); setTimeout(() => { C.loading = false; }, 15000); }); }
+/* Memoria (su iPhone Safari ricarica la pagina se la memoria grafica sale troppo: correndo verso la Basilica il gioco ripartiva da capo): un interno per volta, immagini mandate alla scheda una
+   alla volta e copia tolta subito (`onUpdate`), interno liberato oltre 140 m (`chiLibera`). `ln_gtv_chi` = interno in caricamento o appena aperto: se alla partita dopo c'è ancora, la pagina si era
+   chiusa lì → riga nel registro e da quel momento immagini a metà (`CHI.leg`). */
+CHI.leg = store.get("ln_gtv_chileg", 0); { const c = store.get("ln_gtv_chi", null); if (c){ logRow("chiuso caricando interno", 0, { chiesa: c, leg: CHI.leg }); CHI.leg = 1; store.set("ln_gtv_chileg", 1); store.set("ln_gtv_chi", null); } }
+const chiSegna = c => { clearTimeout(CHI.sg); store.set("ln_gtv_chi", c); if (c) CHI.sg = setTimeout(() => store.set("ln_gtv_chi", null), 12000); };
+addEventListener("pagehide", () => store.set("ln_gtv_chi", null));
+function chiLoad(c){ const C = CHC[c]; if (C.G || C.loading) return; C.loading = true; for (const q in CHC) if (q !== c) chiLibera(q); chiSegna(c);
+  new GLTFLoader().load("gtvenice/" + C.file, g => { const G = new THREE.Group(), tx = new Set(); C.luce = []; C.mat = [];
+    g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.fog = false; m.toneMapped = false; if (c === "ges") o.frustumCulled = false; if (m.map){ m.map.anisotropy = 4; tx.add(m.map); } (m.name === "luce" ? C.luce : C.mat).push([m, m.color.clone()]); });
+    G.add(g.scene); G.visible = false; C.gl = g.scene; const L = [...tx];
+    const passo = () => { const t = L.pop(); if (t){ try{ chiTex(t); }catch(e){} return void setTimeout(passo, 40); }
+      scene.add(G); C.G = G; C.loading = false; try{ renderer.compile(G, cam); }catch(e){} chiSegna(c); if (C.vuole && performance.now() - C.vuole < 25000 && CHI.near === c) chiEnter(c); C.vuole = 0; };
+    passo(); }, undefined, e => { console.warn("interno", c, e); chiSegna(null); setTimeout(() => { C.loading = false; }, 15000); }); }
+function chiTex(t){ const im = t.image; if (!im) return;
+  if (CHI.leg && Math.max(im.width, im.height) > 256){ const k = document.createElement("canvas"); k.width = im.width / 2; k.height = im.height / 2; k.getContext("2d").drawImage(im, 0, 0, k.width, k.height); t.source.data = k; if (im.close) im.close(); t.needsUpdate = true; }
+  t.onUpdate = () => { const q = t.source.data; t.onUpdate = null; t.source.data = null; if (q){ if (q.close) q.close(); else if (q.getContext) q.width = q.height = 1; } };
+  renderer.initTexture(t); }
+function chiLibera(c){ const C = CHC[c]; if (!C.G || CHI.in) return; C.gl.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); }); scene.remove(C.G); if (CHI.g === C.G) CHI.g = null; C.G = C.gl = null; C.luce = []; C.mat = []; C.nt = undefined; TESG[c] = null; }
 /* ---------- Tesori nelle chiese (`TES`; richiesta di Pietro: 3 per ogni chiesa con l'interno, 100/150/200 schei) ----------
    Un forziere si apre avvicinandosi, una volta sola per giocatore (`ln_gtv_tes`, segue l'account), poi resta aperto e vuoto. Nuova chiesa con l'interno = nuova voce qui
    ([x, z, rotazione in gradi, schei] nelle coordinate del suo interno), `tesFai` quando il modello è pronto e `tesTick` mentre si è dentro. */
@@ -1682,11 +1695,11 @@ function chiTick(now){
     return C.porta(p.x, p.z) ? (C.outO = C.outO || { chi: "out", lab: C.tOut }) : null; }
   for (const c in CHC) if (CHC[c].G) CHC[c].G.visible = false;
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 2 || RESC.st || HOUSE.in || BIA.in || SHIP.in || PON.in) return null;
-  if (now - (CHI.t || 0) > 250){ CHI.t = now; CHI.near = null; for (const c in CHC){ const C = CHC[c]; if (!C.on()) continue; const { x, z } = chiLocal(S, c); if (Math.hypot(x, z - C.usc[1]) > C.R) continue; chiLoad(c); if (C.vicino(x, z)) CHI.near = c; } }
+  if (now - (CHI.t || 0) > 250){ CHI.t = now; CHI.near = null; for (const c in CHC){ const C = CHC[c]; if (!C.on()) continue; const { x, z } = chiLocal(S, c); const dp = Math.hypot(x, z - C.usc[1]); if (dp > 140) chiLibera(c); if (dp > C.R) continue; chiLoad(c); if (C.vicino(x, z)) CHI.near = c; } }
   if (!CHI.near) return null; const C = CHC[CHI.near]; return C.inO = C.inO || { chi: "in", c: CHI.near, lab: C.tIn }; }
 function chiPut(x, z, h){ const p = chiWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = 0; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.camE = 0; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
-function chiEnter(c){ const C = CHC[c]; if (!C) return; if (!C.G){ chiLoad(c); hint(c === "smb" ? "Apro la Basilica…" : "Apro la chiesa…", 1800); return; }
-  CHI.c = c; CHI.g = C.G; CHI.in = true; CHI.near = null; document.documentElement.classList.add("gtvChi"); chiPut(C.ent[0], C.ent[1], C.rt() + 270); hint(C.nome, 2800); }
+function chiEnter(c){ const C = CHC[c]; if (!C) return; if (!C.G){ C.vuole = performance.now(); chiLoad(c); hint(c === "smb" ? "Apro la Basilica…" : "Apro la chiesa…", 1800); return; }
+  CHI.c = c; CHI.g = C.G; CHI.in = true; CHI.near = null; chiSegna(c); document.documentElement.classList.add("gtvChi"); chiPut(C.ent[0], C.ent[1], C.rt() + 270); hint(C.nome, 2800); }
 function chiExit(){ const C = chiC(); CHI.in = false; if (CHI.g) CHI.g.visible = false; document.documentElement.classList.remove("gtvChi"); if (C.g()) C.g().visible = true; chiPut(C.usc[0], C.usc[1], C.rt() + 90); CHI.t = 0; try{ saveGame(); }catch(e){} }
 /* ---------- Interno del Campanile di San Marco (`CMP`; dalle 4 foto di Pietro) ----------
    gtvenice/campanile.glb (fatto da strumenti/campanile/camp.py; le misure qui sotto sono le stesse): atrio, 16 rampe metalliche attorno alla gabbia dell'ascensore,
