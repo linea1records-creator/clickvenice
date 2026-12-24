@@ -9365,7 +9365,15 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "pol_vel", n: "Velocità massima delle pattuglie", u: "km/h", d: 90, min: 20, max: 200, p: 10 },
     { k: "pol_fuga", n: "Distanza per seminarle", u: "m", d: 250, min: 50, max: 1500, p: 50 },
     { k: "pol_tempo", n: "Per quanto ti cercano ancora", u: "s", d: 20, min: 5, max: 180, p: 5 },
-    { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] }];
+    { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] },
+  { t: "Casa popolare", s: "", r: [
+    { k: "cas_mese", n: "Affitto al mese", u: "schei", d: 1000, min: 0, max: 20000, p: 100 },
+    { k: "cas_cap", n: "Caparra", u: "schei", d: 1000, min: 0, max: 20000, p: 100 },
+    { k: "cas_comp", n: "Prezzo d'acquisto", u: "schei", d: 50000, min: 0, max: 1000000, p: 1000 }] },
+  { t: "Casa bella", s: "Si prende solo se si ha già una casa popolare.", r: [
+    { k: "cas_bmese", n: "Affitto al mese", u: "schei", d: 2000, min: 0, max: 50000, p: 100 },
+    { k: "cas_bcap", n: "Caparra", u: "schei", d: 2000, min: 0, max: 50000, p: 100 },
+    { k: "cas_bcomp", n: "Prezzo d'acquisto", u: "schei", d: 100000, min: 0, max: 1000000, p: 1000 }] }];
 const REG_ALL = Object.fromEntries(REG_DEF.flatMap(g => g.r).map(r => [r.k, r]));
 let REG = store.get("ln_regole", {}) || {};
 const regV = k => { const v = REG[k]; return v == null || isNaN(v) ? REG_ALL[k].d : +v; };
@@ -13917,7 +13925,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=180").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=181").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
