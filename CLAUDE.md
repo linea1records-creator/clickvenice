@@ -551,3 +551,8 @@
 - Cantiere Biasin: si costruisce solo giocando entro 500 m, oltre 800 m `biaVia` lo butta (non se sei dentro o hai la barca lì).
 - Modalità leggera `LEGG` (non Android, che ha i suoi livelli): dopo una chiusura improvvisa le 3 partite dopo hanno distanze più corte, metà delle barche NPC e risoluzione massima 1x; se si chiude ancora, livello 2 (`ln_gtv_legg`, prove con `?legg=1|2`).
 - Avvio nel simulatore: 440 → 346 MB (scheda grafica + JavaScript).
+
+## Aspetto dei negozi (`negozio.js`; dalla foto di Pietro del 24/12/2026)
+- Un solo stile per negozi, magazzino, distributori, zaino e scheda barca (`#shop`): vetro scuro sul gioco sfocato (un fotogramma preso all'apertura, mai sfocatura dal vivo), icona, dati con iconcine, prezzo in oro, saldo in alto.
+- Chi vende continua a scrivere `.shRow` > `.shN` (b + small «dato · dato») + `.shBuy` in `#shopB`: `veste` le trasforma da sola (icona da `REGOLE`, dati da `DATI`). Nuovo negozio = stesse righe; se manca l'icona aggiungere una riga a `REGOLE`. Tre o più titoletti `.shH` diventano filtri. Testi corti: al massimo una riga di spiegazione (richiesta di Pietro: prima era troppo complicato).
+- Se cambia alzare `negozio.js?v=` in gtvenice.js; è in SHELL.
