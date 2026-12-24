@@ -170,6 +170,13 @@
 - Scelti da Claude, si cambiano da Strumenti tropss: `rap_banca` 500, `rap_gioie` 250 (± 20%), `gio_prezzi`.
 - Collane `GIO_M` (2, 4, 6, 9, 12, 16 mm), salvate in `ln_gtv_gio`; `gioMetti` le fa a maglie lungo la curva `GIO_C` e le attacca a `CC_Base_Spine02`. Se cambia la polo del personaggio rimisurare la curva. In Online gli altri non la vedono.
 
+## Ristoranti e bar (`LOC`, `LOC_M`, `LOC_T`, `NEG.trat`, `NEG.bar` in gtvenice.js; richiesta di Pietro)
+- 647 ristoranti e 352 bar/caffè/pub nei punti di OpenStreetMap (`gtvenice/locali.json`: `r`, `b`; funzione Supabase `osmpunti` con `f=cibo`). Nomi generici («Trattoria», «Bar · Cicheti»). Facciate con `tabFace`: solo entro 15 m dal punto, dopo banche, gioiellerie, tabaccherie e supermercati, al massimo 26 per tipo, entro 125 m (75 su Android), un InstancedMesh per materiale (`locFuori`). Dove non c'è una facciata libera il locale non si vede. Sulla mappa grande non ci sono (troppi).
+- Modelli da `strumenti/negozi/cibo.py`: `trattoria-fuori/-dentro.glb` (10 × 10 m, 8 tavoli), `bar-fuori/-dentro.glb` (7,6 × 8 m), `piatti.glb` (17 nodi). Tavoli e solidi uguali in `LOC_T` / `LOC_B` / `NEG.*.B`.
+- ATTENZIONE: nei glb fatti con gk.py i punti sono compressi e la misura vera sta nella matrice del nodo: mai cambiare posizione o rotazione di un nodo del file, metterlo dentro un `Group` (come `cardine` del caveau e `locPiatto`) o moltiplicare per la sua matrice (InstancedMesh).
+- Trattoria: «Siediti» (`locSiedi`, posa seduta «manetta»), menu, il cameriere va al passavivande e porta il piatto (`locTick`), dopo 6 s fa effetto (`locFinito`, anche alzandosi prima); levetta = ci si alza; andandosene prima che arrivi i soldi tornano. Bar: «Ordina» al banco. Regola del cibo di Pietro: solo velocità in più, i piatti completi durano di più, gli zuccheri poco; prezzi e minuti scelti da Claude (`loc_prezzi` negli Strumenti tropss).
+- Clienti e cameriere (persone.js, pose `siede`, `tavola`, `mangia`, `brinda`, `cucina`, `vassoio`; ruolo `cuoco`) sono figli del modello e si cancellano con lui. Non si possono ferire: se si spara alzano le mani.
+
 ## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
 - `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
 - Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.
