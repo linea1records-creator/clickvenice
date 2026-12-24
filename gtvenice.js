@@ -4507,12 +4507,17 @@ function* caseGen(){
     const R = caseRnd(BLD.O.lat + cy / BLD.k.y, BLD.O.lng + cx / BLD.k.x);
     // lati: lunghezza, direzione, normale verso fuori, acqua davanti
     const E = [], far = Math.hypot(cx, cy) > Q.det;   // lontano (Android): niente balconi, cornicioni, camini e altane
-    for (let ri = 0; ri < b.R.length; ri++){ const ring = b.R[ri]; let Ar = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) Ar += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    // i muri stanno 6 cm fuori dalla pianta: sugli spigoli si allungano (x0, x1) fino a incontrarsi, e i lati corti si fanno anche loro (prima restava una fessura aperta)
+    for (let ri = 0; ri < b.R.length; ri++){ const ring = []; for (const q of b.R[ri]) if (!ring.length || Math.hypot(q[0] - ring[ring.length - 1][0], q[1] - ring[ring.length - 1][1]) > .03) ring.push(q);
+      while (ring.length > 1 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) <= .03) ring.pop(); if (ring.length < 3) continue; const n = ring.length; ring.push(ring[0]);
+      let Ar = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) Ar += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
       const outRight = ri === 0 ? Ar > 0 : Ar < 0;
-      for (let i = 0; i < ring.length - 1; i++){ const [ax, ay] = ring[i], [bx, by] = ring[i + 1], L = Math.hypot(bx - ax, by - ay); if (L < .4) continue;
+      const lun = i => { const a = ring[(i + n) % n], c = ring[(i + n) % n + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); return [(c[0] - a[0]) / l, (c[1] - a[1]) / l]; };
+      const spig = i => { const p = lun(i - 1), q = lun(i % n), cr = (p[0] * q[1] - p[1] * q[0]) * (outRight ? 1 : -1), co = p[0] * q[0] + p[1] * q[1]; return cr <= 0 ? 0 : Math.min(.25, .06 * cr / Math.max(.05, 1 + co)); };   // angolo in fuori: 6 cm × tangente di metà angolo
+      for (let i = 0; i < n; i++){ const [ax, ay] = ring[i], [bx, by] = ring[i + 1], L = Math.hypot(bx - ax, by - ay);
         let nx = (by - ay) / L, ny = -(bx - ax) / L; if (!outRight){ nx = -nx; ny = -ny; }
         const o = .06; let Ax = ax + nx * o, Ay = ay + ny * o, Bx = bx + nx * o, By = by + ny * o; if (!outRight){ [Ax, Bx] = [Bx, Ax]; [Ay, By] = [By, Ay]; }
-        const e = { Ax, Ay, Bx, By, L, nx, ny, tx: (Bx - Ax) / L, ty: (By - Ay) / L, wet: false, wid: 0, inner: ri > 0 };
+        const e = { Ax, Ay, Bx, By, L, nx, ny, tx: (Bx - Ax) / L, ty: (By - Ay) / L, wet: false, wid: 0, inner: ri > 0, x0: spig(outRight ? i : i + 1), x1: spig(outRight ? i + 1 : i) };
         if (L >= 2 && ri === 0){ let w = 0; for (const t of [.25, .5, .75]) if (caseWet(Ax + (Bx - Ax) * t + nx * 2, Ay + (By - Ay) * t + ny * 2)) w++;
           if (w >= 2){ e.wet = true; const mx = (Ax + Bx) / 2, my = (Ay + By) / 2; let d = 2; while (d < 60 && caseWet(mx + nx * (d + 2), my + ny * (d + 2))) d += 2; e.wid = d; } }
         E.push(e); } }
@@ -4532,10 +4537,10 @@ function* caseGen(){
       const door = e.wet ? (e === wetE[0] && nb >= 1 ? "W" : null) : (!e.inner && e.L > 5 && nb >= 2 ? "D" : null);
       const at = s => [e.Ax + e.tx * s, e.Ay + e.ty * s];
       for (let f = 0; f < fl; f++){ const y0 = f * fh, y1 = y0 + fh, plain = f === 0 ? cid.PG : cid.P;
-        if (nb === 0){ const [p0x, p0y] = at(0), [p1x, p1y] = at(e.L); quad(p0x, p0y, p1x, p1y, y0, y1, e.nx, e.ny, plain, 0, Math.min(1, e.L / CASA_BAY)); continue; }
-        if (m > .03){ const [a1, a2] = at(0), [b1, b2] = at(m), [c1, c2] = at(e.L - m), [d1, d2] = at(e.L), fr = m / CASA_BAY;
+        if (nb === 0){ const [p0x, p0y] = at(-e.x0), [p1x, p1y] = at(e.L + e.x1); quad(p0x, p0y, p1x, p1y, y0, y1, e.nx, e.ny, plain, 0, Math.min(1, e.L / CASA_BAY)); continue; }
+        if (m > .03){ const [a1, a2] = at(-e.x0), [b1, b2] = at(m), [c1, c2] = at(e.L - m), [d1, d2] = at(e.L + e.x1), fr = m / CASA_BAY;
           quad(a1, a2, b1, b2, y0, y1, e.nx, e.ny, plain, 1 - fr, 1); quad(c1, c2, d1, d2, y0, y1, e.nx, e.ny, plain, 0, fr); }
-        for (let q = 0; q < nb; q++){ const s0 = m + q * CASA_BAY, [a1, a2] = at(s0), [b1, b2] = at(s0 + CASA_BAY); let ci;
+        for (let q = 0; q < nb; q++){ const s0 = m + q * CASA_BAY, [a1, a2] = at(q || m > .03 ? s0 : -e.x0), [b1, b2] = at(q < nb - 1 || m > .03 ? s0 + CASA_BAY : e.L + e.x1); let ci;
           if (f === 0) ci = door && q === mid ? cid[door] : cid.G;
           else if (e === front && q === mid && balFl.includes(f)) ci = cid.B;
           else if (f === fl - 1 && fl >= 2) ci = cid.T;

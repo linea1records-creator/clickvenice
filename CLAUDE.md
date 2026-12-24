@@ -556,3 +556,6 @@
 - Un solo stile per negozi, magazzino, distributori, zaino e scheda barca (`#shop`): vetro scuro sul gioco sfocato (un fotogramma preso all'apertura, mai sfocatura dal vivo), icona, dati con iconcine, prezzo in oro, saldo in alto.
 - Chi vende continua a scrivere `.shRow` > `.shN` (b + small «dato · dato») + `.shBuy` in `#shopB`: `veste` le trasforma da sola (icona da `REGOLE`, dati da `DATI`). Nuovo negozio = stesse righe; se manca l'icona aggiungere una riga a `REGOLE`. Tre o più titoletti `.shH` diventano filtri. Testi corti: al massimo una riga di spiegazione (richiesta di Pietro: prima era troppo complicato).
 - Se cambia alzare `negozio.js?v=` in gtvenice.js; è in SHELL.
+
+## Spigoli delle case (`caseGen`: `spig`, `x0`/`x1`)
+- I muri rivestiti stanno 6 cm fuori dalla pianta: sugli angoli in fuori ogni muro si allunga fino a incontrare quello accanto, e anche i lati sotto 40 cm hanno il loro muro (prima gli angoli restavano aperti). Nessun triangolo in più per gli angoli.
