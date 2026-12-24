@@ -192,6 +192,11 @@
 - `belBuco`: dal portone aperto si vede il magazzino vero; con lo stencil si disegna l'interno solo nel vano (l'edificio della mappa non si tocca), solo mentre la gru lavora.
 - Trappola nelle prove: in pagina `G` è la rete dei canali di app.js, non usare `window.G`.
 
+## Barche in casa (`casSalva`, `casSistema`, `casTutte`, `casPosti`, `casCiSta`, `casBarcaP`, `casScelte` in gtvenice.js)
+- Richiesta di Pietro: si decide in quale casa tenere ogni barca. Foglio Magazzino → barca → «Casa» → elenco delle proprie case coi posti liberi → «Metti qui» (da qualunque punto, non a bordo). `H.inv` = { k, i } vale per tutte le case: 2 posti nella casa bella (invasi), 1 nelle altre (popolari, e quella gratis `casa0` finché non se ne ha un'altra), sul carrello `belCarroGeo` nel magazzino al piano terra. Lunghezza massima 7 m, niente gondole.
+- Barche senza acqua né casa (affondate, casa persa, partite vecchie): `casSistema` le mette da sola nel primo posto libero, dalla casa principale; se è tutto pieno restano «in magazzino». «In acqua» le rimette davanti alla casa dove stavano (`belPosto`) o alla principale; alla partita dopo quelle in acqua stanno davanti alla principale, come sempre.
+- Solidi della barca in `CAS.P.bs` / `CAS.B.bs` (letti da `casBlocked`); `casLibera` sposta il personaggio se la barca compare dove sta lui.
+
 ## Strumenti di tropss (`REG_DEF`, `regV`, `regSet`, `strOpen` in app.js; tabella `app_regole`)
 - Pagina a tutto schermo solo per tropss con le regole dell'app da cambiare con − e + (tenendo premuto va avanti): Profilo → «Strumenti tropss» (`#pfStr`) e, nel gioco, «STRUMENTI» (`#bStr`) nella barra della mappa grande. Pietro la userà anche per i prossimi strumenti: nuova regola = nuova riga in `REG_DEF`, poi nel codice `regV("chiave")`.
 - Valori uguali per tutti: RPC `app_regole_list()` (lettura) e `app_regola_set(p_token, p_chiave, p_valore)` (solo tropss, null = toglie); copia sul telefono `ln_regole`; chiave assente = valore iniziale `d`. La tabella non è leggibile né scrivibile direttamente.
