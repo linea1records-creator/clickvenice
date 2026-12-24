@@ -9373,6 +9373,10 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "tes_base", n: "Forziere nei posti comuni", u: "schei", d: 20, min: 0, max: 500, p: 5 },
     { k: "tes_spec", n: "Forziere nei posti speciali", u: "schei", d: 120, min: 0, max: 5000, p: 10 },
     { k: "armi_prezzi", n: "Prezzi dell'armeria", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
+  { t: "Banche e gioiellerie", s: "Bottino di una rapina (varia del 20%, una volta al giorno per posto) e prezzi delle collane.", r: [
+    { k: "rap_banca", n: "Bottino della banca", u: "schei", d: 500, min: 0, max: 50000, p: 50 },
+    { k: "rap_gioie", n: "Bottino della gioielleria", u: "schei", d: 250, min: 0, max: 50000, p: 50 },
+    { k: "gio_prezzi", n: "Prezzi delle collane", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
   { t: "Yacht: tender ed elicottero", s: "", r: [
     { k: "yt_vel", n: "Velocità massima del tender", u: "km/h", d: 85, min: 30, max: 160, p: 5 },
     { k: "eli_vel", n: "Velocità massima dell'elicottero", u: "km/h", d: 220, min: 60, max: 400, p: 10 },
@@ -13906,7 +13910,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/banche.json?v=1", "gtvenice/banca-fuori.glb?v=1", "gtvenice/gioie-fuori.glb?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13944,7 +13948,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=197").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=198").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -20406,7 +20410,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_armi", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_rap", "ln_gtv_gio", "ln_gtv_armi", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }

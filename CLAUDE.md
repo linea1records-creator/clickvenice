@@ -162,6 +162,14 @@
 - Pesca (`PES`, `ln_gtv_pes`): canna ed esche dal negozio, fermi davanti all'acqua a piedi o in barca «Pesca» → «Tira!»; pesci, taglie e foto dal catalogo (fonte e licenza sulla scheda). Prezzi e probabilità scelti da Claude.
 - Skateboard sempre disponibile camminando, anche negli interni e sullo yacht (`skNo`); non negli imbarcaderi (prima persona).
 
+## Banche, rapine, gioiellerie e collane (`SOL`, `RAP`, `GIO`, `NEG.banca`, `NEG.gioie` in gtvenice.js; richieste di Pietro)
+- 33 banche e 70 gioiellerie nei punti di OpenStreetMap (`gtvenice/banche.json`: `b`, `g`; presi con la funzione Supabase `osmpunti` e `f=soldi`; tolti i punti che non sono gioiellerie). Nomi inventati («Banca della Laguna», «Gioielleria»), nessun marchio vero. `solTick` mette le facciate con `tabFace`; se quella intera non ci sta prova quella stretta (72%).
+- Modelli da `strumenti/negozi/soldi.py` (usa neg.py): `banca-fuori/-dentro.glb` (13 × 11 m, nodo `porta` = portone del caveau, cardine in 2,08 / 1,28 / 10,95), `gioie-fuori/-dentro.glb` (8 × 8 m). Solidi uguali in `NEG.*.B`; se si rigenera alzare `?v=`. Dentro è `TAB.in` con `TAB.neg` = "banca" / "gioie"; in memoria solo mentre si è dentro (`INT_L`, anche le guardie: `rapVia`).
+- Rapina: due poliziotti in ronda (`RAP.P`, ruolo `guardia` di persone.js), 100 punti vita, pistola come i vigili. Allarme se si spara, li si colpisce o si punta l'arma sull'impiegato (in banca oltre z 3,6 o con «Mira»; in gioielleria, senza guardie, solo con «Mira» o sparando). Tutti a terra + mirino sull'impiegato per `RAP_T` 8 s = bottino e caveau aperto. I dipendenti non si possono ferire. Una volta al giorno per posto (`ln_gtv_rap`). Uscendo: fino a 3 vigili alla porta e, in barca entro un minuto, le pattuglie (`rapVigili`, `rapFuori`). A zero vita: ospedale.
+- Dentro i negozi `gunTrace`, pugni e mira assistita vedono solo `RAP.P`, mai la gente fuori; vampe, scie e schegge ora si vedono anche dentro.
+- Scelti da Claude, si cambiano da Strumenti tropss: `rap_banca` 500, `rap_gioie` 250 (± 20%), `gio_prezzi`.
+- Collane `GIO_M` (2, 4, 6, 9, 12, 16 mm), salvate in `ln_gtv_gio`; `gioMetti` le fa a maglie lungo la curva `GIO_C` e le attacca a `CC_Base_Spine02`. Se cambia la polo del personaggio rimisurare la curva. In Online gli altri non la vedono.
+
 ## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
 - `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
 - Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.
