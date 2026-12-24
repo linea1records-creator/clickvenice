@@ -9366,6 +9366,9 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "pol_fuga", n: "Distanza per seminarle", u: "m", d: 250, min: 50, max: 1500, p: 50 },
     { k: "pol_tempo", n: "Per quanto ti cercano ancora", u: "s", d: 20, min: 5, max: 180, p: 5 },
     { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] },
+  { t: "Cibo del supermercato", s: "Quanta velocità in più dà il cibo finché dura l'effetto.", r: [
+    { k: "cibo_corsa", n: "Corsa più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 },
+    { k: "cibo_skate", n: "Skateboard più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 }] },
   { t: "Yacht: tender ed elicottero", s: "", r: [
     { k: "yt_vel", n: "Velocità massima del tender", u: "km/h", d: 85, min: 30, max: 160, p: 5 },
     { k: "eli_vel", n: "Velocità massima dell'elicottero", u: "km/h", d: 220, min: 60, max: 400, p: 10 },
@@ -13929,7 +13932,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=190").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=191").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 

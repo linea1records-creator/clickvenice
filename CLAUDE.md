@@ -146,6 +146,14 @@
 - Dentro (`TAB.in`, in ogni elenco `… || MIC.in || TAB.in`) il render disegna solo la stanza dopo `clearDepth`: non si nascondono edifici.
 - Prezzi in `TAB_M`: carnet 10 corse 10 schei e biglietto singolo in fermata 2 (`BIGL`) decisi da Pietro; cartine corte 1, lunghe 2, sigarette 6 scelti da Claude. Zaino in `ln_gtv_tab` (in `SYNC_KEYS`). Ogni viaggio dall'imbarcadero consuma un biglietto.
 
+## Supermercati e cibo che dà velocità (`SUP`, `CIBO`, `ciboV`, `supTick`, `zaiOpen` in gtvenice.js)
+- Uno uguale per tutti nei 43 punti di `gtvenice/supermercati.json` (shop=supermarket di OpenStreetMap; non gli alimentari piccoli), nome inventato «Super Bricola», nessun marchio vero. Facciata `supermercato-fuori.glb` (6,4 m, `tabFace`) e interno `supermercato-dentro.glb` (14 × 12 m) da `strumenti/supermercato/sup.py` (vuole gk.py, tex.py, mich.py accanto): `SUP_B` ha gli stessi solidi, se si rigenera alzare `?v=`.
+- Dentro si riusa `TAB.in` con `TAB.sup` = true (`TAB.W/D/H/g` diventano i suoi, `SUP.TAB` li rimette uscendo). Persone ferme `SUP_ST`. Uscendo senza pagare la spesa torna sugli scaffali.
+- Regole di Pietro: il cibo aggiunge solo velocità, MAI più piano del normale; la spinta è uguale per tutti e cambia la durata: zuccheri semplici 1-3 schei e poco tempo, più il cibo è completo più costa e dura, carne 10. Minuti e +30% scelti da Claude; la spinta si cambia da Strumenti tropss (`cibo_corsa`, `cibo_skate`). I minuti si sommano fino a 30.
+- Zaino in `ZAI.c`, secondi rimasti in `ZAI.eff` (`ln_gtv_tab`). Tasto zaino e timer `#cibo` sotto il radar. Nessun effetto in Battle Royale e duello (`NOST`).
+- `vetCop`: la vetrina non si disegna quando la telecamera le sta dietro (uscendo). Vale anche per le tabaccherie.
+- `bldScan` ora rilegge le case fino a 6 volte se le tessere della mappa non sono ancora arrivate (`BLD.riT`): prima, dopo un teletrasporto, mancavano finché non si camminava 40 m.
+
 ## Squero di San Trovaso (`SQU`, `squTick`, `squBuild` in app.js; `squBits`, `squShop`, `squBuy` in gtvenice.js; dalle 3 foto di Pietro)
 - `gtvenice/squero.glb` da `strumenti/squero/squ.py`, sulla pianta OSM 138841864. Si entra a piedi dal passaggio verso il campo (inventato), dal rio o a nuoto; la tesa di legno è aperta. Dentro `squBits` contano solo le lastre `squ`, non gli edifici della mappa.
 - Il maestro d'ascia vende la gondola a 20.000 schei (`SQS.P`, deciso da Pietro): `INV.hulls` con `gond: true`, ricreata da `hullBoat` con `gondModel(0)`; alla partita dopo è nel rio davanti a casa come le altre barche comprate.
