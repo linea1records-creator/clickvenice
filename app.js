@@ -17975,6 +17975,99 @@ function ptGeos(T, L, W, lite){
     const n = Math.max(1, Math.round((x1 - x0) / (lite ? .4 : .2))); for (let i = 1; i < n; i++){ const x = x0 + (x1 - x0) * i / n, y = top(x) + .06; bar(x, y + .12, x, y + .98, z, lite ? .032 : .022); } }));
   return out;
 }
+/* ---------- altri due tipi di ponticello, dalle 2 foto di Pietro, alternati a quello con la ringhiera di ferro ----------
+   `ptTipo(p)`: 0 = ringhiera di ferro (sopra), 1 = mattoni col parapetto pieno (`ptMattoni`), 2 = legno con le croci di Sant'Andrea (`ptLegno`); scelto dalla posizione, quindi sempre uguale.
+   `ptForma(L, k)` = piano su cui si cammina: salita, tratto piano in cima, discesa. Coordinate: x lungo il ponte, y in su (0 = riva, acqua del gioco a -0,5), z di lato. */
+function ptTipo(p){ const x = Math.round((p.A[0] + p.B[0]) / 2), y = Math.round((p.A[1] + p.B[1]) / 2); let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); h = ((h ^ h >>> 16) >>> 0) / 4294967296; p.sm = h;
+  return h < .34 ? 0 : h < .7 || p.L < 6 ? 1 : 2; }
+function ptForma(L, k){ if (!k) return ptShape(L); const a = L * (k === 1 ? .14 : .23), run = L / 2 - a, h0 = .12, H = Math.min(Math.max(1.2, Math.min(2.6, .2 * L)), .62 * run);
+  return { a, run, h0, H, top: x => h0 + H * Math.max(0, Math.min(1, (L / 2 - Math.abs(x)) / run)) }; }
+function ptMats2(T, M){ if (M.muro) return M; let s = 11; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280, tela = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  // mattoni vecchi: 1,75 × 1,625 m, file di 6 cm, qualcuno di testa, malta consumata, macchie
+  const muro = tela(512, 512, g => { g.fillStyle = "#94866f"; g.fillRect(0, 0, 512, 512); const rh = 512 / 26; for (let r = 0; r < 26; r++){ let x = -((r * 37) % 73); while (x < 512){ const w = rnd() < .16 ? 37 : 73, q = rnd(), ch = x < 0 || x + w > 512, t = ch ? .5 : q; g.fillStyle = "hsl(" + (13 + t * 9) + "," + (ch ? 36 : 28 + rnd() * 16) + "%," + (ch ? 36 : t > .95 ? 47 : t < .07 ? 26 : 32 + rnd() * 8) + "%)"; g.fillRect(x + 1.5 + rnd(), r * rh + 1.5 + rnd(), w - 3 - rnd() * 2, rh - 3 - rnd()); x += w; } }
+    for (let i = 0; i < 5200; i++){ g.fillStyle = rnd() < .55 ? "rgba(30,20,12," + rnd() * .3 + ")" : "rgba(225,205,175," + rnd() * .22 + ")"; g.fillRect(rnd() * 510, rnd() * 510, 1 + rnd() * 3, 1 + rnd() * 2); } });
+  // legno: venature lungo u (1 m), con qualche nodo e fessura
+  const legno = tela(256, 256, g => { g.fillStyle = "#94705a"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 150; i++){ const y = rnd() * 256, a = 1 + rnd() * 3, f = 1 + Math.floor(rnd() * 2), o = rnd() * 6.28; g.strokeStyle = rnd() < .6 ? "rgba(52,32,20," + (.1 + rnd() * .3) + ")" : "rgba(205,165,130," + (.08 + rnd() * .2) + ")"; g.lineWidth = .6 + rnd() * 2.2; g.beginPath(); for (let x = 0; x <= 256; x += 16) g.lineTo(x, y + Math.sin(x / 256 * 6.2832 * f + o) * a); g.stroke(); }
+    for (let i = 0; i < 5; i++){ const x = 30 + rnd() * 196, y = 20 + rnd() * 216; for (let j = 4; j > 0; j--){ g.strokeStyle = "rgba(48,28,16,.4)"; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, y, j * 4, j * 1.7, 0, 0, 7); g.stroke(); } } });
+  // pietra d'Istria: bucherellata, venata, con le colature grigie (1 m)
+  const pietra = tela(256, 256, g => { g.fillStyle = "#e6e2d8"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 46; i++){ const x = 24 + rnd() * 208, y = 24 + rnd() * 208, r = 8 + rnd() * 16, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, rnd() < .6 ? "rgba(120,116,104,.15)" : "rgba(255,252,242,.3)"); q.addColorStop(1, "rgba(200,196,186,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0; i < 2600; i++){ g.fillStyle = rnd() < .6 ? "rgba(70,66,56," + rnd() * .3 + ")" : "rgba(255,255,250," + rnd() * .4 + ")"; g.fillRect(rnd() * 254, rnd() * 254, 1 + rnd() * 2.5, 1 + rnd() * 1.5); } });
+  M.pietra = new T.MeshLambertMaterial({ map: pietra, vertexColors: true }); M.muro = new T.MeshLambertMaterial({ map: muro, vertexColors: true }); M.legno = new T.MeshLambertMaterial({ map: legno, vertexColors: true }); return M; }
+function ptKit(T, seme){ let s = Math.floor(seme * 233279) + 1; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280, acc = {}, K = { rnd, acc };
+  const Q = new T.Color(), lin = {}; K.c = (hex, k = 1) => { const q = lin[hex] || (lin[hex] = Q.setHex(hex).toArray()); return [q[0] * k, q[1] * k, q[2] * k]; };
+  // quadrilatero a b c d; `v` = da che parte guarda; cs = un colore o quattro
+  K.quad = (o, a, b, c, d, v, cs, uv) => { const A = acc[o] || (acc[o] = { p: [], n: [], u: [], c: [] }), e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], g = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; let l = Math.hypot(...n); if (l < 1e-9){ n = [f[1] * g[2] - f[2] * g[1], f[2] * g[0] - f[0] * g[2], f[0] * g[1] - f[1] * g[0]]; l = Math.hypot(...n); if (l < 1e-9) return; }
+    const sg = n[0] * v[0] + n[1] * v[1] + n[2] * v[2] < 0 ? -1 : 1; n = n.map(q => q / l * sg); const P = [a, b, c, d], I = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], ar = Array.isArray(cs[0]);
+    for (const i of I){ A.p.push(...P[i]); A.n.push(...n); A.c.push(...(ar ? cs[i] : cs)); const t = uv ? uv[i] : [P[i][0] + P[i][2] * .97, P[i][1] + P[i][2] * .53]; A.u.push(t[0], t[1]); } };
+  // trave da A a B: w di lato, h in altezza; `su` = colore della faccia di sopra
+  K.trave = (o, A, B, w, h, col, su) => { const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = Math.hypot(...d); if (L < .01) return; d[0] /= L; d[1] /= L; d[2] /= L; const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let u = X(Math.abs(d[2]) > .9 ? [1, 0, 0] : [0, 0, 1], d); { const l = Math.hypot(...u); u = u.map(q => q / l); if (u[1] < -.01) u = u.map(q => -q); } const z = X(d, u), pt = (e, a, b) => [0, 1, 2].map(i => (e ? B : A)[i] + u[i] * a * h / 2 + z[i] * b * w / 2), n = q => q.map(t => -t), r = rnd() * 7, r2 = rnd(), uv = t => [[r, r2], [r + L, r2], [r + L, r2 + t * 2], [r, r2 + t * 2]];
+    K.quad(o, pt(0, -1, 1), pt(1, -1, 1), pt(1, 1, 1), pt(0, 1, 1), z, col, uv(h)); K.quad(o, pt(0, -1, -1), pt(1, -1, -1), pt(1, 1, -1), pt(0, 1, -1), n(z), col, uv(h)); K.quad(o, pt(0, 1, -1), pt(1, 1, -1), pt(1, 1, 1), pt(0, 1, 1), u, su || col, uv(w)); K.quad(o, pt(0, -1, -1), pt(1, -1, -1), pt(1, -1, 1), pt(0, -1, 1), n(u), col, uv(w));
+    const t = [[0, 0], [.1, 0], [.1, .1], [0, .1]]; K.quad(o, pt(0, -1, -1), pt(0, 1, -1), pt(0, 1, 1), pt(0, -1, 1), n(d), col, t); K.quad(o, pt(1, -1, -1), pt(1, 1, -1), pt(1, 1, 1), pt(1, -1, 1), d, col, t); };
+  // blocco coi capi verticali tra x0 e x1: y sotto e sopra ai due capi (in pendenza combacia col vicino)
+  K.blocco = (o, x0, x1, a0, a1, b0, b1, z0, z1, col, su) => { const r = rnd() * 5, L = x1 - x0, w = z1 - z0, f = (h0, h1) => [[r, 0], [r + L, 0], [r + L, h1 * 2], [r, h0 * 2]];
+    K.quad(o, [x0, a0, z1], [x1, a1, z1], [x1, b1, z1], [x0, b0, z1], [0, 0, 1], col, f(b0 - a0, b1 - a1)); K.quad(o, [x0, a0, z0], [x1, a1, z0], [x1, b1, z0], [x0, b0, z0], [0, 0, -1], col, f(b0 - a0, b1 - a1));
+    const g = w > L ? [[r, 0], [r, L * 2], [r + w, L * 2], [r + w, 0]] : f(w, w); K.quad(o, [x0, b0, z0], [x1, b1, z0], [x1, b1, z1], [x0, b0, z1], [0, 1, 0], su || col, g); K.quad(o, [x0, a0, z0], [x1, a1, z0], [x1, a1, z1], [x0, a0, z1], [0, -1, 0], col, g);
+    const e = [[r, 0], [r, .2], [r + w, .2], [r + w, 0]]; K.quad(o, [x0, a0, z0], [x0, b0, z0], [x0, b0, z1], [x0, a0, z1], [-1, 0, 0], col, e); K.quad(o, [x1, a1, z0], [x1, b1, z0], [x1, b1, z1], [x1, a1, z1], [1, 0, 0], col, e); };
+  K.fine = () => { const R = {}; for (const o in acc){ const A = acc[o], g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(A.p), 3)); g.setAttribute("normal", new T.BufferAttribute(new Float32Array(A.n), 3)); g.setAttribute("color", new T.BufferAttribute(new Float32Array(A.c), 3)); if (o !== "stone") g.setAttribute("uv", new T.BufferAttribute(new Float32Array(A.u), 2)); R[o] = [g]; } return R; };
+  // colore di un punto di muro: umido e verde a filo d'acqua, macchie larghe, sporco dove `scuro` > 0
+  const o1 = rnd() * 9, o2 = rnd() * 9; K.muro = (x, y, scuro = 0) => { const m = .5 + .5 * Math.sin(x * 1.3 + o1) * Math.cos(y * 1.9 + x * .6 + o2), k = (.6 + .55 * m) * (1 - .45 * scuro), a = Math.max(0, Math.min(1, (.35 - y) / .75)); return [k * (1 - .66 * a), k * (1 - .56 * a), k * (1 - .7 * a)]; };
+  // parete di mattoni a z fisso (o a x fisso con `fx`), a griglia per avere le macchie
+  K.parete = (x0, x1, lo, hi, z, v, righe, sporco) => { const n = Math.max(1, Math.ceil((x1 - x0) / .55)), q = (x, j) => { const a = lo(x), b = hi(x); return a + (b - a) * j / righe; };
+    for (let i = 0; i < n; i++) for (let j = 0; j < righe; j++){ const a = x0 + (x1 - x0) * i / n, b = x0 + (x1 - x0) * (i + 1) / n, P = [[a, q(a, j)], [b, q(b, j)], [b, q(b, j + 1)], [a, q(a, j + 1)]]; K.quad("muro", ...P.map(t => [t[0], t[1], z]), v, P.map(t => K.muro(t[0] + z, t[1], sporco ? sporco(t[0], t[1]) : 0)), P.map(t => [t[0] / 1.75, t[1] / 1.625])); } };
+  return K; }
+function ptMattoni(T, L, W, lite, seme){
+  const K = ptKit(T, seme), { c, rnd, blocco, quad } = K, F = ptForma(L, 1), { a, H, h0, top } = F, t = .32, wi = W / 2 - t, PH = .8, s = Math.max(.3 * L, L / 2 - .95), Hb = h0 + H - .42, r = Math.min(Hb + .56, s * .98), R = (s * s + r * r) / (2 * r), yc = Hb - R, arc = x => yc + Math.sqrt(Math.max(0, R * R - x * x)), xs = [-L / 2, -s, -a, a, s, L / 2].sort((p, q) => p - q), hi = x => top(x) + PH;
+  for (const z of [-1, 1]){ const v = [0, 0, z], zo = z * W / 2, sp = (x, y) => Math.max(0, 1 - Math.abs(y - top(x) + .05) / .2) * .8 + (y > hi(x) - .12 ? .35 : 0);
+    // fianco: spalle, arco, parapetto pieno (coi capi del tratto piano come spigoli)
+    for (let i = 1; i < xs.length; i++){ const x0 = xs[i - 1], x1 = xs[i]; if (x1 - x0 < .02) continue; const m = Math.abs(x0 + x1) / 2 < s; K.parete(x0, x1, m ? arc : () => -.56, x => Math.max(top(x) - .28, m ? arc(x) + .05 : -1), zo, v, 4, sp); K.parete(x0, x1, x => Math.max(top(x) - .28, m ? arc(x) + .05 : -1), hi, zo, v, 4, sp); K.parete(x0, x1, x => top(x) - .1, hi, z * wi, [0, 0, -z], 2, (x, y) => y < top(x) + .1 ? .7 : .1); }
+    for (const e of [-1, 1]){ const P = [[-.56, z * wi], [-.56, zo], [h0 + PH, zo], [h0 + PH, z * wi]]; quad("muro", ...P.map(q => [e * L / 2, q[0], q[1]]), [e, 0, 0], P.map(q => K.muro(q[1], q[0])), P.map(q => [q[1] / 1.75, q[0] / 1.625])); }
+    // copertina di pietra d'Istria a pezzi, un po' in fuori
+    const cop = [[-L / 2 - .04, -a], [-a, a], [a, L / 2 + .04]]; for (const [x0, x1] of cop){ const n = Math.max(1, Math.round((x1 - x0) / 1.25)); for (let i = 0; i < n; i++){ const p = x0 + (x1 - x0) * i / n + (i ? .006 : 0), q = x0 + (x1 - x0) * (i + 1) / n - (i < n - 1 ? .006 : 0), k = .86 + rnd() * .2; blocco("pietra", p, q, hi(p), hi(q), hi(p) + .15, hi(q) + .15, zo - (z > 0 ? t + .05 : .06), zo + (z > 0 ? .06 : t + .05), c(0xc3baa9, k), c(0xd6cfc0, k)); } }
+    // blocchi bianchi ai capi del parapetto
+    for (const e of [-1, 1]) for (const [y, h, w] of [[.42, .36, .62], [-.12, .34, .46]]){ const p = e * (L / 2 + .02), q = p - e * w, k = .85 + rnd() * .15; blocco("pietra", Math.min(p, q), Math.max(p, q), top(p) + y, top(p) + y, top(p) + y + h, top(p) + y + h, zo - .1, zo + .1 - (z > 0 ? .075 : .0), c(0xbdb4a3, k)); }
+    // ghiera dell'arco: conci di pietra, con chiave, reni e imposte più grossi che sporgono
+    const f0 = Math.asin(s / R), S0 = R * f0, pz = [], kk = [[0, .3, .56], [S0 * .5, .2, .45], [S0 - .2, .2, .45]]; for (const sg of [-1, 1]){ let fin = kk[0][1]; for (let i = 1; i < 3; i++){ const [m, w, h] = kk[i], da = m - w, n = Math.max(1, Math.round((da - fin) / .85)); if (da - fin > .12) for (let j = 0; j < n; j++) pz.push([sg * (fin + (da - fin) * j / n), sg * (fin + (da - fin) * (j + 1) / n), .33, .04]); if (da > kk[0][1] - .05) pz.push([sg * da, sg * (m + w), h, .075]); fin = Math.max(fin, m + w); } } pz.push([-.3, .3, .56, .085]);
+    for (let [p, q, h, sp2] of pz){ if (p > q) [p, q] = [q, p]; p += .008; q -= .008; const k = .84 + rnd() * .24, n = q - p > .5 ? 3 : 1, at = (l, rr) => [Math.sin(l / R) * rr, yc + Math.cos(l / R) * rr], zi = zo - z * .06, zf = zo + z * sp2, tn = y => { const g = Math.max(0, Math.min(1, (.25 - y) / .7)); return c(0xb9b0a0, k).map((x, i) => x * (1 - [.68, .58, .72][i] * g)); }, cl = P => P.map(w => tn(w[1]));
+      for (let j = 0; j < n; j++){ const l0 = p + (q - p) * j / n, l1 = p + (q - p) * (j + 1) / n, A = at(l0, R - .015), B = at(l1, R - .015), C = at(l1, R + h), D = at(l0, R + h), Z = (w, y) => [w[0], w[1], y], nn = [Math.sin((l0 + l1) / 2 / R), Math.cos((l0 + l1) / 2 / R), 0]; quad("pietra", Z(A, zf), Z(B, zf), Z(C, zf), Z(D, zf), v, cl([A, B, C, D])); quad("pietra", Z(D, zi), Z(C, zi), Z(C, zf), Z(D, zf), nn, cl([D, C, C, D])); quad("pietra", Z(A, zi), Z(B, zi), Z(B, zf), Z(A, zf), nn.map(x => -x), cl([A, B, B, A]));
+        if (!j) quad("pietra", Z(A, zi), Z(D, zi), Z(D, zf), Z(A, zf), [-1, 0, 0], cl([A, D, D, A])); if (j === n - 1) quad("pietra", Z(B, zi), Z(C, zi), Z(C, zf), Z(B, zf), [1, 0, 0], cl([B, C, C, B])); } } }
+  // sotto l'arco: intonaco grigio, verde e scuro verso l'acqua
+  { const n = 14, f0 = Math.asin(s / R), nz = 3; for (let i = 0; i < n; i++) for (let j = 0; j < nz; j++){ const x0 = Math.sin(-f0 + 2 * f0 * i / n) * R, x1 = Math.sin(-f0 + 2 * f0 * (i + 1) / n) * R, z0 = -W / 2 + W * j / nz, z1 = -W / 2 + W * (j + 1) / nz, C = (x, z) => { const m = K.muro(x * 1.4 + z, arc(x)); return c(0x8d8975).map((q, u) => q * m[u]); }; quad("pietra", [x0, arc(x0), z0], [x1, arc(x1), z0], [x1, arc(x1), z1], [x0, arc(x0), z1], [-(x0 + x1) / 2, -R, 0], [C(x0, z0), C(x1, z0), C(x1, z1), C(x0, z1)]); } }
+  ptGradini(K, L, F, wi, "pietra", (x0, x1, y, i) => { const k = .9 + rnd() * .14; blocco("pietra", x0, x1, y - .45, y - .45, y, y, -wi, wi, c(0x9b958b, k), c(0xaaa49a, k)); });
+  { const n = Math.max(2, Math.round(2 * a / .7)); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++){ const k = .9 + rnd() * .16, x0 = -a + 2 * a * i / n, z0 = -wi + 2 * wi * j / 3; blocco("pietra", x0, x0 + 2 * a / n - .008, h0 + H - .4, h0 + H - .4, h0 + H, h0 + H, z0, z0 + 2 * wi / 3 - .008, c(0xa39d93, k)); } }
+  // corrimano d'acciaio sopra la copertina, da un lato
+  if (!lite){ const z = (seme * 97 % 1 < .5 ? 1 : -1) * (W / 2 - .3), y = x => top(x) + PH + .24, col = c(0x8f959a); K.trave("pietra", [a, y(a), z], [L / 2 - .1, y(L / 2 - .1), z], .045, .045, col); for (let i = 0; i < 4; i++){ const x = a + .1 + (L / 2 - a - .3) * i / 3; K.trave("pietra", [x, y(x) - .1, z], [x, y(x), z], .025, .025, col); } }
+  return K.fine(); }
+// gradini dei due capi: f(x0, x1, quota della pedata, numero)
+function ptGradini(K, L, F, wi, o, f){ const n = Math.max(3, Math.round(F.H / .155)), dx = F.run / n; for (const e of [-1, 1]) for (let i = 0; i < n; i++){ const x = L / 2 - i * dx, y = F.h0 + F.H * (i + .5) / n, p = e * x, q = e * (x - dx); f(Math.min(p, q), Math.max(p, q), y, i, e); } }
+function ptLegno(T, L, W, lite, seme){
+  const K = ptKit(T, seme), { c, rnd, blocco, quad, trave } = K, F = ptForma(L, 2), { a, run, H, h0, top } = F, zr = W / 2 + .02, yt = h0 + H, br = L / 2 - .95, LEG = 0xd8c6ba, w = k => c(LEG, (k || 1) * (.82 + rnd() * .36)), musco = () => rnd() < .45 ? c(0x9cab78, .7 + rnd() * .5) : w(.95), FER = 0xb4ada0;
+  const pos = []; { const n = Math.max(2, Math.round(2 * a / 1.15)), m = Math.max(1, Math.round((run - .15) / 1.1)); for (let i = 0; i <= n; i++) pos.push(-a + 2 * a * i / n); for (let i = 1; i <= m; i++) pos.push(a + (run - .15) * i / m, -a - (run - .15) * i / m); pos.sort((p, q) => p - q); }
+  const bul = (x, y, z, sz) => { if (!lite) trave("stone", [x, y, z], [x, y, z + sz * .03], .034, .034, c(0x8b857b)); };
+  for (const z of [-1, 1]){ const zp = z * (zr + .08), zf = zp + z * .078;
+    pos.forEach((x, i) => { const y = top(x); trave("legno", [x, y - .42, zp], [x, y + 1.0, zp], .15, .15, w());   // montante
+      { const zz = zf + z * .006, P = (dx, y0, y1) => blocco("stone", x - dx, x + dx, y0, y0, y1, y1, Math.min(zf - z * .004, zz + z * .004), Math.max(zf - z * .004, zz + z * .004), c(FER, .85 + rnd() * .2)); P(.1, y - .33, y - .07); P(.028, y + .72, y + 1.13);   // piastra e staffa di ferro
+        for (const [p, q] of [[-.06, -.14], [.06, -.14], [-.06, -.27], [.06, -.27], [0, .8]]) bul(x + p, y + q, zz, z); }
+      if (!i) return; const x0 = pos[i - 1], y0 = top(x0), g = .06;   // un campo: corrente basso, croce, corrimano
+      blocco("legno", x0, x, y0 + .13, y + .13, y0 + .25, y + .25, zp - .045, zp + .045, w(), musco()); trave("legno", [x0 + g, y0 + .27, zp + .028], [x - g, y + .98, zp + .028], .055, .115, w(1.05)); trave("legno", [x0 + g, y0 + .98, zp - .028], [x - g, y + .27, zp - .028], .055, .115, w(1.05)); });
+    for (const [x0, x1] of [[-L / 2 + .06, -a], [-a, a], [a, L / 2 - .06]]){ blocco("legno", x0, x1, top(x0) + .99, top(x1) + .99, top(x0) + 1.12, top(x1) + 1.12, zp - .085, zp + .085, w(1.02), w(1.12)); } }
+  // travi lunghe sotto il piano
+  for (const z of [-W / 2 + .1, 0, W / 2 - .1]) for (const [x0, x1] of [[-L / 2, -a], [-a, a], [a, L / 2]]) blocco("legno", x0, x1, top(x0) - .42, top(x1) - .42, top(x0) - .11, top(x1) - .11, z - .09, z + .09, w(.62));
+  // tavolato in cima e gradini col bordo di ferro e l'alzata in rete
+  { const n = Math.round(2 * a / .2), d = 2 * a / n; for (let i = 0; i < n; i++) blocco("legno", -a + i * d + .006, -a + (i + 1) * d - .006, yt - .06, yt - .06, yt, yt, -W / 2 - .02, W / 2 + .02, w(.7), rnd() < .14 ? c(0x9aa283, .75) : c(0xc9beb2, .7 + rnd() * .22)); }
+  ptGradini(K, L, F, W / 2, "legno", (x0, x1, y, i, e) => { blocco("legno", x0 - .02, x1 + .02, y - .055, y - .055, y, y, -W / 2 - .03, W / 2 + .03, w(.7), rnd() < .2 ? c(0x9aa283, .75) : c(0xc9beb2, .7 + rnd() * .22)); const xf = e > 0 ? x1 : x0; blocco("stone", xf - .022, xf + .022, y - .05, y - .05, y + .004, y + .004, -W / 2 - .032, W / 2 + .032, c(0x8a8172)); quad("stone", [xf - e * .03, y - .23, -W / 2 + .12], [xf - e * .03, y - .23, W / 2 - .12], [xf - e * .03, y - .05, W / 2 - .12], [xf - e * .03, y - .05, -W / 2 + .12], [e, 0, 0], c(0x6d6a63)); });
+  // spalle di mattoni sulle rive
+  for (const e of [-1, 1]){ const x0 = Math.min(e * br, e * L / 2), x1 = Math.max(e * br, e * L / 2), hi = x => top(x) - .4, P = [[-W / 2], [W / 2]]; for (const z of [-1, 1]) K.parete(x0, x1, () => -.56, hi, z * W / 2, [0, 0, z], 3); const zz = [-W / 2, -W / 6, W / 6, W / 2]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++){ const y0 = -.56 + (hi(br) + .56) * j / 3, y1 = -.56 + (hi(br) + .56) * (j + 1) / 3, Z = [[y0, zz[i]], [y0, zz[i + 1]], [y1, zz[i + 1]], [y1, zz[i]]]; quad("muro", ...Z.map(q => [e * br, q[0], q[1]]), [-e, 0, 0], Z.map(q => K.muro(q[1], q[0])), Z.map(q => [q[1] / 1.75, q[0] / 1.625])); } }
+  // cavalletto in acqua: tre pali su un basamento di pietra coi capi tondi, tiranti di ferro, saette verso il centro; dall'altra parte saette dalla riva
+  const cav = F.cav = ptCavalletti(L, seme); for (const e of [-1, 1]){ const x = e * a, zs = [-W / 2 + .1, 0, W / 2 - .1], yb = yt - .42;
+    if (cav.includes(e)){ for (const z of zs){ trave("legno", [x, -.3, z], [x, yb, z], .25, .25, w(.8)); const l = Math.min(1, yb - .35); if (l > .4) trave("legno", [x - e * .1, yb - l, z], [x - e * (.1 + l * .8), yb + .03, z], .15, .2, w(.85), musco()); for (const s of [-1, 1]) for (const [y0, h] of [[-.24, .26], [yb - .3, .28]]) blocco("stone", x - .11, x + .11, y0, y0, y0 + h, y0 + h, z + s * .128 - .006, z + s * .128 + .006, c(0x8f7a60, .9)); }
+      for (let i = 0; i < 2; i++) for (const s of [0, 1]) trave("stone", [x + .02 * s, s ? -.1 : yb - .15, zs[i]], [x + .02 * s, s ? yb - .15 : -.1, zs[i + 1]], .022, .022, c(0x6f6256));
+      const pt = [], zl = W / 2 + .12, hx = .4; for (let i = 0; i <= 8; i++){ const t = Math.PI * i / 8; pt.push([Math.cos(t) * hx, zl + Math.sin(t) * hx]); } for (let i = 0; i <= 8; i++){ const t = Math.PI + Math.PI * i / 8; pt.push([Math.cos(t) * hx, -zl + Math.sin(t) * hx]); }
+      pt.forEach((p, i) => { const q = pt[(i + 1) % pt.length], v = [(p[0] + q[0]) / 2, 0, Math.abs(p[1]) > zl ? (p[1] + q[1]) / 2 - Math.sign(p[1]) * zl : 0]; quad("pietra", [x + p[0], -.56, p[1]], [x + q[0], -.56, q[1]], [x + q[0], -.27, q[1]], [x + p[0], -.27, p[1]], v, [c(0x3d4433), c(0x3d4433), c(0x77735f), c(0x77735f)]); quad("pietra", [x, -.27, 0], [x + p[0], -.27, p[1]], [x + q[0], -.27, q[1]], [x, -.27, 0], [0, 1, 0], c(0x8a8676)); }); }
+    else if (br - a > .35) for (const z of zs){ const y0 = Math.max(-.1, yb - 1.25); trave("legno", [e * (br + .02), y0, z], [e * (a - .25), yb + .03, z], .15, .2, w(.7), musco()); blocco("stone", Math.min(e * br, e * (br - .1)), Math.max(e * br, e * (br - .1)), y0 - .2, y0 - .2, y0 + .06, y0 + .06, z - .14, z + .14, c(0xbdb4a3)); } }
+  return K.fine(); }
+const ptCavalletti = (L, seme) => L >= 12.5 ? [-1, 1] : L >= 8.5 ? [seme * 53 % 1 < .5 ? -1 : 1] : [];
 // fonde geometrie (non indicizzate) con gli attributi in comune
 function ptMerge(T, list, attrs){
   let n = 0; list.forEach(g => n += g.attributes.position.count); const G = new T.BufferGeometry();
@@ -18051,26 +18144,32 @@ function pontiTick(){
 /* ogni ponte si costruisce una volta sola e resta in `PONTI.C`; quando cambiano i ponti vicini si riuniscono solo quelli già pronti. Prima si rifacevano tutti
    da capo ogni 70 m (150 ms su iPad, 1-5 s su Android). Nel gioco i ponti nuovi si fanno pochi per volta, tra un fotogramma e l'altro */
 function pontiJob(){
-  const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats(T), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [] }, use = new Set();
-  const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] };
-  try{ for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0].join(); use.add(k); if (C.has(k)) continue;
+  const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats2(T, ptMats(T)), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [], muro: [], legno: [], pietra: [] }, ORD = Object.keys(acc), use = new Set();
+  const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] }; AT.muro = AT.legno = AT.pietra = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]];
+  try{ list.forEach(p => { if (p.k === undefined) p.k = ptTipo(p); });
+   for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k].join(); use.add(k); if (C.has(k)) continue;
     if (gtv && performance.now() - t0 > 5){ setTimeout(pontiJob, 30); return; }
-    const parts = ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
-    ["brick", "stone", "rail"].forEach(q => { if (!parts[q].length) return; const L1 = parts[q].map(g => g.index ? g.toNonIndexed() : g); r[q] = ptMerge(T, L1, AT[q]); r[q].applyMatrix4(Mx); }); C.set(k, r); }
-  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0].join(), r = C.get(k); ["brick", "stone", "rail"].forEach(q => { if (r[q]) acc[q].push(r[q]); });
+    const parts = p.k === 1 ? ptMattoni(T, L, PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, PT_W, lite, p.sm) : ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
+    ORD.forEach(q => { if (!parts[q] || !parts[q].length) return; const L1 = parts[q].map(g => g.index ? g.toNonIndexed() : g); r[q] = ptMerge(T, L1, AT[q]); r[q].applyMatrix4(Mx); }); C.set(k, r); }
+  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k].join(), r = C.get(k); ORD.forEach(q => { if (r[q]) acc[q].push(r[q]); });
     // lastre per camminarci sopra nel gioco (stessa curva del piano)
-    if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const S = ptShape(L), u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / .6), dx = L / n;
+    if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const S = ptForma(L, p.k), u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / (p.k ? .5 : .6)), dx = L / n;
       for (let i = 0; i < n; i++){ const x = -L / 2 + (i + .5) * dx, e = p.m[0] + u[0] * x, nn = p.m[1] + u[1] * x;
-        slabs.push({ lat: SAL_O.lat + nn / VD_KY, lng: SAL_O.lng + e / VD_KX, out: p.b, hl: dx / 2 + .03, hw: PT_W / 2 - .35, bot: S.top(x) - .6, top: S.top(x), br: "p" }); } } });
+        slabs.push({ lat: SAL_O.lat + nn / VD_KY, lng: SAL_O.lng + e / VD_KX, out: p.b, hl: dx / 2 + .03, hw: PT_W / 2 - (p.k === 2 ? 0 : .35), bot: S.top(x) - .6, top: S.top(x), br: "p" }); }
+      // parapetti e ringhiere dei due tipi nuovi: non ci si passa attraverso sopra l'acqua (sulla riva sì, così si sale sempre anche se una casa è attaccata al capo); il basamento del cavalletto ferma le barche
+      if (p.k){ const lst = (x, z, hl, hw, bot, top, o) => slabs.push(Object.assign({ lat: SAL_O.lat + (p.m[1] + u[1] * x - u[0] * z) / VD_KY, lng: SAL_O.lng + (p.m[0] + u[0] * x + u[1] * z) / VD_KX, out: p.b, hl, hw, bot, top, pt: 1 }, o || {})), Lw = Math.max(.6, L - 1.9), m = Math.ceil(Lw), d = Lw / m, zz = p.k === 1 ? PT_W / 2 - .27 : PT_W / 2 + .05;
+        for (let i = 0; i < m; i++){ const x = -Lw / 2 + (i + .5) * d, y = Math.min(S.top(x - d / 2), S.top(x + d / 2)); for (const z of [-1, 1]) lst(x, z * zz, d / 2, p.k === 1 ? .27 : .25, y - .25, S.top(x) + (p.k === 1 ? .95 : 1.1)); }
+        if (p.k === 2) for (const e of ptCavalletti(L, p.sm)) lst(e * S.a, 0, .4, PT_W / 2 + .5, -1.2, -.27, { hard: 1 }); } } });
   }catch(e){ PONTI.job = null; PONTI.keys = null; throw e; }
   PONTI.job = null; if (C.size > 160) for (const k of C.keys()) if (!use.has(k)) C.delete(k);
   const old = PONTI.g; const G = new T.Group(); G.name = "ponti";
-  if (acc.brick.length){ G.add(new T.Mesh(ptMerge(T, acc.brick, [["position", 3], ["normal", 3], ["uv", 2]]), M.brick));
+  for (const q of ["muro", "legno", "pietra"]) if (acc[q].length) G.add(new T.Mesh(ptMerge(T, acc[q], AT[q]), M[q]));
+  if (acc.brick.length || acc.stone.length){ if (acc.brick.length) G.add(new T.Mesh(ptMerge(T, acc.brick, [["position", 3], ["normal", 3], ["uv", 2]]), M.brick));
     G.add(new T.Mesh(ptMerge(T, acc.stone, [["position", 3], ["normal", 3], ["color", 3]]), M.stone));
     if (acc.rail.length) G.add(new T.Mesh(ptMerge(T, acc.rail, [["position", 3], ["normal", 3], ["uv", 2]]), M.rail)); }
   if (old){ SAL.scene.remove(old); old.children.forEach(m => m.geometry.dispose()); }
   PONTI.g = G; PONTI.n = list.length; SAL.scene.add(G); SAL.O = SAL.O || SAL_O; SAL.any = true;
-  if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p").concat(slabs); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
+  if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p" && !s.pt).concat(slabs); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
   try{ map.triggerRepaint(); }catch(e){}
 }
 /* ---------- nave da crociera ormeggiata alla Stazione Marittima (modello «CruiseShip» del LowPoly Ship Pack di Quaternius, CC0, OpenGameArt) ----------
