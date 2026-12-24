@@ -1,6 +1,6 @@
 // GTVenice (clickvenice.com/gtvenice): il personaggio cammina e corre sulla mappa di clickVenice
 // con la telecamera alle spalle e i comandi stile GTA (levetta a sinistra, visuale a destra, Corri e Salta).
-// Personaggio: gtvenice/avatar.glb (three.js dentro la mappa MapLibre come livello personalizzato).
+// Personaggio: gtvenice/marinaio.glb (three.js dentro la mappa MapLibre come livello personalizzato).
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { mergeGeometries, mergeVertices } from "./vendor/BufferGeometryUtils.js";
@@ -470,7 +470,7 @@ const UI_HTML = `
   <div id="bar"><i></i></div>
   <button id="go">GIOCA</button>
   <button id="cred">CREDITI</button>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <small>Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
 </div>
 
 <div id="info"><div>
@@ -481,7 +481,7 @@ const UI_HTML = `
     <li>L'occhio sopra i tasti cambia la distanza della telecamera.</li>
     <li><b>Radar:</b> toccalo (o premi M) per aprire la mappa grande; tocca un punto per segnare la destinazione, che appare come una colonna viola.</li>
   </ul>
-  <small>Modello 3D «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library 1 e 2 di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <small>Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/3d-models/gangster-dealer-musculo-1eed0758ec3d45a7ae5613db8b59eb7b" target="_blank" rel="noopener">EntropyNine</a> (Sketchfab), licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; texture ridotte per il telefono, animazioni motion capture della Universal Animation Library 1 e 2 di Quaternius (CC0), adattate da clickVenice. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
   <button id="bClose">Torna a giocare</button>
 </div></div>
 
@@ -771,8 +771,10 @@ async function loadAnims(){
 const bar = $("#bar i");
 const ANIMS = loadAnims();
 const GOND_P = EMB && !NOST ? Promise.race([gondCarica(), new Promise((ok, no) => setTimeout(no, 15000, "lente"))]).catch(() => null) : null;   // gondole: subito, servono alla darsena
-new GLTFLoader().load("gtvenice/avatar.glb?v=1", async g => {
-  model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4; } });
+new GLTFLoader().load("gtvenice/marinaio.glb?v=1", async g => {
+  model = g.scene; model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; if (o.material && o.material.map) o.material.map.anisotropy = 4;
+    // luce opaca: la telecamera di MapLibre sta nella matrice di proiezione, quindi i riflessi (che dipendono da dove si guarda) uscivano a chiazze grigie
+    const m = o.material; if (m && m.isMeshStandardMaterial && !m.transparent) o.material = new THREE.MeshLambertMaterial({ name: m.name, color: m.color, map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, side: m.side }); } });
   const A = await ANIMS;
   if (!A){ $("#lt").textContent = "Non riesco a caricare le animazioni. Controlla la connessione e ricarica."; return; }
   if (GOND_P) await GOND_P;
