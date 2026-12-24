@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ riaTick(); }catch(e){ console.warn("rialto", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -13929,7 +13929,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=183").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=184").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -16698,7 +16698,7 @@ function smkBuild(T, pieces){
    le due rive (estremi) e la direzione; il modello fatto a mano si stende fra quei due punti. Gli edifici della mappa che
    toccano la sagoma del ponte (es. le botteghe di Rialto) si nascondono. */
 const BR_DEFS = {
-  rialto:    { lat: 45.43799, lng: 12.33591, L: 48, W: 22, b: 60 },
+  rialto:    { lat: 45.43799, lng: 12.33591, L: 48, W: 22, b: 129.7 },   // modello a parte: `RIA`; qui solo il riquadro
   accademia: { lat: 45.43159, lng: 12.32892, L: 48, W: 8.5, b: 345 },
   // estremi veri (e) dalla pianta OSM man_made=bridge: niente stima dalle linee (vicino ci sono i pontili ACTV segnati bridge)
   calatrava: { lat: 45.438845, lng: 12.319435, L: 102, W: 7.5, b: 37, e: [[45.43848, 12.31904], [45.43921, 12.31983]] },
@@ -16746,26 +16746,6 @@ function brMats(T){
     glass: S(0xcfe6ee, { transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1, depthWrite: false }), steel: S(0xb9bec2, { roughness: 0.35, metalness: 0.7 }),
     bal: S(0xffffff, { map: bal, transparent: false }), shop: S(0xe9e1d0, { flatShading: true }) };
 }
-// Rialto: un arco di pietra con le due file di botteghe sotto i tetti di piombo e il portico centrale con il timpano
-function brRialto(T, M, L, W){
-  const G = new T.Group(), S = L * 0.6, top = x => 1.6 + 6.0 * (1 - Math.pow(2 * x / L, 2)), bot = x => Math.abs(x) < S / 2 ? 6.2 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * x / S, 2))) : 0;
-  G.add(brBody(T, M.stone, L, W, top, bot));
-  // botteghe: due file per lato del portico centrale, a gradini, con archetti scuri verso la scalinata e tetti in piombo
-  const rowZ = W / 2 - 4.2, half = L / 2 - 4, bay = 3.0;
-  [-1, 1].forEach(sz => [-1, 1].forEach(sx => { for (let x0 = 3.6; x0 < half; x0 += bay){ const xm = sx * (x0 + bay / 2), y = top(xm);
-    const b = new T.Mesh(new T.BoxGeometry(bay - 0.08, 4.2, 5.6), M.shop); b.position.set(xm, y + 2.1, sz * rowZ); G.add(b);
-    const a = new T.Mesh(salArch(T, 1.7, 2.8, 0.1), M.dark); a.position.set(xm, y + 0.05, sz * (rowZ - 2.82)); a.rotation.y = sz > 0 ? Math.PI : 0; G.add(a);
-    const r = new T.Mesh(new T.BoxGeometry(bay + 0.04, 0.35, 6.4), M.lead); r.position.set(xm, y + 4.4, sz * rowZ); r.rotation.x = sz * 0.12; G.add(r); } }));
-  // portico centrale: blocco con il grande arco sui due lati del canale e il timpano
-  const yc = top(0); const p = new T.Mesh(new T.BoxGeometry(7, 6.4, W), M.stone2); p.position.set(0, yc + 3.2, 0); G.add(p);
-  [-1, 1].forEach(sz => { const a = new T.Mesh(salArch(T, 3.4, 5.2, 0.2), M.dark); a.position.set(0, yc, sz * (W / 2 + 0.01)); a.rotation.y = sz > 0 ? 0 : Math.PI; G.add(a);
-    const tp = new T.Shape([new T.Vector2(-3.8, 0), new T.Vector2(3.8, 0), new T.Vector2(0, 2.2)]); const t = new T.Mesh(new T.ExtrudeGeometry(tp, { depth: 0.8, bevelEnabled: false }), M.stone2);
-    t.position.set(0, yc + 6.4, sz > 0 ? W / 2 - 0.8 : -W / 2); G.add(t); });
-  const pr = new T.Mesh(new T.BoxGeometry(7.4, 0.4, W - 1), M.lead); pr.position.set(0, yc + 6.6, 0); G.add(pr);
-  // balaustre esterne
-  [-1, 1].forEach(sz => G.add(brRail(T, M.bal, L, top, sz * (W / 2 - 0.2), 1.1, 0.35)));
-  return G;
-}
 // Accademia: ponte ad arco in legno, travi ad arco sotto, montanti, piano a gradini e parapetti in legno
 function brAccademia(T, M, L, W){
   const G = new T.Group(), top = x => 1.2 + 5.6 * (1 - Math.pow(2 * x / L, 2)), arc = x => 0.2 + 4.6 * (1 - Math.pow(2 * x / (L * 0.98), 2));
@@ -16803,10 +16783,9 @@ function brScalzi(T, M, L, W){
   [-1, 1].forEach(sz => G.add(brRail(T, M.stone2, L, top, sz * (W / 2 + 0.05), 0.3, 0.2, -0.3)));
   return G;
 }
-const BR_MAKE = { rialto: brRialto, accademia: brAccademia, calatrava: brCalatrava, scalzi: brScalzi };
+const BR_MAKE = { accademia: brAccademia, calatrava: brCalatrava, scalzi: brScalzi };
 // piano su cui si cammina (stessa curva dei modelli) e larghezza percorribile: per le lastre del gioco (GTVenice), così avatar e NPC salgono sull'arco
 const BR_WALK = {
-  rialto:    { top: (x, L) => 1.6 + 6.0 * (1 - Math.pow(2 * x / L, 2)), w: (x, L, W) => 8 },   // passaggio centrale tra le botteghe
   accademia: { top: (x, L) => 1.2 + 5.6 * (1 - Math.pow(2 * x / L, 2)), w: (x, L, W) => W - 0.6 },
   calatrava: { top: (x, L) => 1.0 + 8.2 * (1 - Math.pow(2 * x / L, 2)), w: (x, L, W) => W * (0.75 + 0.25 * (1 - Math.pow(2 * x / L, 2))) - 0.3 },
   scalzi:    { top: (x, L) => 1.5 + 5.7 * (1 - Math.pow(2 * x / L, 2)), w: (x, L, W) => W - 1 },
@@ -17493,7 +17472,7 @@ function cvcBuild(T, pieces){
 const SAL_SITES = [
   { id: "sal", box: SAL_BOX, build: (T, P) => salBuild(T, P) },     // Punta della Dogana
   { id: "smk", box: SMK_BOX, build: (T, P) => smkBuild(T, P) },     // Piazza San Marco
-].concat(Object.keys(BR_DEFS).map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
+].concat(Object.keys(BR_DEFS).filter(k => k !== "rialto").map(k => ({ id: k, box: brBox(k), lines: true, build: (T, P, Ls) => brBuild(k, T, P, Ls) })))   // ponti
  .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })))   // altre zone
  .concat([{ id: "stazione", box: SLU_BOX, min: 1, build: (T, P) => stzBuild(T, P) }])   // stazione di Santa Lucia
  .concat([{ id: "casino", box: CVC_BOX, min: 1, build: (T, P) => cvcBuild(T, P) }])   // Ca' Vendramin Calergi, Casinò;   // aeroporto Nicelli: si aggiunge da nicLoad quando dati/nicelli.json è arrivato
@@ -19178,6 +19157,56 @@ function cafBuild(T, pieces){
   pieces.forEach(p => { const c = salPole(p.rings), r = p.rings[0]; let k = 0; r.forEach(q => { if (salInPoly(fp, q[0], q[1])) k++; }); if (salInPoly(fp, c[0], c[1]) || k > r.length * .8) hide.push(c); });
   SAL.dbg_caf = { nascosti: hide.length }; return { group: G, hide }; }
 SAL_SITES.push({ id: "foscari", box: CAF.box, min: 1, pronta: () => !!CAF.gl, fp: CAF.fp.concat([CAF.fp[0]]).map(q => cafLL(q[0], q[1])), casa: [cafLL(0, -10), cafLL(0, -32), cafLL(-34, -5), cafLL(-17, -60), cafLL(-55, -30)], build: (T, P) => cafBuild(T, P) });
+
+/* ---------- Ponte di Rialto (`RIA`, `riaLL`, `riaTick`, `riaBuild`; dalle 5 foto di Pietro) ----------
+   Modello già pronto `gtvenice/rialto.glb` da strumenti/rialto/rialto.py, sulla pianta di OpenStreetMap. Riferimento locale in metri: x lungo il ponte
+   da San Polo (−) a San Marco (+), z verso Riva del Vin (sud-ovest), y 0 = fondamenta. Le quote (`alto`, `sot`) sono le stesse dello script. */
+const RIA = { O: [45.43799, 12.33591], C: [1.65, 6.98], b: 129.7, W: 11.4, YT: 7.8, YL: 1.6, X0: 3.8, X1: 25, NG: 43, LB: 23.8, ZA: 3.2, ZB: 8.1,
+  alto: x => { const a = Math.abs(x); return a <= RIA.X0 ? RIA.YT : a >= RIA.X1 ? RIA.YL : RIA.YT - (RIA.YT - RIA.YL) * (a - RIA.X0) / (RIA.X1 - RIA.X0); },
+  sot: x => { const R = (14.4 * 14.4 + 49) / 14; return Math.abs(x) < 14.4 ? 6.65 - R + Math.sqrt(R * R - x * x) : -2; } };   // sotto l'arco
+function riaLL(x, z){ const a = RIA.b * Math.PI / 180, e = RIA.C[0] + x * Math.sin(a) + z * Math.cos(a), n = RIA.C[1] + x * Math.cos(a) - z * Math.sin(a); return [RIA.O[1] + e / (111320 * Math.cos(RIA.O[0] * Math.PI / 180)), RIA.O[0] + n / 111320]; }
+function riaXZ(lng, lat){ const a = RIA.b * Math.PI / 180, e = (lng - RIA.O[1]) * 111320 * Math.cos(RIA.O[0] * Math.PI / 180) - RIA.C[0], n = (lat - RIA.O[0]) * 111320 - RIA.C[1]; return [e * Math.sin(a) + n * Math.cos(a), e * Math.cos(a) - n * Math.sin(a)]; }
+// pezzi della mappa che sono il ponte stesso (botteghe, portico, sagoma): il gioco non li usa come case
+window.RIA_VIA = (lng, lat) => { if (!RIA.fatto) return false; const [x, z] = riaXZ(lng, lat); return Math.abs(x) < 26.5 && Math.abs(z) < 11.8; };
+function riaTick(){
+  const P = CV_GTV && window.CV_GTV && window.CV_GTV.pos, c = P || (map && map.getCenter()); if (!c) return;
+  const d = Math.hypot((c.lng - RIA.O[1]) * 78100, (c.lat - RIA.O[0]) * 111320);
+  if (RIA.det){ const v = P ? d < (window.GTV_Q ? 90 : 190) : map.getZoom() > 16.4; if (RIA.det.visible !== v){ RIA.det.visible = v; RIA.lon.visible = !v; try{ map.triggerRepaint(); }catch(e){} }
+    if (RIA.nt !== NIGHT){ RIA.nt = NIGHT; RIA.mat.forEach(m => { const k = !NIGHT ? 0 : m.name === "pietra" || m.name === "liscia" ? .52 : m.name === "atl" ? .36 : .16; m.emissive.setRGB(k, k * .93, k * .8); }); try{ map.triggerRepaint(); }catch(e){} }   // di notte il ponte è illuminato
+    return; }
+  if (RIA.gl || RIA.loading || !SAL.T || !SAL.scene) return;
+  if (P ? d > Math.min(620, window.GTV_Q ? window.GTV_Q.cull : 620) : (map.getZoom() < 14.5 || d > 900 || !LY.d3)) return;
+  RIA.loading = true;
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/rialto.glb?v=1")).then(gl => {
+    const T = SAL.T, L = new Map(); gl.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; let m = L.get(m0);
+      if (!m){ const luce = m0.name === "vetrina" || m0.name === "lampada"; m = luce ? new T.MeshBasicMaterial({ map: m0.map }) : new T.MeshLambertMaterial({ map: m0.map, vertexColors: true, emissive: 0, emissiveMap: m0.map }); m.name = m0.name; if (m0.map) m0.map.anisotropy = 8; L.set(m0, m); }
+      o.material = m; });
+    RIA.mat = [...L.values()].filter(m => m.emissive); RIA.gl = gl.scene; gl.scene.userData.fuso = true; try{ salTryBuild(); }catch(e){} })
+    .catch(e => { console.warn("rialto", e); setTimeout(() => { RIA.loading = false; }, 30000); }); }
+function riaBuild(T, pieces){
+  const R = RIA, G = new T.Group(), K = kit3d(T, {}, p => salEN(SAL_O, p[0], p[1]), "ria"), F = K.fr(riaLL(0, 0), 90 - R.b), M = R.gl, W = R.W, L = (x0, x1, z0, z1, bot, top, o) => K.lastra(F, Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), bot, top, o), cam = { br: "ria" };
+  M.matrixAutoUpdate = false; M.matrix.copy(F); M.matrixWorldNeedsUpdate = true; G.add(M); R.det = M.getObjectByName("det"); R.lon = M.getObjectByName("lon"); R.lon.visible = false;
+  const DX = (R.X1 - R.X0) / R.NG, DY = (R.YT - R.YL) / R.NG, bot = x => R.sot(x) - .1, NL = 10, HL = R.YL / NL;
+  L(-R.X0, R.X0, -W, W, 6.2, R.YT, cam);
+  for (const q of [-1, 1]){
+    for (let i = 0; i < R.NG; i++){ const a = R.X0 + DX * i; L(q * a, q * (a + DX + .02), -W, W, bot(a + DX), R.YT - DY * (i + 1), cam); }          // gradini, su tutta la larghezza
+    L(q * R.X1, q * 27, -W, W, -2, R.YL, cam); L(q * 14.6, q * 27, -W, W, -3, .1, { hard: 1 });                                                       // pianerottolo; spalla che ferma le barche
+    for (const s of [-1, 1]){
+      for (let i = 0; i < 6; i++){ const a = R.X0 + 10 / 3 * i; L(q * a, q * (a + 10 / 3), s * R.ZA, s * R.ZB, R.alto(a + 10 / 3) - .3, R.alto(a + 5 / 3) + 4.9); }   // botteghe
+      L(q * 1.85, q * R.X0, s * 2.6, s * 8.9, R.YT - .5, R.YT + 5.6);                                                                               // piloni del portico
+      for (let i = 0; i < 14; i++){ const a = R.X0 + (R.X1 - R.X0) * i / 14, b = a + (R.X1 - R.X0) / 14; L(q * a, q * Math.min(b, 23.9), s * (W - .42), s * W, bot(b), R.alto(a) + 1.1); }   // balaustre
+    } }
+  for (const s of [-1, 1]){ L(-R.X0, R.X0, s * (W - .42), s * W, 6.2, R.YT + 1.15); L(-R.X0, R.X0, s * 2.6, s * 8.9, R.YT + 4.75, R.YT + 5.7); }
+  // balaustre dei pianerottoli e scale verso le rive, coi muretti di fianco (posizioni da OpenStreetMap)
+  [[-27, -26.7, -W, -8], [-27, -26.7, 2.4, W], [26.7, 27, 3.4, W], [26.7, 27, -W, -3.1], [-27, -23.8, -W, -W + .4]].forEach(q => L(q[0], q[1], q[2], q[3], -2, R.YL + 1.1));
+  [[25, 27, -2.9, 3.2, "x", 1, .6], [-27, -25, -7.8, 2.2, "x", -1, .6], [23.5, 26.8, -W, 0, "z", -1, .44], [23.8, 27, 0, W, "z", 1, .44], [-26.8, -23.5, 0, W, "z", 1, .47]].forEach(([x0, x1, z0, z1, asse, q, run]) => {
+    const e = asse === "x" ? (q > 0 ? x1 : x0) : (q > 0 ? z1 : z0); for (let i = 0; i < NL - 1; i++){ const a = e + q * run * i, b = a + q * (run + .02), y = R.YL - HL * (i + 1); asse === "x" ? L(a, b, z0, z1, -1, y, cam) : L(x0, x1, a, b, -1, y, cam); }
+    for (let i = 0; i < 3; i++){ const t = run * NL / 3, a = e + q * t * i, b = a + q * t, y = R.YL * (1 - i / 3) + .9; [[asse === "x" ? z0 : x0, -1], [asse === "x" ? z1 : x1, 1]].forEach(([w, s]) => asse === "x" ? L(a, b, w, w + s * .3, -1, y) : L(w, w + s * .3, a, b, -1, y)); } });
+  K.fine(new T.Group()); R.fatto = true; R.nt = null;
+  const q = (x, z) => riaLL(x, z), hide = []; pieces.forEach(p => { const c = salPole(p.rings), l = riaXZ(...salLL(SAL_O, c[0], c[1])); if (Math.abs(l[0]) < 26.5 && Math.abs(l[1]) < 11.8) hide.push(c); });
+  const E = (x, z) => { const l = q(x, z); return salEN(SAL_O, l[0], l[1]); };
+  SAL.dbg_rialto = { nascosti: hide.length }; return { group: G, hide, shapes: [[E(-21, -10), E(21, -10), E(21, 10), E(-21, 10), E(-21, -10)]] }; }
+SAL_SITES.push({ id: "rialto", box: brBox("rialto"), pronta: () => !!RIA.gl, casa: [], fp: [[-27, -11.6], [27, -11.6], [27, 11.6], [-27, 11.6], [-27, -11.6]].map(q => riaLL(q[0], q[1])), build: (T, P) => riaBuild(T, P) });
 /* ---------- Vigili del Fuoco sul rio di Ca' Foscari, con la cavana, in 3D (dalle 4 foto di Pietro) ----------
    Modello pronto in gtvenice/pompieri.glb (strumenti/foscari/vvf.py; pianta OpenStreetMap, relazione 2375846), stesso riferimento locale di CAF (`cafLL`).
    Facciata della cavana da `VVF.a` a `VVF.b`: quattro archi (centri `VVF.arc`, luce 5,1 m) dove si entra davvero in barca; l'acqua dentro la dà `cavBits` di gtvenice.js. */

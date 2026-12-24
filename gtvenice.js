@@ -4056,6 +4056,7 @@ function bldScan(){ const t0 = performance.now();
     const h = +(f.properties && f.properties.render_height) || 0;
     for (const rings of P){ const r0 = rings[0]; if (!r0 || r0.length < 4) continue;
       const fx = (r0[0][0] - O.lng) * k.x, fy = (r0[0][1] - O.lat) * k.y; if (Math.abs(fx) > R + 80 || Math.abs(fy) > R + 80) continue;
+      if (window.RIA_VIA && Math.abs(r0[0][1] - 45.43805) < .0008 && Math.abs(r0[0][0] - 12.33593) < .0011 && RIA_VIA((Math.min(...r0.map(q => q[0])) + Math.max(...r0.map(q => q[0]))) / 2, (Math.min(...r0.map(q => q[1])) + Math.max(...r0.map(q => q[1]))) / 2)) continue;   // botteghe del Ponte di Rialto: ci sono le lastre del modello
       if (r0.length < 12 && casVia(r0.reduce((a, q) => a + q[0], 0) / r0.length, r0.reduce((a, q) => a + q[1], 0) / r0.length)) continue;   // qui c'è la casa in affitto
       const RR = rings.map(r => r.map(([lo, la]) => [(lo - O.lng) * k.x, (la - O.lat) * k.y]));
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of RR[0]){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -4066,7 +4067,7 @@ function bldScan(){ const t0 = performance.now();
   if (list.length) casBld(list, grid, O, k, R);
   bldFloors(list, grid);
   if (list.length || !BLD.O){ BLD.O = O; BLD.k = k; BLD.list = list; BLD.grid = grid; }
-  BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
+  BLD.ria = !!window.RIA_VIA && !!RIA.fatto; BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
 }
 /* piani veri degli edifici (case con gli STILI_CASE): l'altezza della mappa (render_height di OpenMapTiles) viene da height o da
    building:levels × 3,66 m (5 m se non c'è niente). Livelli → piani da 3,2 m; height esplicita → si tiene; niente dati → 3-4 piani
@@ -5223,7 +5224,7 @@ setInterval(() => { if (styled) tilesBuild();
   // case e altezze attorno: a piedi ogni 40 m, in barca ogni 60 m e al massimo ogni 1,2 s (prima in barca non si rileggevano e le case nuove non comparivano)
   const bD = S.boat ? 60 : 40;
   if (DU){ if (styled && !BLD.list.length && bits(DU.F) !== null) bldScan(); }   // duello: gli stessi edifici, letti una volta sola attorno al centro del campo, a ogni livello di qualità
-  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
+  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || (window.RIA_VIA && BLD.ria !== !!RIA.fatto) || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000))) bldScan();
   if (S.moored && !CRANE.built && !NOST) craneBuild();
   if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && BRI.g && (BRI.n !== BRIC.length || BRI.na !== (window.ARS_BRIC || []).length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null && (!BR.on || BR.ready)){ S.placed = true; if (!walkable(S) && !BR.on && !CRO.on) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
