@@ -9366,6 +9366,10 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "pol_fuga", n: "Distanza per seminarle", u: "m", d: 250, min: 50, max: 1500, p: 50 },
     { k: "pol_tempo", n: "Per quanto ti cercano ancora", u: "s", d: 20, min: 5, max: 180, p: 5 },
     { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] },
+  { t: "Yacht: tender ed elicottero", s: "", r: [
+    { k: "yt_vel", n: "Velocità massima del tender", u: "km/h", d: 85, min: 30, max: 160, p: 5 },
+    { k: "eli_vel", n: "Velocità massima dell'elicottero", u: "km/h", d: 220, min: 60, max: 400, p: 10 },
+    { k: "eli_quota", n: "Quota massima dell'elicottero", u: "m", d: 300, min: 50, max: 800, p: 25 }] },
   { t: "Casa popolare", s: "", r: [
     { k: "cas_mese", n: "Affitto al mese", u: "schei", d: 1000, min: 0, max: 20000, p: 100 },
     { k: "cas_cap", n: "Caparra", u: "schei", d: 1000, min: 0, max: 20000, p: 100 },
@@ -13887,7 +13891,7 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/avatar.glb?v=1", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/yacht-fuori.glb?v=1", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/tabacchi.json?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
@@ -13925,7 +13929,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=181").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=182").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -18230,25 +18234,31 @@ function nave3Tick(){
     window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.mich).concat(Q); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1;
   }).catch(e => { console.warn("michelangelo", e); setTimeout(() => { NAVE3.loading = false; }, 30000); });
 }
-/* ---------- traghetto ormeggiato alla Marittima, a nord della nave da crociera lungo la stessa banchina (Bacino Stazione Marittima, OSM way 306834561) ----------
-   navi/traghetto.glb = «Viking Line M/S Viking Grace (2013)» di FHA_studios (Sketchfab, CC BY 4.0): prua verso +x, scala 218 m / 2,17 unità,
-   linea di galleggiamento a y −0,117 del modello (pescaggio ~7,6 m). Scritta della compagnia sulle fiancate (Object_49) e logo sul fumaiolo (Object_62) nascosti.
-   Gli interni (si sale dalla passerella sulla banchina) sono in gtvenice.js (`SHIP`): lì si usano lo stesso centro e la stessa rotta. */
-const NAVE2 = { lat: 45.437795, lng: 12.31046, h: 30.9, L: 218, g: null, loading: false };
+/* ---------- yacht «Serenissima» (90 × 15 m, modello originale) ormeggiato alla Marittima, a nord della nave da crociera lungo la stessa banchina (prima c'era un traghetto) ----------
+   gtvenice/yacht-fuori.glb (da strumenti/yacht/fuori.py): prua +x, dritta +z, y 0 = pelo dell'acqua. Nodi: yacht_* (completo), yacht_lontano* (leggero), porta_* (vetrate di poppa, una per ponte:
+   il gioco le nasconde quando si vede l'interno), portellone e bracci del garage, passerella, tender ed elicottero (li usa solo gtvenice.js: `CRO`, `ELI`). In Naviga elicottero fermo sull'eliporto. */
+const NAVE2 = { lat: 45.4378328, lng: 12.3103697, h: 30.9, L: 90, g: null, loading: false, N: {}, lod: null };   // 3 m dalla banchina
+function nave2Lod(c, q){   // versione completa da vicino, leggera da lontano
+  const P = NAVE2; if (!P.g || !c) return; q = q || P; const d = Math.hypot((c.lng - q.lng) * 78100, (c.lat - q.lat) * 111320), far = d > (window.GTV_Q ? 170 : 300) + (P.lod ? -20 : 20);
+  if (far === P.lod) return; P.lod = far; for (const k in P.N) if (/^(yacht_|porta_|portellone|bracci)/.test(k)) P.N[k].visible = /lontano/.test(k) === far; }
 function nave2Tick(){
   if (!map || !SAL.T || !SAL.scene) return;
-  if (NAVE2.g){ if (NAVE2.g.parent !== SAL.scene){ SAL.scene.add(NAVE2.g); SAL.O = SAL.O || SAL_O; SAL.any = true; } return; }
+  if (NAVE2.g){ if (NAVE2.g.parent !== SAL.scene){ SAL.scene.add(NAVE2.g); SAL.O = SAL.O || SAL_O; SAL.any = true; } if (!NAVE2.gioco) nave2Lod(map.getCenter()); return; }
   if (NAVE2.loading || map.getZoom() < 13.5) return; NAVE2.loading = true;
-  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("navi/traghetto.glb?v=1")).then(gl => {
-    const T = SAL.T, P = new T.Group(), M = gl.scene; P.name = "traghetto";
-    M.traverse(o => { if (!o.isMesh) return; if (o.name === "Object_49" || o.name === "Object_62"){ o.visible = false; return; }
-      const m0 = o.material; o.material = new T.MeshLambertMaterial({ color: m0.color ? m0.color.clone() : 0xffffff, map: m0.map || null, transparent: !!m0.transparent, alphaTest: m0.transparent ? .3 : 0, side: m0.side }); });
-    const bb = new T.Box3().setFromObject(M), k = NAVE2.L / (bb.max.x - bb.min.x);
-    M.scale.setScalar(k); M.position.set(-(bb.min.x + bb.max.x) / 2 * k, .117 * k, -(bb.min.z + bb.max.z) / 2 * k);
-    P.add(M); P.position.set(vdE(NAVE2.lng), 0, -vdN(NAVE2.lat)); P.rotation.y = (90 - NAVE2.h) * Math.PI / 180;
-    NAVE2.g = P; if (window.GTV_SHIP_IN) P.visible = false; SAL.scene.add(P); SAL.O = SAL.O || SAL_O; SAL.any = true; try{ map.triggerRepaint(); }catch(e){}
-    try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.nave2).concat([{ lat: NAVE2.lat, lng: NAVE2.lng, out: NAVE2.h, hl: 108, hw: 15.8, bot: -7.6, top: 12, hard: 1, nave2: 1 }]); }catch(e){}
-  }).catch(e => { console.warn("traghetto", e); setTimeout(() => { NAVE2.loading = false; }, 30000); });
+  import(new URL("vendor/GLTFLoader.js", location.href).href).then(m => new m.GLTFLoader().loadAsync("gtvenice/yacht-fuori.glb?v=1")).then(gl => {
+    const T = SAL.T, P = new T.Group(), MT = {}; P.name = "yacht"; P.userData.fuso = true;
+    const mat = m0 => MT[m0.name] || (MT[m0.name] = m0.name === "vetro" ? new T.MeshLambertMaterial({ color: 0x9fc4d6, transparent: true, opacity: .3, side: T.DoubleSide, depthWrite: false })
+      : new T.MeshPhongMaterial({ map: m0.map, vertexColors: true, specular: m0.name === "finestre" || m0.name === "acqua" ? 0x555555 : m0.name === "teak" ? 0x080808 : 0x222222, shininess: 50 }));
+    gl.scene.children.slice().forEach(o => { if (!o.isMesh){ return; } const g = o.geometry; if (o.material.map) o.material.map.anisotropy = 4;
+      if (!g.attributes.color && o.material.name !== "vetro"){ const n = g.attributes.position.count; g.setAttribute("color", new T.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); }
+      o.material = mat(o.material); NAVE2.N[o.name] = o; if (!/^tender/.test(o.name)) P.add(o); });   // il tender in acqua è una barca del gioco
+    NAVE2.mat = MT; NAVE2.lod = null; Object.values(NAVE2.N).forEach(o => { if (/lontano/.test(o.name)) o.visible = false; });
+    P.position.set(vdE(NAVE2.lng), -.5, -vdN(NAVE2.lat)); P.rotation.y = (90 - NAVE2.h) * Math.PI / 180;
+    NAVE2.g = P; SAL.scene.add(P); SAL.O = SAL.O || SAL_O; SAL.any = true; try{ map.triggerRepaint(); }catch(e){}
+    // solida nel gioco: scafo, prua che si stringe, spiaggetta di poppa (`ox` = distanza dal centro lungo la rotta: in viaggio le sposta croTick)
+    const h = NAVE2.h * Math.PI / 180, kx = 111320 * Math.cos(NAVE2.lat * Math.PI / 180), L = (ox, hl, hw, top) => ({ lat: NAVE2.lat + ox * Math.cos(h) / 111320, lng: NAVE2.lng + ox * Math.sin(h) / kx, out: NAVE2.h, hl, hw, bot: -3, top, hard: 1, nave2: 1, ox });
+    window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.nave2).concat([L(-6, 32.5, 7.6, 12), L(30, 3.5, 6, 12), L(36.5, 3, 4.3, 12), L(42, 2.6, 1.9, 12), L(-41.85, 3.35, 6.8, .45)]); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1;
+  }).catch(e => { console.warn("yacht", e); setTimeout(() => { NAVE2.loading = false; }, 30000); });
 }
 /* ---------- Ponte della Libertà in 3D (dalle 4 foto di Pietro): ponte ferroviario (1846) e ponte stradale (1933) affiancati, ~3,6 km di arcate in mattoni ----------
    Asse della ferrovia = `ponte` di dati/binari.json (da Venezia a Mestre, rotta ~308,7°); il ponte stradale sta subito a sud-ovest (affiancato, 17,5 m dall'asse)
