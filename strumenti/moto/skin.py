@@ -21,6 +21,10 @@ def scritta(t,cx,cy,alt,col,taglio=True,sk=.2,larg=None):
     if taglio: y=int(L.height*.5);ImageDraw.Draw(L).rectangle([0,y-5,L.width,y+5],fill=0)
     L=L.transform(L.size,Image.AFFINE,(1,sk,-sk*L.height/2,0,1,0),Image.BICUBIC);w=int(L.width*alt/L.height) if not larg else larg;L=L.resize((w,alt),Image.LANCZOS);im.paste(Image.new('RGB',L.size,col),(int(cx-w/2),int(cy-alt/2)),L)
 B=(255,255,255)
+if len(sys.argv)>3 and sys.argv[3]=="yacht":   # moto dello yacht: python3 skin.py ../../gtvenice/moto-acqua.glb ../../gtvenice/moto-yacht.webp yacht
+    A2=np.array(im);A2[verde]=[201,164,92];im=Image.fromarray(A2);d=ImageDraw.Draw(im)
+    scritta("SERENISSIMA",1330,291,36,B,False);scritta("SERENISSIMA",716,632,36,B,False);scritta("SERENISSIMA",256,890,34,B,False);scritta("VENEZIA",452,273,27,B,False);scritta("VENEZIA",1598,613,27,B,False)
+    im.resize((1024,512),Image.LANCZOS).save(sys.argv[2],quality=88,method=6);sys.exit()
 scritta("POLIZIA LOCALE",1330,291,36,B);scritta("POLIZIA LOCALE",716,632,36,B);scritta("VENEZIA",452,273,27,B,False);scritta("VENEZIA",1598,613,27,B,False)
 scritta("POLIZIA",256,866,40,B);scritta("LOCALE",256,916,40,B)
 scritta("PL 07",1338,64,38,(34,54,110),False);scritta("PL 07",710,404,38,(34,54,110),False)
