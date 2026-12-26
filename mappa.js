@@ -2,7 +2,7 @@
    niente filtri. gtvenice.js mette `MAPPA_HTML` dentro #radar e chiama `mappaStile` (colori), `mappaSegno` (segnaposto) e `mappaInit` (tasti e impostazioni).
    Carattere Exo 2 (SIL Open Font License 1.1). Le impostazioni stanno in `ln_gtv_imp` e valgono solo per questo telefono. */
 const leggi = () => { try{ return JSON.parse(localStorage.getItem("ln_gtv_imp")) || {}; }catch(e){ return {}; } };
-export const IMP = Object.assign({ vol: 100, radio: 100, vista: 100, vibra: true, dati: true }, leggi());
+export const IMP = Object.assign({ vol: 100, radio: 100, vista: 100, vibra: true, dati: true, mem: true }, leggi());
 const salva = () => { try{ localStorage.setItem("ln_gtv_imp", JSON.stringify(IMP)); }catch(e){} };
 // vibrazione spenta: ogni `navigator.vibrate` del gioco passa da qui
 const vib0 = navigator.vibrate ? navigator.vibrate.bind(navigator) : null;
@@ -16,8 +16,7 @@ export const MAPPA_HTML = `<div id="mpGr"></div>
   <div id="rbar"><div id="mpLogo"><span><small>Mappa di</small><b>Venezia</b></span></div>
   <nav><button class="mpT" id="bMag"><i>${ic.mag}Magazzino</i></button><button class="mpT" id="bCasa"><i>${ic.casa}Casa</i></button><button class="mpT" id="bNew"><i>${ic.dar}Darsena</i></button><button class="mpT" id="bImp"><i>${ic.imp}<span>Impostazioni<em> gioco</em></span></i></button></nav>
   <div class="mpDx"><button class="mpQ" id="bAud" aria-label="Suoni"></button><button class="mpQ" id="bInfo" aria-label="Comandi e crediti">${ic.info}</button><a id="bExit" href="./" aria-label="Esci dal gioco"><i>${ic.esci}Esci</i></a></div></div>
-  <button id="rme" aria-label="Centra su di me"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="21"/><circle cx="30" cy="30" r="16" stroke-dasharray="1.500 4"/><path class="p" d="M30 6l4.500 19.500L54 30l-19.500 4.500L30 54l-4.500-19.500L6 30l19.500-4.500z"/><path class="n" d="M30 6l4.500 19.500L30 30l-4.500-4.500z"/><text x="30" y="5.500">N</text></svg></button>
-  <div id="mpGiu"><div class="zz"><button id="mpMeno" aria-label="Rimpicciolisci">−</button><button id="mpPiu" aria-label="Ingrandisci">+</button></div><div class="cc"><b>GTVenice</b><small id="mpCo"></small></div><button id="rclose"><i>Indietro</i></button></div>
+  <div id="mpGiu"><div class="zz"><button id="mpMeno" aria-label="Rimpicciolisci">−</button><button id="mpPiu" aria-label="Ingrandisci">+</button><button id="rme" aria-label="Centra su di me"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="21"/><circle cx="30" cy="30" r="16" stroke-dasharray="1.500 4"/><path class="p" d="M30 6l4.500 19.500L54 30l-19.500 4.500L30 54l-4.500-19.500L6 30l19.500-4.500z"/><path class="n" d="M30 6l4.500 19.500L30 30l-4.500-4.500z"/><text x="30" y="5.500">N</text></svg></button></div><div class="cc"><b>GTVenice</b><small id="mpCo"></small></div><button id="rclose"><i>Indietro</i></button></div>
   <div id="mpDe"><small>Destinazione</small><b></b><span></span><button aria-label="Togli la destinazione">×</button></div>
   <div id="mpImp" role="dialog" aria-label="Impostazioni gioco"><div><h3>Impostazioni gioco</h3><button class="x" aria-label="Chiudi">×</button><div class="rr"></div></div></div>`;
 export const MAPPA_CSS = `
@@ -25,7 +24,7 @@ export const MAPPA_CSS = `
   @font-face{font-family:"Exo 2";font-weight:800;font-style:italic;font-display:swap;src:url(gtvenice/exo2-800i.woff2) format("woff2")}
   #radar{--ac:#2fe0b0;--ar:#ff7a2e;--pn:linear-gradient(180deg,#2a3644,#18212c);--bo:#4a5b6b}
   #radar.big{background:#0d3540;font-family:"Exo 2",system-ui,sans-serif;font-weight:700}
-  #radar:not(.big) :is(#mpGr,#rbar,#rme,#mpGiu,#mpDe,#mpImp){display:none}
+  #radar:not(.big) :is(#mpGr,#rbar,#mpGiu,#mpDe,#mpImp){display:none}
   #mpGr{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(rgba(120,220,220,.07) 1px,transparent 1px) 0 0/100% 92px,linear-gradient(90deg,rgba(120,220,220,.07) 1px,transparent 1px) 0 0/112px 100%,radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(4,14,20,.62))}
   #radar.big #rbar{position:absolute;z-index:4;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;height:calc(58px + var(--safe-t));padding:var(--safe-t) calc(10px + var(--safe-r)) 0 0;background:linear-gradient(180deg,#1b2530,#111a23);border-bottom:2px solid #34485a;box-shadow:0 5px 18px rgba(0,0,0,.45)}
   #mpLogo{position:relative;align-self:flex-start;flex:none;height:70px;padding:9px 34px 0 calc(14px + var(--safe-l));filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
@@ -41,7 +40,7 @@ export const MAPPA_CSS = `
   .mpT:focus-visible,.mpQ:focus-visible,#bExit:focus-visible,#rclose:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
   .mpDx{display:flex;gap:7px;flex:none;align-items:center} .mpQ{width:38px;display:grid;place-items:center} .mpQ svg{transform:skewX(14deg);stroke:#d5e3ea} .mpQ.off{opacity:.6}
   #bExit,#rclose{background:linear-gradient(180deg,#ff8a3d,#d9480f);border-color:#ffb27a;color:#fff} #bExit svg{stroke:#fff}
-  #rme{all:unset;position:absolute;z-index:3;cursor:pointer;right:calc(14px + var(--safe-r));top:calc(72px + var(--safe-t));width:58px;height:58px} #rme svg{width:100%;height:100%;overflow:visible;fill:none;stroke:#8fa9b8;stroke-width:1.500;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))} #rme .p{fill:rgba(143,169,184,.35);stroke-width:1} #rme .n{fill:var(--ar);stroke:none} #rme text{fill:#dce8ee;stroke:none;font:700 9px "Exo 2",system-ui;text-anchor:middle}
+  #mpGiu .zz #rme{all:unset;cursor:pointer;width:38px;height:38px;margin:-2px 0 0 8px;border:0;background:none} #rme svg{width:100%;height:100%;overflow:visible;fill:none;stroke:#8fa9b8;stroke-width:1.500;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))} #rme .p{fill:rgba(143,169,184,.35);stroke-width:1} #rme .n{fill:var(--ar);stroke:none} #rme text{fill:#dce8ee;stroke:none;font:700 9px "Exo 2",system-ui;text-anchor:middle}
   #mpGiu{position:absolute;z-index:3;left:0;right:0;bottom:0;height:calc(42px + var(--safe-b));padding:0 calc(12px + var(--safe-r)) var(--safe-b) calc(12px + var(--safe-l));display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(180deg,rgba(17,26,35,0),rgba(17,26,35,.92) 45%);pointer-events:none} #mpGiu>*{pointer-events:auto}
   #mpGiu .zz{display:flex;gap:6px} #mpGiu .zz button{all:unset;box-sizing:border-box;cursor:pointer;width:36px;height:34px;text-align:center;border-radius:7px;background:var(--pn);border:1.500px solid var(--bo);font:700 20px/30px "Exo 2",system-ui;color:#e9f1f5}
   #mpGiu .cc{display:flex;align-items:baseline;gap:14px;height:34px;padding:0 34px;line-height:34px;background:linear-gradient(180deg,#2c3947,#19222d);clip-path:polygon(16px 0,calc(100% - 16px) 0,100% 100%,0 100%);text-transform:uppercase;letter-spacing:.05em;font-size:14px;pointer-events:none} #mpGiu .cc small{font-size:11px;color:#9fb6c3;letter-spacing:.02em}
@@ -67,7 +66,7 @@ export const MAPPA_CSS = `
   html.gtvBig :is(#schei,#radio,#cibo,#vita,#wpbox,#hint,#fuel,#limP,#ricP,#cruise,#taxiBox){visibility:hidden}
   html:not(.mpDati) :is(#perf,#fps){display:none!important}
   @media (max-width:940px){.mpT em{display:none} .mpT i{padding:0 9px;font-size:12px;gap:5px} .mpT svg{width:16px;height:16px} #rbar nav{gap:5px} #bExit i{padding:0 10px;font-size:12.500px} #mpLogo b{font-size:22px} #mpLogo small{font-size:12px} #mpLogo{padding-right:30px;height:66px}}
-  @media (orientation:portrait){#radar.big #rbar{flex-wrap:wrap;height:auto;gap:0 8px;padding-bottom:9px} #mpLogo{height:58px;padding-top:7px} .mpDx{margin-left:auto} #rbar nav{order:3;flex:0 0 100%;margin:10px 0 0;padding:0 12px;gap:6px} .mpT{flex:1 1 auto} .mpT i{padding:0 4px;font-size:11px;gap:4px} #rme{top:calc(126px + var(--safe-t))} #mpGiu .cc small{display:none} #mpImp{padding-top:calc(122px + var(--safe-t))}}
+  @media (orientation:portrait){#radar.big #rbar{flex-wrap:wrap;height:auto;gap:0 8px;padding-bottom:9px} #mpLogo{height:58px;padding-top:7px} .mpDx{margin-left:auto} #rbar nav{order:3;flex:0 0 100%;margin:10px 0 0;padding:0 12px;gap:6px} .mpT{flex:1 1 auto} .mpT i{padding:0 4px;font-size:11px;gap:4px} #mpGiu .cc small{display:none} #mpImp{padding-top:calc(122px + var(--safe-t))}}
   @media (orientation:portrait) and (max-width:430px){.mpT svg{display:none}}`;
 // colori della mappa grande: laguna verde petrolio, case scure, rive accese
 export function mappaStile(R){ const set = (id, k, v) => { try{ if (R.getLayer(id)) R.setPaintProperty(id, k, v); }catch(e){} }; let ids = []; try{ ids = R.getLayersOrder(); }catch(e){} let ac = null;
@@ -83,10 +82,10 @@ const SEG = { casa: ic.casa, cant: ic.mag, pompa: I('<path d="M5 20V5h8v15M3.500
 export function mappaSegno(tipo, nome){ const e = document.createElement("div"); e.className = "mpM " + tipo; e.innerHTML = `<i>${SEG[tipo.split(" ")[0]]}</i><span></span>`; e.lastElementChild.textContent = nome || ""; return e; }
 /* G = agganci del gioco: { volume(0-1), radio(0-1) } chiamati subito e a ogni modifica */
 export function mappaInit(G){ const $ = s => document.querySelector(s), RR = $("#mpImp .rr");
-  const applica = k => { if (k === "vol" || !k) G.volume(IMP.vol / 100); if (k === "radio" || !k) G.radio(IMP.radio / 100); document.documentElement.classList.toggle("mpDati", IMP.dati); };
+  const applica = k => { if (k === "vol" || !k) G.volume(IMP.vol / 100); if (k === "radio" || !k) G.radio(IMP.radio / 100); document.documentElement.classList.toggle("mpDati", IMP.dati); document.documentElement.classList.toggle("mpMem", IMP.mem); };
   const barra = (k, n, a, b) => { const r = document.createElement("label"); r.className = "mpR"; r.innerHTML = `<span>${n}</span><input type="range" min="${a}" max="${b}" step="5"><output></output>`; const i = r.children[1], o = r.children[2], v = () => { o.textContent = IMP[k] + "%"; i.style.setProperty("--p", (IMP[k] - a) / (b - a) * 100 + "%"); }; i.value = IMP[k]; v(); i.addEventListener("input", () => { IMP[k] = +i.value; v(); applica(k); }); i.addEventListener("change", salva); RR.append(r); };
   const leva = (k, n) => { const r = document.createElement("div"); r.className = "mpR"; r.innerHTML = `<span>${n}</span><button class="sw" role="switch" aria-label="${n}" aria-checked="${!!IMP[k]}"></button>`; const b = r.lastElementChild; b.addEventListener("click", () => { IMP[k] = !IMP[k]; b.setAttribute("aria-checked", !!IMP[k]); applica(k); salva(); if (k === "vibra" && IMP[k] && vib0) vib0(25); }); RR.append(r); };
-  barra("vol", "Volume", 0, 100); barra("radio", "Radio", 0, 100); barra("vista", "Velocità della visuale", 40, 200); if (vib0) leva("vibra", "Vibrazione"); leva("dati", "Fotogrammi e dati tecnici");
+  barra("vol", "Volume", 0, 100); barra("radio", "Radio", 0, 100); barra("vista", "Velocità della visuale", 40, 200); if (vib0) leva("vibra", "Vibrazione"); leva("dati", "Fotogrammi e dati tecnici"); leva("mem", "Memoria usata");
   const st = document.createElement("button"); st.id = "bStr"; st.style.display = "none"; st.textContent = "Strumenti tropss"; RR.append(st);
   const apri = s => { $("#mpImp").classList.toggle("on", s); $("#bImp").classList.toggle("on", s); }; $("#bImp").addEventListener("click", e => { e.stopPropagation(); apri(!$("#mpImp").classList.contains("on")); }); $("#mpImp").addEventListener("click", e => { e.stopPropagation(); if (e.target.id === "mpImp" || e.target.closest(".x")) apri(false); });
   applica(); return { chiudi: () => apri(false), applica }; }

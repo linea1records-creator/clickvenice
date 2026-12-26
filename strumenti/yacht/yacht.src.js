@@ -33,5 +33,14 @@ export function yBlocked(x, z, Z, fl, heli){ const f = yFloor(x, z, Z); if (f ==
   // chiocciola: si entra solo dal gradino giusto, non attraverso il vetro
   const C = YA.chi, d = Math.hypot(x - C.x, z - C.z); if (d < C.r0 + .1 && Z < 13) return true;
   return false; }
+// salto da un ponte all'altro: da (x, z, y) nella direzione a (radianti, 0 = prua). { x0, z0, y0, x, z, y, giu } oppure null. Mai fuori bordo, mai dentro pareti o mobili
+const libero = (x, z, y, heli) => { const f = yFloor(x, z, y); if (f === null || Math.abs(f - y) > .1 || yBlocked(x, z, y, y, heli)) return false; let n = 0; for (let k = 0; k < 8; k++){ const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4); if (!yBlocked(x + c * .1, z + s * .1, y, y, heli) && !yBlocked(x + c * .6, z + s * .6, y, y, heli)) n++; } return n > 1; };
+export function yacSalto(x, z, y, a, heli){ const dx = Math.cos(a), dz = Math.sin(a), at = d => [x + dx * d, z + dz * d], P = YA.ponti.flatMap(p => p.c.map(c => c.y)).concat(YA.pad[3]), ponte = h => P.some(q => Math.abs(q - h) < .02), R = (X, Z, h) => ({ x0: x, z0: z, y0: y, x: X, z: Z, y: h, giu: h < y });
+  for (let d = .3; d <= 1.9; d += .1){ const [X, Z] = at(d), u = yFloors(X, Z).filter(f => f > y + .9 && f < y + 3.5 && ponte(f)).sort((p, q) => p - q)[0]; if (u === undefined) continue;
+    if (yFloors(x, z).some(f => f > y + .9 && f < u + 1.5)) break;   // sopra la testa c'è il soffitto
+    for (const e of [.5, .8, 1.1, 1.5]){ const [A, B] = at(d + e); if (libero(A, B, u, heli)) return R(A, B, u); } break; }
+  let bordo = false; for (let d = .2; d <= 3; d += .1){ const [X, Z] = at(d), f = yFloor(X, Z, y); if (!bordo && yBlocked(X, Z, y, y - 9, heli) && f !== null) return null;   // una parete davanti
+    if (f === null || f < y - .75) bordo = true; else if (bordo) return null; if (bordo && f !== null && f > y - 3.6 && ponte(f) && libero(X, Z, f, heli)) return R(X, Z, f); }
+  return null; }
 // per la telecamera: pareti e mobili alti
 export function yWall(x, z, y){ const P = YA.ponti[yLevel(y)]; if (guscio(P, x, z, .02)) return true; for (const B of P.sol) if (B[5] > y + 1.5 && B[4] < y + 1.5 && inB(B, x, z, .1)) return true; const C = P.c.find(c => c.dentro); return P.y < 1 && (Math.abs(z) > 6.4); }

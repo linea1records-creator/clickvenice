@@ -29,9 +29,9 @@ const CONFIG = {
     COMMISSIONE_PCT: 10, COMMISSIONE_MIN: 1,   // costo del servizio: si aggiunge al prezzo del professionista e si paga come anticipo
     CONDIZIONI: "Il costo del servizio si paga in anticipo e blocca il professionista. Annullando almeno 24 ore prima viene restituito; dopo, o se il servizio non è possibile per cause del cliente, resta trattenuto. Il prezzo del professionista è una stima: te lo confermiamo prima del servizio e lo paghi direttamente a lui."
   },
-  // Database Supabase "LAGUNA NAV" (separato da San Marco Barche)
-  SUPABASE_URL: "https://lzqedhmiwywrgeypivbt.supabase.co",
-  SUPABASE_KEY: "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv",
+  // Supabase: «LAGUNA NAV» su clickvenice.com, «Venice Game beta» sulla beta (scelto in scatola.js dall'indirizzo)
+  SUPABASE_URL: window.CV_SB.u,
+  SUPABASE_KEY: window.CV_SB.k,
   // Zone controllate di ESEMPIO: posizioni e limiti da verificare con la cartina SiSa / ordinanze del Comune
   ZONE_ESEMPIO: [],   // tolte: erano solo esempi da verificare
   // Ristoranti: "boat" = consegna in barca, "foot" = consegna a piedi con rider
@@ -2568,7 +2568,7 @@ function initMap(){
     const f = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["aero", "partners", "battelli", "battelli3d", "fermate", "cantieri", "benzinai", "velox", "ponti", "poi", "depths"].filter(l => map.getLayer(l)) })[0];
     if (f) popupFor(f, e.lngLat);
   });
-  loadShared(); setInterval(loadShared, 60000);
+  loadShared(); if (!CV_GTV) setInterval(loadShared, 60000);
   map.on("idle", () => { try{ layerVis(); }catch(e){} });
   map.once("idle", () => setTimeout(() => window.__appReady && window.__appReady(), 1200));   // mappa disegnata: ora il resto   // se un cambio è arrivato mentre la mappa caricava, lo rimette a posto
   loadGraph(); loadPOI(); loadVelox(); loadChart(); loadPontili(); loadBricole(); loadBridges(); loadCantieri(); addAeroLayer(); addDiscos(); drawRive(); drawMyPlaces(); hookLongPress();
@@ -2865,7 +2865,7 @@ function paintLetters(){
   $("#laOpen").onclick = () => { box.classList.add("hidden"); readLetter(l); };
   $("#laLater").onclick = () => { LET_SEEN.add("c" + l.id); store.set("ln_let_seen", [...LET_SEEN].slice(-300)); paintLetters(); };
 }
-async function letterPoll(){
+async function letterPoll(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
   if (typeof PROFILE === "undefined" || !PROFILE || document.hidden) return;
   let r; try{ r = await rpc("letter_inbox", {}); }catch(e){ return; }
   if (!r || r.errore || !Array.isArray(r.lettere)) return;
@@ -2909,7 +2909,7 @@ function addLayers(){
   setTimeout(drawOneWay, 300); setTimeout(addManLayer, 400);
   setTimeout(() => { try{ salInit(); }catch(e){} }, 1200);   // Punta della Dogana in 3D (Salute, Seminario, Dogana)
   setTimeout(() => { try{ VERDE.d ? (verdeLayer(), VERDE.at = null) : verdeLoad(); }catch(e){} }, 1500);   // zone verdi: prati e alberi
-  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ riaTick(); }catch(e){ console.warn("rialto", e); } try{ smbTick(); }catch(e){ console.warn("san marco", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
+  if (!NAVE.iv){ NAVE.iv = setInterval(() => { try{ naveTick(); garNotte(); }catch(e){} try{ gesTick(); gesDet(); }catch(e){ console.warn("gesuiti", e); } try{ cafTick(); }catch(e){ console.warn("foscari", e); } try{ riaTick(); }catch(e){ console.warn("rialto", e); } try{ smbTick(); }catch(e){ console.warn("san marco", e); } try{ vvfTick(); }catch(e){ console.warn("pompieri", e); } try{ squTick(); }catch(e){ console.warn("squero", e); } try{ gondDet(); }catch(e){} try{ nave2Tick(); }catch(e){} try{ nave3Tick(); }catch(e){ console.warn("michelangelo", e); } try{ libTick(); }catch(e){ console.warn("ponte della libertà", e); } try{ pzrTick(); }catch(e){ console.warn("piazzale roma", e); } }, 2000); }   // nave da crociera alla Marittima
   if (!PONTI.iv){ PONTI.iv = setInterval(() => { try{ pontiTick(); }catch(e){ console.warn("ponti", e); } try{ pasTick(); }catch(e){ console.warn("passerelle", e); } }, 1500); }   // ponticelli veneziani in 3D
   try{ sgmLoad(); }catch(e){}   // isola di San Giorgio Maggiore in 3D
   try{ carcLoad(); }catch(e){}   // carcere di Santa Maria Maggiore in 3D
@@ -4078,7 +4078,10 @@ function gNear(la, lo, maxM, skip){
 function fetchT(u, opt = {}, ms = 25000){ const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   return fetch(u, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); }
 async function fromServer(tipo){
-  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=" + tipo, {}, tipo === "canali" ? 20000 : 12000); if (!r.ok) return null; const j = await r.json(); return j && !j.error ? j : null; }catch(e){ return null; }
+  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=" + tipo, {}, tipo === "canali" ? 20000 : 12000); if (r.ok){ const j = await r.json(); if (j && !j.error) return j; } }catch(e){}
+  // server fermo: copia fissa su GitHub Pages (la data nuova evita di riprovare a ogni apertura)
+  if (tipo === "canali" || tipo === "fondali" || tipo === "fondogrid") try{ const r = await fetchT("dati/server-" + tipo + ".json?v=1", {}, 25000); if (r.ok) return Object.assign(await r.json(), { t: Date.now() }); }catch(e){}
+  return null;
 }
 async function loadCanals(){
   try{ const c = store.get(CAN_KEY, null); if (c && c.w && Date.now() - c.t < 30 * 864e5) return c; }catch(e){}
@@ -4570,15 +4573,21 @@ function aqDb(){ if (AQDB) return AQDB; AQDB = new Promise(ok => { try{ const r 
   r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }catch(e){ ok(null); } }); return AQDB; }
 async function aqDbGet(k){ const db = await aqDb(); if (!db) return null; return new Promise(ok => { try{ const q = db.transaction("t").objectStore("t").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }catch(e){ ok(null); } }); }
 async function aqDbPut(k, v){ const db = await aqDb(); if (!db) return; try{ db.transaction("t", "readwrite").objectStore("t").put(v, k); }catch(e){} }
+// tessere pronte in dati/acqua.json (già con le correzioni di Trops): un file solo invece di una richiesta al server per tessera
+let AQ_FILE = null;
+const aqFile = () => AQ_FILE || (AQ_FILE = fetchT("dati/acqua.json?v=1", {}, 25000).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(() => { AQ_FILE = null; return {}; }));
 async function aqLoad(tx, ty){
   const k = tx + "/" + ty; if (AQ.has(k)) return; if (AQ_WAIT.has(k)) return AQ_WAIT.get(k);
   const p = (async () => { try{
     const dk = k + "@" + AQ_V, saved = await aqDbGet(dk);   // valida 3 giorni: le correzioni di Trops arrivano a tutti
     if (saved && saved.r && saved.r.length === 512 * 512 / 8 && Date.now() - saved.t < 3 * 864e5){ AQ.set(k, saved.r); return; }
-    const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty + (AQ_V ? "&v=" + AQ_V : ""), {}, 30000).then(r => r.json()); if (!j || !j.b) return;
-    const bin = Uint8Array.from(atob(j.b), c => c.charCodeAt(0));
+    // chi ha appena corretto l'acqua (AQ_V) legge dal server; tutti gli altri dal file. Se uno dei due non ce l'ha si prova l'altro
+    let b = AQ_V ? null : (await aqFile())[k], fisso = false;
+    if (!b){ try{ const j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/acqua?x=" + tx + "&y=" + ty + (AQ_V ? "&v=" + AQ_V : ""), {}, 30000).then(r => r.json()); b = j && j.b; }catch(e){} }
+    if (!b && AQ_V){ b = (await aqFile())[k]; fisso = true; } if (!b) return;
+    const bin = Uint8Array.from(atob(b), c => c.charCodeAt(0));
     const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-    if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); aqDbPut(k + "@" + AQ_V, { t: Date.now(), r: raw }); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
+    if (raw.length === 512 * 512 / 8){ AQ.set(k, raw); if (!fisso) aqDbPut(k + "@" + AQ_V, { t: Date.now(), r: raw }); if (AQ.size > 400) AQ.delete(AQ.keys().next().value); }
   }catch(e){} finally { AQ_WAIT.delete(k); } })();
   AQ_WAIT.set(k, p); return p;
 }
@@ -7148,6 +7157,7 @@ function sunAlt(d, lat = 45.437, lng = 12.335){   // altezza del sole in gradi (
 const NIGHT_ORIG = {};
 function nightWanted(){
   const q = new URLSearchParams(location.search).get("notte"); if (q != null) return q !== "0";
+  if (window.CV_GTV && window.GTV_ORA) return window.GTV_ORA === "notte";   // nel gioco: ora scelta dormendo in albergo
   const pref = store.get("ln_night", "auto"); if (pref === "on") return true; if (pref === "off") return false;
   return sunAlt(new Date()) < -6;
 }
@@ -7654,7 +7664,20 @@ document.querySelectorAll("#trPanel [data-tr]").forEach(b => b.onclick = () => {
   document.querySelectorAll("#trPanel [data-tr]").forEach(x => x.classList.toggle("on", x === b)); renderTr();
 });
 /* orari ufficiali ACTV (dal server) */
-const ACTV = (q) => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/actv?" + q, {}, 15000).then(r => r.json());
+// calcolati sul telefono dai file in dati/ (orari.js, in un lavoratore a parte); se non va, dal server come prima
+let ORW = null, orN = 0; const ORQ = new Map();
+function orari(f, q){
+  return new Promise((ok, ko) => {
+    if (ORW === false) return ko("orari");
+    if (!ORW) try{ ORW = new Worker("orari-worker.js?v=1", { type: "module" });
+      ORW.onmessage = e => { const p = ORQ.get(e.data.id); if (!p) return; ORQ.delete(e.data.id); e.data.err ? p.ko(e.data.err) : p.ok(e.data.r); };
+      ORW.onerror = () => { ORW = false; ORQ.forEach(p => p.ko("orari")); ORQ.clear(); };
+    }catch(e){ ORW = false; return ko(e); }
+    const id = ++orN, t = setTimeout(() => { ORQ.delete(id); ko("tempo"); }, 25000), fine = g => v => { clearTimeout(t); g(v); };
+    ORQ.set(id, { ok: fine(ok), ko: fine(ko) }); ORW.postMessage({ id, f, q });
+  });
+}
+const ACTV = (q) => orari("actv", q).catch(() => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/actv?" + q, {}, 15000).then(r => r.json()));
 /* ---------- dov'è l'aereo: posizione in tempo reale dal numero di volo (dati ADS-B aperti di adsb.lol) ---------- */
 let PT = null;
 // la mappa di clickVenice è solo Venezia: l'aereo si segue su una mappa leggera a parte (tutta l'Europa, tessere OpenStreetMap senza chiave)
@@ -8097,7 +8120,9 @@ function pathAt(P, f){
   return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2((b[1] - a[1]) * 0.703, b[0] - a[0]) * 180 / Math.PI];
 }
 /* ---------- corsa di un battello: tutte le fermate che mancano al capolinea, sulla mappa e in elenco ---------- */
-const CORSA = q => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/corsa?" + q, {}, 20000).then(r => r.json());
+const CORSA = q => orari("corsa", q).then(r => {   // i tragitti più nuovi (corretti da tropss) sono quelli già scaricati in VP_CACHE
+    if (r && Array.isArray(r.tratti)) r.tratti = r.tratti.map((t, i) => VP_CACHE[vpKey(r.fermate[i].lat, r.fermate[i].lng, r.fermate[i + 1].lat, r.fermate[i + 1].lng)] || t); return r; })
+  .catch(() => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/corsa?" + q, {}, 20000).then(r => r.json()));
 function hexLight(h){ const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.72; }
 let corsaSeq = 0;
 function corsaLayers(){
@@ -8248,7 +8273,7 @@ function openStrikes(){
     <button class="btn ghost" onclick="closeSheet()">Chiudi</button>`);
 }
 $("#strikeBar").onclick = () => { if (VXBAN) return; if (calBanner()){ haptic(); setMode("my"); setPfTab("cal"); return; } openStrikes(); };
-setTimeout(loadStrikes, 4000); setInterval(() => { if (!document.hidden) loadStrikes(); }, 30 * 60000);
+setTimeout(loadStrikes, 4000); setInterval(() => { if (!document.hidden && !CV_GTV) loadStrikes(); }, 30 * 60000);
 /* ---------- meClick · Calendario: eventi personali; dal momento del promemoria fino all'inizio compaiono nel banner di Naviga ---------- */
 let CAL = store.get("ln_cal", []), calAt = 0;
 const calT = e => Date.parse(e.inizio);
@@ -8346,7 +8371,7 @@ async function calSave(F){
   closeSheet(); setMode("my"); setPfTab("cal"); paintStrikes(); toast(F.id ? "Evento aggiornato ✓" : "Evento aggiunto ✓");
 }
 $("#calAdd").onclick = () => { haptic(); calForm(null); };
-setTimeout(() => calLoad(true), 4500); setInterval(() => { if (!document.hidden){ calLoad(); paintStrikes(); } }, 60000);
+setTimeout(() => calLoad(true), 4500); setInterval(() => { if (!document.hidden && !CV_GTV){ calLoad(); paintStrikes(); } }, 60000);
 
 /* scheda dell'imbarcadero: subito le prossime partenze, col tasto per arrivarci (niente taxi qui) */
 let fmTimer = null;
@@ -9354,6 +9379,9 @@ const rpc = (fn, body) => api("rpc/" + fn, { method: "POST", ret: true, body: { 
 /* ---------- Strumenti di tropss: regole dell'app che si cambiano con − e + ----------
    Valori in `app_regole` (chiave → numero), letti da tutti con `app_regole_list`, scritti solo da tropss con `app_regola_set`. Chi non ha il valore usa `d`.
    Nuovo strumento = nuova voce in `REG_DEF` (gruppo → righe); nel codice si legge con `regV("chiave")`. */
+/* pesi degli scafi senza motore (kg), chiave `kg_<nome>`: scontri, bottino e velocità nel gioco. PESI_S = barche vendute al Cantiere Selva */
+const PESI = [["cofano","Cofano MT 530",600],["ritmo","Tullio Abbate Ritmo Mare",500],["elite","Tullio Abbate Elite 25",1650],["patana","Patana Studioplast",550],["taxi","Taxi Vizianello",2180],["topo","Mototopo",5500],["spazz","Barca della spazzatura",11000],["gond","Gondola",350],["pol","Motoscafo della Polizia Locale",1194],["gdf","Guardia di Finanza",1750],["vvf","Vigili del Fuoco",4800],["moto","Moto d'acqua",420],["tender","Tender dello yacht",2900],["ali","Battello Alilaguna",9000]], PESI_S = [["s_5_7_elegance","Open Elegance 5.7 Elegance",772],["s_6_7_elegance","Open Elegance 6.7 Elegance",1102],["s_d_5_3","Open Classic D.5.3",640],["s_d_5_6","Open Classic D.5.6",739],["s_t_4_0","Tiller T.4.0",220],["s_t_4_5","Tiller T.4.5",268],["s_t_4_8","Tiller T.4.8",301],["s_sd_5_7_cabin","Sun Deck Classic SD 5.7 Cabin",1044],["s_sd_6_7_cabin","Sun Deck Classic SD 6.7 Cabin",1404],["s_sd_7_0_cabin","Sun Deck Classic SD 7.0 Cabin",1512],["s_sd_6_7_cabin_elegance","Sun Deck Elegance SD 6.7 Cabin Elegance",1404],["s_c_5_9_cabin","Cruiser C.5.9 Cabin",1116],["s_c_6_7_cabin_plus","Cruiser C.6.7 Cabin Plus",1404],["s_c_7_1_cabin_plus","Cruiser C.7.1 Cabin Plus",1548],["s_d_500","Evolution D.500",441],["s_d_540","Evolution D.540",516],["s_d_570_fb","Evolution D.570 FB.",578],["s_d_800","Evolution D.800",1222],["s_d_650_family_special","Evolution Special D.650 Family Special",767],["s_d_800_special","Evolution Special D.800 Special",1222],["s_d_900_special","Evolution Special D.900 Special",1604],["s_550_pro","Professional 550 PRO",536],["s_600_pro","Professional 600 PRO",644],["s_700_pro","Professional 700 PRO",903],["s_t_200_rl","Tender T 200 RL",108],["s_t_225_v","Tender T 225 V",116],["s_t_230_rl","Tender T 230 RL",117],["s_t_230_vib","Tender T 230 VIB",117],["s_t_240_a","Tender T 240 A",121],["s_t_255_v","Tender T 255 V",127],["s_t_260_rl","Tender T 260 RL",129],["s_t_270_a","Tender T 270 A",133],["s_t_270_vib","Tender T 270 VIB",133],["s_t_280_dv","Tender T 280 DV",138],["s_t_285_v","Tender T 285 V",140],["s_t_310_a","Tender T 310 A",152],["s_t_310_da","Tender T 310 DA",152],["s_t_310_dv","Tender T 310 DV",152],["s_t_310_fv","Tender T 310 FV",152],["s_t_320_vib","Tender T 320 VIB",158],["s_t_325_v","Tender T 325 V",160],["s_t_340_a","Tender T 340 A",169],["s_t_340_da","Tender T 340 DA",169],["s_t_350_dv","Tender T 350 DV",174],["s_t_350_vib","Tender T 350 VIB",174],["s_t_355_v","Tender T 355 V",177],["s_t_380_vib","Tender T 380 VIB",193],["s_t_400_dv","Tender T 400 DV",207],["s_pa_320_alu","Plein Air PA 320 ALU",183],["s_pa_360_alu","Plein Air PA 360 ALU",205],["s_pa_390_alu","Plein Air PA 390 ALU",225],["s_pa_430_alu","Plein Air PA 430 ALU",254],["s_pa_460_alu","Plein Air PA 460 ALU",277],["s_crt_325_p","Cruiser Tender CRT 325 P",185],["s_crt_325_h","Cruiser Tender CRT 325 H",185],["s_crt_345_p","Cruiser Tender CRT 345 P",196],["s_crt_345_h","Cruiser Tender CRT 345 H",196],["s_crt_365_p","Cruiser Tender CRT 365 P",209],["s_crt_365_h","Cruiser Tender CRT 365 H",209],["s_400_pro_work","Pro Work 400 Pro Work",320],["s_450_pro_work","Pro Work 450 Pro Work",401],["s_500_pro_work","Pro Work 500 Pro Work",495],["s_560_pro_work","Pro Work 560 Pro Work",628],["s_660_pro_work","Pro Work 660 Pro Work",900],["s_760_pro_work","Pro Work 760 Pro Work",1238],["s_830_pro_work","Pro Work 830 Pro Work",1517],["s_900_pro_work","Pro Work 900 Pro Work",1833],["s_560_pro_fish","Pro Fish 560 Pro Fish",557],["s_660_pro_fish","Pro Fish 660 Pro Fish",793],["s_19_lv","Living 19 Lv",597],["s_21_lv","Living 21 Lv",741],["s_19_lv_plus","Living Plus 19 Lv Plus",597],["s_21_lv_plus","Living Plus 21 Lv Plus",741],["s_19_lv_plus_ultra","Living Plus Ultra 19 Lv Plus Ultra",597],["s_21_lv_plus_ultra","Living Plus Ultra 21 Lv Plus Ultra",741]];
+const pesoR = ([k, n, d]) => ({ k: "kg_" + k, n, u: "kg", d, min: 20, max: 500000, p: 10, kg: true });
 const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvicini alla polizia, più il limite scende. Oltre la distanza più grande non c'è nessun limite.", scala: true, r: [
     { k: "pol_vicino", n: "Limite accanto alla polizia", u: "km/h", d: 20, min: 5, max: 100, p: 5 },
     { k: "pol_lontano", n: "Limite più alto della scala", u: "km/h", d: 150, min: 20, max: 300, p: 10 },
@@ -9365,10 +9393,12 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "pol_vel", n: "Velocità massima delle pattuglie", u: "km/h", d: 90, min: 20, max: 200, p: 10 },
     { k: "pol_fuga", n: "Distanza per seminarle", u: "m", d: 250, min: 50, max: 1500, p: 50 },
     { k: "pol_tempo", n: "Per quanto ti cercano ancora", u: "s", d: 20, min: 5, max: 180, p: 5 },
+    { k: "bot_ton", n: "Bottino di una barca, per tonnellata", u: "schei", d: 25, min: 0, max: 500, p: 5 },
     { k: "pol_multa", n: "Multa se ti fermano", u: "schei", d: 50, min: 0, max: 5000, p: 25 }] },
   { t: "Cibo del supermercato", s: "Quanta velocità in più dà il cibo finché dura l'effetto.", r: [
     { k: "cibo_corsa", n: "Corsa più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 },
-    { k: "cibo_skate", n: "Skateboard più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 }] },
+    { k: "cibo_skate", n: "Skateboard più veloce", u: "%", d: 30, min: 0, max: 100, p: 5 },
+    { k: "cibo_nuoto", n: "Nuoto più veloce (pesce)", u: "%", d: 50, min: 0, max: 100, p: 5 }] },
   { t: "Tesori e armeria", s: "Schei nei forzieri per strada (ognuno varia un po') e prezzi dell'armeria dell'Arsenale.", r: [
     { k: "tes_base", n: "Forziere nei posti comuni", u: "schei", d: 20, min: 0, max: 500, p: 5 },
     { k: "tes_spec", n: "Forziere nei posti speciali", u: "schei", d: 120, min: 0, max: 5000, p: 10 },
@@ -9377,6 +9407,10 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "rap_banca", n: "Bottino della banca", u: "schei", d: 500, min: 0, max: 50000, p: 50 },
     { k: "rap_gioie", n: "Bottino della gioielleria", u: "schei", d: 250, min: 0, max: 50000, p: 50 },
     { k: "gio_prezzi", n: "Prezzi delle collane", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
+  { t: "Monopattini e bici elettrici", s: "", r: [{ k: "vel_mono", n: "Velocità del monopattino", u: "km/h", d: 45, min: 6, max: 150, p: 5 }, { k: "vel_bici", n: "Velocità della bici", u: "km/h", d: 55, min: 6, max: 150, p: 5 }] },
+  { t: "Alberghi e souvenir", s: "", r: [{ k: "hot_prezzo", n: "Una notte in albergo", u: "schei", d: 40, min: 0, max: 2000, p: 5 }, { k: "sou_prezzi", n: "Prezzi dei souvenir", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
+  { t: "Musei", s: "", r: [{ k: "mus_prezzo", n: "Biglietto", u: "schei", d: 5, min: 0, max: 500, p: 1 }, { k: "mus_premio", n: "Premio per ogni collezione vista tutta", u: "schei", d: 50, min: 0, max: 2000, p: 10 }] },
+  { t: "Maschere e abbigliamento", s: "", r: [{ k: "ves_prezzi", n: "Prezzi", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
   { t: "Ristoranti e bar", s: "", r: [{ k: "loc_prezzi", n: "Prezzi dei menu", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
   { t: "Yacht: tender ed elicottero", s: "", r: [
     { k: "yt_vel", n: "Velocità massima del tender", u: "km/h", d: 85, min: 30, max: 160, p: 5 },
@@ -9390,6 +9424,7 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
     { k: "cas_bmese", n: "Affitto al mese", u: "schei", d: 2000, min: 0, max: 50000, p: 100 },
     { k: "cas_bcap", n: "Caparra", u: "schei", d: 2000, min: 0, max: 50000, p: 100 },
     { k: "cas_bcomp", n: "Prezzo d'acquisto", u: "schei", d: 100000, min: 0, max: 1000000, p: 1000 }] }];
+REG_DEF.push({ t: "Pesi delle barche", s: "Scafo senza motore, in kg. Negli scontri affonda la più leggera; la più pesante va più piano e lascia più soldi.", r: PESI.map(pesoR) }, { t: "Pesi delle barche Selva", s: "Quelle vendute al Cantiere Selva.", chiuso: true, r: PESI_S.map(pesoR) });
 const REG_ALL = Object.fromEntries(REG_DEF.flatMap(g => g.r).map(r => [r.k, r]));
 let REG = store.get("ln_regole", {}) || {};
 const regV = k => { const v = REG[k]; return v == null || isNaN(v) ? REG_ALL[k].d : +v; };
@@ -9400,7 +9435,7 @@ function regSet(k, v){ REG[k] = REG_T.w[k] = v; store.set("ln_regole", REG); cle
 function strMsg(t){ const e = $("#strMsg"); if (e) e.textContent = t; }
 // limite di velocità in barca a d metri dalla polizia (null = nessuno)
 function polLimite(d){ const a = regV("pol_d0"), b = Math.max(a + 1, regV("pol_d1")), v0 = regV("pol_vicino"), v1 = Math.max(v0, regV("pol_lontano")); return d >= b ? null : v0 + (v1 - v0) * Math.max(0, (d - a) / (b - a)); }
-function strPaint(){ const P = $("#strP"); if (!P) return; P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg], v = regV(r.k); e.querySelector("b").textContent = v + (r.u ? " " + r.u : ""); e.querySelector("[data-m]").disabled = v <= r.min; e.querySelector("[data-p]").disabled = v >= r.max; });
+function strPaint(){ const P = $("#strP"); if (!P) return; P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg], v = regV(r.k); if (r.kg){ const i = e.querySelector("input"); if (i !== document.activeElement) i.value = v; return; } e.querySelector("b").textContent = v + (r.u ? " " + r.u : ""); e.querySelector("[data-m]").disabled = v <= r.min; e.querySelector("[data-p]").disabled = v >= r.max; });
   const s = P.querySelector(".strS"); if (s){ const b = regV("pol_d1"); s.innerHTML = [0, .25, .5, .75, 1].map(f => { const d = Math.round(b * f), l = polLimite(d); return `<span><b>${l == null ? "∞" : Math.round(l)}</b><small>${d} m</small></span>`; }).join(""); } }
 /* Registro delle chiusure (solo tropss): RPC `gtv_chiusure` sulle righe di scatola.js in gtv_log */
 async function chiusure(E){ E.innerHTML = "<p>Carico…</p>"; let d = null; try{ d = await rpc("gtv_chiusure", {}); }catch(e){} if (!d || d.errore){ E.innerHTML = "<p>Il registro non si carica adesso.</p>"; return; }
@@ -9416,15 +9451,19 @@ function strOpen(){ if (!isTropss()) return; let P = $("#strP"); if (P) P.remove
     #strP .strS{display:flex;justify-content:space-between;margin:2px 0 10px}#strP .strS span{display:grid;justify-items:center;gap:4px}#strP .strS b{width:44px;height:44px;border-radius:50%;border:5px solid #d5121b;display:grid;place-items:center;font-size:14px;font-weight:800;background:#fff}#strP .strS small{font-size:11.5px;color:#5b6570}
     #strP .strD{border:0;background:none;color:#5b6570;font:600 13px/1 inherit;padding:12px 0;text-decoration:underline}</style>
     <div class="strW"><div class="strH"><div><h2>Strumenti tropss</h2><div id="strMsg"></div></div><button class="strX" aria-label="Chiudi">✕</button></div>` +
+    `<section><h3>Segnalazioni di bug</h3><p>Quelle che hai mandato dal gioco, con la schermata.</p><button id="strBg" style="border:0;font:700 15px/1 inherit;background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri le segnalazioni</button><div id="strBgL"></div></section>` +
     `<section><h3>Chiusure improvvise</h3><p>Quando il gioco o l'app si chiudono da soli, e com'era la situazione.</p><button id="strCh" style="border:0;font:700 15px/1 inherit;background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri il registro</button><div id="strChL"></div></section>` +
-    REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + g.r.map(r => `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
+    `<section><h3>Barche caricate da te</h3><p>Carica un modello 3D (file .glb), scrivi quanto pesa e la barca compare nel gioco per tutti, alla Darsena della Misericordia. Usa solo modelli che hai il diritto di usare.</p><div id="strB3"></div></section>` +
+    REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + (g.chiuso ? `<details><summary style="font-weight:700;font-size:14px;padding:10px 0">Mostra le ${g.r.length} barche</summary>` : "") + g.r.map(r => r.kg ? `<label class="strR" data-reg="${r.k}"><span>${esc(r.n)}</span><input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" style="width:104px;height:44px;border:1.5px solid #d9dee3;border-radius:12px;text-align:right;padding:0 10px;font:800 16px/1 inherit;color:#111;background:#fff;user-select:text;-webkit-user-select:text">kg</label>` : `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `${g.chiuso ? "</details>" : ""}<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
   document.body.appendChild(P); ["pointerdown", "pointermove", "touchstart", "touchmove", "wheel", "keydown"].forEach(e => P.addEventListener(e, x => x.stopPropagation(), { passive: true }));
+  P.querySelector("#strBg").onclick = () => { const E = P.querySelector("#strBgL"); import("./bug.js?v=1").then(m => m.bugLista(E, rpc)).catch(() => { E.textContent = "Non si carica: controlla la connessione."; }); };
   P.querySelector("#strCh").onclick = () => chiusure(P.querySelector("#strChL"));
-  P.querySelector(".strX").onclick = () => P.remove();
-  P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg]; [["[data-m]", -1], ["[data-p]", 1]].forEach(([q, s]) => { const b = e.querySelector(q); let t = 0, n = 0;
+  let b3 = null; import("./barche3d.js?v=1").then(m => m.pannello(P.querySelector("#strB3"), { api, msg: strMsg, fn: body => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/barche3d", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: TOKEN, ...body }) }, 60000).then(r => r.json()) })).then(f => { b3 = f; }).catch(e => { console.warn(e); P.querySelector("#strB3").textContent = "Questa parte non si carica: controlla la connessione."; });
+  P.querySelector(".strX").onclick = () => { if (b3) b3(); P.remove(); };
+  P.querySelectorAll("[data-reg]").forEach(e => { const r = REG_ALL[e.dataset.reg]; if (r.kg){ e.querySelector("input").onchange = x => { const v = Math.round(+x.target.value); if (!(v >= r.min && v <= r.max)){ strMsg("Il peso va da " + r.min + " a " + r.max + " kg"); x.target.value = regV(r.k); return; } regSet(r.k, v); }; return; } [["[data-m]", -1], ["[data-p]", 1]].forEach(([q, s]) => { const b = e.querySelector(q); let t = 0, n = 0;
       const go = () => { const v = Math.min(r.max, Math.max(r.min, Math.round((regV(r.k) + s * r.p) * 100) / 100)); if (v === regV(r.k)) return stop(); regSet(r.k, v); strPaint(); t = setTimeout(go, n++ ? 90 : 420); }, stop = () => { clearTimeout(t); n = 0; };
       b.addEventListener("pointerdown", ev => { ev.preventDefault(); stop(); go(); }); ["pointerup", "pointerleave", "pointercancel"].forEach(x => b.addEventListener(x, stop)); b.addEventListener("click", ev => { if (ev.detail === 0){ go(); stop(); } }); }); });   // tenendo premuto va avanti da solo
-  P.querySelectorAll(".strD").forEach(b => b.onclick = () => { if (!b.dataset.ok){ b.dataset.ok = 1; b.textContent = "Tocca ancora per confermare"; return; } REG_DEF[+b.dataset.g].r.forEach(r => { if (regV(r.k) !== r.d) regSet(r.k, r.d); }); delete b.dataset.ok; b.textContent = "Rimetti i valori iniziali"; strPaint(); });
+  P.querySelectorAll(".strD").forEach(b => b.onclick = () => { if (!b.dataset.ok){ b.dataset.ok = 1; b.textContent = "Tocca ancora per confermare"; return; } REG_DEF[+b.dataset.g].r.forEach(r => { if (regV(r.k) !== r.d) regSet(r.k, r.d); }); delete b.dataset.ok; b.textContent = "Rimetti i valori iniziali"; b.blur(); strPaint(); });
   strPaint(); regLoad(); }
 setTimeout(() => { regLoad(); try{ $("#pfStr").onclick = () => { haptic(); strOpen(); }; $("#pfStr").classList.toggle("hidden", !isTropss()); }catch(e){} }, 1500);
 function adultGate(){
@@ -10579,7 +10618,7 @@ $("#hudHide").onclick = () => { haptic(); hideToggle(); };
 setInterval(() => { if (!document.hidden) scheiLoad(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) scheiLoad(); });
 setTimeout(() => { scheiLoad(); segLoadPublic(); tesLoad(); }, 1200);
-setInterval(() => { if (!document.hidden){ segLoadPublic(); } }, 300000);
+setInterval(() => { if (!document.hidden && !CV_GTV){ segLoadPublic(); } }, 300000);
 
 // cammino: il telefono manda solo punti GPS buoni, il server misura (Haversine) e scarta i tratti sopra i 35 km/h
 let schWalkAt = 0, schWalkBusy = false;
@@ -11058,7 +11097,7 @@ async function hiddenLoad(){
   HIDDEN = new Map(); L.forEach(x => { if (!HIDDEN.has(x.l)) HIDDEN.set(x.l, new Set()); HIDDEN.get(x.l).add(x.v); }); hiddenLoad.L = L;
   hideApply();
 }
-setTimeout(hiddenLoad, 2000); setInterval(() => { if (!document.hidden) hiddenLoad(); }, 300000);
+setTimeout(hiddenLoad, 2000); setInterval(() => { if (!document.hidden && !CV_GTV) hiddenLoad(); }, 300000);
 // sulle mappe: un filtro per ogni livello (oltre a quello che c'era già)
 function hideApply(){
   if (!map) return;
@@ -11089,7 +11128,7 @@ async function editsLoad(){
   let L; try{ L = await rpc("map_edit_list", {}); }catch(e){ return; } if (!Array.isArray(L)) return;
   EDITS = new Map(L.map(x => [x.l + "|" + x.v, x])); editsLoad.L = L; editsApply();
 }
-setTimeout(editsLoad, 2200); setInterval(() => { if (!document.hidden) editsLoad(); }, 300000);
+setTimeout(editsLoad, 2200); setInterval(() => { if (!document.hidden && !CV_GTV) editsLoad(); }, 300000);
 // ogni setData delle sorgenti della mappa passa di qui: si applicano posizione, nome e colore decisi da tropss
 function editsPatch(){
   if (!map || editsPatch.ok) return; const s0 = map.getSource("velox"); if (!s0) return setTimeout(editsPatch, 1500);
@@ -13911,27 +13950,35 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=1", "gtvenice/linee-actv.json?v=1", "gtvenice/exo2-700.woff2", "gtvenice/exo2-800i.woff2", "gtvenice/tabacchi.json?v=1", "gtvenice/banche.json?v=1", "gtvenice/locali.json?v=1", "gtvenice/trattoria-fuori.glb?v=1", "gtvenice/bar-fuori.glb?v=1", "gtvenice/banca-fuori.glb?v=1", "gtvenice/gioie-fuori.glb?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/menu-logo.webp?v=1", "gtvenice/menu-aria.webp?v=1", "gtvenice/menu-terra.webp?v=1", "gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=2", "gtvenice/linee-actv.json?v=1", "gtvenice/exo2-700.woff2", "gtvenice/exo2-800i.woff2", "gtvenice/tabacchi.json?v=1", "gtvenice/banche.json?v=1", "gtvenice/locali.json?v=1", "gtvenice/trattoria-fuori.glb?v=1", "gtvenice/bar-fuori.glb?v=1", "gtvenice/banca-fuori.glb?v=1", "gtvenice/gioie-fuori.glb?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
   document.documentElement.classList.add("gtv"); gtvPrecache();
   const M = document.getElementById("gtvMenu"), H = document.documentElement.classList;
   if (M && H.contains("gtvMenu")){   // menu del gioco: si sceglie la modalità prima di caricare gtvenice.js (BR.on si legge all'import)
-    const pick = br => { gtvLand(); if (br) try{ history.replaceState(null, "", "?modo=gtv&br=1"); }catch(e){} M.classList.add("wait"); gtvStart(); };
-    $("#gmStoria").onclick = () => { haptic(); pick(false); };
-    $("#gmBR").onclick = () => { haptic(); pick(true); };
-    $("#gmOn").onclick = () => { haptic(); onlineVia(() => pick(false)); };
+    const pick = () => { gtvLand(); M.classList.add("wait"); gtvStart(); };
+    const vai = k => () => { haptic(); window.GTV_VAI = k; pick(); };   // il gioco parte e apre subito quella schermata (`menuVai` in gtvenice.js)
+    $("#gmGioca").onclick = () => { haptic(); M.classList.add("modi"); }; $("#gmInd").onclick = () => { haptic(); M.classList.remove("modi"); };
+    $("#gmGar").onclick = vai("magazzino"); $("#gmImp").onclick = vai("impostazioni");
+    try{ const s = store.get("ln_gtv_schei", 50), I = store.get("ln_gtv_inv", null), n = $("#gmSch"); n.querySelector("b").textContent = Math.round(+s || 0); n.querySelector("u").textContent = "LIV " + ((I && I.lv) || 1); n.hidden = false; $("#gmVer").textContent = "V. " + APP_VER; }catch(e){}
+    $("#gmStoria").onclick = () => { haptic(); pick(); };
+    $("#gmOn").onclick = () => { haptic(); onlineVia(() => pick()); };
+    $("#gmPos").onclick = () => { haptic(); try{ askCompass(); }catch(e){} posizioneVia(() => pick()); };   // la bussola su iPhone si può chiedere solo dentro al tocco
     $("#gmDu").onclick = () => { haptic(); duelloVia(m => m.menu(() => { gtvLand(); M.classList.add("wait"); gtvStart(); }, () => {})); };
     $("#gmEsci").onclick = () => { location.href = "./"; };
     $("#gmCred").onclick = () => { haptic(); $("#gtvMenu").classList.toggle("cred"); };
     return;
   }
   const du = new URLSearchParams(location.search).get("duello");   // link di un duello: si entra subito nella stanza, il gioco si carica intanto
-  if (du) duelloVia(m => m.daLink(du, gtvStart)); else gtvStart();
+  const sq = new URLSearchParams(location.search).get("squadra");   // invito in una squadra dell'Online: si entra subito nella sala
+  if (du) duelloVia(m => m.daLink(du, gtvStart)); else if (sq || /[?&]br=1(&|$)/.test(location.search)) onlineVia(gtvStart, sq || ""); else gtvStart();   // br=1 = /battle e scorciatoie «Battle Royale»: la sala della squadra
 }
-// Online (online.js): la Storia con gli altri giocatori; si carica solo se serve, gtvenice.js lo trova in window.CV_ON
-function onlineVia(f){ import("./online.js?v=2").then(m => { window.CV_ON = m.ON; m.entra(f); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire Online: controlla la connessione"); }); }
+// Online (online.js + partita.js): sala della squadra e partita a squadre dentro la Storia; si carica solo se serve, gtvenice.js lo trova in window.CV_ON
+function onlineVia(f, cod){ import("./online.js?v=6").then(m => { window.CV_ON = m.ON; m.entra(f, cod); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire la Battle Royale: controlla la connessione"); }); }
+// La tua posizione (posizione.js): la Storia col GPS; la posizione vera non va nel registro né nei passi della scatola nera (i nomi delle zone direbbero dove sei)
+function posizioneVia(f){ const M = $("#gtvMenu"), W = M.querySelector(".gmW"), w0 = W.textContent, stato = t => { W.textContent = t || w0; M.classList.toggle("wait", !!t); }, no = t => { stato(t); setTimeout(() => stato(null), 4200); };
+  stato("Cerco la tua posizione…"); import("./posizione.js?v=1").then(m => m.entra(() => { window.CV_POS = m.POS; W.textContent = w0; if (window.SCAT){ const p0 = SCAT.passo; SCAT.passo = x => { if (!/^(zona|libera)/.test(x)) p0(x); }; } f(); }, no, stato)).catch(e => { console.warn("posizione", e); no("Non riesco ad aprire questa modalità: controlla la connessione"); }); }
 // Duello 1 contro 1 (duello.js): si carica solo se serve; gtvenice.js lo trova in window.CV_DU
 function duelloVia(f){ import("./duello.js?v=1").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
 /* GTVenice sempre in orizzontale: schermo intero + blocco dell'orientamento (Android; serve un tocco, quindi si riprova al primo tocco se il telefono è in verticale).
@@ -13949,7 +13996,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=200").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=225").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
   }, 250);
 }
 
@@ -13959,7 +14006,7 @@ function gtvStart(){
   const modo = P.get("modo") || vec;   // i vecchi indirizzi /barketplace e /myclick aprono la sezione dentro Naviga
   if ((modo || az) && modo !== "gtv") try{ history.replaceState(null, "", vec ? location.pathname.replace(/[^/]*$/, "") : location.pathname); }catch(e){}
   const pronta = f => { const t = setInterval(() => { if (!$("#app").classList.contains("hidden")){ clearInterval(t); setTimeout(f, 50); } }, 150); setTimeout(() => clearInterval(t), 30000); };
-  if (CV_PAGE !== "naviga"){ window.openPlan = cvPlan; pronta(() => { setMode(CV_HOME); try{ document.title = "clickVenice · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){}
+  if (CV_PAGE !== "naviga"){ window.openPlan = cvPlan; pronta(() => { setMode(CV_HOME); try{ document.title = (window.CV_NOME || "clickVenice") + " · " + MODES.find(m => m.k === CV_HOME).n; }catch(e){}
       if (CV_PAGE === "food") foodPage(); }); return; }
   if (az === "amici") pronta(() => { const go = () => { try{ openMeet(P.get("sub") || "map"); }catch(e){} }; if (map && map.loaded()) go(); else { const t = setInterval(() => { if (map && map.loaded()){ clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 20000); } });
   if (az === "vai" && P.get("lat")) pronta(() => { const go = () => { try{ setMode("nautica"); openPlan({ name: P.get("n") || "Destinazione", lat: +P.get("lat"), lng: +P.get("lng") }); }catch(e){} };
@@ -17632,7 +17679,7 @@ function pasTick(){
       const h = (P.h + 180) % 360; put((P.A[0] + P.B[0]) / 2, (P.A[1] + P.B[1]) / 2, h, P.L / 2 + .45, 1.05, -.1, .35, { hard: true, br: "ap" }); });
     window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => !s.pas).concat(sl); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; } }
 // piante dei 3D salvate sul telefono: dalla seconda volta il 3D compare subito, senza aspettare le tessere della mappa
-const SAL3D_V = 2, SAL3D_TTL = 45 * 864e5;
+const SAL3D_V = 3, SAL3D_TTL = 45 * 864e5;
 const sal3dKey = id => "ln_3d_" + id;
 function sal3dLoad(id){ try{ const d = JSON.parse(localStorage.getItem(sal3dKey(id)) || "null"); if (d && d.v === SAL3D_V && Date.now() - d.t < SAL3D_TTL) return d; }catch(e){} return null; }
 function sal3dSave(id, pieces, lines){ try{
@@ -17719,7 +17766,9 @@ function salTryBuild(){
     const b2 = map.getBounds(); salAll().forEach(z => { if (!SAL.site[z.id] && !todo.includes(z) && near(z) && (GP || !(b2.getEast() < z.box[0] || b2.getWest() > z.box[2] || b2.getNorth() < z.box[1] || b2.getSouth() > z.box[3]))) todo.push(z); }); }
   for (let i = todo.length - 1; i >= 0; i--) if (SAL.site[todo[i].id]) todo.splice(i, 1);
   if (!todo.length) return;
-  let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }); }catch(e){ return; }
+  // mai le tessere meno dettagliate (z13), che dopo un teletrasporto restano in memoria: lì un isolato intero è un pezzo solo e il «resto» del Casinò murava Strada Nova fino a Santa Fosca
+  const z14 = f => { const z = f._z ?? (f._vectorTileFeature || {})._z; return z === undefined || z >= 14; };
+  let F = []; try{ F = map.querySourceFeatures(src, { sourceLayer: "building" }).filter(z14); }catch(e){ return; }
   const O = SAL_O; SAL.O = O; let did = false;
   todo.forEach(z => { if (SAL.site[z.id]) return;
     const seen = new Set(), pieces = [], B = z.box;
@@ -17730,13 +17779,13 @@ function salTryBuild(){
         pieces.push({ rings: pc.map(r => r.map(q => salEN(O, q[0], q[1]))), rh: +pr.render_height || 0, rmin: +pr.render_min_height || 0 }); }); });
     let lines = null;
     if (z.lines){   // ponti: le linee "bridge" dello strato delle strade
-      lines = []; let LF = []; try{ LF = map.querySourceFeatures(src, { sourceLayer: "transportation" }); }catch(e){}
+      lines = []; let LF = []; try{ LF = map.querySourceFeatures(src, { sourceLayer: "transportation" }).filter(z14); }catch(e){}
       LF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (pr.brunnel !== "bridge" || !g) return;
         const ls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
         ls.forEach(l => { if (l.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(l.map(q => salEN(O, q[0], q[1]))); }); });
       if (!lines.length && !pieces.length) return;
     } else if (z.piers){   // imbarcaderi: i pontili (classe pier); si costruisce comunque (in laguna aperta non c'è niente attorno)
-      lines = []; let LF = []; try{ LF = map.querySourceFeatures(src, { sourceLayer: "transportation" }); }catch(e){}
+      lines = []; let LF = []; try{ LF = map.querySourceFeatures(src, { sourceLayer: "transportation" }).filter(z14); }catch(e){}
       LF.forEach(f => { const pr = f.properties || {}, g = f.geometry; if (pr.class !== "pier" || !g) return;
         const rs = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : [];
         rs.forEach(r => { if (r.some(q => q[0] > B[0] && q[0] < B[2] && q[1] > B[1] && q[1] < B[3])) lines.push(r.map(q => salEN(O, q[0], q[1]))); }); });
@@ -17995,11 +18044,11 @@ function ptTipo(p){ const x = Math.round((p.A[0] + p.B[0]) / 2), y = Math.round(
 let PT_TIPI = store.get("ln_ponti_tipo", []) || [], ptTipiOk = false; const PT_NOMI = ["Ringhiera di ferro", "Mattoni", "Legno"];
 async function ptTipiLoad(){ try{ const j = await api("rpc/ponti_tipo_list", { method: "POST", ret: true, body: {} }); if (Array.isArray(j)){ const v = JSON.stringify(j) !== JSON.stringify(PT_TIPI); PT_TIPI = j; store.set("ln_ponti_tipo", j); if (v) ptRifai(); } }catch(e){} }
 function ptRifai(){ PONTI.keys = null; PONTI.at = null; try{ pontiTick(); }catch(e){ console.warn("ponti", e); } }
-function ptScelti(list){ list.forEach(p => { p.k = ptTipo(p); p.ov = null; }); PT_TIPI.forEach(t => { const x = vdE(t[2]), y = vdN(t[1]); let best = null, bd = 3; list.forEach(p => { const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], q = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * q - x, p.A[1] + dy * q - y); if (d < bd){ bd = d; best = p; } }); if (best){ best.k = t[3]; best.ov = t[0]; } }); }
+function ptScelti(list){ list.forEach(p => { p.k = p.e ? 9 : ptTipo(p); p.ov = null; if (p.e) p.sm = p.e.id % 997 / 997; }); PT_TIPI.forEach(t => { const x = vdE(t[2]), y = vdN(t[1]); let best = null, bd = 3; list.forEach(p => { if (p.e) return; const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], q = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * q - x, p.A[1] + dy * q - y); if (d < bd){ bd = d; best = p; } }); if (best){ best.k = t[3]; best.ov = t[0]; } }); }
 // tocco di tropss su un ponticello 3D: foglio coi tre tipi, la scelta si vede subito e si salva da sola
 function ptTap(e){
   if (!isTropss() || !map || map.getZoom() < 16 || !PONTI.g || !PONTI.g.visible || !PONTI.lista || LY.d3 === false || mapMode === "sat") return false;
-  let best = null, bd = 20; const P = q => map.project(salLL(SAL_O, q[0], q[1])); PONTI.lista.forEach(p => { const u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], a = P([p.m[0] - u[0] * p.L / 2, p.m[1] - u[1] * p.L / 2]), b = P([p.m[0] + u[0] * p.L / 2, p.m[1] + u[1] * p.L / 2]), dx = b.x - a.x, dy = b.y - a.y, q = Math.max(0, Math.min(1, ((e.point.x - a.x) * dx + (e.point.y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + dx * q - e.point.x, a.y + dy * q - e.point.y); if (d < bd){ bd = d; best = p; } });
+  let best = null, bd = 20; const P = q => map.project(salLL(SAL_O, q[0], q[1])); PONTI.lista.forEach(p => { if (p.e) return; const u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], a = P([p.m[0] - u[0] * p.L / 2, p.m[1] - u[1] * p.L / 2]), b = P([p.m[0] + u[0] * p.L / 2, p.m[1] + u[1] * p.L / 2]), dx = b.x - a.x, dy = b.y - a.y, q = Math.max(0, Math.min(1, ((e.point.x - a.x) * dx + (e.point.y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + dx * q - e.point.x, a.y + dy * q - e.point.y); if (d < bd){ bd = d; best = p; } });
   if (!best) return false; haptic(); const ll = salLL(SAL_O, best.m[0], best.m[1]); let id = best.ov, k = best.k, busy = false;
   openSheet('<h3>Tipo di ponte</h3><div class="sub">Posizione e misure non cambiano</div><div id="ptK" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
     PT_NOMI.map((n, i) => '<button class="btn ghost" data-k="' + i + '">' + n + '</button>').join("") + '<button class="btn small ghost" data-k="">Automatico</button></div>');
@@ -18154,7 +18203,11 @@ function ptFind(c, R){
   list.sort((x, y) => y.len - x.len || y.L - x.L); const ok = [];
   list.forEach(p => { if (ok.some(q => { if (ptOver(p, q) > .1) return true; const dx = q.B[0] - q.A[0], dy = q.B[1] - q.A[1], LL = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((p.m[0] - q.A[0]) * dx + (p.m[1] - q.A[1]) * dy) / LL));
     return Math.hypot(p.m[0] - q.A[0] - t * dx, p.m[1] - q.A[1] - t * dy) < 2.5; })) return; ok.push(p); });
-  return ok;
+  // ponti grandi (ponti-grandi.js): piante vere, uno per uno; i ponticelli che ci cadono sopra si tolgono
+  const gr = []; PTG.L.forEach(e => { const m = [vdE(e.lng), vdN(e.lat)]; if (Math.hypot(m[0] - ce, m[1] - cn) > R + e.L / 2) return; const u = [Math.sin(e.b * Math.PI / 180), Math.cos(e.b * Math.PI / 180)]; let w = null;
+    if (WET){ let a = null, b = null; for (let t = -e.L / 2; t <= e.L / 2; t += .4){ const q = WET(e.lat + u[1] * t / VD_KY, e.lng + u[0] * t / VD_KX); if (q === null) return; if (q){ if (a === null) a = t; b = t; } } if (a === null) return; w = [Math.round(a * 5) / 5, Math.round(b * 5) / 5]; }
+    gr.push({ e, w, m, L: e.L, W: e.W, b: e.b, len: e.L, A: [m[0] - u[0] * e.L / 2, m[1] - u[1] * e.L / 2], B: [m[0] + u[0] * e.L / 2, m[1] + u[1] * e.L / 2] }); });
+  return ok.filter(p => !gr.some(g => { const a = g.b * Math.PI / 180, x = p.m[0] - g.m[0], y = p.m[1] - g.m[1]; return Math.abs(x * Math.sin(a) + y * Math.cos(a)) < g.L / 2 + 2 && Math.abs(x * Math.cos(a) - y * Math.sin(a)) < g.W / 2 + 2.6; })).concat(gr);
 }
 function pontiTick(){
   if (!map || !SAL.T || !SAL.scene) return; if (!ptTipiOk){ ptTipiOk = true; ptTipiLoad(); } const T = SAL.T, gtv = !!(window.CV_GTV && window.CV_GTV.pos);
@@ -18176,12 +18229,13 @@ function pontiJob(){
   const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats2(T, ptMats(T)), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [], muro: [], legno: [], pietra: [] }, ORD = Object.keys(acc), use = new Set();
   const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] }; AT.muro = AT.legno = AT.pietra = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]];
   try{ if (!J.k){ J.k = 1; ptScelti(list); }
-   for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k].join(); use.add(k); if (C.has(k)) continue;
+   for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || ""].join(); use.add(k); if (C.has(k)) continue;
     if (gtv && performance.now() - t0 > 5){ setTimeout(pontiJob, 30); return; }
-    const parts = p.k === 1 ? ptMattoni(T, L, PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, PT_W, lite, p.sm) : ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
+    const parts = p.e ? PTG.costruisci(T, p.e, p.w, lite, p.sm) : p.k === 1 ? ptMattoni(T, L, PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, PT_W, lite, p.sm) : ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
     ORD.forEach(q => { if (!parts[q] || !parts[q].length) return; const L1 = parts[q].map(g => g.index ? g.toNonIndexed() : g); r[q] = ptMerge(T, L1, AT[q]); r[q].applyMatrix4(Mx); }); C.set(k, r); }
-  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k].join(), r = C.get(k); ORD.forEach(q => { if (r[q]) acc[q].push(r[q]); });
+  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || ""].join(), r = C.get(k); ORD.forEach(q => { if (r[q]) acc[q].push(r[q]); });
     // lastre per camminarci sopra nel gioco (stessa curva del piano)
+    if (p.e){ if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200 + p.L / 2){ const u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)]; for (const [x, z, hl, hw, bot, top, hard] of PTG.lastre(p.e, p.w)) slabs.push(Object.assign({ lat: SAL_O.lat + (p.m[1] + u[1] * x - u[0] * z) / VD_KY, lng: SAL_O.lng + (p.m[0] + u[0] * x + u[1] * z) / VD_KX, out: p.b, hl, hw, bot, top }, hard ? { hard: 1, pt: 1 } : hw > .2 ? { br: "p" } : { pt: 1 })); } return; }
     if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const S = ptForma(L, p.k), u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / (p.k ? .5 : .6)), dx = L / n;
       for (let i = 0; i < n; i++){ const x = -L / 2 + (i + .5) * dx, e = p.m[0] + u[0] * x, nn = p.m[1] + u[1] * x;
         slabs.push({ lat: SAL_O.lat + nn / VD_KY, lng: SAL_O.lng + e / VD_KX, out: p.b, hl: dx / 2 + .03, hw: PT_W / 2 - (p.k === 2 ? 0 : .35), bot: S.top(x) - .6, top: S.top(x), br: "p" }); }
@@ -18240,10 +18294,10 @@ function nave3Tick(){
     window.SAL_SLABS = (window.SAL_SLABS || []).filter(x => !x.mich).concat(Q); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1;
   }).catch(e => { console.warn("michelangelo", e); setTimeout(() => { NAVE3.loading = false; }, 30000); });
 }
-/* ---------- yacht «Serenissima» (90 × 15 m, modello originale) ormeggiato alla Marittima, a nord della nave da crociera lungo la stessa banchina (prima c'era un traghetto) ----------
+/* ---------- yacht «Serenissima» (90 × 15 m, modello originale) ormeggiato lungo la riva sud dell'isola della Certosa (richiesta di Pietro; prima era alla Marittima) ----------
    gtvenice/yacht-fuori.glb (da strumenti/yacht/fuori.py): prua +x, dritta +z, y 0 = pelo dell'acqua. Nodi: yacht_* (completo), yacht_lontano* (leggero), porta_* (vetrate di poppa, una per ponte:
    il gioco le nasconde quando si vede l'interno), portellone e bracci del garage, passerella, tender ed elicottero (li usa solo gtvenice.js: `CRO`, `ELI`). In Naviga elicottero fermo sull'eliporto. */
-const NAVE2 = { lat: 45.4378328, lng: 12.3103697, h: 30.9, L: 90, g: null, loading: false, N: {}, lod: null };   // 3 m dalla banchina
+const NAVE2 = { lat: 45.431523, lng: 12.372178, h: 78.22, L: 90, g: null, loading: false, N: {}, lod: null };   // riva sud dell'isola della Certosa, a ~3 m (= ultimo punto di gtvenice/inizio.json)
 function nave2Lod(c, q){   // versione completa da vicino, leggera da lontano
   const P = NAVE2; if (!P.g || !c) return; q = q || P; const d = Math.hypot((c.lng - q.lng) * 78100, (c.lat - q.lat) * 111320), far = d > (window.GTV_Q ? 170 : 300) + (P.lod ? -20 : 20);
   if (far === P.lod) return; P.lod = far; for (const k in P.N) if (/^(yacht_|porta_|portellone|bracci)/.test(k)) P.N[k].visible = /lontano/.test(k) === far; }
@@ -18498,10 +18552,8 @@ function pzrBuild(){
         box(M, 0, .25, 0, 4.3, suv ? .95 : .7, 1.8, c); box(M, -.2, suv ? 1.2 : .95, 0, suv ? 2.6 : 2.1, .55, 1.62, 0x1c2733); box(M, -.2, suv ? 1.74 : 1.49, 0, suv ? 2.5 : 2, .06, 1.6, c);
         [1.35, -1.35].forEach(x => [-1, 1].forEach(sd2 => cyl(M, x, .32, sd2 * .82, .32, .22, 0x111111, 10, Math.PI / 2)));
         slabs.push({ e, n, out: (ang * 180 / Math.PI + 360) % 360, hl: 2.2, hw: .95, top: suv ? 1.8 : 1.5 }); }); }
-    // qualche macchina e un taxi che entrano dalla strada del ponte
-    [[.32, 0xf2f2f2], [.45, 0x1d1d1f], [.58, 0xffffff]].map(([t, c]) => [-22.3 - 48.9 * t, 44.3 - 63.7 * t, c]).forEach(([e, n, c], i) => { const ang = Math.atan2(-49, -64), M = m4(E(e), Z(n), Math.PI / 2 - ang);
-      box(M, 0, .25, 0, 4.4, .72, 1.82, c); box(M, -.2, .97, 0, 2.2, .55, 1.64, 0x1c2733); box(M, -.2, 1.52, 0, 2.1, .06, 1.62, c); [1.35, -1.35].forEach(x => [-1, 1].forEach(sd2 => cyl(M, x, .32, sd2 * .82, .32, .22, 0x111111, 10, Math.PI / 2)));
-      slabs.push({ e, n, out: (ang * 180 / Math.PI + 360) % 360, hl: 2.25, hw: .95, top: 1.6 }); }); }
+    // (le tre macchine sulla strada del ponte sono state tolte: quella strada ora si percorre per andare in autorimessa)
+  }
   // strisce pedonali tra le isole (in fondo, verso sud) e linee gialle delle fermate
   islands.forEach(I => { const s = -I.L / 2 - 4; for (let k = -4; k <= 4; k++){ const e = I.e + ux * s + px * (k * .9 + 5.5), n = I.n + uy * s + py * (k * .9 + 5.5); box(m4(E(e), Z(n), rot), 0, .035, 0, 3, .01, .45, 0xf2f2ee); }
     const M = m4(E(I.e + px * 3.6), Z(I.n + py * 3.6), rot); box(M, 0, .035, 0, I.L - 2, .01, .12, 0xf2c200); });
@@ -18528,6 +18580,13 @@ function pzrTick(){
   if (map.getZoom() < 13.5) return;
   try{ PZR.g = pzrBuild(); SAL.scene.add(PZR.g); SAL.O = SAL.O || SAL_O; SAL.any = true; map.triggerRepaint(); }catch(e){ console.warn("piazzale roma", e); PZR.g = new SAL.T.Group(); }
 }
+/* Autorimessa Comunale (`GAR` in garage.js): qui solo la zona della mappa, l'esterno; interno, chiocciole e macchine li disegna il gioco (gtvenice.js) */
+const GARZ = { g: null, nt: null };
+function garZona(T){ const g = GAR.fuori(T), O = SAL_O, p = salEN(O, GAR.A.lng, GAR.A.lat); g.position.set(p[0], 0, -p[1]); const G = new T.Group(); G.add(g); G.userData.fuso = true; GARZ.g = g; GARZ.nt = null; garNotte();
+  const r = [[.8, .8], [113.4, .8], [113.4, 86.6], [.8, 86.6], [.8, .8]].map(([u, v]) => { const q = GAR.LL(u, v); return salEN(O, q.lng, q.lat); }); return { group: G, hide: [], shapes: [r] }; }
+function garNotte(){ if (GARZ.g && GARZ.nt !== NIGHT){ GARZ.nt = NIGHT; GARZ.g.userData.vetri.emissiveIntensity = NIGHT ? .95 : 0; } }
+if (typeof GAR !== "undefined"){ const c = GAR.fp.map(q => GAR.LL(q[0], q[1])), P = [[60, 15], [60, 65], [57, 38], [10.5, 38], [103, 38], [25.7, 38], [27, 46.5], [57, 30], [57, 82], [2, 60], [100, 60], [100, 15]].map(([u, v]) => { const q = GAR.LL(u, v); return [q.lng, q.lat]; });
+  SAL_SITES.push({ id: "garage", box: [Math.min(...c.map(q => q.lng)), Math.min(...c.map(q => q.lat)), Math.max(...c.map(q => q.lng)), Math.max(...c.map(q => q.lat))], min: 1, fp: c.concat([c[0]]).map(q => [q.lng, q.lat]), casa: P, build: T => garZona(T) }); }
 /* ---------- Isola di San Giorgio Maggiore in 3D (dalle 4 foto di Pietro + piante e altezze di OpenStreetMap) ----------
    dati/sgiorgio.json: b = [colore, altezza, base, tetto, anello lat/lng] (parti degli edifici OSM con altezze vere: chiesa c, monastero m,
    ala bianca sulla darsena w, edifici rossi della marina r, Teatro Verde e dintorni g), moor = barche a vela [lat, lng, rotta, colore, lunghezza],
@@ -20411,7 +20470,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_rap", "ln_gtv_gio", "ln_gtv_armi", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_officina", "ln_gtv_auto", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_rap", "ln_gtv_gio", "ln_gtv_veste", "ln_gtv_sou", "ln_gtv_mus", "ln_gtv_armi", "ln_gtv_mir", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }

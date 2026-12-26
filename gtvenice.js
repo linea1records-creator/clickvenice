@@ -1,16 +1,22 @@
 // GTVenice (clickvenice.com/gtvenice): il personaggio cammina e corre sulla mappa di clickVenice
 // con la telecamera alle spalle e i comandi stile GTA (levetta a sinistra, visuale a destra, Corri e Salta).
 // Personaggio: gtvenice/marinaio.glb (three.js dentro la mappa MapLibre come livello personalizzato).
+import { MIRINI, ATTACCO, mirinoModel, reticolo, croceCecchino } from "./mirini.js?v=1";
+import { VMAX, GIRO, mezza, assi, urto, gira } from "./bottazzo.js?v=1";
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { mergeGeometries, mergeVertices } from "./vendor/BufferGeometryUtils.js";
 import { MeshoptSimplifier } from "./vendor/meshopt_simplifier.js";
 import { vecClip } from "./acqua-poligoni.js?v=1";
 import { caseAtlante, coppiCanvas, CASA_STILE, CASA_BAY, CASA_FL, CASA_PAL, CASA_NEUTRO } from "./stili-case.js?v=3";
-import { YA, yFloor, yBlocked, yWall, yLevel, yDentro } from "./yacht.js?v=1";
+import { YA, yFloor, yBlocked, yacSalto, yWall, yLevel, yDentro } from "./yacht.js?v=2";
 import { PS, personeLoad, personaMake, personaPose, gondoliereGeo, motociclistaGeo } from "./persone.js?v=8";
-import { negozio } from "./negozio.js?v=3";
-import { MAPPA_HTML, MAPPA_CSS, IMP as MPV, mappaStile, mappaSegno, mappaInit } from "./mappa.js?v=1";
+import { prepara as x3Prepara } from "./barche3d.js?v=1";
+import { negozio } from "./negozio.js?v=10";
+import { cammino } from "./posizione.js?v=1";
+import { FILM, pausa as cinePausa } from "./cinema.js?v=1";
+import { BT, biciGeo } from "./bici.js?v=1";
+import { MAPPA_HTML, MAPPA_CSS, IMP as MPV, mappaStile, mappaSegno, mappaInit } from "./mappa.js?v=3";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -28,12 +34,13 @@ const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v ? JS
 // GTVenice gira dentro Naviga (index.html?modo=gtv): app.js passa la sua mappa in window.CV_GTV, con i 3D di piazze, ponti e palazzi.
 // Aperto da solo (prove) crea una mappa sua.
 const EMB = window.CV_GTV || null;
-// Battle Royale (clickvenice.com/battle → ?modo=gtv&br=1): 100 in patana (tu + 99 NPC), 60 cofani da rubare, Bora che si stringe
-const BR = { on: !!EMB && /[?&]br=1(&|$)/.test(location.search), ready: false, placed: false, npcs: [], cof: [], hold: 0 };
+// La vecchia Battle Royale in patana è stata tolta (8.80, richiesta di Pietro): la Battle Royale è la partita a squadre di online.js + partita.js. `BR.on` resta sempre falso.
+const BR = { on: false };
 // Duello 1 contro 1 a Campo San Polo (duello.js, caricato da app.js solo per quella modalità): stanza, rete, regole e schermo; qui sotto solo il collegamento col gioco
 const DU = EMB && window.CV_DU && window.CV_DU.on ? window.CV_DU : null; let DUG = { n: null, rig: null, w: "", arms: {}, pro: 0, p0: null, muro: null, bora: null, ph: null, fx: null };
 // Online (online.js, caricato da app.js solo per quella modalità): la Storia con gli altri giocatori; `NOST` resta falso
 const ON = EMB && !BR.on && !DU && window.CV_ON && window.CV_ON.on ? window.CV_ON : null, ONG = { P: new Map(), boats: [], pool: [], mk: new Map() };
+const POS = EMB && !BR.on && !DU && !ON && window.CV_POS && window.CV_POS.on ? window.CV_POS : null;   // «La tua posizione»: Storia col GPS (posizione.js, `pos*`)
 const NOST = BR.on || !!DU;   // non è la Storia: niente traghetto, salvataggi, soldi, negozi, missioni, armi per terra
 const UI_CSS = `
   #blood{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;width:100%;height:100%}
@@ -56,7 +63,7 @@ const UI_CSS = `
   #sp{top:calc(64px + var(--safe-t));right:calc(14px + var(--safe-r));font:italic 800 15px/1 system-ui;text-align:right}
   html.gtvBig #top, html.gtvBig #sp, html.gtvBig #perf{display:none}
   #saved{opacity:0;transition:opacity .5s;color:#7dffb0}
-  #saved.on{opacity:1}
+  #saved.on{opacity:1} #sp #ram{color:#7dffb0;opacity:1} #sp #ram.g{color:#ffd24a} #sp #ram.r{color:#ff6b57} html:not(.mpMem) #ram{display:none!important}
   #top{flex-direction:column;align-items:stretch;gap:6px;z-index:6}
   #gs, #gsRes{display:none!important}   /* ricerca tolta (richiesta di Pietro): la destinazione si segna toccando la mappa grande */
   #gs{display:flex;align-items:center;gap:8px;height:46px;border-radius:23px;background:rgba(5,7,6,.62);border:2px solid rgba(255,255,255,.85);padding:0 6px 0 12px;backdrop-filter:blur(4px)}
@@ -71,7 +78,7 @@ const UI_CSS = `
   #gsRes button{display:block;width:100%;text-align:left;border:0;background:none;color:#fff;padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.08);font:700 14px/1.25 system-ui}
   #gsRes button small{display:block;font-weight:500;font-size:12px;opacity:.7;margin-top:2px}
   #gsRes p{margin:0;padding:12px 14px;color:#fff;opacity:.75;font:600 13px/1.3 system-ui}
-  #perf{top:calc(118px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:calc(100vw - 160px)}
+  #perf{top:calc(134px + var(--safe-t));right:calc(12px + var(--safe-r));font:600 11px/1.3 system-ui;opacity:.9;text-align:right;max-width:calc(100vw - 160px)}
   #sp small{display:block;font-size:11px;opacity:.85;margin-top:3px;font-style:normal;font-weight:600;letter-spacing:.08em}
   #btns{right:calc(16px + var(--safe-r));bottom:calc(22px + var(--safe-b));display:grid;grid-template-columns:auto auto;gap:14px;align-items:end}
   .ab{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.9);background:rgba(5,7,6,.5);font:italic 900 13px/1 system-ui;letter-spacing:.04em;
@@ -107,6 +114,11 @@ const UI_CSS = `
   html.gtvSnip #bReload{display:none!important}
   #scope{position:fixed;inset:0;z-index:3;display:none;pointer-events:none} html.gtvScope #scope{display:block} html.gtvScope #xhair{display:none!important}
   #scope svg{position:absolute;inset:0;width:100%;height:100%}
+  html:is(.gtvScope,.gtvMir) #bSk{display:none} html.gtvScope #snZ{right:calc(104px + var(--safe-r))}
+  #mir{position:fixed;inset:0;z-index:2;display:none;pointer-events:none} html.gtvMir #mir{display:block} #mir svg{position:absolute;inset:0;width:100%;height:100%} html.gtvMir #xhair{display:none!important}
+  html.gtvNott .maplibregl-canvas{filter:grayscale(1) brightness(1.15) contrast(1.15) sepia(1) hue-rotate(62deg) saturate(1.9)} html.gtvNottB .maplibregl-canvas{filter:grayscale(1) brightness(2.6) contrast(1.05) sepia(1) hue-rotate(62deg) saturate(1.9)}
+  #bMir{position:fixed;z-index:4;left:calc(50% + 40px);bottom:calc(50px + var(--safe-b));height:32px;padding:0 11px 0 7px;display:none;align-items:center;gap:6px;border:1.5px solid rgba(55,224,255,.7);border-radius:16px;background:rgba(5,7,6,.55);color:#fff;font:700 12px/1 system-ui;white-space:nowrap;touch-action:manipulation} #bMir svg{width:18px;height:18px;fill:none;stroke:#37e0ff;stroke-width:2;stroke-linecap:round}
+  html.gtvArmed #bMir.on{display:flex} html:is(.gtvBoat,.gtvCar,.gtvPass,.gtvBig,.gtvSky,.gtvEli,.gtvSwim,.gtvMelee,.gtvScope,.gtvDrv,.wbOpen) #bMir{display:none!important}
   #snZ{position:fixed;z-index:5;right:calc(18px + var(--safe-r));top:22%;height:46%;width:46px;display:none;flex-direction:column;align-items:center;gap:6px;color:#e9f0c8;font:900 12px/1 system-ui;text-shadow:0 1px 2px #000;touch-action:none}
   html.gtvScope #snZ{display:flex}
   #snZ button{width:40px;height:40px;border-radius:50%;border:2px solid rgba(233,240,200,.85);background:rgba(0,0,0,.45);color:#e9f0c8;font:900 22px/1 system-ui;padding:0}
@@ -150,7 +162,10 @@ const UI_CSS = `
   #bLoot svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #fuel{position:fixed;z-index:4;top:calc(98px + var(--safe-t));right:calc(104px + var(--safe-r));display:none;align-items:center;gap:6px;padding:4px 9px 4px 6px;border-radius:99px;background:rgba(5,7,6,.55);color:#fff;font:italic 800 12px/1 system-ui}
   html.gtvBoat #fuel{display:flex}
-  #limP{position:fixed;z-index:4;top:calc(136px + var(--safe-t));right:calc(104px + var(--safe-r));width:46px;height:46px;border-radius:50%;border:5px solid #d5121b;background:#fff;color:#111;display:none;place-items:center;font:900 16px/1 system-ui;pointer-events:none;box-sizing:border-box}
+  #scafo{position:fixed;z-index:4;top:calc(127px + var(--safe-t));right:calc(104px + var(--safe-r));display:none;align-items:center;gap:6px;padding:4px 9px 4px 6px;border-radius:99px;background:rgba(5,7,6,.55);color:#fff;font:italic 800 12px/1 system-ui;pointer-events:none}
+  html.gtvBoat #perf{top:calc(208px + var(--safe-t))}
+  html.gtvBoat #scafo.on{display:flex} #scafo svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round} #scafo span{width:54px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;display:block} #scafo i{display:block;height:100%;background:#12A361;transition:width .25s} #scafo.giu{animation:scafoGiu .3s} @keyframes scafoGiu{40%{background:#d5121b}}
+  #limP{position:fixed;z-index:4;top:calc(157px + var(--safe-t));right:calc(104px + var(--safe-r));width:46px;height:46px;border-radius:50%;border:5px solid #d5121b;background:#fff;color:#111;display:none;place-items:center;font:900 16px/1 system-ui;pointer-events:none;box-sizing:border-box}
   #limP.su{animation:limP .5s steps(2) infinite} @keyframes limP{50%{background:#d5121b;color:#fff}}
   #ricP{position:fixed;z-index:4;top:calc(14px + var(--safe-t));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:7px;padding:7px 13px 7px 9px;border-radius:99px;background:rgba(5,7,6,.7);color:#fff;font:italic 900 14px/1 system-ui;text-transform:uppercase;pointer-events:none}
   #ricP i{width:13px;height:13px;border-radius:50%;animation:ricP .34s steps(2) infinite} @keyframes ricP{0%{background:#d5121b}50%{background:#2a6bff}} #ricP.perso{opacity:.55}
@@ -185,7 +200,7 @@ const UI_CSS = `
   #cibo{position:fixed;z-index:4;left:calc(10px + var(--safe-l,0px));top:calc(138px + var(--safe-t));display:none;align-items:center;gap:6px} html.gtvBoat #cibo,html.gtvCar #cibo,html.gtvBig #cibo,html.gtvCro #cibo{display:none!important}
   #cibo button{position:relative;width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(12,14,18,.78);color:#fff;padding:0;display:grid;place-items:center} #cibo button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #cibo button b{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#16a05a;color:#fff;font:800 11px/18px system-ui;text-align:center} #cibo button b:empty{display:none}
-  #cibo i{display:none;align-items:center;gap:5px;height:28px;padding:0 10px 0 7px;border-radius:14px;background:rgba(12,14,18,.78);color:#fff;font:italic 800 13px/1 system-ui;font-variant-numeric:tabular-nums} #cibo i.on{display:flex} #cibo i svg{width:17px;height:17px;fill:none;stroke:#6df0a0;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round} #cibo i.sk svg{stroke:#7fd0ff}
+  #cibo i{display:none;align-items:center;gap:5px;height:28px;padding:0 10px 0 7px;border-radius:14px;background:rgba(12,14,18,.78);color:#fff;font:italic 800 13px/1 system-ui;font-variant-numeric:tabular-nums} #cibo i.on{display:flex} #cibo i svg{width:17px;height:17px;fill:none;stroke:#6df0a0;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round} #cibo i.sk svg{stroke:#7fd0ff} #cibo i.nu svg{stroke:#ffd07a}
   .supP{display:flex;align-items:center;gap:8px;flex:none} .supP button{width:38px;height:38px;border-radius:50%;border:0;background:#2b3038;color:#fff;font:800 20px/1 system-ui} .supP button.p{background:#16743f} .supP button:disabled{opacity:.3} .supP b{min-width:18px;text-align:center;font:800 16px/1 system-ui}
   #rapP{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;align-items:center;gap:9px;padding:7px 14px 7px 10px;border-radius:99px;background:rgba(10,14,22,.7);border:1px solid rgba(255,255,255,.25);z-index:5;pointer-events:none} #rapP svg{width:20px;height:20px;fill:#ffc400} #rapP u{display:block;width:170px;height:10px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden} #rapP s{display:block;height:100%;width:0;background:#ffc400}
   #bBoard{position:fixed;z-index:4;left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;
@@ -224,6 +239,8 @@ const UI_CSS = `
   #radioBig.go{animation:rbIn .25s ease-out}@keyframes rbIn{from{opacity:0;transform:translateX(-50%) scale(1.25)}to{opacity:1;transform:translateX(-50%) scale(1)}}
   #cruise{position:fixed;z-index:4;left:50%;top:calc(150px + var(--safe-t));transform:translateX(-50%);display:none;padding:5px 10px;border-radius:12px;background:rgba(18,163,97,.9);color:#fff;font:italic 900 10px/1 system-ui;white-space:nowrap;letter-spacing:.06em;pointer-events:none}
   #cruise.on{display:block}
+  #lucch{position:fixed;z-index:4;display:none;place-items:center;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(10,14,22,.6);border:2px solid rgba(255,255,255,.55);color:#fff;pointer-events:none}
+  #lucch.si{background:#12A361;border-color:#fff;transform:scale(1.15)}
   #assetto{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(150px + var(--safe-b));opacity:0;transition:opacity .25s;pointer-events:none;
     font:italic 900 10px/1 system-ui;letter-spacing:.08em;color:#fff;border-radius:8px;padding:5px 8px;text-transform:uppercase;white-space:nowrap;background:#12A361}
   #assetto.on{opacity:1} #assetto.ing{background:#e07b16} #assetto.pla{background:#2f7bd9} #assetto.ass{background:#12A361} #assetto.fg{background:#d6312b}
@@ -233,21 +250,15 @@ const UI_CSS = `
     display:none;pointer-events:none}
   #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.4)}
   #hint{left:50%;top:calc(170px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
-  #load{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding:24px 24px calc(30px + env(safe-area-inset-bottom,0px));text-align:center;
-    background:linear-gradient(to bottom,rgba(26,6,5,0) 38%,rgba(26,6,5,.85) 56%,#1a0605 64%),url(gtvenice/menu-v.webp) top center/100% auto no-repeat,radial-gradient(120% 60% at 50% 100%,#4a1410,#120403 70%);background-color:#120403}
-  @media (orientation:landscape){#load{justify-content:center;align-items:flex-end;padding:24px max(6vw,32px) 24px 24px;
-    background:linear-gradient(to right,rgba(26,6,5,0) 40%,rgba(30,6,5,.8) 58%,#22070a 66%),url(gtvenice/menu-h.webp) left center/auto 100% no-repeat,radial-gradient(90% 120% at 100% 30%,#6a1214,#160404 70%);background-color:#160404}
-    #load>*{width:min(360px,38vw)} #load #bar{width:min(240px,30vw)} #load #go{width:auto}}
-  #load h1{margin:0;font:italic 900 clamp(48px,14vw,76px)/1 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:-.01em;color:#fff;-webkit-text-stroke:3px #6b0d0b;paint-order:stroke fill;filter:drop-shadow(0 3px 10px rgba(0,0,0,.55))}
-  #load h1 b{background:linear-gradient(#ffe08a,#f6b331 70%,#e8932a);-webkit-background-clip:text;background-clip:text;color:transparent}
-  #load p{margin:0;color:#f1e4dc;font-size:17px;font-weight:600;max-width:340px;text-shadow:0 1px 3px #000}
-  #load #cred{border:0;background:none;color:#f1e4dc;font:800 17px/1 system-ui;letter-spacing:.04em;padding:10px 18px;text-shadow:0 1px 3px #000}
-  #load small{display:none;background:rgba(0,0,0,.45);border-radius:12px;padding:10px 12px} #load.cred small{display:block}
-  #bar{width:240px;height:8px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
-  #bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
-  #go{min-width:min(250px,70vw);min-height:58px;padding:0 34px;border-radius:99px;border:0;background:linear-gradient(#ffd866,#f5b93a);color:#5a1d0a;font:800 22px/1 system-ui;letter-spacing:.04em;box-shadow:0 0 26px rgba(255,196,70,.55),0 4px 0 #b7791f;display:none}
-  #load small,#info small{color:#bfa79a;font-size:12px;max-width:340px}
-  #load a,#info a{color:#ffd59a}
+  /* stessa grafica del menu (.gmP, .gmArt, .gmB in index.html) */
+  #load{z-index:9;display:grid}
+  #load h1 b{display:block;color:#ffc93c} html.gtvBR #load h1{font:700 clamp(24px,7vh,44px)/1 "Exo 2",system-ui;text-transform:uppercase}
+  #load p{margin:0;color:#d3e4ee;font-size:clamp(14px,3vh,17px);font-weight:700}
+  #bar{width:100%;flex:none;height:8px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#3fe0f5;transition:width .2s}
+  #load small{display:none} #load.cred small{display:block}
+  #info small{color:#bfa79a;font-size:12px;max-width:340px}
+  #info a{color:#ffd59a}
   #info{position:fixed;inset:0;z-index:8;background:rgba(5,7,6,.82);display:none;align-items:center;justify-content:center;padding:20px}
   #info>div{background:#150a08;border:1px solid #4A1410;border-radius:18px;padding:18px 20px;max-width:380px;width:100%}
   #info h2{margin:0 0 10px;font:italic 900 22px/1 system-ui}
@@ -263,8 +274,9 @@ const UI_CSS = `
   #rtap{position:absolute;inset:0;z-index:2;cursor:pointer}
   #radar.big #rtap{display:none}
   #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
-  #rnorth b{position:absolute;left:50%;top:3px;margin-left:-8px;width:16px;height:16px;border-radius:50%;background:#fff;color:#111;font:800 10px/16px system-ui;text-align:center}
+  #rnorth b{position:absolute;left:50%;top:0;margin:-10px 0 0 -10px;width:20px;height:20px;border-radius:50%;background:#fff;color:#111;font:800 11px/20px system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);will-change:transform}
   #radar.big #rnorth{display:none}
+  #radar{overflow:visible} #radar.big{overflow:hidden} #rclip{position:absolute;inset:0;overflow:hidden;border-radius:10px} #radar.big #rclip{display:none}   /* la N sta a cavallo della cornice, fuori dal ritaglio */
   .wp svg{width:26px;height:26px;fill:#c13cff;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
   #wpbox{position:fixed;z-index:4;left:calc(12px + var(--safe-l));top:calc(142px + var(--safe-t));max-width:calc(100vw - 24px);display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
   #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
@@ -287,6 +299,7 @@ const UI_CSS = `
   html.gtvAds #bAds{background:rgba(255,255,255,.85)} html.gtvAds #bAds svg{fill:#111;stroke:#111}
   #bReload{right:calc(200px + var(--safe-r));bottom:calc(30px + var(--safe-b));width:50px;height:50px}
   #bWpn{display:none!important}
+  #bJump{touch-action:none;-webkit-touch-callout:none} #bJump.car::after{content:"";position:absolute;inset:-9px;border-radius:50%;pointer-events:none;background:conic-gradient(#ffc400 calc(var(--car)*360deg),rgba(255,255,255,.22) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px))} #bJump.pieno::after{background:#12A361}
   #bSk{position:absolute;right:calc(30px + var(--safe-r));bottom:calc(192px + var(--safe-b));width:52px;height:52px} html:not(.gtvSkOk) #bSk{display:none}
   /* scelta delle armi: riquadri in basso al centro, come l'inventario di Fortnite */
   #wbar{left:50%;bottom:calc(14px + var(--safe-b));transform:translateX(-50%);display:none;gap:6px;pointer-events:auto}
@@ -316,6 +329,7 @@ const UI_CSS = `
   html.gtvBoat #bLoot, html.gtvCar #bLoot{right:calc(146px + var(--safe-r));bottom:calc(86px + var(--safe-b))}
   @media (orientation:portrait){
     #radar{width:150px;height:100px} #wpbox{top:calc(120px + var(--safe-t))}
+    #bMir{left:calc(12px + var(--safe-l));bottom:calc(118px + var(--safe-b))}
     #wbar{left:calc(12px + var(--safe-l));transform:none} #ammo{left:calc(14px + var(--safe-l));bottom:calc(86px + var(--safe-b))}
     #bReload{right:calc(200px + var(--safe-r));bottom:calc(112px + var(--safe-b))}
   }
@@ -374,6 +388,9 @@ const UI_CSS = `
   html.gtvSky #btns, html.gtvSky #wbar, html.gtvSky #ammo, html.gtvSky #bBoard, html.gtvSky #bLoot, html.gtvSky #bTalk, html.gtvSky #bGun, html.gtvSky #xhair, html.gtvSky #cruise{display:none!important}
   #skyAlt{display:none;position:fixed;z-index:5;left:50%;top:calc(14px + var(--safe-t, 0px));transform:translateX(-50%);padding:6px 16px;border-radius:99px;background:rgba(10,14,22,.72);color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.06em;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   #croInfo{display:none;position:fixed;z-index:5;left:50%;top:calc(14px + var(--safe-t, 0px));transform:translateX(-50%);padding:7px 16px;border-radius:99px;background:rgba(10,14,22,.72);color:#fff;font:800 14px/1 system-ui;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+  .gtvBig :is(#croInfo,#posI){visibility:hidden}
+  #posI{position:fixed;z-index:5;left:50%;top:calc(12px + var(--safe-t, 0px));transform:translateX(-50%);min-height:36px;padding:0 15px;border:0;border-radius:99px;background:rgba(10,14,22,.72);color:#fff;font:800 13px/1 system-ui;white-space:nowrap;cursor:pointer} #posI b{color:#7dffb0} #posI.g b{color:#ffd24a} #posI.r b{color:#ff8a78} #posI i{font:600 12px/1 system-ui;opacity:.85;margin-left:9px}
+  html.gtvPos :is(#bRun,#bSk,#stick,#trim,#lift,#fuel,#assetto,#camB){display:none!important}
   #croInfo i{font:600 12px/1 system-ui;opacity:.75;margin-left:10px}
   #skyAlt::before{content:"ALTEZZA ";font-size:11px;opacity:.75}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -388,12 +405,12 @@ const UI_HTML = `
     <input id="gsIn" type="search" placeholder="Dove vuoi andare?" enterkeyhint="search"><button type="button" id="gsX" aria-label="Cancella">✕</button></form>
   <div id="gsRes"></div>
 </div>
-<div id="sp" class="hud out">0 km/h<small id="mode">FERMO</small><small id="fps"></small><small id="saved">SALVATO</small></div>
+<div id="sp" class="hud out">0 km/h<small id="mode">FERMO</small><small id="fps"></small><small id="ram"></small><small id="saved">SALVATO</small></div>
 
 <div id="hint" class="hud out"></div>
 <div id="limP" class="hud" aria-label="Limite di velocità"></div><div id="ricP" class="hud"><i></i><span>Ricercato</span></div>
 <div id="perf" class="hud out"></div>
-<div id="radar"><canvas id="rcv"></canvas><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
+<div id="radar"><div id="rclip"><canvas id="rcv"></canvas></div><div id="rmap"></div><div id="rtap" aria-label="Apri la mappa" role="button"></div><div id="rnorth"><b>N</b></div>
   ${MAPPA_HTML}</div>
 <div id="wpbox"><i></i><span id="wpd">–</span><button id="rwpx" aria-label="Togli la destinazione">✕</button></div>
 
@@ -401,6 +418,7 @@ const UI_HTML = `
 <button id="bGun" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 8h15l1 3h-6l-1 2h-3l-1 5H5l1-5H3z"/></svg></i><span>Prendi la pistola</span></button>
 <div id="schei" class="hud" aria-label="Schei"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5c-.6-.8-1.6-1.2-2.6-1.2-1.6 0-2.9 1-2.9 2.3s1.2 1.8 2.9 2.2 3 1 3 2.4-1.4 2.4-3 2.4c-1.1 0-2.1-.5-2.7-1.3M12 5.8v1.5M12 16.6v1.6"/></svg><b id="scheiV">0</b><small>schei</small><i id="lvl">LIV 1</i></div>
 <button id="bLoot" class="hud"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9 11l3-3 3 3"/></svg></i><span>Ruba i soldi</span></button>
+<div id="scafo" class="hud"><svg viewBox="0 0 24 24"><path d="M3 13h18l-3 6H7zM7 13V8h6l4 5"/></svg><span><i></i></span><b></b></div>
 <div id="fuel" class="hud"><svg viewBox="0 0 24 24"><path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3M6 8h6"/></svg><span id="fuelG"><i id="fuelBar"></i></span><b id="fuelV">22 l</b></div>
 <button id="bTalk" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg></i><span>Parla con il dipendente</span></button>
 <div id="shop"><div class="shBox"><div class="shHead"><div><b id="shopT"></b><small id="shopS"></small></div><button id="shopX" aria-label="Chiudi">✕</button></div><div id="shopTabs"></div><div id="shopB"></div></div></div>
@@ -420,7 +438,8 @@ const UI_HTML = `
 <button class="ab ic" id="bAds" aria-label="Mira"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6" fill="none"/><circle cx="12" cy="12" r="1.3"/></svg></button>
 <button class="ab" id="bWpn">Cecchino</button>
 <div id="wbar" class="hud"><button class="ws" data-w="pugni" aria-label="Pugni"><svg viewBox="0 0 24 24"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10M10 9.5V6.5a1.5 1.5 0 0 1 3 0v3M13 9.5V7a1.5 1.5 0 0 1 3 0v3.5M16 10.5V9a1.5 1.5 0 0 1 3 0v4.5c0 4-2.5 6.5-6.5 6.5H12c-3 0-5-2-5.5-4.5L5.5 12A1.6 1.6 0 0 1 8 10.5l1 1.5"/></svg><small>PUGNI</small></button><button class="ws" data-w="coltello" aria-label="Coltello"><svg viewBox="0 0 24 24"><path d="M2 14.5h7v-2h1.2v1L22 10.5c-2 3-5 4.500-8 4.500h-3.800v1.500H9v-1H2z"/></svg><small>COLTELLO</small></button><button class="ws" data-w="pistola" aria-label="Pistola"><svg viewBox="0 0 24 24"><path d="M3 7.5h16.5l.8 3H14l-1 2h-2.6l-1.2 5.5H5.8L7 12.5H3z"/></svg><small>PISTOLA</small></button><button class="ws" data-w="pompa" aria-label="Pompa"><svg viewBox="0 0 24 24"><path d="M1.500 14.500l5-4L8 9h14.500v1.600H20v2.200h-6v-1H9.500L7.500 13l-5.500 4z"/></svg><small>POMPA</small></button><button class="ws" data-w="mitra" aria-label="Mitra"><svg viewBox="0 0 24 24"><path d="M1.500 8.500h5L7.500 7h10v2h5v1.500h-5V12H16l2 5.500h-1.200L15 13.500l-1.500 4h-6v-5H5l-3.500 1.500z"/></svg><small>MITRA</small></button><button class="ws" data-w="fucile" aria-label="Assalto"><svg viewBox="0 0 24 24"><path d="M1.500 9.500h5l1-1.500h9v1.500h6v1.500h-6V12.500h-3.500l1 5h-2.600l-1.400-5H9.500L8.500 16H6.300L7 12.500H5L1.500 14z"/></svg><small>ASSALTO</small></button><button class="ws" data-w="cecchino" aria-label="Cecchino"><svg viewBox="0 0 24 24"><path d="M1.5 13.5h4l1.5-2h9.5l6-1v2l-6 .8-2 1.7h-3l-1 3.5H8l.8-3.5H1.5z"/><path d="M9 9.5h5v2H9z"/></svg><small>CECCHINO</small></button><button class="ws" data-w="razzi" aria-label="Razzi"><svg viewBox="0 0 24 24"><path d="M1.500 8l2 1h12l3-1.500 4 2.500-4 2.500-3-1.500h-3.500V15h-1.800v-4H8.500v4.500H6.700V11H3.500l-2 1z"/></svg><small>RAZZI</small></button></div>
-<div id="scope"><svg id="scopeSvg"></svg></div>
+<div id="scope"><svg id="scopeSvg"></svg></div><div id="mir"><svg id="mirSvg"></svg></div>
+<button id="bMir" aria-label="Cambia mirino"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5"/></svg><span></span></button>
 <div id="snZ"><button id="snIn" aria-label="Più zoom">+</button><div id="snTrack"><i id="snThumb"></i></div><button id="snOut" aria-label="Meno zoom">−</button><span id="snLab">4,0×</span></div>
 <button class="ab ic" id="bReload" aria-label="Ricarica"><svg viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 6" fill="none"/><path d="M20 3v5h-5"/></svg></button>
 <div id="fpGun"><svg viewBox="0 0 200 170"><defs><linearGradient id="fpg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4a4d52"/><stop offset="1" stop-color="#15171a"/></linearGradient>
@@ -443,14 +462,13 @@ const UI_HTML = `
   <button class="ab ic" id="bRun" aria-label="Corri"><svg viewBox="0 0 24 24"><circle cx="14.5" cy="4" r="2"/><path d="M8 21l3-6 3 2v5M5 12l3-3 4-1 3 3 3 1M11 15l1-5" fill="none"/><path d="M2 9h3M1 13h3" fill="none"/></svg></button>
 </div>
 
-<div id="load">
-  <h1>GT<b>Venice</b></h1>
+<div id="load"><div class="gmP">
+  <h1><img src="gtvenice/menu-logo.webp?v=1" alt="Venice Gran Turismo"></h1>
   <p id="lt">Carico il personaggio…</p>
   <div id="bar"><i></i></div>
-  <button id="go">GIOCA</button>
-  <button id="cred">CREDITI</button>
-  <small>Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
-</div>
+  <small class="gmC">Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <div class="gmF"><button id="cred">Crediti</button></div>
+</div><div class="gmArt" aria-hidden="true"><i></i><i></i></div></div>
 
 <div id="info"><div>
   <h2>Comandi</h2>
@@ -469,7 +487,7 @@ const UI_HTML = `
   const st = document.createElement("style"); st.textContent = UI_CSS + MAPPA_CSS + `
   html.gtv, html.gtv body{background:#050706}
   html.gtv #map{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:1}
-  html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(script):not(style){display:none!important}
+  html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(#strP):not(script):not(style){display:none!important}
   html.gtv #wxFx,
   html.gtv #app > *:not(#v-map), html.gtv #v-map > *:not(#map), html.gtv #map .maplibregl-marker, html.gtv #map .maplibregl-popup{display:none!important}`;
   document.head.appendChild(st);
@@ -604,6 +622,16 @@ const CASE_HEXPR = ["case", ["<=", CASE_RH, 5.5], 3.2, ["all", [">=", CASE_N, 1]
 const WATER_HEX = "#3d7d6d";   // il colore con cui si vede l'acqua del gioco (verde laguna illuminato)
 if (EMB){ setInterval(lite, 4000); EMB.pos = S; }
 
+/* Immagini dei modelli sugli iPad e iPhone in modalità leggera (`LEGG`): appena un file è letto, quelle da 500 punti in su si dimezzano (non le scritte e i quadri piccoli); per facciate
+   e interni, che quando non servono si buttano interi (`facVia`, `intTick`), dopo il passaggio alla scheda grafica si butta anche la copia del processore. `?nosnella=1` lo spegne per le prove. */
+const SNELLA = LEGG && !/[?&]nosnella=1/.test(location.search);
+function snella(g, url){ if (/marinaio|npc|persone|armi|pistola|gondole|moto-|bricole/.test(url)) return; const via = /-(fuori|dentro)\.glb|casa-bella|campanile/.test(url) && !/(gesuiti|sanmarco|michelangelo|yacht|supermercato|tabacchi|nautica)-fuori/.test(url), chi = /(gesuiti|sanmarco)-dentro/.test(url), U = new Map();
+  g.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { for (const k in m){ const t = m[k]; if (t && t.isTexture && t.source && t.source.data){ const u = U.get(t.source) || { m: m.name || "", t: new Set() }; u.t.add(t); U.set(t.source, u); } } }); });
+  U.forEach((u, s) => { const im = s.data, w = im.width, h = im.height, L = Math.max(w, h); if (!w) return;
+    if (L >= 500 && Math.min(w, h) >= 128 && !(L < 700 && /scritt|^ins|menu|cartell|prezz|^op\d|quadro/.test(u.m))){ const c = document.createElement("canvas"); c.width = Math.round(w / 2); c.height = Math.round(h / 2); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close(); s.data = c; s.needsUpdate = true; }
+    if (via && !chi && u.t.size === 1){ const t = [...u.t][0]; t.onUpdate = () => { const d = s.data; t.onUpdate = null; if (!d) return; s.data = { width: d.width, height: d.height, via: 1 }; if (d.close) d.close(); else if (d.getContext) d.width = d.height = 1; }; } }); }
+if (SNELLA){ const L0 = GLTFLoader.prototype.load; GLTFLoader.prototype.load = function(url, ok, pr, er){ return L0.call(this, url, g => { try{ snella(g, String(url)); }catch(e){ console.warn("snella", url, e); } ok(g); }, pr, er); }; }
+
 /* ---------- personaggio (three.js nella mappa) ---------- */
 const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
 // livello dell'acqua 50 cm sotto la fondamenta (richiesta di Pietro): barche, scie, onde e chi nuota stanno nel gruppo abbassato `WGRP`
@@ -618,8 +646,8 @@ const SLOW = { n: "", ms: 0, t: 0 };
 /* Registro dei rallentamenti sul server (tabella gtv_log, RPC gtv_log_add): ogni chiamata > 40 ms, ogni lavoro lungo > 80 ms
    e ogni 10 s un riassunto con fps; spedito ogni 15 s e quando chiudi. Così si vedono tutti, non solo l'ultimo. */
 const LOG = { q: [], sess: window.SCAT ? window.SCAT.sess : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), depth: 0 };   // una sessione per partita
-const LOG_URL = "https://lzqedhmiwywrgeypivbt.supabase.co/rest/v1/rpc/gtv_log_add", LOG_KEY = "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
-function logRow(fn, ms, extra){ if (window.SCAT && !/^(riassunto|fotogramma|app:)/.test(fn)) window.SCAT.passo(fn); if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
+const LOG_URL = ((window.CV_SB || {}).u || "https://lzqedhmiwywrgeypivbt.supabase.co") + "/rest/v1/rpc/gtv_log_add", LOG_KEY = (window.CV_SB || {}).k || "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
+function logRow(fn, ms, extra){ if (window.SCAT && !/^(riassunto|fotogramma|app:)/.test(fn)) window.SCAT.passo(fn); if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, ...(POS ? { pos: 1 } : { lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5) }), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
 /* i programmi della scheda grafica (shader) si preparano durante il caricamento: su Android il primo disegno di ogni materiale nuovo costa 50-300 ms e dava scatti giocando */
 function warmUp(root){ try{ if (renderer && cam) renderer.compile(root || scene, cam, scene); }catch(e){ console.warn("preparazione", e); } }
 function slowNote(name, ms){ if (ms > 40){ logRow(name, ms, LOG.depth ? { dentro: LOG.depth } : null); if (ms > (performance.now() - SLOW.t > 10000 ? 0 : SLOW.ms)){ SLOW.n = name; SLOW.ms = ms; SLOW.t = performance.now(); } } }
@@ -670,7 +698,7 @@ const layer = {
       renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== PON.g){ o.visible = false; h.push(o); }
       const L = PON.lu || (PON.lu = scene.children.find(o => o.isHemisphereLight)), c0 = L.groundColor.getHex(); L.groundColor.setHex(0xc4c2bc); renderer.render(scene, cam); L.groundColor.setHex(c0); for (const o of h) o.visible = true; }   // plafoniere: niente pareti nere in ombra
     else { renderer.render(scene, cam); if (BEL.gru) try{ belBuco(); }catch(e){ if (!BEL.er){ BEL.er = 1; console.warn("portone", e); } } }
-    if (FP.on && S.gun && GUN.vm && !BEL.can){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
+    if (FP.on && S.gun && !BEL.can){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
     if (SKY.on && SKY.scene){ renderer.clearDepth(); renderer.render(SKY.scene, SKY.cam); }
     PERF.me += performance.now() - t0;
   }
@@ -717,9 +745,11 @@ function makeRig(model, idleClip, A){
     const ease = (x, t, k) => x + (t - x) * Math.min(1, dt * k);
     R.air = ease(R.air, inAir ? 1 : 0, inAir ? 10 : 14);
     R.landT += dt; R.land = R.landT < .45 ? Math.min(1, R.landT / .06) * (1 - Math.max(0, (R.landT - .25) / .2)) * Math.max(.3, 1 - v / 4) : 0;
+    if (R.carica > .02) R.land = Math.max(R.land, R.carica * Math.max(.3, 1 - v / 7));   // salto che si carica: gambe piegate
     R.punchT += dt; R.punch = R.punchT < 1 ? Math.min(1, R.punchT / .1) * Math.min(1, (1 - R.punchT) / .15) : 0;
     if (v > .3 || inAir) R.dancing = false; R.dance = ease(R.dance, R.dancing ? 1 : 0, 6);
     if (land && R.landT < .45) land.time = Math.min(land.getClip().duration, .35 + R.landT * 1.6);
+    else if (land && R.carica > .02) land.time = Math.min(land.getClip().duration, .42);
     // nuoto: sostituisce tutta la locomozione (bracciate più svelte quando vai veloce)
     // seduto alla guida: sostituisce tutto (anche il nuoto)
     R.seat = seat ? 1 : ease(R.seat || 0, 0, 8); if (seat) swimming = false;
@@ -769,7 +799,6 @@ new GLTFLoader().load("gtvenice/marinaio.glb?v=2", async g => {
   shareSkel(model); man.add(model); rig = makeRig(model, g.animations[0], A);
   // le barche della darsena si costruiscono adesso, durante il caricamento, non a gioco iniziato
   if (DU){ /* duello: niente barche né traghetto */ }
-  else if (EMB && BR.on){ try{ await brPrep(); }catch(e){ console.warn("br", e); $("#lt").textContent = "Non riesco a preparare la Battle Royale: ricarica la pagina"; return; } }
   else if (EMB){ $("#lt").textContent = "Preparo le barche della darsena…"; await new Promise(r => setTimeout(r, 30)); try{ PRE_BOATS = FLEET.map(boatModel); }catch(e){ PRE_BOATS = null; } try{ PRE_TAXI = boatModel(TAXI_SPEC); }catch(e){ PRE_TAXI = null; }
     try{ await MeshoptSimplifier.ready; LOD.geo = (PRE_BOATS || []).map(t => t ? lodGeo(t) : null); }catch(e){ console.warn(e); }
     $("#lt").textContent = "Preparo barche e persone in giro per Venezia…"; await new Promise(r => setTimeout(r, 30));
@@ -781,13 +810,21 @@ new GLTFLoader().load("gtvenice/marinaio.glb?v=2", async g => {
   if (EMB && !NOST){ $("#lt").textContent = "Lo yacht entra in laguna…"; try{ await croLoad(); }catch(e){ console.warn("yacht", e); } }
   bar.style.width = "100%"; $("#lt").textContent = "Pronto. Benvenuto a Venezia.";
   if (!DU) try{ wakeInit(); rooInit(); waveInit(); }catch(e){ console.warn("schiuma", e); }
-  warmUp(); if (DU) return duPronto(); $("#go").style.display = "block";
+  warmUp(); if (DU) return duPronto(); setTimeout(parti, 250);
 }, x => { if (x.total) bar.style.width = Math.round(x.loaded / x.total * 100) + "%"; },
 () => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
 
 let playing = false;
 $("#cred").onclick = () => $("#load").classList.toggle("cred");
-$("#go").onclick = () => { $("#load").style.display = "none"; playing = true; try{ if (BR.on) brLaunch(); else croStart(); }catch(e){ console.warn("inizio", e); } setTimeout(adminGun, 1500); try{ const c = SND.ensure(); if (c && c.state === "suspended") c.resume(); }catch(e){} hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, trascina a destra per girare e mirare, tocca lo schermo per colpire" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); };
+// dal menu iniziale: Magazzino e Impostazioni aprono subito la loro schermata
+function menuVai(){ const k = window.GTV_VAI; window.GTV_VAI = null; if (!k || NOST) return; try{
+  if (k === "magazzino") magOpen(); else { openBig(); $("#bImp").click(); } }catch(e){ console.warn("menu", e); } }
+// il gioco parte da solo appena è pronto (la modalità si è già scelta nel menu); l'audio si sblocca al primo tocco, perché i telefoni lo vogliono da un gesto
+const audSblocca = () => { if (!playing || document.hidden) return; try{ const c = SND.ensure(); if (c && c.state !== "running") c.resume().catch(() => {}); }catch(e){} };
+for (const k of ["pointerup", "touchend", "keydown"]) document.addEventListener(k, audSblocca, true);
+// prima di partire si aspetta che le barche siano al loro posto (al massimo 12 s): senza, il lancio della Battle Royale salterebbe
+let attesa = 0;
+function parti(){ if (playing) return; if (EMB && !S.moored && attesa++ < 60) return setTimeout(parti, 200); if (ON && !ON.pt.via){ if (!ON.pt.ld) ON.pt.caricato(); return setTimeout(parti, 120); } $("#load").style.display = "none"; playing = true; try{ if (POS) posInizio(); else croStart(); }catch(e){ console.warn("inizio", e); } setTimeout(menuVai, 700); setTimeout(adminGun, 1500); audSblocca(); if (POS) return hint("Cammina: il gioco ti segue. Guarda dove metti i piedi!", 5200); hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, trascina a destra per girare e mirare, tocca lo schermo per colpire" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); }
 
 /* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
 const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
@@ -817,7 +854,7 @@ function cavR(R){ if (!EMB || !CAV.o || !VVF.det) return R; let dentro = false; 
     if (in_) dentro = true; else if (dentro) return z > -.2 ? R : Math.max(.7, Math.min(R, d - .35)); } return R; }
 function bits(p){ if (BASIN && basinHas(p)) return 1; const cv = cavBits(p); if (cv) return cv; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
-// 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre); tessera non pronta = si passa
+// 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre), 8 = linea di una strada o pianta di un ponte (serve agli avversari della Battle Royale: molte calli strette nella griglia risultano chiuse); tessera non pronta = si passa
 function walkable(p){ if (onPier(p)) return true; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 3); }
 // si passa camminando o nuotando: bloccano solo le case e gli scafi delle barche
 function passable(p){ if (onPier(p)) return true; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return false; const b = bits(p); if (b === null) return true; if (b & 4) return true; return !(b & 2) || !!(b & 1); }
@@ -925,9 +962,10 @@ function ambTick(dt, now){
    all'aeroporto Nicelli e una a Santa Maria Elisabetta; si guida con la stessa levetta delle barche (su = gas, giù = freno/retro, lati = sterzo). */
 const ROAD = { d: null, segs: null, grid: null, g: null, lat: 0, lng: 0, O: { lat: 45.422, lng: 12.377 }, kx: 111320 * Math.cos(45.422 * Math.PI / 180), ky: 111320 };
 const ROAD_BOX = [12.362, 45.412, 12.392, 45.432];
-fetch("dati/strade-lido.json?v=1").then(r => r.json()).then(d => { ROAD.d = d; roadIndex(); }).catch(() => {});
+const ROAD_BOX2 = [12.3165, 45.4368, 12.3192, 45.4394];   // Piazzale Roma: strade attorno all'Autorimessa Comunale (dati/strade-roma.json, OpenStreetMap)
+Promise.all(["lido", "roma"].map(n => fetch("dati/strade-" + n + ".json?v=1").then(r => r.json()).catch(() => ({ r: [] })))).then(D => { ROAD.d = { r: D.flatMap(d => d.r) }; roadIndex(); });
 function roadIndex(){ const R = ROAD, segs = [], grid = new Map(), C = 20;
-  R.d.r.forEach(([w, br, ow, g]) => { for (let i = 1; i < g.length; i++){ const ax = (g[i - 1][1] - R.O.lng) * R.kx, ay = (g[i - 1][0] - R.O.lat) * R.ky, bx = (g[i][1] - R.O.lng) * R.kx, by = (g[i][0] - R.O.lat) * R.ky;
+  R.d.r.concat(R.dyn || []).forEach(([w, br, ow, g]) => { for (let i = 1; i < g.length; i++){ const ax = (g[i - 1][1] - R.O.lng) * R.kx, ay = (g[i - 1][0] - R.O.lat) * R.ky, bx = (g[i][1] - R.O.lng) * R.kx, by = (g[i][0] - R.O.lat) * R.ky;
     const s = segs.length; segs.push([ax, ay, bx, by, w / 2, ow, i === 1, i === g.length - 1]);
     for (let x = Math.floor((Math.min(ax, bx) - 8) / C); x <= Math.floor((Math.max(ax, bx) + 8) / C); x++) for (let y = Math.floor((Math.min(ay, by) - 8) / C); y <= Math.floor((Math.max(ay, by) + 8) / C); y++){ const k = x + "," + y; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } } });
   R.segs = segs; R.grid = grid; }
@@ -935,7 +973,17 @@ function roadIndex(){ const R = ROAD, segs = [], grid = new Map(), C = 20;
 function roadAt(p){ const R = ROAD; if (!R.grid) return false; const x = (p.lng - R.O.lng) * R.kx, y = (p.lat - R.O.lat) * R.ky, l = R.grid.get(Math.floor(x / 20) + "," + Math.floor(y / 20)); if (!l) return false;
   for (const s of l){ const [ax, ay, bx, by, hw] = R.segs[s], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L));
     if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < hw + .4) return true; } return false; }
-function roadNearBox(){ return S.lng > ROAD_BOX[0] - .005 && S.lng < ROAD_BOX[2] + .005 && S.lat > ROAD_BOX[1] - .004 && S.lat < ROAD_BOX[3] + .004; }
+// terraferma (Mestre, San Giuliano, Marghera, Tessera e aeroporto Marco Polo): le strade si leggono dalle tessere della mappa, solo attorno a te
+const ROAD_CL = { motorway: 11, trunk: 10, primary: 8, secondary: 7.5, tertiary: 7, minor: 6, service: 4 };
+const terraf = p => p.lng > 12.1 && p.lng < 12.38 && ((p.lng < 12.302 && p.lat > 45.45) || p.lat > 45.488);
+function roadTerra(now){ const R = ROAD; if (!R.d || NOST) return; if (!terraf(S)){ if (R.dyn && R.dyn.length){ R.dyn = []; R.dp = null; roadIndex(); R.lat = 0; } return; }
+  if (now - (R.dt || 0) < 3000) return; if (!R.dp || distOf(R.dp, S) > 140) R.giri = 0; else if (R.giri >= 5) return; R.dt = now; R.giri = (R.giri || 0) + 1;   /* le tessere arrivano poco per volta: 5 letture per posto */ const t0 = performance.now(); let L = []; try{ L = map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }); }catch(e){ return; }
+  const k = gmM(S.lat), out = [], vist = new Set(), D = 520; for (const f of L){ const p = f.properties || {}, w0 = ROAD_CL[p.class], v = f._vectorTileFeature || {}; if (!w0 || p.brunnel === "tunnel" || (f._z ?? v._z ?? GMT_Z) !== GMT_Z || (p.brunnel === "bridge" && S.lng > 12.262 && S.lat < 45.478)) continue; const g = f.geometry, G = !g ? [] : g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const c of G){ if (c.length < 2) continue; const id = c.length + c[0].join() + c[c.length - 1].join(); if (vist.has(id)) continue; vist.add(id); let P = [];
+      const via = () => { if (P.length > 1) out.push([p.ramp ? 5 : w0, 0, p.oneway ? 1 : 0, P]); P = []; };   // pezzi di 120 m al massimo, solo quelli vicini (una strada dritta può avere i punti a un chilometro)
+      for (let i = 1; i < c.length; i++){ const [ax, ay] = c[i - 1], [bx, by] = c[i], n = Math.max(1, Math.ceil(Math.hypot((bx - ax) * k.x, (by - ay) * k.y) / 120)); for (let s = 0; s < n; s++){ const f0 = s / n, f1 = (s + 1) / n, mx = ax + (bx - ax) * (f0 + f1) / 2, my = ay + (by - ay) * (f0 + f1) / 2; if (Math.abs((mx - S.lng) * k.x) > D || Math.abs((my - S.lat) * k.y) > D){ via(); continue; } if (!P.length) P.push([ay + (by - ay) * f0, ax + (bx - ax) * f0]); P.push([ay + (by - ay) * f1, ax + (bx - ax) * f1]); } } via(); } }
+  if (!R.giri || R.giri === 1 || out.length !== (R.dyn || []).length){ R.dyn = out; R.dp = { lat: S.lat, lng: S.lng }; roadIndex(); R.lat = 0; } slowNote("gioco:strade", performance.now() - t0); }
+function roadNearBox(){ return (ROAD.dyn && ROAD.dyn.length > 0 && terraf(S)) || [ROAD_BOX, ROAD_BOX2].some(b => S.lng > b[0] - .005 && S.lng < b[2] + .005 && S.lat > b[1] - .004 && S.lat < b[3] + .004); }
 function roadBuild(){
   const R = ROAD; if (R.g){ scene.remove(R.g); R.g.traverse(o => o.geometry && o.geometry.dispose()); R.g = null; }
   R.lat = S.lat; R.lng = S.lng; if (!roadNearBox()) return;
@@ -959,52 +1007,156 @@ function roadBuild(){
   mk(A, R.mat, -2); if (Ln.length) mk(Ln, R.lmat, -2);
   R.g = G; scene.add(G);
 }
-function roadTick(){ const R = ROAD; if (!R.segs) return; const k = gmM(S.lat), d = Math.hypot((S.lat - R.lat) * k.y, (S.lng - R.lng) * k.x);
+function roadTick(){ const R = ROAD; roadTerra(performance.now()); if (!R.segs) return; const k = gmM(S.lat), d = Math.hypot((S.lat - R.lat) * k.y, (S.lng - R.lng) * k.x);
   if ((!R.g && roadNearBox() && d > 5) || d > 80){ roadBuild(); }
   if (R.g) R.g.position.set((R.lng - S.lng) * k.x, 0, -(R.lat - S.lat) * k.y); }
 // supercar
 const CAR_K = 1.7 * MAN_K;
 const CARS = { glb: null, list: [], spawned: false };
 const CAR_SPOTS = [{ lat: 45.426538, lng: 12.381666, h: 52.8, at: "aeroporto Nicelli" }, { lat: 45.418052, lng: 12.369854, h: 81.2, at: "Santa Maria Elisabetta" }];
+/* Saetta e Rialtina (modelli originali di GAR.TIPI 4 e 5) in vari colori: [lat, lng, modello, vernice]. Si mettono da sole al bordo della strada più vicina al punto (`carPosa`), quando ci si avvicina */
+const CAR_POSTI = [[45.41815, 12.3712, 4, 1], [45.4184, 12.3722, 5, 0], [45.4178, 12.3706, 5, 2], [45.42635, 12.3808, 4, 4], [45.4262, 12.3799, 5, 5],   // Lido
+  [45.4748, 12.2772, 4, 0], [45.4750, 12.2766, 5, 4], [45.4932, 12.2457, 4, 5], [45.4935, 12.2449, 5, 1], [45.4928, 12.2463, 5, 0], [45.4828, 12.2320, 4, 2], [45.4831, 12.2327, 5, 3],   // Mestre: San Giuliano, Cialdini, stazione
+  [45.5008, 12.3373, 4, 3], [45.5011, 12.3380, 5, 2], [45.5014, 12.3366, 5, 1], [45.5030, 12.3395, 4, 0], [45.5033, 12.3402, 5, 3]];   // aeroporto Marco Polo
 const CAR_SND = { t: 4, cyl: 8, idle: 950, max: 8000, rough: .12, dark: .3 };
 new GLTFLoader().load("gtvenice/supercar.glb?v=1", g => { CARS.glb = g.scene; }, undefined, () => {});
-function carSpawn(){ if (CARS.spawned || !CARS.glb || NOST) return; CARS.spawned = true;
-  CAR_SPOTS.forEach(sp => { const m = CARS.glb.clone(true), G = new THREE.Group(), inner = new THREE.Group(); inner.add(m); inner.rotation.y = Math.PI / 2; m.scale.setScalar(CAR_K); G.add(inner); G.visible = false; scene.add(G);
+// macchine a Piazzale Roma, lungo l'Autorimessa: u, v di GAR, modello (−1 = supercar, altrimenti GAR.TIPI), colore, rotta
+const CAR_ROMA = [[-6.3, 22, 0, 5], [-6.3, 31, 1, 6], [-6.3, 40, 2, 2], [-6.3, 49, -1, 0], [-6.3, 58, 4, 0], [-6.3, 75, 5, 0], [-13.9, 24, 5, 2], [-13.9, 34, 4, 1], [-13.9, 44, 5, 5]];
+const AUTO_K = MAN_K * 1.05;
+/* ---------- Monopattini e bici elettrici (`BICI`; richiesta di Pietro: Lido, Piazzale Roma, Mestre) ----------
+   Voci di `CARS.list` con `bici: true` (t 10 = monopattino, 11 = bici): stesso tasto e stessa levetta delle macchine, ma si vede il personaggio (`biciPosa`), ci si muove come a piedi (muri, ponti, rampe: `blockedAt`/`floorAt`)
+   e non si va in acqua. Parcheggiati in file accanto alla strada (`carPosa`); non si salvano in garage. Modelli in bici.js; velocità = regole `vel_mono` e `vel_bici`. */
+const BK = MAN_K, BICI = { mt: null, pel: null, hip: .5 };
+const BICI_POSTI = [[45.41775, 12.36925, 6], [45.41705, 12.3743, 6], [45.4260, 12.3803, 4], [45.4833, 12.2324, 6], [45.4931, 12.2453, 6], [45.4746, 12.2768, 4]];   // Santa Maria Elisabetta, Gran Viale, Nicelli; stazione di Mestre, piazzale Cialdini, San Giuliano
+const BICI_ROMA = [[-4.6, 63.5], [-4.6, 64.6], [-4.6, 65.7], [-4.6, 66.8], [-4.6, 67.9], [-4.6, 69]];
+function biciMake(t, o){ const D = BT[t], g = biciGeo(THREE, t), mt = BICI.mt = BICI.mt || new THREE.MeshLambertMaterial({ vertexColors: true }), G = new THREE.Group(), inner = new THREE.Group(), st = new THREE.Mesh(g.fermo, mt); inner.scale.setScalar(BK); inner.add(st); G.add(inner); G.visible = false; scene.add(G);
+  const C = { car: true, bici: true, name: D.n, D, t: 10 + t, c: 0, id: null, L: D.L * BK, Bw: D.W * BK, wb: 2 * D.asse * BK, wr: D.ruota * BK, get vmax(){ return regV(t ? "vel_bici" : "vel_mono") / 3.6; }, lat: o.lat, lng: o.lng, h: o.h || 0, z: 0, v: 0, thr: 0, steer: 0, vent: 0, g: G, inner, st, wh: {}, ph: 0 }; CARS.list.push(C); return C; }
+function biciViva(C, on){ if (on && !C.V){ const g = biciGeo(THREE, C.t - 10), D = C.D, m = x => new THREE.Mesh(x, BICI.mt), V = C.V = new THREE.Group(); V.add(m(g.telaio)); C.man = new THREE.Group(); C.man.position.x = D.perno[0]; C.man.add(m(g.sterzo)); C.wa = m(g.ruota); C.wa.position.set(D.asse - D.perno[0], D.ruota, 0); C.man.add(C.wa); C.wp = m(g.ruota); C.wp.position.set(-D.asse, D.ruota, 0); V.add(C.man, C.wp); if (g.pedali){ C.pd = m(g.pedali); C.pd.position.set(-.05, .3, 0); V.add(C.pd); } C.inner.add(V); } if (C.V) C.V.visible = on; C.st.visible = !on; }
+function biciDrive(C, dt, ix, iy){ const vm = C.vmax, a = iy > .05 ? iy * (C.t === 11 ? 5.5 : 4.8) * Math.max(0, 1 - C.v / vm) + .3 : iy < -.05 ? (C.v > .2 ? 9 * iy : 1.6 * iy) : 0, dr = (iy > .05 ? 0 : 1.6) + .0006 * C.v * C.v;
+  C.thr = Math.max(0, iy); C.acc = a; C.v += a * dt; if (Math.abs(C.v) < dr * dt) C.v = 0; else C.v -= Math.sign(C.v) * dr * dt; C.v = Math.max(-1.2, Math.min(vm, C.v));
+  C.steer += (ix - C.steer) * Math.min(1, dt * 7); const w = C.steer * 125 * Math.min(1, Math.abs(C.v) / 2.2) / (1 + Math.abs(C.v) / 7) * Math.sign(C.v || 1); C.h = (C.h + w * dt + 360) % 360; C.lean = (C.lean || 0) + (Math.max(-.5, Math.min(.5, w * Math.PI / 180 * C.v / 9.8)) - (C.lean || 0)) * Math.min(1, dt * 6);
+  const libero = q => { if (bits(q) === null || blockedAt(q, C.z) || inWater(q) || CARS.list.some(o => o !== C && o.g.visible && Math.abs((o.z || 0) - C.z) < 1 && boatDistP(o, q) < .16 && boatDistP(o, C) >= .16)) return false; const f = floorAt(q, C.z); return f !== null && C.z - f < 1.1; };
+  if (C.v){ const p = d => gmOff(C, C.h, d), n = p(C.v * dt), na = p(C.v * dt + Math.sign(C.v) * .3);
+    if (libero(n) && libero(na)){ C.lat = n.lat; C.lng = n.lng; } else { let ok = false; for (const g of [18, -18, 38, -38]){ const q = gmOff(C, C.h + g, C.v * dt); if (libero(q) && libero(gmOff(C, C.h + g, Math.sign(C.v) * .3))){ C.lat = q.lat; C.lng = q.lng; C.h = (C.h + g * Math.min(1, dt * 5) + 360) % 360; C.v *= Math.exp(-dt * 2.5); ok = true; break; } } if (!ok){ if (C.v > 7){ try{ hurt((C.v * 3.6 - 22) / 110, "auto"); }catch(e){} } C.v = Math.abs(C.v) > 2 ? -C.v * .18 : 0; } } }
+  const f = floorAt(C, C.z), z0 = C.z; if (f !== null) C.z += (f - C.z) * Math.min(1, dt * 14); const P = C.v ? Math.atan2(C.z - z0, Math.max(.02, C.v * dt)) : 0; C.pend = (C.pend || 0) + (Math.max(-.5, Math.min(.5, P)) - (C.pend || 0)) * Math.min(1, dt * 6);
+  if (C.v > 2.5) for (const n of NPC.peds) if (n.placed && n.alive && !n.du && distOf(n, C) < .7) C.v += (1.6 - C.v) * Math.min(1, dt * 9);   // tra la gente si rallenta
+  C.ph += C.v * dt; S.lat = C.lat; S.lng = C.lng; S.hdg = C.h; S.v = 0; S.fl = C.z; biciSuono(C); }
+function biciSuono(C){ const c = SND.ctx; if (!c) return; if (!BICI.sg){ const o = BICI.so = c.createOscillator(), f = c.createBiquadFilter(), g = BICI.sg = c.createGain(); o.type = "triangle"; f.type = "lowpass"; f.frequency.value = 1400; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(SND.bus || c.destination); o.start(); } const v = C && SND.on ? Math.abs(C.v) : 0; BICI.sg.gain.setTargetAtTime(v > .4 ? .006 + .012 * Math.min(1, v / 12) * (.35 + .65 * C.thr) : 0, c.currentTime, .08); BICI.so.frequency.setTargetAtTime(150 + v * 34, c.currentTime, .08); }
+// personaggio in piedi sulla pedana o seduto in sella: mani e piedi coi pezzi veri
+function biciPosa(C){ const D = C.D, t = C.t - 10, W = BICI.v = BICI.v || [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], [v, w, f, dx] = W, a = C.h * Math.PI / 180, L = limbs(), g = Math.max(-.5, Math.min(.5, C.steer * .5 / (1 + Math.abs(C.v) / 4)));
+  C.g.position.set(0, C.z, 0); C.g.rotation.y = (90 - C.h) * Math.PI / 180; C.inner.rotation.set(C.lean || 0, 0, C.pend || 0); C.man.rotation.y = -g; C.wa.rotation.z = C.wp.rotation.z = -C.ph / C.wr; const gira = Math.max(0, C.thr) > .05 || C.v < 3 ? 1 : 0; if (C.pd && gira) C.pf = (C.pf || 0) - Math.min(Math.abs(C.v), 5.5) * .028; if (C.pd) C.pd.rotation.z = C.pf || 0; C.g.updateMatrixWorld(true);
+  f.set(Math.sin(a), 0, -Math.cos(a)); dx.set(Math.cos(a), 0, Math.sin(a)); man.rotation.y = Math.PI - a; model.rotation.z = C.lean || 0;
+  const P = (o, x, y, z) => o.localToWorld(v.set(x, y, z));
+  if (!t){ P(C.inner, -.06, D.deck, 0); man.position.copy(v); man.updateMatrixWorld(true); }
+  else { P(C.inner, D.sella[0], D.sella[1], 0); const s = w.copy(v); BICI.pel = BICI.pel || npcBone(model, /CC_Base_(Hip|Pelvis)_?\d*$/); man.updateMatrixWorld(true); if (BICI.pel){ BICI.pel.getWorldPosition(v); BICI.hip = v.y - man.position.y; man.position.add(s).sub(v); man.position.y += .09 * BK; man.updateMatrixWorld(true); } }
+  const man_ = (k, s) => { C.man.localToWorld(v.set(D.mano[0], D.mano[1], s * D.mano[2])); v.addScaledVector(f, -.05); v.y += .03; limbIK(L[k], v, w.set(0, -1, 0).addScaledVector(dx, s * .7), 1); }; man_("hL", -1); if (!(S.drv && S.gun)) man_("hR", 1);
+  if (!t){ [["fL", .15, -1], ["fR", -.17, 1]].forEach(([k, x, s]) => { P(C.inner, x, D.deck, s * .035); v.y += .075; limbIK(L[k], v, w.copy(f).addScaledVector(dx, s * .3), 1); }); }
+  else [["fL", -1], ["fR", 1]].forEach(([k, s]) => { C.pd.localToWorld(v.set(0, -s * D.ped, s * .13)); v.y += .08; v.addScaledVector(f, -.03); limbIK(L[k], v, w.copy(f).addScaledVector(dx, s * .15).setY(.35), 1); }); }
+function carMake(o){ const G = new THREE.Group(), inner = new THREE.Group(), wh = {}; let C; G.add(inner); G.visible = false; scene.add(G);
+  if (o.t < 0){ const m = CARS.glb.clone(true); inner.add(m); inner.rotation.y = Math.PI / 2; m.scale.setScalar(CAR_K);
     m.traverse(o => { if (o.isMesh){ o.castShadow = false; if (o.material && o.material.isMeshStandardMaterial){ o.material = o.material.clone(); o.material.metalness = .35; o.material.roughness = .35; } } });
-    const wh = {}; ["front-left", "front-right", "back-left", "back-right"].forEach(n => { const w = m.getObjectByName("wheel-" + n); if (w){ w.rotation.order = "YXZ"; wh[n] = w; } });
-    CARS.list.push({ car: true, name: "Supercar", lat: sp.lat, lng: sp.lng, h: sp.h, v: 0, thr: 0, steer: 0, vent: 0, g: G, inner, wh, L: 2.66 * CAR_K, Bw: 1.2 * CAR_K, vmax: 330 / 3.6, dv: { snd: CAR_SND, hp: 620 }, home: sp }); }); }
+    ["front-left", "front-right", "back-left", "back-right"].forEach(n => { const w = m.getObjectByName("wheel-" + n); if (w){ w.rotation.order = "YXZ"; wh[n] = w; } });
+    C = { name: "Supercar", L: 2.66 * CAR_K, Bw: 1.2 * CAR_K, wb: 1.52 * CAR_K, wr: .3 * CAR_K, acc0: 10, vmax: 330 / 3.6, dv: { snd: CAR_SND, hp: 620 } }; }
+  else { const D = GAR.TIPI[o.t], geo = CARS.geo = CARS.geo || {}, V = GAR.VERN[o.t], kg = V ? o.t + "_" + (o.c || 0) : o.t, g = geo[kg] = geo[kg] || { c: GAR.macchina(THREE, o.t, false, V ? (V[o.c] || V[0])[0] : undefined), r: GAR.ruota(THREE, o.t) }, m = new THREE.Mesh(g.c, V ? (CARS.mv = CARS.mv || new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x4a4a4a, shininess: 60 })) : new THREE.MeshLambertMaterial({ vertexColors: true, color: GAR.COL[o.c] ?? 0xffffff })); CARS.mr = CARS.mr || new THREE.MeshLambertMaterial({ vertexColors: true });
+    inner.add(m); inner.scale.setScalar(AUTO_K); [["front-left", D.a, -1], ["front-right", D.a, 1], ["back-left", -D.a, -1], ["back-right", -D.a, 1]].forEach(([n, x, s]) => { const w = new THREE.Mesh(g.r, CARS.mr); w.rotation.order = "YXZ"; w.position.set(x, D.g / 2, s * (D.W / 2 - (D.sc ? .13 : .07))); inner.add(w); wh[n] = w; });
+    C = { name: D.n, L: D.L * AUTO_K, Bw: D.W * AUTO_K, wb: 2 * D.a * AUTO_K, wr: D.g / 2 * AUTO_K, acc0: D.acc || 2.2 + D.cv / 32, vmax: D.v / 3.6, dv: { snd: D.snd || { t: 4, cyl: 4, idle: 850, max: 5800, rough: .1, dark: .5 }, hp: D.cv } }; }
+  Object.assign(C, { car: true, t: o.t, c: o.c || 0, id: o.id || null, lat: o.lat, lng: o.lng, h: o.h, z: o.z || 0, v: 0, thr: 0, steer: 0, vent: 0, g: G, inner, wh }); CARS.list.push(C); return C; }
+function carSpawn(){ if (CARS.spawned || !CARS.glb || NOST) return; CARS.spawned = true;
+  CAR_POSTI.forEach(([lat, lng, t, c]) => { if (garOn()) carMake({ t, c, lat, lng, h: 0 }).posa = { lat, lng }; });
+  CAR_SPOTS.forEach(sp => carMake({ t: -1, lat: sp.lat, lng: sp.lng, h: sp.h }));
+  if (garOn()) BICI_POSTI.forEach(([lat, lng, n]) => { for (let i = 0; i < n; i++) biciMake(i % 2, { lat, lng }).posa = { lat, lng }; });
+  if (garOn()) BICI_ROMA.forEach(([u, v], i) => biciMake(i % 2, Object.assign({ h: (GAR.HU + 180) % 360 }, GAR.LL(u, v))));
+  if (garOn()){ CAR_ROMA.forEach(([u, v, t, c]) => carMake(Object.assign({ t, c, h: (GAR.HU + 90) % 360 }, GAR.LL(u, v)))); AUTO.l.forEach(a => { try{ carMake(a); }catch(e){ console.warn("macchina", e); } }); } }
+// bordo della strada più vicina al punto: asfalto accanto, niente case, acqua, incroci né altre macchine; null = tessere non ancora pronte
+function carPosa(C){ const R = ROAD, P = C.posa; if (!R.segs || !R.segs.length || bits(P) === null) return; const x0 = (P.lng - R.O.lng) * R.kx, y0 = (P.lat - R.O.lat) * R.ky, L = [];
+  for (const s of R.segs){ const [ax, ay, bx, by, hw] = s, l = Math.hypot(bx - ax, by - ay); if (hw < 1.9 || hw > 4 || l < 4 || Math.min(Math.hypot(ax - x0, ay - y0), Math.hypot(bx - x0, by - y0)) > (C.bici ? 130 : 260)) continue; const ux = (bx - ax) / l, uy = (by - ay) / l;
+    for (let t = 2; t < l - 1; t += C.bici ? .95 : 5) for (const d of [1, -1]){ const o = (hw + (C.bici ? C.L : C.Bw) / 2 + .5) * d, x = ax + ux * t + uy * o, y = ay + uy * t - ux * o; L.push([Math.hypot(x - x0, y - y0), x, y, (Math.atan2(ux, uy) * 180 / Math.PI + (d < 0 ? 180 : 0) + (C.bici ? 90 : 0) + 360) % 360]); } }
+  L.sort((a, b) => a[0] - b[0]); for (const [d, x, y, h] of L.slice(0, 400)){ if (d > 240) break; const p = { lat: R.O.lat + y / R.ky, lng: R.O.lng + x / R.kx }; if (roadAt(p) || CARS.list.some(o => o !== C && !o.posa && distOf(o, p) < (C.bici && o.bici ? .9 : C.bici || o.bici ? 3.6 : 5.5))) continue;
+    if ([[0, 0], [h, C.L * .55], [h + 180, C.L * .55], [h + 90, C.Bw * .7], [h - 90, C.Bw * .7]].some(([a, r]) => { const q = r ? gmOff(p, a, r) : p, b = bits(q); return b === null || !!(b & 3); })) continue; if (slabAt(p).some(s => s.top > .4)) continue; Object.assign(C, p, { h, posa: null }); return; } }
 function carTick(dt){
   if (!CARS.spawned){ carSpawn(); return; } const k = gmM(S.lat);
-  for (const C of CARS.list){ const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, d = Math.hypot(e, n); C.g.visible = d < 400; if (!C.g.visible) continue;
-    C.g.position.set(e, 0, -n); C.g.rotation.y = (90 - C.h) * Math.PI / 180;
+  for (const C of CARS.list){ const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, d = Math.hypot(e, n); if (C.posa){ C.g.visible = false; if (d < 420 && performance.now() - (CARS.pt || 0) > 350){ CARS.pt = performance.now(); try{ carPosa(C); }catch(e2){ console.warn("posa", e2); C.posa = null; } } continue; } C.g.visible = d < (C.bici ? 120 : 400); if (!C.g.visible) continue; if (C.bici){ if (C !== S.car){ C.g.position.set(e, C.z || 0, -n); C.g.rotation.y = (90 - C.h) * Math.PI / 180; } continue; }
+    C.g.position.set(e, C.z || 0, -n); C.g.rotation.y = (90 - C.h) * Math.PI / 180;
+    if (C.t >= 0){ const w = Math.min(1, dt * 5), sp = C.v / C.wr * dt; C.inner.rotation.z += ((C.acc || 0) * .005 + (C.pend || 0) - C.inner.rotation.z) * w; C.inner.rotation.x += (-C.steer * C.v * .004 - C.inner.rotation.x) * w; for (const q in C.wh){ const o = C.wh[q]; o.rotation.z -= sp; if (q.startsWith("front")) o.rotation.y = -C.steer; } continue; }
     // assetto: si siede in accelerazione, si inclina in curva
     C.inner.rotation.z = (C.inner.rotation.z || 0) + ((C.acc || 0) * -.004 - (C.inner.rotation.z || 0)) * Math.min(1, dt * 5);
     C.inner.rotation.x = (C.inner.rotation.x || 0) + (C.steer * C.v * .004 - (C.inner.rotation.x || 0)) * Math.min(1, dt * 5);
     const spin = C.v / (.3 * CAR_K) * dt; for (const n2 in C.wh){ const w = C.wh[n2]; w.rotation.x += spin; if (n2.startsWith("front")) w.rotation.y = C.steer; } } }
-function carBlocked(p){ const b = bits(p); if (roadAt(p)) return false; if (b === null) return true; if (b & 4) return false; return !!(b & 2) || !!(b & 1); }
-function carDrive(C, dt, ix, iy){
-  const onR = roadAt(C), vtop = onR ? C.vmax : 70 / 3.6; let a = 0;
-  if (iy > .05) a = C.v < -.3 ? 14 * iy : iy * (C.v < 28 ? 10 : 10 * 28 / C.v);   // 0-100 in ~3 s
+function carBlocked(p, C){ if (garOn()){ const q = GAR.UV(p); if (GAR.dentro(q.u, q.v)) return GAR.duro(q.u, q.v, (C && C.z) || 0, .12, true); if (GAR.dentro(q.u, q.v, 3) && (q.u < -.5 || q.v > 87.8)) return false; }   // davanti ai varchi dell'autorimessa si passa
+  if (C && C.z > 1) return true; for (const s of slabAt(p)) if (s.pzr && s.hard && s.top > .5) return true;   // autobus e macchine fermi di Piazzale Roma
+  const b = bits(p); if (roadAt(p)) return false; if (b === null) return true; if (b & 4) return false; return !!(b & 2) || !!(b & 1); }
+// il giro della carrozzeria in un punto: muri, pilastri e le altre macchine
+function carUrta(C, p){ const L = C.L * .48, w = C.Bw * .42, k = gmM(p.lat), a = C.h * Math.PI / 180, s = Math.sin(a), c = Math.cos(a), at = (x, y) => ({ lat: p.lat + (x * c - y * s) / k.y, lng: p.lng + (x * s + y * c) / k.x }), gin = garIn(p, 4);
+  const P = gin ? [at(L, 0), at(L, w), at(L, -w), at(-L, 0), at(-L, w), at(-L, -w), at(0, w), at(0, -w)] : [p, at(Math.sign(C.v || 1) * L, 0)]; if (P.some(q => carBlocked(q, C))) return true;
+  return CARS.list.some(o => o !== C && o.g.visible && Math.abs((o.z || 0) - (C.z || 0)) < 1.5 && P.some(q => boatDistP(o, q) < .04) && !P.every(q => boatDistP(o, q) < .04)); }
+function carDrive(C, dt, ix, iy){ if (C.bici) return biciDrive(C, dt, ix, iy);
+  const gin = garIn(C), onR = gin || roadAt(C), vtop = gin ? 42 / 3.6 : onR ? C.vmax : 70 / 3.6, A0 = gin ? Math.min(C.acc0, 5) : C.acc0; let a = 0;
+  if (iy > .05) a = C.v < -.3 ? 14 * iy : iy * (C.v < C.vmax * .3 ? A0 : A0 * C.vmax * .3 / C.v);   // supercar: 0-100 in ~3 s
   else if (iy < -.05) a = C.v > .3 ? 14 * iy : 5 * iy;                               // freno, poi retromarcia
   C.thr = Math.max(0, iy); C.acc = a;
   C.v += a * dt; const drag = (iy > .05 ? 0 : .8) + .00045 * C.v * C.v + (onR ? 0 : 2.2); if (Math.abs(C.v) < drag * dt) C.v = 0; else C.v -= Math.sign(C.v) * drag * dt;
   C.v = Math.max(-25 / 3.6, C.v); if (C.v > vtop) C.v = Math.max(vtop, C.v - 9 * dt);
   const maxS = .6 / (1 + Math.abs(C.v) / 12); C.steer += (ix * maxS - C.steer) * Math.min(1, dt * 6);
-  C.h = (C.h + C.v / (1.52 * CAR_K) * Math.tan(C.steer) * dt * 180 / Math.PI + 360) % 360;
-  const nx = gmOff(C, C.h, C.v * dt), nose = gmOff(nx, C.h, Math.sign(C.v || 1) * C.L * .48);
-  if (!carBlocked(nx) && !carBlocked(nose)){ C.lat = nx.lat; C.lng = nx.lng; }
-  else { const sp = Math.abs(C.v); if (sp > 8){ try{ hurt((sp * 3.6 - 30) / 90, "auto"); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } C.v *= -.25; }
+  const h0 = C.h; C.h = (C.h + C.v / C.wb * Math.tan(C.steer) * dt * 180 / Math.PI + 360) % 360;
+  const nx = gmOff(C, C.h, C.v * dt);
+  if (!C.v || !carUrta(C, nx) || carUrta(C, C)){ if (!carBlocked(nx, C)){ C.lat = nx.lat; C.lng = nx.lng; garQuota(C, dt); } else C.v = 0; }
+  else { const sp = Math.abs(C.v); if (sp > 8){ try{ hurt((sp * 3.6 - 30) / 90, "auto"); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } C.h = h0; C.v *= -.25; }
   // investire i passanti
   if (Math.abs(C.v) > 3){ const k = gmM(C.lat); for (const n of NPC.peds){ if (!n.placed || !n.alive) continue; if (Math.hypot((n.lat - C.lat) * k.y, (n.lng - C.lng) * k.x) < C.L * .5){ try{ npcDamage(n, 100); }catch(e){} } } }
-  S.lat = C.lat; S.lng = C.lng; S.hdg = C.h; S.v = 0;
+  S.lat = C.lat; S.lng = C.lng; S.hdg = C.h; S.v = 0; S.fl = C.z || 0;
 }
-function carEnter(C){ S.car = C; S.v = 0; S.y = S.vy = 0; S.swim = false; S.hdg = S.yaw = C.h; man.visible = false; if (S.cam){ S.cam.lat = C.lat; S.cam.lng = C.lng; }
-  document.documentElement.classList.add("gtvCar"); try{ SND.start(C).catch(() => {}); }catch(e){} hint("Al volante della supercar: levetta su per accelerare, giù per frenare, ai lati per sterzare", 3200); boardShown = ""; boardTick(); }
-function carExit(){ const C = S.car; if (!C || Math.abs(C.v) > 2) return; try{ SND.stop(); }catch(e){} S.car = null; C.v = 0; C.thr = 0; C.steer = 0; man.visible = true;
-  let to = null; for (const side of [-90, 90]) for (const r of [C.Bw / 2 + .8, C.Bw / 2 + 1.6]){ const q = gmOff(C, (C.h + side + 360) % 360, r); if (!to && bits(q) !== null && !blockedAt(q, 0) && !inWater(q)) to = q; }
+function carEnter(C){ S.car = C; C.usata = true; S.fl = C.z || 0; S.v = 0; S.y = S.vy = 0; S.swim = false; S.hdg = S.yaw = C.h; man.visible = !!C.bici; if (C.bici){ biciViva(C, true); if (SK.on) try{ skSet(false); }catch(e){} } if (S.cam){ S.cam.lat = C.lat; S.cam.lng = C.lng; }
+  document.documentElement.classList.add("gtvCar"); if (C.bici){ if (!BICI.det){ BICI.det = 1; hint("Levetta su per andare, giù per frenare", 2600); } boardShown = ""; boardTick(); return; } try{ SND.start(C).catch(() => {}); }catch(e){} hint(C.name + ": levetta su per accelerare, giù per frenare, ai lati per sterzare", 3200); boardShown = ""; boardTick(); }
+function carExit(){ const C = S.car; if (!C || Math.abs(C.v) > 2) return; try{ SND.stop(); }catch(e){} S.car = null; C.v = 0; C.thr = 0; C.steer = 0; man.visible = true; if (C.bici){ biciSuono(null); biciViva(C, false); C.inner.rotation.set(0, 0, 0); man.position.x = man.position.z = 0; model.rotation.z = 0; }
+  let to = null; for (const side of [-90, 90]) for (const r of [C.Bw / 2 + .8, C.Bw / 2 + 1.6]){ const q = gmOff(C, (C.h + side + 360) % 360, r); if (!to && bits(q) !== null && !blockedAt(q, C.z || 0) && !inWater(q)) to = q; }
   if (!to) to = gmOff(C, (C.h + 270) % 360, C.Bw / 2 + .8);
   S.lat = to.lat; S.lng = to.lng; S.hdg = S.yaw = C.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-  document.documentElement.classList.remove("gtvCar"); hint("Sei sceso dalla macchina"); boardShown = ""; boardTick(); }
+  S.fl = S.camE = C.z || 0; document.documentElement.classList.remove("gtvCar"); if (!C.bici && !garSalva(C)) hint("Sei sceso dalla macchina"); boardShown = ""; boardTick(); }
+/* ---------- Autorimessa Comunale: dove tieni le tue macchine (richiesta di Pietro) ----------
+   Misure, disegno e collisioni in garage.js (`GAR`). Scendendo da una macchina dentro l'autorimessa quella macchina è tua: `AUTO.l` (ln_gtv_auto, in SYNC_KEYS), al massimo 8, e alla partita
+   dopo è allo stesso posto e piano. Se la lasci fuori, alla partita dopo torna al suo posto qui. Interno costruito solo da vicino (`garTick`) e buttato quando ci si allontana. */
+const AUTO = { l: [], MAX: 8 }; try{ const a = store.get("ln_gtv_auto", null); if (a && Array.isArray(a.l)) AUTO.l = a.l.filter(x => x && isFinite(x.lat) && isFinite(x.lng)).slice(0, 8); }catch(e){}
+const GARG = { I: null, R: 9, im: null, liv: "", N: null, o: { gar: 1, lab: "Le tue macchine" } };
+const garOn = () => EMB && !NOST && typeof GAR !== "undefined";
+function garIn(p, m = 0){ if (!garOn() || Math.abs(p.lat - GAR.A.lat) > .0014 || Math.abs(p.lng - GAR.A.lng) > .0016) return false; const q = GAR.UV(p); return GAR.dentro(q.u, q.v, m); }
+const autoScrivi = () => store.set("ln_gtv_auto", { l: AUTO.l });
+function garSalva(C){ if (!garIn(C)) return false; const k = Math.round((C.z || 0) / GAR.H), dove = k >= GAR.N ? "sul tetto" : k ? "al piano " + k : "al piano terra"; let a = AUTO.l.find(x => x.id === C.id);
+  if (!a){ if (AUTO.l.length >= AUTO.MAX){ hint("Hai già " + AUTO.MAX + " macchine in garage: liberane una alla cassa", 3600); return true; } a = { id: C.id = "a" + Date.now().toString(36) + Math.floor(Math.random() * 1e3), t: C.t, c: C.c }; AUTO.l.push(a); }
+  Object.assign(a, { lat: C.lat, lng: C.lng, h: Math.round(C.h), z: C.z || 0 }); autoScrivi(); hint(C.name + " salvata " + dove, 2800); return true; }
+// quota della macchina sulle rampe, col muso che sale
+function garQuota(C, dt){ if (!garIn(C)){ C.z = 0; C.pend = 0; return; } const at = d => { const q = GAR.UV(d ? gmOff(C, C.h, d) : C); let b = null; for (const h of GAR.quote(q.u, q.v)) if (Math.abs(h - C.z) < .8 && (b === null || Math.abs(h - C.z) < Math.abs(b - C.z))) b = h; return b; };
+  const z = at(0); if (z !== null) C.z = z; const a = at(C.wb / 2), b = at(-C.wb / 2); C.pend = a !== null && b !== null ? Math.atan2(a - b, C.wb) : 0; }
+// telecamera tra i muri e sotto il soffitto
+function garR(R, e, th){ if (!garIn(S)) { GARG.R = R; return R; } const z = S.car ? S.car.z || 0 : S.fl, min = S.car ? 2.3 : .6; let ok = R;
+  if (z < GAR.N * GAR.H - .5){ if (e) ok = Math.min(ok, Math.max(min, (GAR.H - .5 - th) / Math.sin(e))); const sh = S.car ? 0 : SHOULDER; for (let d = .4; d <= ok + .3; d += .2){ const q = GAR.UV(gmOff(gmOff(S, (S.yaw + 90) % 360, sh * Math.min(1, d / 2.1)), (S.yaw + 180) % 360, d)); if (GAR.muro(q.u, q.v, z)){ ok = Math.max(min, d - .35); break; } } }
+  GARG.R += (ok - GARG.R) * (ok < GARG.R ? .4 : .08); return Math.min(R, GARG.R); }
+function garVia(){ const G = GARG; if (!G.I) return; scene.remove(G.I.G); const seen = new Set(); G.I.G.traverse(o => { if (o.geometry && !seen.has(o.geometry)){ seen.add(o.geometry); o.geometry.dispose(); } }); G.I.mat.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); (G.im || []).filter(Boolean).forEach(m => { m.geometry.dispose(); m.material.dispose(); m.dispose(); }); G.I = G.im = null; G.liv = ""; }
+function garPiene(liv){ const G = GARG; if (!G.im) G.im = GAR.TIPI.map((D, t) => { if (D.sc && t !== 5) return null; const m = new THREE.InstancedMesh(GAR.macchina(THREE, t), new THREE.MeshLambertMaterial({ vertexColors: true }), 170); m.frustumCulled = false; G.I.G.add(m); return m; });
+  const n = GAR.TIPI.map(() => 0), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(AUTO_K, AUTO_K, AUTO_K), c = new THREE.Color(), rada = Q.l >= 2;
+  for (const k of liv) for (const P of GAR.POSTI) for (let i = P.i0; i < P.i1; i++){ const a = GAR.auto(k, P.f, i); if (!a || n[a.t] >= 170 || (rada && Math.abs(k * GAR.H - (S.car ? S.car.z || 0 : S.fl)) > 2)) continue; const v1 = P.d ? a.m : !a.m; q.setFromAxisAngle(up, v1 ? -Math.PI / 2 : Math.PI / 2);
+    M.compose(new THREE.Vector3(1 + (i + .5) * GAR.SP, k * GAR.H + (k ? .012 : .045), (P.v0 + P.v1) / 2), q, s); const m = G.im[a.t]; m.setMatrixAt(n[a.t], M); m.setColorAt(n[a.t]++, c.set(GAR.COL[a.c])); }
+  G.im.forEach((m, t) => { if (!m) return; m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }); }
+function garTick(dt){ const G = GARG; if (!garOn() || !playing) return null; const k = gmM(S.lat), q = GAR.UV(S), du = Math.max(0, -q.u, q.u - 114), dv = Math.max(0, -q.v, q.v - 88), d = Math.hypot(du, dv);
+  if (d > 160 && G.I) garVia(); if (d > 45 && !G.I || CRO.on){ if (G.N) G.N.root.visible = false; return null; }
+  if (!G.I){ const t0 = performance.now(); G.I = GAR.interno(THREE); G.I.G.traverse(o => { o.frustumCulled = false; }); scene.add(G.I.G); slowNote("gioco:garage", performance.now() - t0); }
+  G.I.G.position.set((GAR.A.lng - S.lng) * k.x, 0, -(GAR.A.lat - S.lat) * k.y); const inn = d === 0 && GAR.dentro(q.u, q.v), z = S.car ? S.car.z || 0 : S.fl, T = GAR.torre(q.u, q.v), kk = z / GAR.H, liv = [];
+  for (let j = 0; j <= GAR.N; j++) if (inn ? Math.abs(kk - j) < (T ? .99 : .3) : j === 0 && z < 3) liv.push(j); if (!inn && ELI.on) liv.push(GAR.N);
+  G.I.G.visible = inn || d < 45 || ELI.on; G.I.piani.forEach((g, j) => { g.visible = liv.includes(j); }); G.I.rampe.visible = inn; const key = liv.join(); if (key !== G.liv && G.I.G.visible){ G.liv = key; garPiene(liv); }
+  const via = inn && z < 1 && Math.hypot(q.u - 95.1, q.v - 80.5) < 40; if (!G.N && via) try{ G.N = staffMake(47, "commesso"); }catch(e){}
+  if (G.N){ if (!via) G.N.root.visible = false; else { const me = GAR.LL(94.9, 80.5), f = Math.hypot(q.u - 94.9, q.v - 80.5); if (G.N.p) G.N.p.pose = f < 3 ? "parla" : null; staffPut(G.N, me, .045, f < 6 ? (Math.atan2((S.lng - me.lng) * k.x, (S.lat - me.lat) * k.y) * 180 / Math.PI + 360) % 360 : GAR.HU, dt); } }
+  return via && !S.car && !S.cl && !MIS.on && Math.hypot(q.u - 94.9, q.v - 80.5) < 2.8 ? G.o : null; }
+// posti liberi accanto all'ingresso, dove il custode porta le macchine
+function garPosto(){ const P = GAR.POSTI[7]; for (let i = P.i1 - 1; i >= 29; i--){ const p = GAR.LL(1 + (i + .5) * GAR.SP, (P.v0 + P.v1) / 2); if (!CARS.list.some(c => (c.z || 0) < 1 && distOf(c, p) < 2.4)) return p; } return null; }
+function garOpen(tab = "p"){ const body = $("#shopB"), n = z => { const k = Math.round((z || 0) / GAR.H); return k >= GAR.N ? "tetto" : k ? "piano " + k : "piano terra"; }, nome = a => a.t < 0 ? "Supercar" : GAR.TIPI[a.t].n, kmh = a => a.t < 0 ? 330 : GAR.TIPI[a.t].v;
+  $("#shopT").textContent = "Autorimessa Comunale"; $("#shopS").textContent = AUTO.l.length + " di " + AUTO.MAX + " macchine"; $("#shopTabs").innerHTML = [["p", "Le tue macchine"], ["t", "Libera un posto"]].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  $("#shopTabs").querySelectorAll("button").forEach(b => b.onclick = () => garOpen(b.dataset.t));
+  const altre = tab === "p" ? CARS.list.filter(c => c.usata && !c.bici && !AUTO.l.some(a => a.id === c.id)) : [];
+  body.innerHTML = (AUTO.l.length ? "" : `<p class="shNote">Parcheggia qui dentro una macchina: resta tua e la ritrovi alla prossima partita.</p>`) + AUTO.l.map((a, i) => { const c = CARS.list.find(o => o.id === a.id), fuori = c && !garIn(c); return `<div class="shRow"><div class="shN"><b>${nome(a)}</b><small>${kmh(a)} km/h · ${fuori ? "fuori dal garage" : n(c ? c.z : a.z)}</small></div><button class="shBuy" data-i="${i}">${tab === "p" ? "Porta all'ingresso" : "Lasciala"}</button></div>`; }).join("") +
+    altre.map(c => `<div class="shRow"><div class="shN"><b>${c.name}</b><small>${Math.round(c.vmax * 3.6)} km/h · guidata oggi</small></div><button class="shBuy" data-c="${CARS.list.indexOf(c)}" ${AUTO.l.length >= AUTO.MAX ? "disabled" : ""}>Portala qui</button></div>`).join("");
+  const porta = c => { const p = garPosto(); if (!p){ hint("Posti all'ingresso pieni: spostane una", 2600); return false; } Object.assign(c, { lat: p.lat, lng: p.lng, h: (GAR.HU + 270) % 360, z: 0, v: 0, steer: 0, pend: 0, acc: 0 }); return garSalva(c); };
+  body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const a = AUTO.l[+b.dataset.i], c = CARS.list.find(o => o.id === a.id); if (tab === "t"){ AUTO.l = AUTO.l.filter(x => x !== a); autoScrivi(); if (c){ if (S.car === c) return; scene.remove(c.g); CARS.list = CARS.list.filter(x => x !== c); boardNear = null; boardShown = ""; } } else if (c && porta(c)) hint(c.name + " è accanto all'ingresso", 2600); garOpen(tab); });
+  body.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const c = CARS.list[+b.dataset.c]; if (c && porta(c)) hint(c.name + " è accanto all'ingresso", 2600); garOpen(tab); });
+  $("#shop").style.display = "flex"; }
 /* ---------- schei: i soldi del giocatore (in alto a destra, accanto alla velocità; salvati sul telefono e, con l'account, sugli altri telefoni) ---------- */
 S.schei = Math.max(0, Math.round(+store.get("ln_gtv_schei", 50) || 0));
 function scheiShow(){ const el = $("#scheiV"); if (el) el.textContent = S.schei.toLocaleString("it-IT"); const c = document.querySelector("#shopC span"); if (c) c.textContent = S.schei.toLocaleString("it-IT", { useGrouping: "always" }); }
@@ -1015,6 +1167,16 @@ function addSchei(n){ n = Math.round(n); if (!n) return 0; if (n < 0) n = -Math.
   const f = document.createElement("div"); f.className = "scheiFly" + (n < 0 ? " neg" : ""); f.textContent = (n > 0 ? "+" : "") + n; $("#schei").appendChild(f); setTimeout(() => f.remove(), 1600);
   const p = $("#schei"); p.classList.remove("pop"); void p.offsetWidth; p.classList.add("pop"); return n; }
 scheiShow();
+/* bottino (richiesta di Pietro): più la barca è pesante più soldi lascia, affondandola o colpendo il pilota; vale una volta sola per barca. Regola `bot_ton` = schei per tonnellata di scafo.
+   Le barche della polizia e della Finanza lasciano anche un'arma. */
+const isPol = B => !!B && (!!B.cop || /polizia|finanza/i.test((B.name || "") + " " + ((B.spec && B.spec.name) || "")));
+/* pesi delle barche: li cambia tropss da Strumenti («Pesi delle barche», `PESI` in app.js, regole `kg_…`). Valgono per scontri, bottino e velocità; `hullKg` resta il peso di serie su cui sono tarati i motori. */
+const PESO_RX = [["moto", /moto d.acqua/i], ["gdf", /finanza/i], ["cofano", /cofano mt/i], ["ritmo", /ritmo mare/i], ["elite", /elite 25/i], ["taxi", /taxi/i], ["patana", /patana/i], ["topo", /mototopo/i], ["spazz", /spazzatura/i], ["vvf", /vigili del fuoco/i], ["tender", /tender serenissima/i], ["gond", /^gondola/i]];
+function pesoK(B){ const sp = B.spec || null; if (B.pkS === sp && B.pk !== undefined) return B.pk; B.pkS = sp; let k = null; if (B.gond) k = "gond"; else if (B.cop) k = "pol"; else if (!sp) k = "ali"; else if (!sp.x3d){ const m = sp.model || "", s = "s_" + m.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""); if (REG_ALL["kg_" + s]) k = s; else { const q = PESO_RX.find(([, r]) => r.test(m) || r.test(sp.name || "")); if (q) k = q[0]; } } return B.pk = k ? "kg_" + k : null; }
+const scafoKg = B => { const k = pesoK(B); return k ? regV(k) : hullKgOf(B.spec, B.dv || (B.m && B.m.userData.drive) || (B.spec || {}).drive || {}); };
+const bottino = B => Math.max(3, Math.round(scafoKg(B) / 1000 * regV("bot_ton") * (.85 + Math.random() * .3)));
+function lootMetti(B, sec = 25){ const now = performance.now(); if (!B || now - (B.botT ?? -1e9) < 45000) return 0; B.botT = now; const amt = bottino(B), r = Math.random(), arma = isPol(B) ? r < .55 ? ["pistola", 3] : r < .8 ? ["pompa", 2] : ["fucile", 3] : null, L = NPC.loot, p = L && (L.p || L.b);
+  if (L && now < L.until && distOf(p, B) < 40) Object.assign(L, { b: B, p: null, amt: L.amt + amt, arma: L.arma || arma, until: now + sec * 1000 }); else NPC.loot = { b: B, amt, arma, until: now + sec * 1000 }; NPC.lootShown = false; return amt; }
 const lootAmount = () => 5 + Math.round(195 * Math.pow(Math.random(), 3));   // 5-200 schei, i bottini grossi sono rari
 /* ---------- taxi: a bordo del taxi il gioco trova un cliente che aspetta su una riva (colonna gialla + linea viola);
    lo raccogli fermandoti vicino, solo allora scopri dove vuole andare; arrivato, paga da 50 a 160 schei secondo la distanza ---------- */
@@ -1085,28 +1247,36 @@ function taxiTick(dt, now){
 /* ---------- scontri tra barche: sopra ~18 km/h la barca più leggera affonda; chi ha la più pesante può rubarle i soldi (5-200 schei) ---------- */
 /* gondola contro una barca a motore: affonda sempre la gondola (più fragile di tutte, dopo le patanelle che arriveranno: `B.patanella` la salverà) */
 function gondCrash(B, o){ const now = performance.now();
-  if (o.gond && !B.patanella){ if (o.sink) return; o.sink = { t0: now }; o.v = 0; NPC.loot = { b: o, amt: lootAmount(), until: now + 25000 }; hint("Hai affondato la gondola!", 2600); }
+  if (o.gond && !B.patanella){ if (o.sink) return; o.sink = { t0: now }; o.v = 0; lootMetti(o); hint("Hai affondato la gondola!", 2600); }
   else if (B.gond){ if (B.sink) return; B.sink = { t0: now }; hint("Una barca ha affondato la tua gondola!", 3200); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
 function boatCrash(B, o, rel){
   // vince lo scafo più pesante (il motore non conta); stesso peso = nessuno affonda
-  const kp = Math.round(hullKg(B)), ko = Math.round(hullKgOf(o.spec, (o.m && o.m.userData.drive) || {})), amt = lootAmount();
+  const kp = Math.round(scafoKg(B)), ko = Math.round(scafoKg(o)), amt = lootAmount();
   if (kp === ko){ hint("Scafi dello stesso peso (" + kp + " kg): nessuno affonda", 2600); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} return; }
-  if (ko < kp){ o.sink = { t0: performance.now() }; o.v = 0; NPC.loot = { b: o, amt, until: performance.now() + 25000 };
-    hint("Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
+  if (ko < kp){ o.sink = { t0: performance.now() }; o.v = 0; lootMetti(o);
+    hint(isPol(o) ? "Hai affondato la polizia! Prendi soldi e arma" : "Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
   else { const lost = -addSchei(-amt) || 0; B.sink = { t0: performance.now() };
     hint("Il tuo scafo è più leggero (" + kp + " kg contro " + ko + ") e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
 }
+/* la barca più grande affonda la più piccola al primo colpo (richiesta di Pietro), con qualunque punto dello scafo e anche se la piccola è ormeggiata.
+   Solo sopra 18 km/h l'una rispetto all'altra; `app` = velocità contro lo scafo (m/s): strisciare di fianco non conta. Torna true se una delle due affonda. Mai le tue barche ferme. */
+function schianto(B, o, app){ if (!o || B !== S.boat || BR.on || o.on || B.sink || o.sink || o.gone || B.croL || o.croL || app < 1.2 || polVel(B, o) <= 18) return false;
+  const kb = Math.round(scafoKg(B)), ko = Math.round(scafoKg(o));
+  if (NPC.boats.includes(o)){ if (!!B.gond !== !!o.gond) gondCrash(B, o); else if (kb !== ko) boatCrash(B, o, app); }
+  else if (o.cop){ if (!MIS.on && kb !== ko) polUrto(o, B, performance.now()); }
+  else if (boats.includes(o) && !B.gond && (o.gond || ko < kb) && !o.hullId && !o.mis){ o.sink = { t0: performance.now() }; o.v = 0; o.thr = 0; hint("L'hai affondata!", 1800); if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
+  if (o.sink && !B.sink) B.v *= .88; return !!(B.sink || o.sink); }
 // barche affondate: vanno giù e spariscono il doppio più in fretta di prima (richiesta di Pietro): SINK_V moltiplica il tempo dall'affondamento
 const SINK_V = 2;
 function lootTick(){
   const L = NPC.loot; let show = false;
-  if (L){ if (!L.p) L.p = { lat: L.b.lat, lng: L.b.lng };   /* il punto dove è affondata: i soldi restano lì anche se la barca è già sparita */ if (performance.now() > L.until){ NPC.loot = null; }
+  if (L){ if (!L.p || (L.b.dead && !L.b.sink && L.b.placed)) L.p = { lat: L.b.lat, lng: L.b.lng };   /* il punto dove è affondata: i soldi restano lì anche se la barca è già sparita */ if (performance.now() > L.until){ NPC.loot = null; }
     else { const k = gmM(S.lat), d = Math.hypot((L.p.lat - S.lat) * k.y, (L.p.lng - S.lng) * k.x); show = d < 20; } }
-  if (show !== NPC.lootShown){ NPC.lootShown = show; $("#bLoot").style.display = show ? "flex" : "none"; }
+  if (show !== NPC.lootShown){ NPC.lootShown = show; $("#bLoot").style.display = show ? "flex" : "none"; if (show) $("#bLoot span").textContent = L.arma ? "Prendi soldi e arma" : "Ruba i soldi"; }
 }
-function takeLoot(){ const L = NPC.loot; if (!L) return; NPC.loot = null; const n = addSchei(L.amt); hint("Hai rubato " + n + " schei", 2600); $("#bLoot").style.display = "none"; NPC.lootShown = false; }
+function takeLoot(){ const L = NPC.loot; if (!L) return; NPC.loot = null; const n = addSchei(L.amt); if (L.arma) try{ armTake(L.arma[0], L.arma[1], true); gunSnd("rack"); }catch(e){ console.warn("arma", e); } hint("Hai rubato " + n + " schei" + (L.arma ? " e " + ARMI[L.arma[0]].nome.toLowerCase() : ""), 2600); $("#bLoot").style.display = "none"; NPC.lootShown = false; }
 // la tua barca che affonda: dopo un attimo finisci in acqua, poi la barca torna al suo posto in darsena
 function sinkTick(now){
   for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000 * SINK_V;
@@ -1125,7 +1295,7 @@ const tankKg = cap => 1.5 + cap * .12;
 const ENG_KG0 = { "MerCruiser|5.0 V8 260": 430, "MerCruiser|5.7 V8 300": 460, "MerCruiser|7.4 V8 330 Bravo": 520, "Yamaha|F70": 119, "Mercury|90 2 tempi": 136, "Yamaha|F40": 97, "Yamaha|F40/70": 97, "Selva Marine|Amberjack 25 E.F.I.": 72 };
 function fuelInit(B){ if (B.tank == null && B.spec && B.spec.tank0){ B.tank = B.spec.tank0; B.fuel = B.spec.fuel0 || B.tank; } if (B.tank == null){ B.tank = /taxi/i.test(B.name || "") ? 150 : 22; B.fuel = B.tank; } if (B.engKg == null) B.engKg = engKgOf(B.spec); }
 function fuelTick(B, dt){ if (B.gond) return; if (BR.on){ B.kgNow = B.dv.kg; B.vmax = B.dv.C * Math.sqrt(B.dv.hp / B.dv.kg) / 3.6; return; }   /* Battle Royale: benzina infinita */   /* gondola: a remi */ fuelInit(B); const D = B.dv;
-  B.kgNow = D.kg + B.fuel * .74 + tankKg(B.tank); B.vmax = D.vfix ? D.vfix / 3.6 : driveC(B) * Math.sqrt(D.hp / B.kgNow) / 3.6;
+  B.kgNow = Math.max(60, D.kg + (B.spec ? scafoKg(B) - hullKg(B) : 0)) + B.fuel * .74 + tankKg(B.tank); B.vmax = D.vfix ? D.vfix / 3.6 : driveC(B) * Math.sqrt(D.hp / B.kgNow) / 3.6;
   if (B.fuel > 0){ const thr = Math.abs(B.thr); B.fuel = Math.max(0, B.fuel - D.hp * (.02 + .28 * thr * thr) * 4 / 3600 * dt);
     if (B.fuel === 0){ hint((isDiesel(B) ? "Gasolio" : "Benzina") + " finit" + (isDiesel(B) ? "o" : "a") + "! Vai a un distributore (⛽ sul radar) o compra una tanica in un cantiere", 4200); if (navigator.vibrate) try{ navigator.vibrate([40, 40, 40]); }catch(e){} } } }
 function fuelShow(){ const B = S.boat, el = $("#fuel"); if (!el) return; if (!B){ return; } fuelInit(B);
@@ -1183,10 +1353,11 @@ function shopTick(dt, now){
   const mc = micTick(dt, now); if (MIC.in) near = mc; else if (!near && mc) near = mc;
   ciboTick(dt); const tn = negTick(dt, now) || solTick(dt, now) || locFuori(dt, now), tt = TAB.sup || TAB.neg ? null : tabTick(dt, now), ts = supTick(dt, now), tb = TAB.neg ? tn : TAB.sup ? ts : tn || tt || ts; if (TAB.in) near = tb; else if (!near && tb) near = tb;
   const sq = squShop(dt); if (!near && sq) near = sq;
+  { let ga = null; try{ ga = garTick(dt); }catch(e){ if (!GARG.err){ GARG.err = 1; console.warn("garage", e); } } if (!near && ga) near = ga; }
   const po = ponTick(now); if (PON.in) near = po; else if (!near && po) near = po;
   if (near && near.pes) near = null; const pe = pesTick(dt, now); if (pe && (!near || PES.st)) near = pe;
   const cs = casTick(now); if (CAS.in) near = cs; else if (cs && (!near || cs.cas !== "gen")) near = cs;
-  const lab = near && (near.cmp || near.mic || near.tab || near.sup || near.squ || near.cas || near.yac || near.neg || near.pes) ? near.lab : near && near.chi ? near.lab : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
+  const lab = near && (near.cmp || near.mic || near.tab || near.sup || near.squ || near.gar || near.cas || near.yac || near.neg || near.pes) ? near.lab : near && near.chi ? near.lab : near && near.pon ? (near.pon === "in" ? "Entra nell'imbarcadero" : near.pon === "out" ? "Esci dall'imbarcadero" : "Scegli la linea") : near && near.bia ? (near.bia === "out" ? "Esci dal cantiere" : near.bia === "board" ? "Torna in barca" : near.bia === "shop" ? "Parla con " + BIA_SHOP.who.split(",")[0] : "Entra nel Cantiere Biasin") : near && near.house ? (near.house === "in" ? "Entra in casa" : "Esci di casa") : near === SELVA ? (sv === "boat" ? "Entra nel Cantiere Selva" : "Parla con Luca") : near && near.pump ? (isDiesel(S.boat) ? "Fai gasolio" : "Fai benzina") : near ? "Parla con " + near.who.split(",")[0] : "";
   if (near !== SHOP_NEAR || lab !== SHOP_LAB){ SHOP_NEAR = near; SHOP_LAB = lab; $("#bTalk").style.display = near ? "flex" : "none"; $("#bTalk").classList.toggle("pump", !!(near && near.pump)); if (near) $("#bTalk span").textContent = lab; }
 }
 let SHOP_NEAR = null, SHOP_LAB = "";
@@ -1296,7 +1467,7 @@ function addBoat(spec, at, h, pier, extra){
 const HULL_KG = { "Cofano MT 530": 600, "Tullio Abbate Ritmo Mare": 500, "Taxi Vizianello": 2180, "Patana Studioplast": 550 };   // scafi senza motore (stimati)
 function engKgOf(spec){ if (!spec) return 0; if (/taxi|vizianello/i.test(spec.name || "")) return 420; const m = spec.engModel || "";
   return ENG_KG0[(spec.engBrand || "") + "|" + m] || (SELVA_ENG.find(e => e.name === m) || MERC.find(e => e.name === m) || {}).kg || 0; }
-function hullKgOf(spec, drive){ const nm = (spec && (spec.model || spec.name)) || ""; const k = Object.keys(HULL_KG).find(x => nm.indexOf(x) === 0);
+function hullKgOf(spec, drive){ if (spec && spec.x3d && X3.R[spec.x3d]) return X3.R[spec.x3d].kg; const nm = (spec && (spec.model || spec.name)) || ""; const k = Object.keys(HULL_KG).find(x => nm.indexOf(x) === 0);
   if (k) return HULL_KG[k]; return Math.round(((drive || {}).kg || 700) - engKgOf(spec)); }
 const hullKg = B => B.hullKg || (B.hullKg = hullKgOf(B.spec, B.dv));
 const INV = Object.assign({ lv: 1, n: 1, hulls: [], engs: [], lifts: [] }, store.get("ln_gtv_inv", {}) || {}); if (!Array.isArray(INV.lifts)) INV.lifts = [];
@@ -1328,10 +1499,10 @@ const isInboard = B => !!B && (/Taxi|Vizianello/i.test(B.name || "") || /entro/i
 const canMount = B => !!B && !B.gond && !isInboard(B) && !B.sink && !B.gone;   // gondole a remi ed entrobordo no
 function myBoat(){ return boatByKey(S.myKey) || boats[S.myBoat ?? -1] || boats[0] || null; }
 function hullBoat(H, at){
-  if (H.gond){ const m = gondModel(0); if (!m) return null; const dv = Object.assign({}, GOND_DRIVE), sp = Object.assign({}, H.spec); return addBoat(sp, at, at.h ?? 0, H.pier || { lat: at.lat, lng: at.lng }, { tplCro: m, hullId: H.id, hullKg: H.kg, engKg: 0, gond: true, full: true, deck: .5 * BOAT_K, spec0: sp, dv0: dv, tank: 1, fuel: 1 }); }
+  if (H.gond){ const m = gondModel(0); if (!m) return null; const dv = Object.assign({}, GOND_DRIVE), sp = Object.assign({}, H.spec); return addBoat(sp, at, at.h ?? 0, H.pier || { lat: at.lat, lng: at.lng }, { tplCro: m, hullId: H.id, hullKg: H.kg, engKg: 0, gond: true, full: true, deck: .5 * BOAT_K, spec0: sp, dv0: dv, tank: 1, fuel: 1, hp: H.hp > 0 ? H.hp : BOAT_HP }); }
   const sp = hullSpec(H), E = INV.engs.find(e => e.on === "h:" + H.id);
   const B = addBoat(sp, at, at.h ?? 0, H.pier || { lat: at.lat, lng: at.lng }, { hullId: H.id, hullKg: H.kg, engKg: E ? E.kg : 0, noEng: !E, tank: H.tank || 22, fuel: H.fuel ?? H.tank ?? 22 });
-  return B; }
+  if (B && H.hp > 0) B.hp = H.hp; return B; }
 // rifà la barca col motore giusto (comprato, originale della darsena o nessuno)
 function rebuildBoat(B){ if (B.gond) return;
   let sp, ek = 0; const key = boatKey(B), E = INV.engs.find(e => e.on === key);
@@ -1398,7 +1569,7 @@ const homeShore = p => gmOff(p, (HOME.cb + 270) % 360, 3.5);   // la fondamenta 
 // la tua barca affonda: le cose comprate vanno in magazzino
 function sinkMine(B){
   const key = boatKey(B);
-  if (B.hullId){ const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = null; H.fuel = H.tank; } B.toMag = true;
+  if (B.hullId){ const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = null; H.fuel = H.tank; H.hp = BOAT_HP * SCAFO_KO; } B.toMag = true;
     casSistema(); hint(H && H.inv ? "La tua barca è affondata: la ritrovi in " + casNome(casC(H.inv.k)) : "La tua barca è affondata: scafo e motore sono nel magazzino. Li rimetti in acqua davanti a casa", 4200); }
   else { liftHome(B); const E = INV.engs.find(e => e.on === key); if (E){ E.on = null; B.restore = true; hint("Il tuo motore è salvo nel magazzino; la barca rubata è persa: in darsena ne arriva un'altra col motore di serie", 4200); } }
   if (S.myKey === key) S.myKey = null; invSave();
@@ -1418,7 +1589,7 @@ function magOpen(){
         return `<div class="shRow"><div class="shN"><b>${esc2((H.spec.name || "barca").replace(" (mio)", ""))}</b><small>scafo ${H.kg} kg · ${H.gond ? "a remi" : E ? E.name + " " + E.hp + " CV" : "senza motore"} · ${H.at ? (INV.lv >= 2 ? "in acqua" : "in acqua") : H.inv ? "in casa: " + casNome(casC(H.inv.k)) : "in magazzino"}</small></div>
         ${H.gond ? "" : `<button class="shBuy" data-c="${H.id}">Casa</button>`}
         ${H.at ? "" : `<button class="shBuy" data-h="${i}">${belVicino(H) ? "Metti in acqua" : "In acqua"}</button>`}</div>${String(scelta) === String(H.id) ? casScelte(H) : ""}`; }).join("") : `<p class="shNote">Nessuna barca: i cofani MT da Mardegan, tutte le Selva al Cantiere Selva.</p>`) +
-      `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = !E.inb && canMount(B) && (E.on !== boatKey(B) || (!B.hullId && B.engBuy !== E.id)) && (S.boat !== B || Math.abs(B.v) < 1.5);   // anche se risulta già lì ma la barca ha ancora il suo motore
+      `<h4 class="shH">MOTORI (${INV.engs.length})</h4>` + (INV.engs.length ? INV.engs.map((E, i) => { const can = !E.inb && canMount(B) && (E.on !== boatKey(B) || (!B.hullId && B.engBuy !== E.id));   // anche se risulta già lì ma la barca ha ancora il suo motore
         return `<div class="shRow"><div class="shN"><b>${esc2((E.brand || "").replace(" / Mariner", "") + " " + E.name)}</b><small>${E.hp} CV · ${E.kg} kg · ${where(E)}</small></div>
         <button class="shBuy" data-e="${i}" ${can ? "" : "disabled"}>Monta</button></div>`; }).join("") : `<p class="shNote">Nessun motore: comprali da Donà (Mercury) o da Selva.</p>`) +
       `<h4 class="shH">POWER LIFT ED ELICHE (${INV.lifts.length})</h4>` + (INV.lifts.length ? INV.lifts.map((L, i) => { const can = canLift(B) && (L.eli || liftFits(L, B)) && L.on !== boatKey(B);
@@ -1430,7 +1601,7 @@ function magOpen(){
     { const b = body.querySelector("[data-bcomp]"); if (b) b.onclick = () => { if (belCompra(AFF.b.k)){ hint("Casa bella comprata!", 4200); paint(); } }; }
     { const b = body.querySelector("[data-comp]"); if (b) b.onclick = () => { if (casCompra(AFF.k)){ hint("Casa comprata! " + casNome(HOME), 4200); paint(); } }; }
     body.querySelectorAll("[data-pri]").forEach(b => b.onclick = () => { AFF.pri = b.dataset.pri; casNuova(); $("#shopS").textContent = "Livello " + INV.lv + " · casa: " + casNome(HOME); paint(); });
-    body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!canMount(B2) || (S.boat === B2 && Math.abs(B2.v) >= 1.5)) return;
+    body.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { const E = INV.engs[+b.dataset.e], B2 = myBoat(); if (!canMount(B2)) return;
       mountEngine(B2, E);
       if (S.boat === B2){ seatMan(B2); try{ SND.stop(); SND.start(B2).catch(() => {}); }catch(e){} try{ trimShow(); }catch(e){} }   // a bordo: ti risiedi al posto di guida del motore nuovo
       hint("Montato il " + E.name + " su " + (B2.name || "barca"), 2600); paint(); });
@@ -1682,7 +1853,7 @@ const INT = { w: null, t: 0, uso: {} };
 function intApri(k, entra){ INT.w = { k, entra, t: performance.now(), lat: S.lat, lng: S.lng }; INT_L()[k].l(); }
 function intVia(G){ if (!G) return; const T = new Set(), mio = new Set(); G.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); let q = o; while (q && q !== G && !q.userData.int) q = q.parent; const m = q && q.userData.int;
     if (o.material) [].concat(o.material).forEach(x => matTex(x).forEach(t => { T.add(t); if (m) mio.add(t); })); });
-  T.forEach(t => { const im = t.image; if (!im) return; t.dispose(); if (mio.has(t) && im.close) im.close(); }); if (G.parent) G.parent.remove(G); }
+  T.forEach(t => { const im = t.image; if (!im) return; if (im.via && !mio.has(t)) return; t.dispose(); if (mio.has(t) && im.close) im.close(); }); if (G.parent) G.parent.remove(G); }
 let INT_X = null;
 function INT_L(){ if (INT_X) return INT_X; const X = INT_X = {
     cmp: { c: () => CMP.g, l: cmpLoad, u: () => CMP.in, v: () => { intVia(CMP.g); CMP.g = CMP.cab = CMP.pa = CMP.pb = null; CMP.mat = []; CMP.nt = undefined; } },
@@ -1693,8 +1864,8 @@ function INT_L(){ if (INT_X) return INT_X; const X = INT_X = {
     casB: { c: () => CAS.B, l: belLoad, u: () => !!(CAS.in || BEL.gru || BEL.int || BEL.nero), v: () => { const g = CAS.B.g; if (CAS.g === g) CAS.g = null; intVia(g); CAS.B = null; CAS.Bl = false; CAS.mk = "-"; CAS.mot = {}; } },
     yac: { c: () => CRO.dg, l: yacLoad, u: () => CRO.lv >= 0 && CRO.on, att: 15000, v: () => { intVia(CRO.dg); CRO.dg = null; CRO.dl = 0; CRO.lv = -1; } } };
   for (const q in NEG_P) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; } };
-  for (const q in SOL.pool) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; if (q === "banca") rapVia(); } };
-  for (const q in LOC.V) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { locVia(); intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; } };
+  for (const q in SOL.pool) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { if (q === "cinema") cineVia(); intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; if (q === "banca") rapVia(); } };
+  for (const q in LOC.V) X["neg_" + q] = { c: () => NEG[q].g, l: () => negLoad(q), u: () => TAB.neg === q, v: () => { if (!LOC.q) locVia(); intVia(NEG[q].g); NEG[q].g = null; NEG[q]._g = 0; } };
   for (const q in CHC) X["chi_" + q] = { c: () => CHC[q].G, l: () => chiLoad(q), u: () => CHI.in, v: () => chiLibera(q) };
   return X; }
 function intTick(now){ const W = INT.w, X = INT_L();
@@ -1876,7 +2047,7 @@ function tabCam(R, a){ const C = TAB, eC = (a <= -2 ? Math.min(30, 8 + .4 * (-2 
   let b = 1, br = free(1); for (const sh of [.4, 0, -.6, -1.2]){ if (br >= R * .9) break; const q = free(sh); if (q > br + .15){ br = q; b = sh; } }
   br = Math.min(br, top); C.sh += (b - C.sh) * .12; C.R += (br - C.R) * (br < C.R ? .35 : .08); return Math.max(.55, Math.min(R, C.R)); }
 // facciata più vicina: un lato di almeno 2 m con la terra davanti; la vetrina (3,6 m) si centra sul lato senza uscire dagli spigoli
-function tabFace(t, W0 = 1.85, LM = 2, via, dB = 1.7){ if (!bldReady(t)) return null; const [x, y] = bldLoc(t), M = 26; let best = null;
+function tabFace(t, W0 = 1.85, LM = 2, via, dB = 1.7, M = 26){ if (!bldReady(t)) return null; const [x, y] = bldLoc(t); let best = null;
   for (const b of BLD.list){ if (b.h < 2.8 || x < b.bb[0] - M || x > b.bb[2] + M || y < b.bb[1] - M || y > b.bb[3] + M) continue;
     for (const r of b.R) for (let j = 1; j < r.length; j++){ const ax = r[j - 1][0], ay = r[j - 1][1], ex = r[j][0] - ax, ey = r[j][1] - ay, L = Math.hypot(ex, ey); if (L < LM) continue;
       const w = Math.min(W0, L / 2), s = Math.max(w, Math.min(L - w, ((x - ax) * ex + (y - ay) * ey) / L)), cx = ax + ex / L * s, cy = ay + ey / L * s, c = Math.hypot(x - cx, y - cy) + Math.max(0, 2 * W0 - L) * 3; if (c > M || (best && c >= best.c)) continue;
@@ -1927,25 +2098,40 @@ const CIBO = [
   { k: "caram", t: "Caramelle", p: 1, m: 1, e: "corsa", r: "dolci", s: "Zucchero puro" }, { k: "ciocc", t: "Cioccolato", p: 2, m: 1.5, e: "corsa", r: "dolci", s: "Zuccheri e un po' di grassi" }, { k: "merend", t: "Merendine", p: 3, m: 2, e: "corsa", r: "dolci", s: "Zuccheri e farina bianca" },
   { k: "frutta", t: "Frutta", p: 4, m: 4, e: "corsa", r: "orto", s: "Zuccheri con le fibre" }, { k: "verdura", t: "Verdura", p: 6, m: 9, e: "corsa", r: "orto", s: "Tante fibre" },
   { k: "pane", t: "Pane integrale", p: 5, m: 6, e: "corsa", r: "pane", s: "Carboidrati complessi" }, { k: "pasta", t: "Pasta", p: 5, m: 7, e: "corsa", r: "disp", s: "Amidi" }, { k: "legumi", t: "Legumi", p: 7, m: 11, e: "corsa", r: "disp", s: "Amidi, fibre e proteine" },
-  { k: "uova", t: "Uova", p: 8, m: 12, e: "corsa", r: "latte", s: "Proteine e grassi" }, { k: "pesce", t: "Pesce", p: 9, m: 14, e: "corsa", r: "carne", s: "Proteine" }, { k: "carne", t: "Carne", p: 10, m: 16, e: "corsa", r: "carne", s: "Proteine e ferro" },
-  { k: "bibita", t: "Cola", p: 2, m: 1.5, e: "skate", r: "bev", s: "Zucchero e caffeina" }, { k: "energy", t: "Bevanda energetica", p: 3, m: 3, e: "skate", r: "bev", s: "Zucchero e tanta caffeina" }, { k: "caffe", t: "Caffè", p: 5, m: 6, e: "skate", r: "disp", s: "Caffeina senza zucchero" }, { k: "the", t: "Tè verde", p: 6, m: 9, e: "skate", r: "disp", s: "Caffeina a rilascio lento" }];
+  { k: "uova", t: "Uova", p: 8, m: 12, e: "corsa", r: "latte", s: "Proteine e grassi" }, { k: "pesce", t: "Pesce", p: 9, m: 14, e: "nuoto", r: "carne", s: "Proteine" }, { k: "carne", t: "Carne", p: 10, m: 16, e: "corsa", r: "carne", s: "Proteine e ferro" },
+  { k: "bibita", t: "Cola", p: 2, m: 1.5, e: "skate", r: "bev", s: "Zucchero e caffeina" }, { k: "energy", t: "Bevanda energetica", p: 3, m: 3, e: "skate", r: "bev", s: "Zucchero e tanta caffeina" }, { k: "caffe", t: "Caffè", p: 5, m: 6, e: "skate", r: "disp", s: "Caffeina senza zucchero" }, { k: "the", t: "Tè verde", p: 6, m: 9, e: "skate", r: "disp", s: "Caffeina a rilascio lento" },
+  // fruttivendolo, cinema e pescheria: stesse regole (zuccheri: poco prezzo e poco tempo; più è completo più dura; il pesce vale per il nuoto)
+  { k: "uva", t: "Uva", p: 2, m: 1.5, e: "corsa", r: "frut", s: "Tanti zuccheri" }, { k: "arance", t: "Arance", p: 3, m: 2.5, e: "corsa", r: "frut", s: "Zuccheri e vitamina C" }, { k: "mele", t: "Mele", p: 3, m: 3, e: "corsa", r: "frut", s: "Zuccheri con le fibre" }, { k: "banane", t: "Banane", p: 4, m: 5, e: "corsa", r: "frut", s: "Zuccheri e amidi" }, { k: "carote", t: "Carote", p: 5, m: 7, e: "corsa", r: "frut", s: "Fibre" }, { k: "radic", t: "Radicchio", p: 6, m: 9, e: "corsa", r: "frut", s: "Tante fibre" }, { k: "carciofi", t: "Carciofi di Sant'Erasmo", p: 7, m: 11, e: "corsa", r: "frut", s: "Tantissime fibre" },
+  { k: "popcorn", t: "Popcorn", p: 3, m: 2.5, e: "corsa", r: "cine", s: "Mais e zucchero" },
+  { k: "sardine", t: "Sardine", p: 5, m: 7, e: "nuoto", r: "pescb", s: "Proteine" }, { k: "peoci", t: "Peoci", p: 6, m: 9, e: "nuoto", r: "pescb", s: "Proteine e ferro" }, { k: "seppie", t: "Seppie", p: 8, m: 12, e: "nuoto", r: "pescb", s: "Proteine" }, { k: "moeche", t: "Moeche", p: 9, m: 14, e: "nuoto", r: "pescb", s: "Proteine" }, { k: "branzino", t: "Branzino", p: 10, m: 16, e: "nuoto", r: "pescb", s: "Proteine e grassi buoni" },
+  { k: "hamb", t: "Hamburger alla piastra", p: 7, m: 10, e: "corsa", r: "macel", s: "Proteine" }, { k: "salsicce", t: "Salsicce alla griglia", p: 8, m: 12, e: "corsa", r: "macel", s: "Proteine e grassi" }, { k: "pollo", t: "Pollo arrosto", p: 9, m: 14, e: "corsa", r: "macel", s: "Tante proteine" }, { k: "soppressa", t: "Soppressa veneta", p: 9, m: 14, e: "corsa", r: "macel", s: "Proteine e grassi" }, { k: "costata", t: "Costata alla brace", p: 12, m: 19, e: "corsa", r: "macel", s: "Proteine e ferro" }, { k: "tbone", t: "Bistecca con l'osso", p: 15, m: 24, e: "corsa", r: "macel", s: "Il pasto più completo" },
+  { k: "bussolai", t: "Bussolai buranei", p: 2, m: 1.5, e: "corsa", r: "forno", s: "Zuccheri e burro" }, { k: "zaeti", t: "Zaeti", p: 3, m: 2.5, e: "corsa", r: "forno", s: "Farina di mais e uvetta" }, { k: "fritole", t: "Fritole", p: 3, m: 2.5, e: "corsa", r: "forno", s: "Zuccheri" }, { k: "focaccia", t: "Focaccia", p: 5, m: 6, e: "corsa", r: "forno", s: "Carboidrati e olio" }, { k: "pansemi", t: "Pane ai semi", p: 6, m: 8, e: "corsa", r: "forno", s: "Carboidrati complessi e fibre" }, { k: "pannoci", t: "Pane con le noci", p: 7, m: 10, e: "corsa", r: "forno", s: "Fibre e grassi buoni" }, { k: "torta", t: "Torta salata con le verdure", p: 8, m: 12, e: "corsa", r: "forno", s: "Pasto quasi completo" }];
 const CIBO_K = Object.fromEntries(CIBO.map(c => [c.k, c])), CIBO_MAX = 30 * 60, SUP_R = { dolci: "Dolci e merende", orto: "Frutta e verdura", pane: "Pane", disp: "Pasta, legumi e caffè", latte: "Latte e uova", carne: "Carne e pesce", bev: "Bibite" };
-if (!ZAI.c || typeof ZAI.c !== "object") ZAI.c = {}; if (!ZAI.eff || typeof ZAI.eff !== "object") ZAI.eff = { corsa: 0, skate: 0 };
-function ciboV(e){ return NOST || !(ZAI.eff[e] > 0) ? 1 : 1 + casReg("cibo_" + e, 30) / 100; }   // moltiplicatore della velocità
+if (!ZAI.c || typeof ZAI.c !== "object") ZAI.c = {}; if (!ZAI.eff || typeof ZAI.eff !== "object") ZAI.eff = {};
+const CIBO_E = { corsa: ["corsa", 30], skate: ["skateboard", 30], nuoto: ["nuoto", 50] };   // effetto: nome, spinta % di partenza (il pesce fa nuotare più veloce: richiesta di Pietro)
+for (const e in CIBO_E) ZAI.eff[e] = +ZAI.eff[e] || 0;
+function ciboV(e){ return NOST || !(ZAI.eff[e] > 0) ? 1 : 1 + casReg("cibo_" + e, CIBO_E[e][1]) / 100; }   // moltiplicatore della velocità
 const ciboN = () => CIBO.reduce((a, c) => a + (ZAI.c[c.k] || 0), 0), ciboMin = m => (m % 1 ? Math.floor(m) + ":" + String(Math.round(m % 1 * 60)).padStart(2, "0") : m) + " min", ciboTmp = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-const ciboIco = { corsa: '<svg viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="1.8"/><path d="M5 10l4-3 4 1.5-2.5 5 3.500 2.500-1.500 5M10.500 13.500L8 17H4M13.500 9l2 2.500H19"/></svg>', skate: '<svg viewBox="0 0 24 24"><path d="M2.500 8.500c1.500 2.500 3 3 4.500 3h10c1.500 0 3-.500 4.500-3"/><circle cx="7.500" cy="15.500" r="1.800"/><circle cx="16.500" cy="15.500" r="1.800"/></svg>' };
+const ciboIco = { corsa: '<svg viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="1.8"/><path d="M5 10l4-3 4 1.5-2.5 5 3.500 2.500-1.500 5M10.500 13.500L8 17H4M13.500 9l2 2.500H19"/></svg>', skate: '<svg viewBox="0 0 24 24"><path d="M2.500 8.500c1.500 2.500 3 3 4.500 3h10c1.500 0 3-.500 4.500-3"/><circle cx="7.500" cy="15.500" r="1.800"/><circle cx="16.500" cy="15.500" r="1.800"/></svg>',
+  nuoto: '<svg viewBox="0 0 24 24"><circle cx="17.500" cy="8" r="2"/><path d="M4 13l5-5 5 5M2.500 17c1.600 0 1.600 1.200 3.200 1.200S7.300 17 8.900 17s1.600 1.200 3.200 1.200 1.600-1.200 3.200-1.200 1.600 1.200 3.200 1.200 1.600-1.200 3-1.200"/></svg>' };
 function ciboMangia(k){ const c = CIBO_K[k]; if (!c || !(ZAI.c[k] > 0) || ZAI.eff[c.e] >= CIBO_MAX - 1) return false; ZAI.c[k]--; ZAI.eff[c.e] = Math.min(CIBO_MAX, (ZAI.eff[c.e] || 0) + c.m * 60); zaiSave(); ciboHud(true); if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} return true; }
-function ciboTick(dt){ if (NOST || !playing) return; let on = false; for (const e of ["corsa", "skate"]) if (ZAI.eff[e] > 0){ on = true; ZAI.eff[e] = Math.max(0, ZAI.eff[e] - dt); if (!ZAI.eff[e]) SUP.sv = 0; } if (on && performance.now() - (SUP.sv || 0) > 10000){ SUP.sv = performance.now(); zaiSave(); } ciboHud(); }
+function ciboTick(dt){ if (NOST || !playing) return; curaTick(dt); let on = false; for (const e in CIBO_E) if (ZAI.eff[e] > 0){ on = true; ZAI.eff[e] = Math.max(0, ZAI.eff[e] - dt); if (!ZAI.eff[e]) SUP.sv = 0; } if (on && performance.now() - (SUP.sv || 0) > 10000){ SUP.sv = performance.now(); zaiSave(); } ciboHud(); }
 function ciboHud(subito){ const n = performance.now(); if (!subito && n - (SUP.hT || 0) < 400) return; SUP.hT = n; let E = SUP.el; if (!E){ E = SUP.el = document.createElement("div"); E.id = "cibo";
-    E.innerHTML = `<button aria-label="Zaino"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 4.500a3 3 0 0 1 6 0M9 14h6v3.500H9zM9.500 10h5"/></svg><b></b></button><i class="co">${ciboIco.corsa}<u style="text-decoration:none"></u></i><i class="sk">${ciboIco.skate}<u style="text-decoration:none"></u></i>`;
+    E.innerHTML = `<button aria-label="Zaino"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 4.500a3 3 0 0 1 6 0M9 14h6v3.500H9zM9.500 10h5"/></svg><b></b></button><i class="co">${ciboIco.corsa}<u style="text-decoration:none"></u></i><i class="sk">${ciboIco.skate}<u style="text-decoration:none"></u></i><i class="nu">${ciboIco.nuoto}<u style="text-decoration:none"></u></i>`;
     (document.querySelector(".gtvUI") || document.body).appendChild(E); E.querySelector("button").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); zaiOpen(); }); }
-  const N = ciboN(), a = ZAI.eff.corsa > 0, b = ZAI.eff.skate > 0; E.style.display = N || a || b ? "flex" : "none"; E.querySelector("b").textContent = N || "";
-  for (const [q, e, o] of [[".co", "corsa", a], [".sk", "skate", b]]){ const x = E.querySelector(q); x.classList.toggle("on", o); if (o) x.lastElementChild.textContent = ciboTmp(ZAI.eff[e]); } }
-const ciboRiga = (c, dx, ex = "") => `<div class="shRow"><div class="shN"><b>${c.t}</b><small>${c.s} · ${c.e === "corsa" ? "corsa" : "skateboard"} +${casReg("cibo_" + c.e, 30)}% per ${ciboMin(c.m)}${ex}</small></div>${dx}</div>`;
+  const N = ciboN(), a = ZAI.eff.corsa > 0, b = ZAI.eff.skate > 0, n1 = ZAI.eff.nuoto > 0; E.style.display = N || a || b || n1 || PES.d.canna || PES.d.f.length || ZAI.cer || ZAI.kit ? "flex" : "none"; E.querySelector("b").textContent = N || "";
+  for (const [q, e, o] of [[".co", "corsa", a], [".sk", "skate", b], [".nu", "nuoto", n1]]){ const x = E.querySelector(q); x.classList.toggle("on", o); if (o) x.lastElementChild.textContent = ciboTmp(ZAI.eff[e]); } }
+const ciboRiga = (c, dx, ex = "") => `<div class="shRow"><div class="shN"><b>${c.t}</b><small>${c.s} · ${CIBO_E[c.e][0]} +${casReg("cibo_" + c.e, CIBO_E[c.e][1])}% per ${ciboMin(c.m)}${ex}</small></div>${dx}</div>`;
 function supSheet(t, sub, paint){ $("#shopT").textContent = t; $("#shopS").textContent = sub; $("#shopTabs").innerHTML = ""; paint(); $("#shop").style.display = "flex"; }
+// il pesce pescato si può mangiare (nuoto): più vale, più dura
+const pesMin = q => Math.max(2, Math.min(15, Math.round(pesV(q) * .7)));
+function pesMangia(i){ const q = PES.d.f[i]; if (!q || ZAI.eff.nuoto >= CIBO_MAX - 1) return false; PES.d.f.splice(i, 1); pesSalva(); ZAI.eff.nuoto = Math.min(CIBO_MAX, ZAI.eff.nuoto + pesMin(q) * 60); zaiSave(); ciboHud(true); return true; }
+function zaiPesca(){ const D = PES.d, c = PES_C[D.canna - 1]; return (c ? `<div class="shRow"><div class="shN"><b>${c.t}</b><small>${D.esche} ${D.esche === 1 ? "esca" : "esche"}</small></div><button class="shBuy ${PES.mano ? "off" : ""}" data-canna="1" ${PES.mano || (D.esche > 0 && pesPuo()) ? "" : "disabled"}>${PES.mano ? "Riponi" : "Prendi"}</button></div>` : "") +
+  D.f.map((q, i) => { const F = PES_F.find(x => x[0] === q[0]); return F ? `<div class="shRow"><div class="shN"><b>${F[1]}</b><small>${q[1]} cm · nuoto +${casReg("cibo_nuoto", 50)}% per ${ciboMin(pesMin(q))}</small></div><button class="shBuy" data-pf="${i}" ${ZAI.eff.nuoto >= CIBO_MAX - 1 ? "disabled" : ""}>Mangia</button></div>` : ""; }).join(""); }
 function zaiOpen(){ const body = $("#shopB"), paint = () => { const L = CIBO.filter(c => ZAI.c[c.k] > 0), al = [ZAI.bi && ZAI.bi + " biglietti ACTV", ZAI.corte && "cartine corte", ZAI.lunghe && "cartine lunghe", ZAI.sig && "sigarette"].filter(Boolean);
-    body.innerHTML = (L.map(c => ciboRiga(c, `<button class="shBuy" data-k="${c.k}" ${ZAI.eff[c.e] >= CIBO_MAX - 1 ? "disabled" : ""}>${c.e === "skate" ? "Bevi" : "Mangia"}</button>`, " · ne hai " + ZAI.c[c.k])).join("") || `<div class="shRow"><div class="shN"><small>Niente da mangiare</small></div></div>`) + (al.length ? `<div class="shRow"><div class="shN"><small>${al.join(" · ")}</small></div></div>` : "");
-    body.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (ciboMangia(b.dataset.k)) paint(); }); }; supSheet("Zaino", "", paint); }
+    body.innerHTML = CURE.filter(c => ZAI[c.k]).map(c => `<div class="shRow"><div class="shN"><b>${c.t}</b><small>${c.s.replace(/^5 cerotti · /, "")} · ne hai ${ZAI[c.k]}</small></div><button class="shBuy" data-cu="${c.k}" ${curaPuo(c) ? "" : "disabled"}>Usa</button></div>`).join("") + zaiPesca() + (L.map(c => ciboRiga(c, `<button class="shBuy" data-k="${c.k}" ${ZAI.eff[c.e] >= CIBO_MAX - 1 ? "disabled" : ""}>${c.e === "skate" ? "Bevi" : "Mangia"}</button>`, " · ne hai " + ZAI.c[c.k])).join("") || (PES.d.f.length ? "" : `<div class="shRow"><div class="shN"><small>Niente da mangiare</small></div></div>`)) + (al.length ? `<div class="shRow"><div class="shN"><small>${al.join(" · ")}</small></div></div>` : "");
+    body.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (ciboMangia(b.dataset.k)) paint(); }); body.querySelectorAll("[data-cu]").forEach(b => b.onclick = () => { if (curaUsa(CURE.find(c => c.k === b.dataset.cu))) shopClose(); }); body.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { if (pesMangia(+b.dataset.pf)) paint(); });
+    const ca = body.querySelector("[data-canna]"); if (ca) ca.onclick = () => { pesMano(!PES.mano); shopClose(); }; }; supSheet("Zaino", "", paint); }
 const supTot = () => CIBO.reduce((a, c) => a + c.p * (SUP.car[c.k] || 0), 0);
 function supRep(r){ const body = $("#shopB"), paint = () => { $("#shopS").textContent = "Nel carrello: " + supTot() + " schei"; body.innerHTML = CIBO.filter(c => c.r === r).map(c => ciboRiga(c, `<div class="supP"><button data-k="${c.k}" data-n="-1" ${SUP.car[c.k] ? "" : "disabled"}>−</button><b>${SUP.car[c.k] || 0}</b><button class="p" data-k="${c.k}" data-n="1">+</button></div>`, ` · <b>${c.p} ${c.p === 1 ? "scheo" : "schei"}</b>`)).join("");
     body.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { SUP.car[b.dataset.k] = Math.max(0, Math.min(20, (SUP.car[b.dataset.k] || 0) + +b.dataset.n)); paint(); }); }; supSheet(SUP_R[r], "", paint); }
@@ -1994,7 +2180,8 @@ const NEG = {
    Rapina in banca: due poliziotti fanno la ronda (100 punti vita, pistola di `ARMI` a livello `ARM_POL`); si accorgono se spari, li colpisci o punti l'arma sull'impiegato. A terra tutti e due,
    si tiene il mirino sull'impiegato per `RAP_T` secondi: il caveau si apre e arrivano gli schei (`rap_banca`). In gioielleria non c'è guardia e si rapina con «Mira» (`rap_gioie`).
    Una volta al giorno per posto (`ln_gtv_rap`). I dipendenti non si possono ferire. Uscendo: vigili alla porta e, in barca entro un minuto, le pattuglie. */
-const SOL = { L: null, F: {}, pool: { banca: [], gioie: [] }, V: { banca: [], gioie: [] }, near: null };
+const SOL = { L: null, F: {}, pool: { banca: [], gioie: [], ferramenta: [], farmacia: [], cinema: [], frutta: [], pescheria: [], macelleria: [], abiti: [], maschere: [], albergo: [], souvenir: [], panificio: [], museo: [], scommesse: [], cambio: [] }, V: {}, near: null };   // scommesse e cambio: per ora solo la facciata
+const solV = () => { const V = {}; for (const q in SOL.pool) V[q] = []; return V; }; SOL.V = solV();
 const RAP_T = 8, RAP = { P: [], all: 0, p: 0, mira: 0, fatto: false, vuota: false, k: "", t0: 0, ric: 0, por: null, mat: [], sp: false, reato: false };
 const RAP_D = store.get("ln_gtv_rap", {}) || {}, GIO = Object.assign({ h: [], on: 0 }, store.get("ln_gtv_gio", {}) || {});
 Object.assign(NEG, {
@@ -2002,22 +2189,175 @@ Object.assign(NEG, {
     B: [[-4, -3.4, 2.8, 3.4, 4.2], [3.4, 4, 2.8, 3.4, 4.2], [-4, -3.4, 6, 6.6, 4.2], [3.4, 4, 6, 6.6, 4.2], [-6.5, -5.7, 2.8, 6.65, 1], [5.7, 6.5, 2.8, 6.65, 1], [5.98, 6.5, .95, 2.75, 1.9], [-1.29, -1.01, 5.16, 7.04, 1], [1.01, 1.29, 5.16, 7.04, 1], [-6.5, 6.5, 7.86, 11, 1.1]] },
   gioie: { W: 4, D: 8, H: 3.1, file: "gioie-dentro", ent: "Entra in gioielleria", esc: "Esci dalla gioielleria", lab: "Parla con il gioielliere", tit: "Gioielleria", so: "«Oro a 18 carati, fatto a Venezia.»", st: [-.1, 7.1, 26], banco: 4.75,
     B: [[-4, -3.42, .7, 5.9, 2.6], [3.42, 4, .7, 5.9, 2.6], [-.52, .52, 2.08, 4.32, 1], [-4, 4, 5.9, 8, .97]] } });
-function solLoad(){ if (SOL.L || SOL.ask) return; SOL.ask = 1; fetch("gtvenice/banche.json?v=1").then(r => r.json()).then(j => { SOL.L = [["banca", j.b], ["gioie", j.g]].flatMap(([k, L]) => L.map(q => ({ k, lat: q[0], lng: q[1], f: null, bt: 0 }))); }).catch(() => setTimeout(() => { SOL.ask = 0; }, 20000));
-  for (const k of ["banca", "gioie"]) new GLTFLoader().load("gtvenice/" + k + "-fuori.glb?v=1", g => { g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, lit = /^(scritta|atm|bancomat)/.test(m.name); o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m.map && !/^(istria|ebano)$/.test(m.name)){ o.material.emissive.set(0xffffff); o.material.emissiveMap = m.map; o.material.emissiveIntensity = lit ? .6 : .32; } }); SOL.F[k] = g.scene; }, undefined, e => console.warn(k, e)); }
-const SOL_W = { banca: [2.85, 3.2, 5.7], gioie: [2.05, 2.4, 4.3] };
-function solTick(dt, now){ if (NOST || !playing || !EMB) return null; solLoad(); if (!GIO.su && model){ GIO.su = 1; try{ gioMetti(); }catch(e){ console.warn("collana", e); } } const via = TAB.in || CHI.in || CMP.in || HOUSE.in || CAS.in || MIC.in || PON.in || SHIP.in, k = gmM(S.lat);
+Object.assign(NEG, { scommesse: {}, cambio: {},
+  ferramenta: { W: 4, D: 8, H: 3.1, file: "ferramenta-dentro", ent: "Entra in ferramenta", esc: "Esci dalla ferramenta", lab: "Parla con il ferramenta", tit: "Ferramenta", so: "«Se no lo go mi, no'l esiste.»", st: [-.4, 6.9, 52], banco: 4.75,
+    B: [[-4, -3.4, .66, 5.24, 2.6], [3.4, 4, .66, 5.24, 2.6], [-.66, .66, 1.94, 4.36, 1.2], [-4, 4, 5.67, 8, 1.1]] } });
+/* ---------- Farmacie, cinema, fruttivendoli e pescherie (richiesta di Pietro) ----------
+   Punti veri di OpenStreetMap in gtvenice/servizi.json (f, c, v, p; quattro pescherie in più scelte da Claude), nomi generici. Facciate e interni da strumenti/negozi/servizi.py, stessi solidi qui sotto. */
+Object.assign(NEG, {
+  farmacia: { W: 4, D: 8, H: 3.1, file: "farmacia-dentro", ent: "Entra in farmacia", esc: "Esci dalla farmacia", lab: "Parla con il farmacista", tit: "Farmacia", so: "«Prevenire l'è mejo che curar.»", st: [0, 6.95, 44], banco: 4.75,
+    B: [[-4, -3.4, .66, 5.24, 2.9], [3.4, 4, .66, 5.24, 2.9], [-.5, .5, 2.26, 3.74, 1.1], [-4, 4, 5.66, 8, 1.1]] },
+  frutta: { W: 3.6, D: 7, H: 3, file: "frutta-dentro", ent: "Entra dal fruttivendolo", esc: "Esci dal negozio", lab: "Parla con il fruttivendolo", tit: "Frutta e verdura", so: "«Tutta roba de Sant'Erasmo.»", st: [0, 6.2, 27], banco: 4.25,
+    B: [[-3.6, -2.5, .78, 4.82, 1.1], [2.5, 3.6, .78, 4.82, 1.1], [-.58, .58, 1.98, 3.52, .95], [-3.6, 3.6, 5.12, 7, 1.1]] },
+  pescheria: { W: 3.6, D: 7, H: 3, file: "pescheria-dentro", ent: "Entra in pescheria", esc: "Esci dalla pescheria", lab: "Parla con il pescivendolo", tit: "Pescheria", so: "«Fresco de stanote.»", st: [0, 6.15, 63], banco: 4.3,
+    B: [[-3.6, -2.38, .78, 4.92, 1.1], [2.38, 3.6, .78, 4.92, 1.1], [-.6, .6, 2.2, 3.6, .7], [-3.6, 3.6, 5.17, 7, 1.1]] },
+  cinema: { W: 5, D: 13, H: 4.7, file: "cinema-dentro", ent: "Entra al cinema", esc: "Esci dal cinema", lab: "", tit: "Cinema", so: "Un biglietto vale per un film", st: [-4.25, 3, 18], gira: 90, banco: 99,
+    B: [[-5, -3.28, 1.5, 4.5, 1.2], [-5, -.98, 4.97, 5.13, 1.1], [.98, 5, 4.97, 5.13, 1.1], [-4.36, -1.02, 5.66, 6.28, 1.1], [-4.36, -1.02, 6.76, 7.38, 1.1], [-4.36, -1.02, 7.86, 8.48, 1.1], [-4.36, -1.02, 8.96, 9.58, 1.1], [1.02, 4.36, 5.66, 6.28, 1.1], [1.02, 4.36, 6.76, 7.38, 1.1], [1.02, 4.36, 7.86, 8.48, 1.1], [1.02, 4.36, 8.96, 9.58, 1.1], [-5, 5, 11.95, 13, 3]] } });
+function servApri(q){ const body = $("#shopB"), N = NEG[q], row = (t, sm, b) => `<div class="shRow"><div class="shN"><b>${t}</b><small>${sm}</small></div>${b}</div>`, bt = (a, l, off) => `<button class="shBuy" data-b="${a}" ${off ? "disabled" : ""}>${l}</button>`, cibi = r => CIBO.filter(c => c.r === r).map(c => ciboRiga(c, bt("c" + c.k, schN(c.p), S.schei < c.p || ZAI.c[c.k] >= 20), ZAI.c[c.k] ? " · ne hai " + ZAI.c[c.k] : "")).join("");
+  const paint = () => { const T = $("#shopTabs"); let h = "";
+    if (q === "farmacia") h = CURE.map(c => row(c.t, c.s + (ZAI[c.k] ? " · ne hai " + ZAI[c.k] : ""), bt("m" + c.k, ZAI[c.k] + c.n > c.max ? "Zaino pieno" : schN(c.p), S.schei < c.p || ZAI[c.k] + c.n > c.max))).join("");
+    else if (q === "frutta") h = cibi("frut"); else if (q === "macelleria") h = cibi("macel"); else if (q === "panificio") h = cibi("forno");
+    else if (q === "cinema") h = FILM.map((f, i) => row(f.t, f.s, bt("f" + i, CINE.bi === i ? "Preso" : schN(CINE_P), CINE.bi === i || CINE.on || S.schei < CINE_P))).join("") + cibi("cine") + ciboRiga(CIBO_K.bibita, bt("cbibita", schN(CIBO_K.bibita.p), S.schei < CIBO_K.bibita.p));
+    else { const D = PES.d.f, tab = N.tab || "banco"; negTabs([["banco", "Pesce fresco"], ["vendi", "Vendi il tuo"]], tab, t => { N.tab = t; paint(); }); if (tab === "banco") h = cibi("pescb"); else { const v = D.reduce((a, x) => a + pesV(x), 0); h = D.length ? D.map(x => row(PES_F.find(y => y[0] === x[0])[1], x[1] + " cm", `<b>${schN(pesV(x))}</b>`)).join("") + row("Tutto il pescato", D.length + (D.length === 1 ? " pesce" : " pesci"), bt("v", "Vendi · " + schN(v))) : `<div class="shRow"><div class="shN"><small>Il secchio è vuoto</small></div></div>`; } }
+    body.innerHTML = h; body.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { const a = b.dataset.b, k = a.slice(1); if (a[0] === "m"){ const c = CURE.find(x => x.k === k); if (S.schei < c.p || ZAI[k] + c.n > c.max) return; addSchei(-c.p); ZAI[k] += c.n; zaiSave(); ciboHud(true); }
+      else if (a[0] === "c"){ const c = CIBO_K[k]; if (S.schei < c.p) return; addSchei(-c.p); ZAI.c[k] = (ZAI.c[k] || 0) + 1; zaiSave(); ciboHud(true); } else if (a[0] === "f"){ if (S.schei < CINE_P || CINE.on) return; addSchei(-CINE_P); CINE.bi = +k; shopClose(); hint("Siediti: il film comincia", 2600); return; } else if (a === "v"){ addSchei(PES.d.f.reduce((s, x) => s + pesV(x), 0)); PES.d.f = []; pesSalva(); } paint(); }); };
+  supSheet(N.tit, N.so, paint); }
+/* Cure della farmacia, coi numeri di Fortnite (richiesta di Pietro: mai inventarli): cerotto +15 fino a 75 in 3,5 s, al massimo 15; kit medico vita piena in 10 s, al massimo 3. Prezzi scelti da Claude.
+   Tasto tondo accanto alla barra della vita, o dallo zaino. Sparando ci si interrompe e la cura non si consuma. */
+const CURE = [{ k: "cer", t: "Cerotti", s: "5 cerotti · +15 vita, fino a 75 · 3,5 s l'uno", p: 6, n: 5, max: 15, sec: 3.5, fino: 75, su: 15 }, { k: "kit", t: "Kit medico", s: "Vita al massimo · 10 s", p: 15, n: 1, max: 3, sec: 10, fino: 100, su: 100 }], CURA = { c: null, t: 0, el: null, sh: 0 };
+for (const c of CURE) ZAI[c.k] = Math.max(0, Math.min(c.max, ZAI[c.k] | 0));
+const curaPuo = c => !NOST && ZAI[c.k] > 0 && VITA.hp < c.fino && !VITA.ko && !CURA.c, curaScelta = () => { const [a, b] = CURE; return curaPuo(b) && (VITA.hp <= 40 || !curaPuo(a)) ? b : curaPuo(a) ? a : null; };
+function curaUsa(c){ if (!c || !curaPuo(c)) return false; CURA.c = c; CURA.t = 0; CURA.sh = GUN.shotT; return true; }
+function curaTick(dt){ let E = CURA.el; if (!E){ E = CURA.el = document.createElement("button"); E.id = "cura"; E.setAttribute("aria-label", "Curati"); E.style.cssText = "position:fixed;left:calc(50% + 128px);bottom:calc(62px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.75);padding:0;display:none;place-items:center;z-index:4;color:#fff;touch-action:manipulation"; E.innerHTML = '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:#fff"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><b style="position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;border-radius:9px;background:#fff;color:#14784a;font:800 11px/18px system-ui"></b>'; (document.querySelector(".gtvUI") || document.body).appendChild(E); E.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); curaUsa(curaScelta()); }); }
+  const c = CURA.c; if (c){ if (VITA.ko || GUN.shotT !== CURA.sh) CURA.c = null; else if ((CURA.t += dt) >= c.sec){ CURA.c = null; ZAI[c.k]--; VITA.hp = Math.max(VITA.hp, Math.min(c.fino, VITA.hp + c.su)); vitaShow(); zaiSave(); ciboHud(true); } }
+  const s = CURA.c || curaScelta(); if ((E.style.display === "grid") !== !!s) E.style.display = s ? "grid" : "none"; if (s){ const p = CURA.c ? Math.round(CURA.t / s.sec * 100) : 100, n = s.k + ZAI[s.k] + p; if (CURA.n !== n){ CURA.n = n; E.style.background = `conic-gradient(#14a05e ${p}%, rgba(10,14,22,.7) 0)`; E.lastElementChild.textContent = ZAI[s.k]; } } }
+/* ---------- Macellerie, abbigliamento e maschere veneziane (richiesta di Pietro) ----------
+   Punti di OpenStreetMap in gtvenice/servizi.json (m, a, s; sette negozi di maschere in più scelti da Claude), modelli da strumenti/negozi/locali2.py con gli stessi solidi. */
+Object.assign(NEG, {
+  macelleria: { W: 3.6, D: 7, H: 3, file: "macelleria-dentro", ent: "Entra in macelleria", esc: "Esci dalla macelleria", lab: "Parla con il macellaio", tit: "Macelleria", so: "«Carne bona, tagiada al momento.»", st: [0, 6.3, 71], banco: 4.3,
+    B: [[-3.6, -2.45, .78, 4.92, 1.3], [2.45, 3.6, .78, 4.92, 1.3], [-3.6, 3.6, 5.17, 7, 1.1]] },
+  maschere: { W: 3.6, D: 7, H: 3, file: "maschere-dentro", ent: "Entra nel negozio di maschere", esc: "Esci dal negozio", lab: "Guarda le maschere", tit: "Maschere veneziane", so: "«Fatte a man, una par una.»", st: [0, 6.35, 29], banco: 4.35,
+    B: [[-3.6, -3.03, .76, 4.94, 2.6], [3.03, 3.6, .76, 4.94, 2.6], [-.76, .76, 2.14, 3.56, .8], [-3.6, -2.25, 5, 7, 1.9], [2.25, 3.6, 5, 7, 1.9], [-3.6, 3.6, 5.22, 7, 1.1]] },
+  abiti: { W: 4, D: 8, H: 3.1, file: "abiti-dentro", ent: "Entra nel negozio di abbigliamento", esc: "Esci dal negozio", lab: "Scegli i vestiti", tit: "Abbigliamento", so: "Si paga una volta e resta tuo", st: [0, 6.85, 58], banco: 4.8,
+    B: [[-4, -3.18, .74, 5.26, 1.6], [3.18, 4, .74, 5.26, 1.6], [-.72, .72, 2.18, 3.62, .8], [-1.85, -1.25, .85, 1.45, 1.8], [1.25, 1.85, .85, 1.45, 1.8], [-4, 4, 5.67, 8, 1.1]] } });
+/* Maschere (`MSK`) e vestiti (`VES`): comprati una volta, salvati in `ln_gtv_veste` { m, mo, v, vo }. La maschera sta attaccata all'osso della testa (gtvenice/maschere.glb, un nodo per maschera);
+   con la maschera la polizia ti perde nella metà del tempo (idea di Claude). I vestiti ricolorano la polo del personaggio (materiale «divisa») e i pantaloni («…Cloth»), senza scaricare niente. Prezzi: regola `ves_prezzi`. */
+const VST = Object.assign({ m: null, mo: [], v: "yacht", vo: [] }, store.get("ln_gtv_veste", null) || {}), vstP = p => Math.max(1, Math.round(p * regV("ves_prezzi") / 100));
+const MSK = { L: [["colomb", "Colombina", "Mezza maschera viola con le piume", 40], ["gatto", "Gatto", "Nera coi baffi d'oro", 45], ["arlec", "Arlecchino", "Rombi di tutti i colori", 50], ["volto", "Volto", "Bianca coi filetti d'oro", 60], ["bautta", "Bauta", "Quella dei veneziani di una volta", 70], ["medico", "Medico della peste", "Col becco lungo", 90]], P: null, G: null };
+const VES = { L: [{ k: "yacht", t: "Divisa dello yacht", s: "Quella di partenza", p: 0 },
+  { k: "gondola", t: "Gondoliere", s: "Maglia a righe e cappello di paglia", p: 60, a: [246, 246, 242], b: [246, 246, 242], o: [246, 246, 242], righe: [22, 38, 84], h: [226, 196, 128], ho: [176, 28, 34], c: [30, 31, 36] }, { k: "marciano", t: "Rosso San Marco", s: "Maglia rossa e oro", p: 70, a: [176, 26, 34], b: [122, 14, 24], o: [226, 178, 74], h: [122, 14, 24], c: [206, 190, 158] },
+  { k: "unione", t: "Arancioneroverde", s: "Coi colori della squadra", p: 80, a: [238, 112, 34], b: [22, 23, 26], o: [22, 130, 72], h: [22, 23, 26], ho: [238, 112, 34], c: [22, 23, 26] }, { k: "jeans", t: "Camicia bianca e jeans", s: "Per la città", p: 90, a: [248, 248, 246], b: [248, 248, 246], o: [214, 216, 218], h: [52, 86, 132], c: [58, 92, 142] },
+  { k: "laguna", t: "Camicia da spiaggia", s: "Per il Lido", p: 100, a: [30, 160, 168], b: [30, 160, 168], o: [250, 226, 120], fiori: 1, h: [246, 238, 214], ho: [30, 160, 168], c: [240, 226, 196] }, { k: "nero", t: "Tutto nero", s: "Elegante", p: 150, a: [30, 31, 35], b: [18, 18, 21], o: [70, 72, 78], h: [18, 18, 21], c: [24, 24, 28] }], cur: "yacht", orig: null };
+const vstSalva = () => store.set("ln_gtv_veste", VST);
+function mskMetti(){ if (!model) return; if (MSK.G){ MSK.G.parent && MSK.G.parent.remove(MSK.G); MSK.G = null; } if (!VST.m) return;
+  if (!MSK.P){ if (!MSK.ask){ MSK.ask = 1; new GLTFLoader().load("gtvenice/maschere.glb?v=1", g => { MSK.P = {}; [...g.scene.children].forEach(o => { MSK.P[o.name] = o; o.traverse(x => { if (x.isMesh){ x.material = MSK.mt = MSK.mt || new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); x.frustumCulled = false; } }); }); mskMetti(); }, undefined, () => { MSK.ask = 0; }); } return; }
+  const h = npcBone(model, /CC_Base_Head_?\d*$/), n = MSK.P[VST.m]; if (!h || !n) return; const G = MSK.G = new THREE.Group(); G.add(n.clone()); G.scale.set(MSK_T.k * 1.07, MSK_T.k, MSK_T.k * 1.02); G.position.set(0, MSK_T.y, MSK_T.z); G.rotation.x = MSK_T.a; h.add(G); }
+const MSK_T = { k: 100, y: 7.5, z: 3, a: 0 };
+// ridipinge la polo e i pantaloni: bianco → a, blu → b, filetti → o; cappellino h, fascia ho; righe e fiori disegnati
+function vesMetti(){ if (!model || VES.cur === VST.v) return; const D = VES.L.find(x => x.k === VST.v) || VES.L[0]; VES.cur = D.k;
+  if (!VES.orig){ VES.orig = {}; model.traverse(o => { if (o.isMesh && o.material && o.material.map && /^divisa$|Cloth/.test(o.material.name)) VES.orig[/^divisa/.test(o.material.name) ? "polo" : "pant"] = { m: o.material, map: o.material.map }; }); }
+  for (const q of ["polo", "pant"]){ const O = VES.orig[q]; if (!O) continue; if (O.m.map !== O.map){ O.m.map.dispose(); O.m.map = O.map; } if (!D.a) continue; const im = O.map.image, W = im.width, H = im.height, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data, sx = 1024 / W, sy = 512 / H;
+    for (let i = 0; i < a.length; i += 4){ const n = i / 4, X = (n % W) * sx, Y = Math.floor(n / W) * sy, r = a[i], g = a[i + 1], b = a[i + 2], l = r * .3 + g * .59 + b * .11; let C, k;
+      if (q === "pant"){ if (!(b > r * 1.35 && b > g * 1.2 && b > 24)) continue; C = D.c; k = .62 + Math.min(1.3, l / 34) * .38; }
+      else if (X > 698 && Y > 367){ if (X > 853 && Y > 453) continue; const oro = r > b * 1.35 && l > 60; C = oro ? D.ho || D.o : D.h; k = oro ? 1 : .8 + Math.min(1.4, l / 18) * .2; }
+      else { const oro = r > b * 1.35 && l > 70, log = (X > 200 && X < 262 && Y > 122 && Y < 164) || (X > 426 && X < 622 && Y > 116 && Y < 268); if (oro && !log){ C = D.o; k = l / 160; } else if (l < 62 && !log){ C = D.b; k = .82 + Math.min(1.4, l / 18) * .18; } else { C = D.a; k = log ? .97 : Math.min(1.04, l / 236); }
+        if (D.righe && Y % 26 < 12) C = D.righe; if (D.fiori){ const u = (X + (Math.floor(Y / 44) % 2) * 22) % 44 - 22, w = Y % 44 - 22, R = Math.hypot(u, w), t = Math.atan2(w, u); if (R < 4) C = [240, 150, 40]; else if (R < 9 + 5 * Math.cos(t * 5)) C = [250, 246, 236]; } }
+      a[i] = Math.min(255, C[0] * k); a[i + 1] = Math.min(255, C[1] * k); a[i + 2] = Math.min(255, C[2] * k); }
+    x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.flipY = O.map.flipY; t.colorSpace = O.map.colorSpace; t.wrapS = O.map.wrapS; t.wrapT = O.map.wrapT; t.anisotropy = 4; t.channel = O.map.channel; O.m.map = t; } }
+function vstApri(q){ const N = NEG[q], M = q === "maschere", body = $("#shopB"), L = M ? MSK.L.map(([k, t, s, p]) => ({ k, t, s, p })) : VES.L, ho = M ? VST.mo : VST.vo;
+  const paint = () => { const su = M ? VST.m : VST.v; body.innerHTML = L.map((c, i) => { const mio = !c.p || ho.includes(c.k), on = su === c.k; return `<div class="shRow"><div class="shN"><b>${c.t}</b><small>${c.s}</small></div><button class="shBuy" data-i="${i}" ${on && !M || !mio && S.schei < vstP(c.p) ? "disabled" : ""}>${on ? M ? "Togli" : "Addosso" : mio ? "Metti" : schN(vstP(c.p))}</button></div>`; }).join("");
+    body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const c = L[+b.dataset.i], P = vstP(c.p); if (c.p && !ho.includes(c.k)){ if (S.schei < P) return; addSchei(-P); ho.push(c.k); } if (M){ VST.m = VST.m === c.k ? null : c.k; mskMetti(); } else { VST.v = c.k; vesMetti(); } vstSalva(); paint(); }); };
+  supSheet(N.tit, N.so, paint); }
+/* ---------- Alberghi e souvenir (richiesta di Pietro) ----------
+   Punti di OpenStreetMap in gtvenice/servizi.json (h alberghi, g souvenir e regali), modelli da strumenti/negozi/alberghi.py con gli stessi solidi. `ln_gtv_sou` = { o: ricordi comprati, cam: camera pagata }.
+   Albergo: si paga alla reception (`hot_prezzo`), la porta della camera (nodo `porta`) si apre, a letto si sceglie se svegliarsi di giorno o di notte (`window.GTV_ORA`, letta da `nightWanted` di app.js; vale finché non si chiude il gioco) e la vita torna piena.
+   Souvenir: dieci ricordi (`SOUV.L`, un nodo per uno in souvenir.glb), comprati una volta; a casa stanno nella vetrinetta alla parete (`souCasa`, posto in `SOUV.dove`), in tutte le case. */
+Object.assign(NEG, {
+  albergo: { W: 5, D: 13, H: 3.35, file: "albergo-dentro", ent: "Entra in albergo", esc: "Esci dall'albergo", lab: "Parla con la reception", tit: "Albergo", so: "«Benvenuto a Venezia.»", st: [-1.5, 6.5, 37], banco: 4.6,
+    B: [[-5, .78, 5.2, 7.1, 1.1], [-5, -3.84, 1.45, 4.25, .95], [3.9, 5, 1.65, 3.85, .95], [2.63, 3.27, 2.43, 3.07, 1], [-3, -2.5, .3, .8, .5], [2.5, 3, .3, .8, .5], [3.97, 4.73, 4.92, 6.08, 1.85], [-5, 2.2, 7.1, 7.28, 3.4], [3.3, 5, 7.1, 7.28, 3.4],
+      [-2.28, -.32, 10.6, 13, 1.2], [-2.9, .3, 12.36, 13, .9], [-5, -4.25, 7.95, 9.95, 2.4], [-5, -4.38, 10.45, 11.75, .8], [4.28, 5, 8.2, 9.9, 1.2], [3.7, 4.2, 8.85, 9.25, .9]] },
+  souvenir: { W: 3.6, D: 7, H: 3, file: "souvenir-dentro", ent: "Entra nel negozio di souvenir", esc: "Esci dal negozio", lab: "Guarda i souvenir", tit: "Souvenir", so: "", st: [.6, 6.4, 23], banco: 4.4,
+    B: [[-3.6, -2.97, .76, 4.94, 2.8], [2.97, 3.6, .76, 4.94, 2.8], [-.66, .66, 2.04, 3.66, .9], [-2.28, -1.72, 4.72, 5.28, 1.8], [-3.6, 3.6, 5.28, 7, 1.1]] } });
+const SOU = Object.assign({ o: [], cam: 0 }, store.get("ln_gtv_sou", null) || {}), souSalva = () => store.set("ln_gtv_sou", SOU), souP = p => Math.max(1, Math.round(p * regV("sou_prezzi") / 100));
+const HOT = { d: false, porta: [2.2, 3.3, 7.05, 7.3, 2.3], nt: null };
+const SOUV = { L: [["calamita", "Calamita del ponte", 4], ["sfera", "Palla di neve", 8], ["gondoletta", "Gondoletta", 10], ["bricola", "Bricola col cocal", 12], ["campanile", "Campanile in miniatura", 14], ["barchetta", "Barchetta di legno", 16], ["mascherina", "Mascherina con le piume", 18], ["vaso", "Vaso di Murano", 30], ["cavallino", "Cavallino di vetro", 35], ["leone", "Leone di San Marco", 50]],
+  dove: { P: [3.1, 5.35, 3.84, 180], B: [5.3, 5.5, 11.98, 180] }, P: null };
+function hotApri(){ const N = NEG.albergo, body = $("#shopB"), P = Math.round(regV("hot_prezzo"));
+  const paint = () => { body.innerHTML = `<div class="shRow"><div class="shN"><b>Camera sul canale</b><small>Vita al massimo · Scegli tu giorno o notte</small></div><button class="shBuy" ${SOU.cam || S.schei < P ? "disabled" : ""}>${SOU.cam ? "Pagata" : schN(P)}</button></div>`;
+    body.querySelector("button").onclick = () => { if (SOU.cam || S.schei < P) return; addSchei(-P); SOU.cam = 1; HOT.d = false; souSalva(); hotPorta(); shopClose(); hint("La porta della camera è aperta", 3200); }; };
+  supSheet(N.tit, N.so, paint); }
+function hotPorta(){ const B = NEG.albergo.B, i = B.indexOf(HOT.porta), ap = !!SOU.cam || HOT.d; if (ap && i >= 0) B.splice(i, 1); if (!ap && i < 0) B.push(HOT.porta); const G = NEG.albergo.g, o = G && G.getObjectByName("porta"); if (o) o.visible = !ap; }
+function hotLetto(){ const body = $("#shopB"), row = (t, s, k) => `<div class="shRow"><div class="shN"><b>${t}</b><small>${s}</small></div><button class="shBuy" data-o="${k}">Dormi</button></div>`;
+  supSheet("Camera", "", () => { body.innerHTML = row("Svegliati di giorno", "Vita al massimo", "giorno") + row("Svegliati di notte", "Vita al massimo", "notte"); body.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { shopClose(); hotDormi(b.dataset.o); }); }); }
+function hotDormi(ora){ if (!SOU.cam || TAB.neg !== "albergo") return; if (RIC.on) return hint("Prima semina la polizia", 2400); let t = 0; SOU.cam = 0; HOT.d = true; souSalva();
+  belNero(() => { t = performance.now(); window.GTV_ORA = ora; try{ applyNight(); }catch(e){} BRI.nT = 0; LUCE.t = -1e9; CURA.c = null; VITA.hp = 100; vitaShow(); tabPut(tabWorld(.35, 11.3), (TAB.h + 180) % 360); }, () => performance.now() - t > 1500, () => { hint(ora === "notte" ? "È notte. Hai dormito bene" : "Buongiorno! Hai dormito bene", 2800); try{ saveGame(); }catch(e){} }); }
+function hotTasto(me){ hotPorta(); const nt = !!BRI.night; if (HOT.nt !== nt || HOT.g !== NEG.albergo.g){ HOT.nt = nt; HOT.g = NEG.albergo.g; HOT.g.traverse(o => { if (o.isMesh && o.material.name === "panor") o.material.color.setRGB(...(nt ? [.1, .14, .3] : [1, 1, 1])); }); }
+  if (VITA.ko || BEL.nero) return null; if (me.z > 7.1) return SOU.cam && me.z > 9.9 && me.x > -3.1 && me.x < .6 ? negO("letto", "albergo", "Dormi") : null; return undefined; }
+function hotEsce(){ HOT.d = false; hotPorta(); }
+function souApri(){ const N = NEG.souvenir, body = $("#shopB"), paint = () => { $("#shopS").textContent = SOU.o.length ? "La tua collezione: " + SOU.o.length + " su " + SOUV.L.length : "Quelli che compri li trovi esposti in casa tua";
+    body.innerHTML = SOUV.L.map(([k, t, p], i) => { const mio = SOU.o.includes(k); return `<div class="shRow"><div class="shN"><b>${t}</b><small>${mio ? "In casa tua" : "Da esporre in casa"}</small></div><button class="shBuy" data-i="${i}" ${mio || S.schei < souP(p) ? "disabled" : ""}>${mio ? "Preso" : schN(souP(p))}</button></div>`; }).join("");
+    body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const [k, , p] = SOUV.L[+b.dataset.i]; if (SOU.o.includes(k) || S.schei < souP(p)) return; addSchei(-souP(p)); SOU.o.push(k); souSalva(); paint(); }); };
+  supSheet(N.tit, "", paint); }
+function souCasa(M, bel, su){ if (!M) return; if (M.sou) M.sou.visible = su; if (!su || !SOU.o.length || M.souk === SOU.o.length) return;
+  if (!SOUV.P){ if (!SOUV.ask){ SOUV.ask = 1; new GLTFLoader().load("gtvenice/souvenir.glb?v=1", g => { SOUV.P = {}; [...g.scene.children].forEach(o => { SOUV.P[o.name] = o; o.traverse(x => { if (x.isMesh){ x.material.fog = false; x.material.toneMapped = false; x.frustumCulled = false; } }); }); }, undefined, () => setTimeout(() => { SOUV.ask = 0; }, 15000)); } return; }
+  M.souk = SOU.o.length; if (M.sou) M.g.remove(M.sou); const [u, y, v, a] = SOUV.dove[bel ? "B" : "P"], G = M.sou = new THREE.Group(); G.position.set(u - casM().hw, y, -v); G.rotation.y = Math.PI - a * Math.PI / 180; G.add(SOUV.P.vetrinetta.clone());
+  SOUV.L.forEach(([k], i) => { if (!SOU.o.includes(k)) return; const w = new THREE.Group(); w.add(SOUV.P[k].clone()); w.scale.setScalar({ gondoletta: .84, barchetta: .95, mascherina: 1.1, calamita: 1.6 }[k] || 1.28); w.position.set(-.44 + (i % 5) * .22, i < 5 ? .01 : -.285, .085); G.add(w); }); M.g.add(G); }
+/* ---------- Panifici e musei (richiesta di Pietro) ----------
+   Punti di OpenStreetMap in gtvenice/servizi.json (n panifici e pasticcerie; w musei, col terzo numero = collezione: 0 pittura, 1 navale, 2 vetro), modelli da strumenti/negozi/musei.py con gli stessi solidi.
+   Museo: un'aula sola con tre collezioni (nodi `pittura`, `navale`, `vetro`); il biglietto toglie il cordone (nodo `porta`) e vale fino all'uscita. Sei opere per collezione, «Guarda» da vicino: viste tutte e sei c'è un premio, una volta per collezione (`ln_gtv_mus`). Quadri inventati per il gioco. */
+Object.assign(NEG, {
+  panificio: { W: 3.6, D: 7, H: 3, file: "panificio-dentro", ent: "Entra nel panificio", esc: "Esci dal panificio", lab: "Parla con il fornaio", tit: "Panificio", so: "«Pan caldo, apena sfornà.»", st: [.6, 6.3, 47], banco: 4.4,
+    B: [[2.94, 3.6, .76, 4.94, 2.6], [-3.6, -2.48, .9, 4.8, 1.3], [-3.6, 3.6, 5.28, 7, 1.1]] },
+  museo: { W: 5.5, D: 14, H: 4.2, file: "museo-dentro", ent: "Entra al museo", esc: "Esci dal museo", lab: "", tit: "Museo", so: "", st: [3.1, 3.3, 66], banco: 99, B: [] } });
+const MUS = Object.assign({ v: {}, p: {} }, store.get("ln_gtv_mus", null) || {}), MUSA = { k: 0, big: false, z: [5.9, 8.6, 11.3], T: ["pittura", "navale", "vetro"], N: ["Pittura", "Museo navale", "Il vetro di Murano"],
+  B: [[1.84, 5.5, 1.92, 4.1, 1.1], [-5.5, -.78, 4.05, 4.35, 1.05], [.78, 5.5, 4.05, 4.35, 1.05], [-.46, .46, 6.25, 8.15, .5], [-.46, .46, 9.05, 10.95, .5]],
+  // le prime tre stanno a destra entrando (x−), le altre a sinistra
+  O: [[["Tramonto sul canale", "L'ultima luce sulle case. Quadro inventato per il gioco."], ["La regata", "Cinque barche, un remo di differenza. Quadro inventato per il gioco."], ["Carnevale", "Quattro maschere, nessun nome. Quadro inventato per il gioco."], ["Acqua alta", "In piazza si va sulle passerelle. Quadro inventato per il gioco."], ["Nebbia in laguna", "Un uomo, un remo, tre bricole. Quadro inventato per il gioco."], ["La notte dei fuochi", "Le barche ferme a guardare il cielo. Quadro inventato per il gioco."]],
+    [["Gondola", "Lunga quasi 11 metri e storta apposta: il lato sinistro è più largo, così un remo solo la tiene dritta."], ["Sandolo", "Fondo piatto e poco peso: la barca di tutti i giorni in laguna."], ["Caorlina", "Barca da carico. Oggi corre a sei remi nella Regata Storica."], ["Bragozzo", "Il peschereccio a vela dei chioggiotti, con le vele dipinte."], ["Galea", "La nave da guerra a remi che l'Arsenale costruiva in serie."], ["Bucintoro", "La nave d'oro del doge per lo Sposalizio del Mare. L'ultima fu distrutta nel 1798."]],
+    [["Filigrana", "Fili bianchi o colorati chiusi nel vetro trasparente. È nata a Murano nel Cinquecento."], ["Murrine", "Fettine di canne di vetro colorate, accostate e fuse insieme."], ["Lattimo", "Vetro bianco latte, fatto per somigliare alla porcellana."], ["Avventurina", "Vetro bruno pieno di scintille: sono cristalli di rame."], ["Sommerso", "Strati di vetro di colori diversi, uno dentro l'altro."], ["Pesci in massello", "Vetro pieno, modellato a caldo con le pinze."]]] };
+function musAgg(){ const G = NEG.museo.g; NEG.museo.B = MUSA.B.concat(MUSA.big ? [] : [[-.78, .78, 4.05, 4.35, 1]], MUSA.k ? [-1, 1].flatMap(s => MUSA.z.map(z => s > 0 ? [4.05, 5.5, z - 1.04, z + 1.04, 1] : [-5.5, -4.05, z - 1.04, z + 1.04, 1])) : []); if (!G) return;
+  MUSA.T.forEach((n, i) => { const o = G.getObjectByName(n); if (o) o.visible = i === MUSA.k; }); const c = G.getObjectByName("porta"); if (c) c.visible = !MUSA.big; }
+function musEntra(){ MUSA.big = false; musAgg(); hint(MUSA.N[MUSA.k], 2400); }
+function musOpera(me){ if (!MUSA.big || Math.abs(me.x) < 2.4) return -1; const i = MUSA.z.findIndex(z => Math.abs(z - me.z) < 1.25); return i < 0 ? -1 : i + (me.x > 0 ? 3 : 0); }
+function musTasto(me){ if (VITA.ko) return null; if (!MUSA.big && ((me.x > 1.2 && me.z < 2.3 && me.z > .5) || (me.z > 2.9 && me.z < 4.3 && Math.abs(me.x) < 1.6))) return negO("banco", "museo", "Biglietto"); return musOpera(me) >= 0 ? negO("guarda", "museo", "Guarda") : undefined; }
+function musApri(){ const P = Math.round(regV("mus_prezzo")), body = $("#shopB"); supSheet("Museo", MUSA.N[MUSA.k], () => { body.innerHTML = `<div class="shRow"><div class="shN"><b>Biglietto del museo</b><small>Vale fino all'uscita</small></div><button class="shBuy" ${MUSA.big || S.schei < P ? "disabled" : ""}>${MUSA.big ? "Preso" : schN(P)}</button></div>`;
+    body.querySelector("button").onclick = () => { if (MUSA.big || S.schei < P) return; addSchei(-P); MUSA.big = true; musAgg(); shopClose(); hint("Buona visita", 2000); }; }); }
+function musGuarda(){ const i = musOpera(tabLocal(S)); if (i < 0) return; const [t, s] = MUSA.O[MUSA.k][i], q = MUSA.T[MUSA.k], V = MUS.v[q] = Array.isArray(MUS.v[q]) ? MUS.v[q] : []; let pr = 0; if (!V.includes(i)) V.push(i); if (V.length >= 6 && !MUS.p[q]){ MUS.p[q] = 1; pr = Math.round(regV("mus_premio")); addSchei(pr); } store.set("ln_gtv_mus", MUS);
+  supSheet(t, pr ? "Collezione completa: +" + schN(pr) : "Opere viste: " + V.length + " su 6", () => { const d = document.createElement("div"); d.style.cssText = "padding:14px 16px;font:500 17px/1.5 inherit;max-width:60ch"; d.style.fontSize = "17px"; d.style.lineHeight = "1.5"; d.textContent = s; $("#shopB").replaceChildren(d); }); }
+/* Cinema: biglietto al banco, ci si siede e il film parte sullo schermo (cinema.js, disegnato su una tela a 15 fotogrammi al secondo solo mentre si è dentro); le luci si abbassano. Poltrone uguali a servizi.py. */
+const CINE_P = 5, CINE = { bi: null, on: null, t: 0, m: null, cl: [], mat: [], f: 0, su: 0 }, CINE_X = [-1, 1].flatMap(s => [0, 1, 2, 3, 4].map(i => s * (1.35 + .62 * i))), CINE_Z = [6, 7.1, 8.2, 9.3];
+function cineEntra(){ const G = NEG.cinema.g, C = CINE; C.on = null; C.t = 0; LOC.sit = null; if (!C.m){ const c = document.createElement("canvas"); c.width = 640; c.height = 268; C.x = c.getContext("2d"); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.generateMipmaps = false; tx.minFilter = THREE.LinearFilter; C.m = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 3.1), new THREE.MeshBasicMaterial({ map: tx, fog: false, toneMapped: false })); C.m.position.set(0, 2.7, 12.84); C.m.rotation.y = Math.PI; C.m.frustumCulled = false; G.add(C.m);
+    C.mat = []; G.traverse(o => { if (o.isMesh && o !== C.m && !C.mat.some(q => q[0] === o.material)) C.mat.push([o.material, o.material.color.clone()]); });
+    if (PS.ok) [[1, 1], [2, 1], [7, 2], [4, 3], [8, 0], [6, 3]].slice(0, Q.l > 1 ? 2 : Q.l ? 4 : 6).forEach(([i, r], j) => { const n = locUno(41 + j * 7, "", G); if (!n) return; n.root.position.set(CINE_X[i], -.2, CINE_Z[r]); n.root.rotation.y = 0; n.p.pose = "siede"; n.k = i + "," + r; C.cl.push(n); }); } cineLuci(1); }
+function cineLuci(k){ CINE.mat.forEach(([m, c]) => m.color.copy(c).multiplyScalar(k)); CINE.lu = k; }
+function cineEsce(){ LOC.sit = null; CINE.on = null; cineLuci(1); }
+function cineVia(){ const C = CINE; if (C.m){ C.m.material.map.dispose(); C.m.material.dispose(); } C.cl.forEach(n => n.root.traverse(o => { if (o.isSkinnedMesh) o.geometry.dispose(); })); C.m = null; C.cl = []; C.mat = []; }
+function cinePosto(me){ let b = null; CINE_Z.forEach((z, r) => CINE_X.forEach((x, i) => { if (CINE.cl.some(n => n.k === i + "," + r)) return; const d = Math.hypot(me.x - x, me.z - z); if (d < 1.15 && (!b || d < b.d)) b = { x, z, d }; })); return b; }
+function cineSiedi(){ const P = cinePosto(tabLocal(S)); if (!P) return; LOC.sit = { x: P.x, z: P.z, s: 0, cine: 1 }; LOC.su = false; if (SK.on) try{ skSet(false); }catch(e){} if (S.gun) try{ S.gun = false; S.gunOwn = true; GUN.adsOn = false; wpnVis(); }catch(e){} tabPut(tabWorld(P.x, P.z), TAB.h); S.tpA = 6; if (CINE.bi != null && !CINE.on){ CINE.on = FILM[CINE.bi]; CINE.bi = null; CINE.t = 0; CINE.nb = 0; } }
+function cineNota(){ const F = CINE.on, n = Math.floor(CINE.t / F.bt); if (n < CINE.nb || !SND.on) return; CINE.nb = n + 1; const v = F.note[n % F.note.length]; if (v == null || CINE.t > F.d - 1) return; const c = SND.ensure(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = F.onda; o.frequency.value = 220 * 2 ** (v / 12); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(F.onda === "sawtooth" ? .022 : .06, t + .015); g.gain.exponentialRampToValueAtTime(.0006, t + F.bt * 1.7); o.connect(g); g.connect(SND.bus || c.destination); o.start(t); o.stop(t + F.bt * 1.8); }
+function cineTick(dt, now){ const C = CINE, x = C.x; if (!C.m) return; dt = Math.min(dt, .1); for (const n of C.cl){ n.mixer.update(dt); personaPose(n.p, dt, now / 1000); }
+  if (C.on){ C.t += dt; if (C.t >= C.on.d) C.on = null; else cineNota(); } const lu = C.on ? .4 : 1; if (Math.abs(C.lu - lu) > .005) cineLuci(C.lu + Math.sign(lu - C.lu) * Math.min(Math.abs(lu - C.lu), dt * .6));
+  if (now - C.f > 66){ C.f = now; x.setTransform(1.25, 0, 0, 1.25, 0, 0); if (C.on) C.on.draw(x, 512, 214.4, C.t); else cinePausa(x, 512, 214.4, now / 1000); C.m.material.map.needsUpdate = true; }
+  if (LOC.sit){ const w = tabWorld(LOC.sit.x, LOC.sit.z); S.lat = w.lat; S.lng = w.lng; S.y = S.vy = 0; S.v = 0; if (!T.look && !FP.on) S.yaw = (S.yaw + angDiff(S.yaw, TAB.h) * Math.min(1, dt * 6) + 360) % 360; } }
+function cineTasto(me){ if (VITA.ko || LOC.sit) return null; if (me.x < -2.3 && me.z > 1.4 && me.z < 4.6) return negO("banco", "cinema", "Biglietti e popcorn"); if (me.z > 5.2 && cinePosto(me)) return negO("siedi", "cinema", "Siediti"); return undefined; }
+// ferramenta: taniche ed eliche, si montano subito sulla barca in uso
+function ferApri(){ const body = $("#shopB"), row = (t, sm, b) => `<div class="shRow"><div class="shN"><b>${t}</b><small>${sm}</small></div>${b}</div>`, bt = (a, l, off) => `<button class="shBuy" data-b="${a}" ${off ? "disabled" : ""}>${l}</button>`, paint = () => { const B = myBoat();
+    body.innerHTML = TANKS.map((t, i) => row("Tanica da " + t.l + " litri", B ? "piena, per " + (B.name || "la tua barca") : "ti serve una barca", bt("t" + i, schN(t.p), !B || S.schei < t.p))).join("") + ELICHE.map((m, i) => row(m.name, m.d + " · " + eliTxt(m), bt("l" + i, schN(m.price), S.schei < m.price))).join("");
+    body.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { const a = b.dataset.b, i = +a.slice(1), B = myBoat(); if (a[0] === "t"){ const t = TANKS[i]; if (!B || S.schei < t.p) return; addSchei(-t.p); B.tank = t.l; B.fuel = t.l; saveGame(); }
+      else { const m = ELICHE[i]; if (S.schei < m.price) return; addSchei(-m.price); const L = { id: invId(), eli: true, name: m.name, v: m.v, a: m.a, on: null }; INV.lifts.push(L); invSave(); if (B && canMount(B)) mountLift(B, L); hint(L.on ? "Elica montata" : "Elica nel magazzino", 2000); } paint(); }); }; supSheet(NEG.ferramenta.tit, NEG.ferramenta.so, paint); }
+function solLoad(){ if (SOL.L || SOL.ask) return; SOL.ask = 1; Promise.all(["banche.json?v=2", "servizi.json?v=4"].map(f => fetch("gtvenice/" + f).then(r => r.json()))).then(([j, s]) => { SOL.L = [["banca", j.b], ["gioie", j.g], ["ferramenta", j.f], ["scommesse", j.s], ["cambio", j.c], ["farmacia", s.f], ["cinema", s.c], ["frutta", s.v], ["pescheria", s.p], ["macelleria", s.m], ["maschere", s.s], ["abiti", s.a], ["albergo", s.h], ["souvenir", s.g], ["panificio", s.n], ["museo", s.w]].flatMap(([k, L]) => L.map(q => ({ k, lat: q[0], lng: q[1], m: q[2] | 0, f: null, bt: 0 }))); }).catch(() => setTimeout(() => { SOL.ask = 0; }, 20000));
+}
+// la facciata di un tipo di negozio si scarica la prima volta che ce n'è uno vicino
+function solFac(k){ const A = SOL.fa = SOL.fa || {}; if (A[k]) return; A[k] = 1; new GLTFLoader().load("gtvenice/" + k + "-fuori.glb?v=1", g => { g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, lit = /^(scritta|atm|bancomat|quote|cambi)/.test(m.name); o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m.map && !/^(istria|ebano)$/.test(m.name)){ o.material.emissive.set(0xffffff); o.material.emissiveMap = m.map; o.material.emissiveIntensity = lit ? .6 : .32; } }); SOL.F[k] = g.scene; }, undefined, e => console.warn(k, e)); }
+const SOL_W = { banca: [2.85, 3.2, 5.7], gioie: [2.05, 2.4, 4.3], ferramenta: [2.25, 2.6, 4.5], farmacia: [2.25, 2.6, 4.5], frutta: [2.15, 2.5, 4.3], pescheria: [2.15, 2.5, 4.3], cinema: [2.8, 3.1, 5.6], scommesse: [2.25, 2.6, 4.5], cambio: [1.7, 2.05, 3.4], macelleria: [2.15, 2.5, 4.3], maschere: [2.15, 2.5, 4.3], abiti: [2.35, 2.7, 4.7], albergo: [2.75, 3.1, 5.5], souvenir: [2.15, 2.5, 4.3], panificio: [2.15, 2.5, 4.3], museo: [2.85, 3.2, 5.8] };
+// le facciate di un tipo di negozio che non c'è più nei dintorni si buttano (prima restavano tutte per sempre: 27 tipi, ~120 MB); tornando si riscaricano dalla copia sul telefono
+const FACV = { t: 0, v: {} };
+function facVia(now){ if (now - FACV.t < 1000) return; FACV.t = now; const att = MT.st ? 2000 : 12000, butta = G => { const T = new Set(); G.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material)){ matTex(m).forEach(t => T.add(t)); m.dispose(); } }); T.forEach(t => t.dispose()); };
+  for (const [C, n] of [[SOL, "s"], [LOC, "l"]]) for (const q in C.F){ const k = n + q; if (!C.F[q] || (C.V[q] && C.V[q].length)){ delete FACV.v[k]; continue; } if (!FACV.v[k]){ FACV.v[k] = now; continue; } if (now - FACV.v[k] < att) continue;
+    if (n === "s"){ SOL.pool[q].forEach(G => scene.remove(G)); SOL.pool[q].length = 0; } else scene.remove(C.F[q]); butta(C.F[q]); delete C.F[q]; delete C.fa[q]; delete FACV.v[k]; if (window.SCAT) window.SCAT.passo("libera facciata " + q); } }
+function solTick(dt, now){ if (NOST || !playing || !EMB) return null; solLoad(); if (!GIO.su && model){ GIO.su = 1; try{ gioMetti(); }catch(e){ console.warn("collana", e); } try{ vesMetti(); mskMetti(); }catch(e){ console.warn("vestiti", e); } } const via = TAB.in || CHI.in || CMP.in || HOUSE.in || CAS.in || MIC.in || PON.in || SHIP.in, k = gmM(S.lat);
   for (const q in SOL.pool) if (NEG[q].g && TAB.neg !== q) NEG[q].g.visible = false;
   if (via || !SOL.L){ for (const q in SOL.pool) SOL.pool[q].forEach(G => { G.visible = false; }); if (NEG.banca.N && TAB.neg !== "banca") NEG.banca.N.root.visible = false; if (NEG.gioie.N && TAB.neg !== "gioie") NEG.gioie.N.root.visible = false; return null; }
   rapFuori(now);
-  if (now - (SOL.t || 0) > 300){ SOL.t = now; const D = ANDR ? 95 : 180, V = SOL.V = { banca: [], gioie: [] }; let nd = 2.6, one = false; SOL.near = null;
+  if (now - (SOL.t || 0) > 300){ SOL.t = now; facVia(now); const D = ANDR ? 95 : LEGG ? 120 : 180, V = SOL.V = solV(); let nd = 2.6, one = false; SOL.near = null;
     for (const t of SOL.L){ const d = Math.hypot((t.lng - S.lng) * k.x, (t.lat - S.lat) * k.y); if (d > D + 30) continue; const w = SOL_W[t.k];
-      if (!t.f && !one && now > t.bt && bldReady(t)){ one = true; const st = (t.n0 || 0) % 2 ? .72 : 1; const f = tabFace(t, w[0] * st, w[1] * st, q => SOL.L.some(u => u !== t && u.f && distOf(u.f.C, q) < (w[2] * st + SOL_W[u.k][2] * u.f.s) / 2 + .1) || (TAB.L || []).some(u => u.f && distOf(u.f.C, q) < w[2] / 2 + 2) || (SUP.L || []).some(u => u.f && distOf(u.f.C, q) < w[2] / 2 + 3.4), st < 1 ? 1.35 : 1.7); if (f){ f.s *= st; t.f = f; } else { t.n0 = (t.n0 || 0) + 1; t.bt = now + Math.min(12000, 1500 * t.n0); } }
-      if (!t.f || d > D) continue; V[t.k].push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; SOL.near = t; } }
+      if (!t.f && !one && now > t.bt && bldReady(t)){ one = true; const st = (t.n0 || 0) % 2 ? .72 : 1; const f = tabFace(t, w[0] * st, w[1] * st, q => SOL.L.some(u => u !== t && u.f && distOf(u.f.C, q) < (w[2] * st + SOL_W[u.k][2] * u.f.s) / 2 + .1) || (TAB.L || []).some(u => u.f && distOf(u.f.C, q) < w[2] / 2 + 2) || (SUP.L || []).some(u => u.f && distOf(u.f.C, q) < w[2] / 2 + 3.4), st < 1 ? 1.35 : 1.7, t.k === "museo" ? 60 : 26); if (f){ f.s *= st; t.f = f; } else { t.n0 = (t.n0 || 0) + 1; t.bt = now + Math.min(12000, 1500 * t.n0); } }
+      if (!t.f || d > D) continue; solFac(t.k); V[t.k].push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd && NEG[t.k].file){ nd = e; SOL.near = t; } }
     for (const q in V) V[q].sort((a, b) => distOf(a, S) - distOf(b, S)); }
   for (const q in SOL.pool){ const P = SOL.pool[q], V = SOL.V[q]; if (!SOL.F[q]) continue; while (P.length < V.length && P.length < 14){ const G = new THREE.Group(); G.add(SOL.F[q].clone()); scene.add(G); P.push(G); }
     P.forEach((G, i) => { const t = V[i]; G.visible = !!t && !vetCop(t.f); if (!G.visible) return; const f = t.f; G.position.set((f.C.lng - S.lng) * k.x, .02, -(f.C.lat - S.lat) * k.y); G.rotation.y = Math.PI - f.out * Math.PI / 180; G.scale.set(f.s, 1, 1); }); }
   if (!SOL.near || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 1.2 || RESC.st || BIA.in || VITA.ko) return null;
-  const q = SOL.near.k; NEG[q].f = SOL.near.f; return negO("in", q, NEG[q].ent); }
+  const q = SOL.near.k; NEG[q].f = SOL.near.f; if (q === "museo") MUSA.k = SOL.near.m || 0; return negO("in", q, NEG[q].ent); }
 // ---- rapina
 const rapKey = f => f.C.lat.toFixed(5) + "," + f.C.lng.toFixed(5);
 // ronda in coordinate del negozio: due giri ad anello attorno alle colonne, liberi da panche e cordoni
@@ -2063,7 +2403,7 @@ function rapBarra(p){ let e = RAP.el; if (!e){ if (!p) return; e = RAP.el = docu
 // fuori: fino a tre vigili arrivano alla porta e sparano; se scappi in barca partono le pattuglie
 function rapVigili(){ RAP.ric = performance.now() + 6e4; const L = NPC.peds.filter(n => n.kind === "cop").slice(0, Q.l ? 2 : 3); L.forEach((n, i) => { for (let t = 0; t < 60; t++){ const p = gmOff(S, S.hdg + (Math.random() - .5) * 300, 14 + Math.random() * 16); if (!landOk(p) || !landOk(gmOff(p, 90, .8)) || !landOk(gmOff(p, 270, .8)) || (bldReady(p) && bldFind(p))) continue;
       n.cas = { lat: p.lat, lng: p.lng }; Object.assign(n, p, { placed: true, alive: true, hp: 100, st: "walk", t: 0, v: 0, y: 0, vdT: 0, fuoco: performance.now() + 4e4, cad: 1.2 + i * .6 }); if (n.gun && !n.gun.parent){ const h = npcBone(n.body, /CC_Base_R_Hand_?\d*$/); if (h) h.add(n.gun); } Object.values(n.acts).forEach(a => { if (a){ a.stop(); a.play(); a.setEffectiveWeight(0); } }); n.w = {}; break; } }); }
-function rapFuori(now){ if (!RAP.ric) return; if (now > RAP.ric || VITA.ko) RAP.ric = 0; else if (S.boat && !RIC.on && !ricNo()){ RAP.ric = 0; ricStart(); } }
+function rapFuori(now){ if (!RAP.ric) return; if (now > RAP.ric || VITA.ko) RAP.ric = 0; else if (S.boat && !RIC.on && !ricNo()){ RAP.ric = 0; ricStart(); RIC.armi = RIC.on; } }
 // collana al collo del personaggio: maglie d'oro lungo una curva misurata sulla polo (centimetri nel riferimento di `CC_Base_Spine02`, z avanti); spessore disegnato 1,5 volte il vero
 const GIO_C = [[0, 29, -11.2], [5, 28.7, -9.5], [9, 27.6, -4.5], [9.6, 25.4, .4], [8.4, 21.8, 4.5], [6.2, 17.3, 8], [3.4, 13.8, 10.2], [0, 12.4, 11.2]];
 function gioMetti(){ if (!model) return; const sp = npcBone(model, /CC_Base_Spine02_?\d*$/); if (!sp) return; if (GIO.m){ GIO.m.parent && GIO.m.parent.remove(GIO.m); GIO.m.geometry.dispose(); GIO.m = null; } if (!GIO.on) return;
@@ -2085,36 +2425,72 @@ function gioApri(){ const N = NEG.gioie, body = $("#shopB"); $("#shopT").textCon
    materiale: tutte insieme pochi disegni), due interni e `piatti.glb` (un nodo per piatto). Dentro è un negozio come gli altri (`TAB.neg` = "trat" | "bar").
    Trattoria: ci si siede («Siediti»), si ordina, il cameriere porta il piatto; ci si alza con la levetta. Bar: si ordina al banco. Vale la regola del cibo: solo velocità in più, più il
    piatto è completo più dura. Clienti, cameriere e piatti sono figli del modello dell'interno (coordinate del negozio) e spariscono con lui. */
-const LOC = { L: null, O: null, F: {}, V: { trat: [], bar: [] }, near: null, q: null, cl: [], cam: null, sit: null, ord: null, piat: [], P: null, sh: 0, paura: 0 };
-const LOC_T = [[-3.55, 2.3], [-3.55, 4.6], [-3.55, 6.9], [3.55, 2.3], [3.55, 4.6], [3.55, 6.9], [0, 3.3], [0, 5.9]], LOC_B = [[-2.55, 2.1], [2.55, 2.1], [-2.55, 4], [2.55, 4]];
+const LOC = { L: null, O: null, F: {}, V: { trat: [], bar: [], pizza: [], risto: [], burger: [], sushi: [], kebab: [], gelato: [] }, near: null, q: null, cl: [], cam: null, sit: null, ord: null, piat: [], P: null, sh: 0, paura: 0 };
+const LOC_T = [[-3.55, 2.3], [-3.55, 4.6], [-3.55, 6.9], [3.55, 2.3], [3.55, 4.6], [3.55, 6.9], [0, 3.3], [0, 5.9]], LOC_B = [[-2.55, 2.1], [2.55, 2.1], [-2.55, 4], [2.55, 4]], LOC_P = [[-2.55, 2.1], [2.55, 2.1], [-2.55, 4.05], [2.55, 4.05]];
 // prezzi e minuti scelti da Claude con la regola del supermercato (zuccheri: poco tempo; piatti completi: di più); tutti insieme si cambiano con `loc_prezzi`
-const LOC_M = { trat: [
-  { k: "sarde", t: "Sarde in saor", s: "Pesce azzurro e cipolla", p: 10, m: 13, e: "corsa" }, { k: "baccala", t: "Baccalà mantecato", s: "Con la polenta", p: 11, m: 14, e: "corsa" },
-  { k: "bigoli", t: "Bigoli in salsa", s: "Acciughe e cipolla", p: 9, m: 11, e: "corsa" }, { k: "spaghetti", t: "Spaghetti alle vongole", s: "Vongole della laguna", p: 13, m: 15, e: "corsa" }, { k: "risotto", t: "Risotto di gò", s: "Il ghiozzo della laguna", p: 14, m: 16, e: "corsa" },
-  { k: "fritto", t: "Fritto misto", s: "Calamari e gamberi", p: 15, m: 16, e: "corsa" }, { k: "fegato", t: "Fegato alla veneziana", s: "Con cipolla e polenta", p: 16, m: 20, e: "corsa" }, { k: "tiramisu", t: "Tiramisù", s: "Zuccheri e caffè", p: 5, m: 3, e: "corsa" }, { k: "caffe", t: "Caffè", s: "Espresso", p: 2, m: 3, e: "skate" }],
+const LOC_F = { trat: "trattoria", bar: "bar", pizza: "pizzeria", risto: "ristorante", burger: "burger", sushi: "sushi", kebab: "kebab", gelato: "gelateria" };   // file delle facciate
+const locTav = q => q === "trat" || q === "risto";   // ci si siede e serve il cameriere; negli altri si ordina al banco
+const LOC_M = {
+  risto: [{ k: "ostriche", t: "Ostriche", s: "Mezza dozzina sul ghiaccio", p: 18, m: 18, e: "nuoto" }, { k: "astice", t: "Astice al limone", s: "Con le verdure", p: 24, m: 24, e: "nuoto" }, { k: "filetto", t: "Filetto al pepe", s: "Patate e asparagi", p: 25, m: 28, e: "corsa" }, { k: "risotto", t: "Risotto di gò", s: "Il ghiozzo della laguna", p: 17, m: 18, e: "nuoto" }, { k: "spaghetti", t: "Spaghetti alle vongole", s: "Vongole della laguna", p: 16, m: 17, e: "nuoto" }, { k: "tiramisu", t: "Tiramisù", s: "Zuccheri e caffè", p: 7, m: 4, e: "corsa" }, { k: "caffe", t: "Caffè", s: "Espresso", p: 3, m: 3, e: "skate" }],
+  burger: [{ k: "burger", t: "Hamburger", s: "Carne, formaggio e insalata", p: 6, m: 8, e: "corsa" }, { k: "burger2", t: "Doppio burger", s: "Due volte la carne", p: 9, m: 13, e: "corsa" }, { k: "menub", t: "Menu completo", s: "Hamburger, patatine e bibita", p: 9, m: 12, e: "corsa" }, { k: "nugget", t: "Crocchette di pollo", s: "Nove pezzi", p: 6, m: 9, e: "corsa" }, { k: "patatine", t: "Patatine", s: "Amidi e sale", p: 3, m: 3, e: "corsa" }],
+  sushi: [{ k: "nigiri", t: "Nigiri misti", s: "Salmone, tonno e gambero", p: 11, m: 15, e: "nuoto" }, { k: "maki", t: "Maki", s: "Otto pezzi", p: 8, m: 11, e: "nuoto" }, { k: "ramen", t: "Ramen", s: "Brodo, carne e uova", p: 12, m: 17, e: "corsa" }, { k: "gyoza", t: "Gyoza", s: "Ravioli alla piastra", p: 7, m: 9, e: "corsa" }],
+  kebab: [{ k: "kebab", t: "Panino kebab", s: "Carne, verdure e salsa", p: 6, m: 9, e: "corsa" }, { k: "durum", t: "Dürüm", s: "Arrotolato", p: 7, m: 10, e: "corsa" }, { k: "piattok", t: "Piatto kebab", s: "Con le patatine", p: 10, m: 15, e: "corsa" }, { k: "falafel", t: "Falafel", s: "Ceci e spezie", p: 6, m: 9, e: "corsa" }],
+  gelato: [{ k: "cono", t: "Cono due gusti", s: "Fior di latte e cioccolato", p: 3, m: 2, e: "corsa" }, { k: "cono3", t: "Cono tre gusti", s: "Pistacchio, fragola e cioccolato", p: 4, m: 2.5, e: "corsa" }, { k: "coppetta", t: "Coppetta", s: "Frutta e fior di latte", p: 3, m: 2, e: "skate" }, { k: "granita", t: "Granita", s: "Al limone", p: 2, m: 1.5, e: "skate" }],
+  trat: [
+  { k: "sarde", t: "Sarde in saor", s: "Pesce azzurro e cipolla", p: 10, m: 13, e: "nuoto" }, { k: "baccala", t: "Baccalà mantecato", s: "Con la polenta", p: 11, m: 14, e: "nuoto" },
+  { k: "bigoli", t: "Bigoli in salsa", s: "Acciughe e cipolla", p: 9, m: 11, e: "corsa" }, { k: "spaghetti", t: "Spaghetti alle vongole", s: "Vongole della laguna", p: 13, m: 15, e: "nuoto" }, { k: "risotto", t: "Risotto di gò", s: "Il ghiozzo della laguna", p: 14, m: 16, e: "nuoto" },
+  { k: "fritto", t: "Fritto misto", s: "Calamari e gamberi", p: 15, m: 16, e: "nuoto" }, { k: "fegato", t: "Fegato alla veneziana", s: "Con cipolla e polenta", p: 16, m: 20, e: "corsa" }, { k: "tiramisu", t: "Tiramisù", s: "Zuccheri e caffè", p: 5, m: 3, e: "corsa" }, { k: "caffe", t: "Caffè", s: "Espresso", p: 2, m: 3, e: "skate" }],
+  pizza: [{ k: "margherita", t: "Margherita", s: "Pomodoro, mozzarella, basilico", p: 7, m: 10, e: "corsa" }, { k: "marinara", t: "Marinara", s: "Pomodoro, aglio, origano", p: 6, m: 9, e: "corsa" }, { k: "diavola", t: "Diavola", s: "Salame piccante", p: 9, m: 13, e: "corsa" }, { k: "prosciutto", t: "Prosciutto", s: "Cotto e mozzarella", p: 9, m: 13, e: "corsa" }, { k: "vegetariana", t: "Vegetariana", s: "Verdure e olive", p: 8, m: 12, e: "corsa" }, { k: "trancio", t: "Trancio di pizza", s: "Al taglio", p: 3, m: 4, e: "corsa" }],
   bar: [{ k: "caffe", t: "Caffè", s: "Espresso", p: 2, m: 3, e: "skate" }, { k: "cappuccino", t: "Cappuccino", s: "Caffè e latte", p: 3, m: 4, e: "skate" }, { k: "brioche", t: "Brioche", s: "Zuccheri e burro", p: 3, m: 2, e: "corsa" }, { k: "tramezzino", t: "Tramezzino", s: "Tonno e uova", p: 5, m: 7, e: "corsa" },
   { k: "cicchetti", t: "Cicchetti misti", s: "Sei crostini dal banco", p: 7, m: 10, e: "corsa" }, { k: "polpette", t: "Polpette", s: "Carne, appena fritte", p: 8, m: 12, e: "corsa" }, { k: "spritz", t: "Spritz", s: "Con l'oliva", p: 4, m: 2, e: "skate" }, { k: "ombra", t: "Ombra de vin", s: "Un bicchiere di rosso", p: 3, m: 1.5, e: "skate" }, { k: "birra", t: "Birra", s: "Alla spina", p: 4, m: 2, e: "skate" }] };
 const locP = c => Math.max(1, Math.round(c.p * regV("loc_prezzi") / 100));
 Object.assign(NEG, {
   trat: { W: 5, D: 10, H: 3.25, file: "trattoria-dentro", ent: "Entra in trattoria", esc: "Esci dalla trattoria", lab: "", tit: "Trattoria", so: "«Cossa ve porto?»", st: [-.4, 9.05, 33], ru: "cuoco", banco: 99, B: [...LOC_T.map(([x, z]) => [x - .48, x + .48, z - .92, z + .92, .85]), [-5, 5, 8.18, 10, 1.1]] },
+  pizza: { W: 3.8, D: 8, H: 3.05, file: "pizzeria-dentro", ent: "Entra in pizzeria", esc: "Esci dalla pizzeria", lab: "Ordina", tit: "Pizzeria", so: "«Forno a legna, sempre acceso.»", st: [.2, 6.75, 37], ru: "cuoco", banco: 4.5, B: [...LOC_P.map(([x, z]) => [x - .44, x + .44, z - .9, z + .9, .85]), [-3.8, 3.8, 5.42, 8, 1.1]] },
   bar: { W: 3.8, D: 8, H: 3.05, file: "bar-dentro", ent: "Entra al bar", esc: "Esci dal bar", lab: "Ordina", tit: "Bar", so: "«Bondì, dime.»", st: [.5, 6.75, 44], ru: "cameriere", banco: 4.5, B: [...LOC_B.flatMap(([x, z]) => [[x - .36, x + .36, z - .36, z + .36, .97], [x - .18, x + .18, z + .5, z + .86, .75]]), [-3.8, 3.8, 5.42, 8, 1.1]] } });
+Object.assign(NEG, { risto: { ...NEG.trat, file: "ristorante-dentro", ent: "Entra al ristorante", esc: "Esci dal ristorante", tit: "Ristorante", so: "«Buonasera, el so tavolo xe pronto.»", st: [-.4, 9.05, 41] } });
+for (const [k, n, ent, esc, tit, so, seme] of [["burger", "burger", "Entra nel fast food", "Esci dal fast food", "Fast food", "«Il prossimo!»", 47], ["sushi", "sushi", "Entra al sushi", "Esci dal sushi", "Sushi", "«Benvenuto!»", 53], ["kebab", "kebab", "Entra al kebab", "Esci dal kebab", "Kebab", "«Con tutto?»", 61], ["gelato", "gelateria", "Entra in gelateria", "Esci dalla gelateria", "Gelateria", "«Cono o copeta?»", 23]])
+  NEG[k] = { W: 3.8, D: 8, H: 3.05, file: n + "-dentro", ent, esc, lab: "Ordina", tit, so, st: [.2, 6.75, seme], ru: "cuoco", banco: 4.5, B: [...LOC_P.map(([x, z]) => [x - .44, x + .44, z - .95, z + .95, .85]), [-3.8, 3.8, 5.42, 8, 1.1]] };
 const LOC_Y = .05;   // altezza del personaggio seduto
-const LOC_W = { trat: [2.35, 2.7, 4.7], bar: [1.75, 2.1, 3.5] };
-function locLoad(){ if (LOC.L || LOC.ask) return; LOC.ask = 1; fetch("gtvenice/locali.json?v=1").then(r => r.json()).then(j => { LOC.L = [["trat", j.r], ["bar", j.b]].flatMap(([k, L]) => L.map(q => ({ k, lat: q[0], lng: q[1], f: null, bt: 0 }))); }).catch(() => setTimeout(() => { LOC.ask = 0; }, 20000));
-  for (const [k, n] of [["trat", "trattoria"], ["bar", "bar"]]) new GLTFLoader().load("gtvenice/" + n + "-fuori.glb?v=1", g => { const G = new THREE.Group(); G.visible = false; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, M = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m.map && /^(scritta|vet|porta|menu)/.test(m.name)){ M.emissive.set(0xffffff); M.emissiveMap = m.map; M.emissiveIntensity = /^scritta/.test(m.name) ? .55 : .34; }
+const LOC_W = { trat: [2.35, 2.7, 4.7], bar: [1.75, 2.1, 3.5], pizza: [2.15, 2.5, 4.3], risto: [2.35, 2.7, 4.7], burger: [2.15, 2.5, 4.3], sushi: [2.15, 2.5, 4.3], kebab: [2.15, 2.5, 4.3], gelato: [2.15, 2.5, 4.3] };
+function locLoad(){ if (LOC.L || LOC.ask) return; LOC.ask = 1; fetch("gtvenice/locali.json?v=3").then(r => r.json()).then(j => { LOC.L = [["trat", j.r], ["bar", j.b], ["pizza", j.p], ["risto", j.R], ["burger", j.h], ["sushi", j.j], ["kebab", j.k], ["gelato", j.g]].flatMap(([k, L]) => L.map(q => ({ k, lat: q[0], lng: q[1], f: null, bt: 0 }))); }).catch(() => setTimeout(() => { LOC.ask = 0; }, 20000));
+}
+function locFac(k){ const A = LOC.fa = LOC.fa || {}, n = LOC_F[k]; if (A[k]) return; A[k] = 1; new GLTFLoader().load("gtvenice/" + n + "-fuori.glb?v=1", g => { const G = new THREE.Group(); G.visible = false; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, M = new THREE.MeshLambertMaterial({ color: m.color, map: m.map || null, vertexColors: true, side: THREE.DoubleSide }); if (m.map && /^(scritta|vet|porta|menu)/.test(m.name)){ M.emissive.set(0xffffff); M.emissiveMap = m.map; M.emissiveIntensity = /^scritta/.test(m.name) ? .55 : .34; }
       const I = new THREE.InstancedMesh(o.geometry, M, 26); I.userData.m = o.matrixWorld.clone();   // i punti del file sono compressi: la misura vera sta nella matrice del nodo
       I.count = 0; I.frustumCulled = false; G.add(I); }); scene.add(G); LOC.F[k] = G; }, undefined, e => console.warn(k, e)); }
+/* plateatico (`PLAT`; richiesta di Pietro): tavolini, ombrelloni e fioriere fuori da bar, trattorie e pizzerie, solo dove davanti c'è tanto spazio. Si misura lo spazio vero (terra, niente acqua, case,
+   ponti né altri oggetti) davanti alla facciata: una fila se è libero fino a ~6 m, due fino a ~9; restano sempre liberi la porta (corsia di ~2 m) e più di 2 m di passaggio oltre l'ultima fila.
+   gtvenice/plateatico.glb (nodi tavolo, ombrellone, fioriera; strumenti/negozi/altri.py), un InstancedMesh per nodo. Tavoli e fioriere sono solidi (lastre `plt`) e i passanti ci girano attorno (`platIn`). */
+const PLAT = { G: null, L: [], O: null, key: "" };
+const vicini0 = () => Object.values(LOC.V).flat().sort((a, b) => a.d - b.d);
+const platIn = p => { for (const m of PLAT.L) if (Math.abs(p.lat - m.lat) < 1.2e-5 && Math.abs(p.lng - m.lng) < 1.7e-5 && distOf(p, m) < m.r) return true; return false; };
+function platCalc(t){ const f = t.f, R = [], at = (x, z) => gmOff(gmOff(f.C, f.out, z), (f.out + 90) % 360, x); let vuoto = false;
+  const lib = (x, z) => { const p = at(x, z); if (bits(p) === null){ vuoto = true; return false; } return landOk(p) && !inWater(p) && !bldFind(p) && !brSlabY(p) && !blockedAt(p, 0); };
+  const porte = [LOC.vic || [], SOL.L || [], TAB.L || [], SUP.L || []].flatMap(L => L.filter(u => u !== t && u.f && distOf(u.f.C, f.C) < 14).map(u => gmOff(u.f.C, u.f.out, 1.2)));
+  for (const s of [-1, 1]) for (const [z, fine] of [[2.5, 6], [5.4, 8.9]]){ if (z > 3 && !R.some(m => m.s === s && m.z < 3)) break; let ok = true;
+    for (let u = .7; u <= fine && ok; u += .75) for (const x of [.45, 1.2, 1.95, 2.7, 3.3, 3.8]) if (u > z - 1.9 && !lib(s * x, u)){ ok = false; break; }
+    if (vuoto) return null; const p = at(s * 2.35, z); if (!ok || porte.some(q => distOf(q, p) < 2.9) || PLAT.L.some(m => distOf(m, p) < (m.n ? 1.9 : 2.9))) break; R.push({ n: 0, s, z, lat: p.lat, lng: p.lng, a: f.out + (z > 3 ? 25 : 8) * s, r: 1.05 }); }
+  for (const s of [-1, 1]){ const m = R.filter(q => q.s === s).pop(); if (!m) continue; const p = at(s * 2.35, m.z + 1.45); R.push({ n: 1, s, z: 0, lat: p.lat, lng: p.lng, a: f.out, r: .6 }); }
+  return R; }
+function platTick(V){ if (!PLAT.ask){ PLAT.ask = 1; new GLTFLoader().load("gtvenice/plateatico.glb?v=1", g => { const G = new THREE.Group(); g.scene.updateMatrixWorld(true); const mt = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); g.scene.traverse(o => { if (!o.isMesh) return; let n = o; while (n && !/^(tavolo|ombrellone|fioriera)$/.test(n.name)) n = n.parent; const I = new THREE.InstancedMesh(o.geometry, mt, 48); I.userData = { m: o.matrixWorld.clone(), n: n && n.name === "fioriera" ? 1 : 0 }; I.count = 0; I.frustumCulled = false; G.add(I); }); scene.add(G); PLAT.G = G; PLAT.key = ""; }, undefined, e => console.warn("plateatico", e)); }
+  if (!PLAT.G || !LOC.O && !V.length) return; const max = Q.l > 1 ? 12 : Q.l ? 24 : 48, D = ANDR ? 60 : 110; let fatti = 0;
+  for (const t of V){ if (t.d > D) break; if (t.pl || fatti >= 2 || performance.now() < (t.plT || 0)) continue; fatti++; const R = platCalc(t); if (R){ t.pl = R; PLAT.L = PLAT.L.concat(R); } else t.plT = performance.now() + 4000; }
+  const L = []; for (const t of V){ if (t.d > D || !t.pl) continue; if (L.length + t.pl.length > max) break; L.push(...t.pl); } PLAT.L = L.concat(PLAT.L.filter(m => !L.includes(m) && distOf(m, S) < 260));
+  const key = L.length + ":" + (L[0] ? L[0].lat + "" + L[L.length - 1].lng : ""); if (key === PLAT.key && PLAT.O && distOf(PLAT.O, S) < 60) return; PLAT.key = key; const O = PLAT.O = { lat: S.lat, lng: S.lng }, k = gmM(O.lat), M = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0), QU = new THREE.Quaternion(), U = new THREE.Vector3(1, 1, 1);
+  for (const I of PLAT.G.children){ let i = 0; for (const m of L) if (m.n === I.userData.n && i < 48){ M.compose(new THREE.Vector3((m.lng - O.lng) * k.x, 0, -(m.lat - O.lat) * k.y), QU.setFromAxisAngle(Y, Math.PI - m.a * Math.PI / 180), U).multiply(I.userData.m); I.setMatrixAt(i++, M); } I.count = i; I.instanceMatrix.needsUpdate = true; }
+  for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].plt) SLABS.splice(i, 1); for (const m of L) SLABS.push({ lat: m.lat, lng: m.lng, out: m.a, hl: m.n ? .17 : .72, hw: m.n ? .5 : .72, bot: -1, top: m.n ? .5 : .74, plt: 1 }); }
 const locVic = (L, t, r) => (L || []).some(u => Math.abs(u.lat - t.lat) < r / 111320 && Math.abs(u.lng - t.lng) < r / 78100 && !u.f && (u.n0 || 0) < 2);
 function locFuori(dt, now){ if (NOST || !playing || !EMB) return null; locLoad(); const via = TAB.in || CHI.in || CMP.in || HOUSE.in || CAS.in || MIC.in || PON.in || SHIP.in, k = gmM(S.lat);
-  for (const q in LOC.V){ if (NEG[q].g && TAB.neg !== q) NEG[q].g.visible = false; if (NEG[q].N && TAB.neg !== q) NEG[q].N.root.visible = false; if (LOC.F[q]) LOC.F[q].visible = !via && LOC.V[q].length > 0; }
+  for (const q in LOC.V){ if (NEG[q].g && TAB.neg !== q) NEG[q].g.visible = false; if (NEG[q].N && TAB.neg !== q) NEG[q].N.root.visible = false; if (LOC.F[q]) LOC.F[q].visible = !via && LOC.V[q].length > 0; } if (PLAT.G) PLAT.G.visible = !via;
   if (via || !LOC.L) return null; let rifai = false;
-  if (now - (LOC.t || 0) > 300){ LOC.t = now; rifai = true; const D = ANDR ? 75 : 125, V = LOC.V = { trat: [], bar: [] }, dla = (D + 25) / k.y, dlo = (D + 25) / k.x, vicini = []; let nd = 2.4; LOC.near = null;
-    for (const t of LOC.L){ if (Math.abs(t.lat - S.lat) > dla || Math.abs(t.lng - S.lng) > dlo) continue; t.d = Math.hypot((t.lng - S.lng) * k.x, (t.lat - S.lat) * k.y); vicini.push(t); } vicini.sort((a, b) => a.d - b.d); LOC.vic = vicini;
+  if (now - (LOC.t || 0) > 300){ LOC.t = now; rifai = true; const D = ANDR ? 75 : LEGG ? 95 : 125, V = LOC.V = Object.fromEntries(Object.keys(LOC_F).map(q => [q, []])), dla = (D + 25) / k.y, dlo = (D + 25) / k.x, vicini = []; let nd = 2.4; LOC.near = null;
+    for (const t of LOC.L){ if (Math.abs(t.lat - S.lat) > dla || Math.abs(t.lng - S.lng) > dlo) continue; t.d = Math.hypot((t.lng - S.lng) * k.x, (t.lat - S.lat) * k.y); vicini.push(t); } vicini.sort((a, b) => a.d - b.d || (b.k === "pizza") - (a.k === "pizza")); LOC.vic = vicini;
     // prima si sistemano banche, gioiellerie, tabaccherie e supermercati; poi i locali, dal più vicino, pochi millesimi per volta
     const T0 = performance.now(), A = [[TAB.L, 2], [SUP.L, 3.3]]; if (SOL.L && TAB.L && SUP.L && !BLD.riT) for (const t of vicini){ if (performance.now() - T0 > 4) break; if (t.f || t.no || now < t.bt || !bldReady(t)) continue; if (locVic(SOL.L, t, 28) || locVic(TAB.L, t, 28) || locVic(SUP.L, t, 28)) continue;
       const w = LOC_W[t.k], st = (t.n0 || 0) % 2 ? .74 : 1, f = tabFace(t, w[0] * st, w[1] * st, q => vicini.some(u => u !== t && u.f && distOf(u.f.C, q) < (w[2] * st + LOC_W[u.k][2] * u.f.s) / 2 + .15) || SOL.L.some(u => u.f && Math.abs(u.f.C.lat - q.lat) < 1e-4 && distOf(u.f.C, q) < (w[2] * st + SOL_W[u.k][2] * u.f.s) / 2 + .15) || A.some(([L, r]) => L.some(u => u.f && Math.abs(u.f.C.lat - q.lat) < 1e-4 && distOf(u.f.C, q) < w[2] * st / 2 + r)), st < 1 ? 1.35 : 1.7);
       if (f && f.c < 15){ f.s *= st; t.f = f; } else { t.n0 = (t.n0 || 0) + 1; t.bt = now + Math.min(12000, 1500 * t.n0); if (t.n0 > 5) t.no = 1; } }
-    for (const t of vicini){ if (!t.f || t.d > D || V[t.k].length >= 26) continue; V[t.k].push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; LOC.near = t; } } }
+    for (const t of vicini){ if (!t.f || t.d > D || V[t.k].length >= 26) continue; locFac(t.k); V[t.k].push(t); const q = gmOff(t.f.C, t.f.out, .9), e = Math.hypot((q.lng - S.lng) * k.x, (q.lat - S.lat) * k.y); if (e < nd){ nd = e; LOC.near = t; } } }
+  if (rifai) platTick(vicini0()); if (PLAT.G && PLAT.O) PLAT.G.position.set((PLAT.O.lng - S.lng) * k.x, .02, -(PLAT.O.lat - S.lat) * k.y);
   // la vetrina attaccata alla telecamera non si disegna
   const cop = LOC.near && vetCop(LOC.near.f) ? LOC.near : null; if (cop !== LOC.cop){ LOC.cop = cop; rifai = true; }
   if (rifai){ const O = LOC.O = { lat: S.lat, lng: S.lng }, M = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0), QU = new THREE.Quaternion(); for (const q in LOC.V){ const G = LOC.F[q]; if (!G) continue; const V = LOC.V[q]; for (const I of G.children){ V.forEach((t, i) => { const f = t.f, z = t === cop ? 0 : 1; M.compose(new THREE.Vector3((f.C.lng - O.lng) * k.x, .02, -(f.C.lat - O.lat) * k.y), QU.setFromAxisAngle(Y, Math.PI - f.out * Math.PI / 180), new THREE.Vector3(f.s * z, z, z)).multiply(I.userData.m); I.setMatrixAt(i, M); }); I.count = V.length; I.instanceMatrix.needsUpdate = true; } } }
@@ -2125,34 +2501,37 @@ function locFuori(dt, now){ if (NOST || !playing || !EMB) return null; locLoad()
 function locUno(seme, ruolo, G){ if (!PS.ok) return null; const p = personaMake(seme % 2 ? "veneziano" : "turista", seme, ruolo), root = new THREE.Group(); root.add(p.body); root.scale.setScalar(MAN_K); G.add(root); p.acts.idle.setEffectiveWeight(1); p.mixer.update(seme % 5 * .7); return { root, p, mixer: p.mixer, acts: p.acts, w: {}, x: 0, z: 0, v: 0, hdg: 0 }; }
 function locEntra(q){ const G = NEG[q].g; Object.assign(LOC, { q, sit: null, ord: null, piat: [], sh: GUN.shotT, paura: 0 }); LOC.t0 = performance.now();
   if (!LOC.P) new GLTFLoader().load("gtvenice/piatti.glb?v=1", g => { const P = LOC.P = {}; g.scene.traverse(o => { if (LOC_K.includes(o.name)) P[o.name] = o; }); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; } }); }, undefined, e => console.warn("piatti", e));
+  { const F = q === "pizza" ? "pizze" : /^(trat|bar)$/.test(q) ? null : "cibi2"; if (F && LOC.Pf !== F){ LOC.Pf = F; LOC.P2 = null; new GLTFLoader().load("gtvenice/" + F + ".glb?v=1", g => { if (LOC.Pf !== F) return; const P = LOC.P2 = {}; g.scene.traverse(o => { if (LOC_K.includes(o.name)) P[o.name] = o; }); g.scene.traverse(o => { if (o.isMesh){ o.material.fog = false; o.material.toneMapped = false; o.frustumCulled = false; } }); }, undefined, e => console.warn("piatti", e)); } }
+  if (LOC.clq !== q){ LOC.cl = []; LOC.cam = null; LOC.occ = null; LOC.clq = q; }   // entrati subito in un altro locale
   if (LOC.cl.length || !PS.ok) return;   // i clienti restano finché l'interno è in memoria
   const metti = (n, x, z, a, y, pose) => { if (!n) return; n.root.position.set(x, y, z); n.root.rotation.y = a; n.p.pose = pose; n.pose = pose; LOC.cl.push(n); };
-  if (q === "trat"){ const P = [[0, -1], [0, 1], [4, 1], [4, -1], [6, 1]].slice(0, Q.l > 1 ? 2 : Q.l ? 3 : 5); P.forEach(([i, s], j) => { const [x, z] = LOC_T[i]; metti(locUno(61 + j * 7, j % 3 === 1 ? "cameriera" : "", G), x, z + s * .62, s > 0 ? Math.PI : 0, -.2, j % 2 ? ["siede", "mangia"] : ["siede", "tavola"]); LOC.occ = P; });
+  if (locTav(q)){ const P = [[0, -1], [0, 1], [4, 1], [4, -1], [6, 1]].slice(0, Q.l > 1 ? 2 : Q.l ? 3 : 5); P.forEach(([i, s], j) => { const [x, z] = LOC_T[i]; metti(locUno(61 + j * 7, j % 3 === 1 ? "cameriera" : "", G), x, z + s * .62, s > 0 ? Math.PI : 0, -.2, j % 2 ? ["siede", "mangia"] : ["siede", "tavola"]); LOC.occ = P; });
     const c = LOC.cam = locUno(35, "cameriere", G); if (c) Object.assign(c, { x: -1.9, z: 7.6, hdg: 0, st: "attesa" }); }
+  else if (q !== "bar") [[0, 1], [3, -1], [3, 1], [1, -1]].slice(0, Q.l > 1 ? 2 : Q.l ? 3 : 4).forEach(([i, s], j) => { const [x, z] = LOC_P[i]; metti(locUno(83 + j * 7, "", G), x, z + s * .62, s > 0 ? Math.PI : 0, -.2, ["siede", j % 2 ? "tavola" : "mangia"]); });
   else [[-2.55, 1.45, 0], [-1.9, 2.15, -Math.PI / 2], [2.55, 3.35, 0], [1.9, 4.05, Math.PI / 2]].slice(0, Q.l > 1 ? 2 : Q.l ? 3 : 4).forEach(([x, z, a], j) => metti(locUno(52 + j * 9, "", G), x, z, a, .012, j % 2 ? "parla" : "brinda")); }
-const LOC_K = [...new Set([...LOC_M.trat, ...LOC_M.bar].map(c => c.k))];
+const LOC_K = [...new Set(Object.values(LOC_M).flat().map(c => c.k))];
 function locEsce(){ locFinito(true); LOC.sit = null; LOC.ord = null; LOC.q = null; }
-function locVia(){ LOC.cl = []; LOC.cam = null; LOC.sit = null; LOC.occ = null; if (LOC.P){ for (const k in LOC.P) LOC.P[k].traverse(o => { if (o.geometry) o.geometry.dispose(); }); LOC.P = null; } }
+function locVia(){ LOC.clq = null; LOC.cl = []; LOC.cam = null; LOC.sit = null; LOC.occ = null; if (LOC.P){ for (const k in LOC.P) LOC.P[k].traverse(o => { if (o.geometry) o.geometry.dispose(); }); LOC.P = null; } LOC.P2 = null; LOC.Pf = null; }
 // posto libero più vicino
 function locPosto(me){ let b = null, bd = 1.15; LOC_T.forEach(([x, z], i) => { for (const s of [-1, 1]){ if ((LOC.occ || []).some(o => o[0] === i && o[1] === s)) continue; const d = Math.hypot(me.x - x, me.z - (z + s * .62)); if (d < bd){ bd = d; b = { i, s, x, z }; } } }); return b; }
 function locSiedi(){ const me = tabLocal(S), P = locPosto(me); if (!P) return; LOC.sit = P; LOC.su = false; if (SK.on) try{ skSet(false); }catch(e){} if (S.gun) try{ S.gun = false; S.gunOwn = true; GUN.adsOn = false; wpnVis(); }catch(e){} const w = tabWorld(P.x, P.z + P.s * .6); tabPut(w, TAB.h + (P.s > 0 ? 180 : 0)); S.tpA = -20; locApri(); }
-function locAlzati(){ const P = LOC.sit; if (!P) return; locFinito(true); LOC.sit = null; const l = P.x > 1 ? -1 : 1; tabPut(tabWorld(P.x + l * .85, P.z + P.s * .55), S.hdg); }
+function locAlzati(){ const P = LOC.sit; if (!P) return; if (P.cine){ LOC.sit = null; tabPut(tabWorld(P.x, P.z + .52), TAB.h); return; } locFinito(true); LOC.sit = null; const l = P.x > 1 ? -1 : 1; tabPut(tabWorld(P.x + l * .85, P.z + P.s * .55), S.hdg); }
 function locApri(){ const q = LOC.q, N = NEG[q], body = $("#shopB"), paint = () => { body.innerHTML = LOC_M[q].map((c, i) => `${ciboRiga(c, `<button class="shBuy" data-i="${i}" ${S.schei < locP(c) || ZAI.eff[c.e] >= CIBO_MAX - 1 ? "disabled" : ""}>${schN(locP(c))}</button>`)}`).join(""); body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => locOrdina(LOC_M[q][+b.dataset.i])); }; supSheet(N.tit, N.so, paint); }
 function locOrdina(c){ if (LOC.ord || !c || S.schei < locP(c)) return; addSchei(-locP(c)); LOC.ord = { c, st: "cucina", t: performance.now() }; shopClose(); }
 // il piatto arriva: resta in tavola qualche secondo, poi fa effetto (anche alzandosi prima)
-function locPiatto(c, x, y, z, ry = 0){ const o = new THREE.Group(); if (LOC.P && LOC.P[c.k]) o.add(LOC.P[c.k].clone(true)); o.position.set(x, y, z); o.rotation.set(0, ry, 0); NEG[LOC.q].g.add(o); return o; }
+function locPiatto(c, x, y, z, ry = 0){ const o = new THREE.Group(); { const m = (LOC.P2 && LOC.P2[c.k]) || (LOC.P && LOC.P[c.k]); if (m) o.add(m.clone(true)); } o.position.set(x, y, z); o.rotation.set(0, ry, 0); NEG[LOC.q].g.add(o); return o; }
 function locFinito(tutti){ const now = performance.now(); LOC.piat = LOC.piat.filter(p => { if (!tutti && now - p.t < 6000) return true; if (p.o.parent) p.o.parent.remove(p.o); ZAI.eff[p.c.e] = Math.min(CIBO_MAX, (ZAI.eff[p.c.e] || 0) + p.c.m * 60); zaiSave(); ciboHud(true); return false; });
   if (tutti && LOC.ord){ const c = LOC.ord.c; if (LOC.ord.o && LOC.ord.o.parent) LOC.ord.o.parent.remove(LOC.ord.o); if (LOC.ord.st !== "fatto") addSchei(locP(c)); LOC.ord = null; } }   // andandosene prima che arrivi non si paga
 function locTick(dt, now){ const q = LOC.q, G = NEG[q].g, me = tabLocal(S), O = LOC.ord; dt = Math.min(dt, .1); if (GUN.shotT !== LOC.sh){ LOC.sh = GUN.shotT; if (S.gun && !ARM().melee) LOC.paura = now + 9000; } const pa = now < LOC.paura;
   for (const n of LOC.cl){ n.p.pose = pa ? n.pose[0] === "siede" ? ["siede", "mani"] : "mani" : n.pose; n.mixer.update(dt); personaPose(n.p, dt, now / 1000); }
   if (LOC.sit){ if (!T.look && !FP.on) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg + 120 * LOC.sit.s * (LOC.sit.x > 1 ? -1 : 1)) * Math.min(1, dt * 6) + 360) % 360; S.y = S.vy = 0; S.v = 0; const w = tabWorld(LOC.sit.x, LOC.sit.z + LOC.sit.s * .6); S.lat = w.lat; S.lng = w.lng; }
   locFinito(false); const c = LOC.cam;
-  if (q === "bar"){ if (O && now - O.t > 1300){ const x = Math.max(-3.2, Math.min(3.2, me.x)); LOC.piat.push({ c: O.c, t: now, o: locPiatto(O.c, x, 1.082, 5.56) }); O.st = "fatto"; LOC.ord = null; } }
+  if (!locTav(q)){ if (O && now - O.t > 1300){ const x = Math.max(-3.2, Math.min(3.2, me.x)); LOC.piat.push({ c: O.c, t: now, o: locPiatto(O.c, x, 1.082, 5.56) }); O.st = "fatto"; LOC.ord = null; } }
   else if (c){ const P = LOC.sit, want = {}; let tx = -1.9, tz = 7.6, dir = Math.PI; if (O && P){ if (O.st === "cucina"){ tx = -.6; tz = 7.6; dir = 0; } else { tx = P.x + (P.x > 1 ? -1 : 1) * .95; tz = P.z; dir = P.x > 1 ? Math.PI / 2 : -Math.PI / 2; } }
     const d = Math.hypot(tx - c.x, tz - c.z); if (d > .16 && !pa){ rapPasso(c, tx, tz, Math.min(1.9, .5 + d * 2), dt); want.walk = 1; } else { c.v = 0; want.idle = 1; rapGira(c, dir, dt); if (O && P && !pa){ if (O.st === "cucina"){ if (!O.q) O.q = now; if (now - O.q > 1100){ O.st = "porta"; O.o = locPiatto(O.c, 0, 0, 0); } } else { if (O.o && O.o.parent) O.o.parent.remove(O.o); const n = LOC.piat.length % 3; O.st = "fatto"; LOC.piat.push({ c: O.c, t: now, o: locPiatto(O.c, P.x + [0, -.2, .2][n], .757, P.z + P.s * [.22, .05, .05][n], P.s > 0 ? 0 : Math.PI) }); LOC.ord = null; } } }
     const a = (TAB.h - c.hdg) * Math.PI / 180; c.root.position.set(c.x, .012, c.z); c.root.rotation.y = a; c.p.pose = pa ? "mani" : O && O.o ? "vassoio" : undefined; if (O && O.o && O.o.parent) O.o.position.set(c.x + Math.sin(a) * .34 - Math.cos(a) * .06, .93, c.z + Math.cos(a) * .34 + Math.sin(a) * .06);
     npcW(c, want, dt); c.acts.walk.timeScale = c.v / PS.V.M.walk / MAN_K; c.mixer.update(dt); personaPose(c.p, dt, now / 1000); } }
-function locTasto(me){ if (VITA.ko) return null; if (LOC.sit) return LOC.ord ? null : negO("ord", LOC.q, "Ordina"); if (LOC.q === "trat" && me.z > 1.35 && locPosto(me)) return negO("siedi", LOC.q, "Siediti"); return undefined; }
+function locTasto(me){ if (VITA.ko) return null; if (LOC.sit) return LOC.ord ? null : negO("ord", LOC.q, "Ordina"); if (locTav(LOC.q) && me.z > 1.35 && locPosto(me)) return negO("siedi", LOC.q, "Siediti"); return undefined; }
 const negMuro = (x, z, y) => { const N = NEG[TAB.neg]; return Math.abs(x) > N.W - .22 || z < .2 || z > N.D - .2 || N.B.some(b => b[4] + .12 > y && x > b[0] - .1 && x < b[1] + .1 && z > b[2] - .1 && z < b[3] + .1); };
 const negWorld = (x, z) => tabWorld(x, z), negLocal = p => tabLocal(p);
 // porta dell'armeria = portone della Porta Magna (stesso riferimento del Campo dell'Arsenale in app.js)
@@ -2171,7 +2550,10 @@ function negArmi(N, G){ if (!GUN.armi || !GUN.glb) return void setTimeout(() => 
 const negO = (neg, k, lab) => { const c = k + neg; if (!NEG["o" + c]) NEG["o" + c] = { neg, k, lab }; return NEG["o" + c]; };
 function negTick(dt, now){ if (NOST || !playing || !EMB) return null; const k = gmM(S.lat);
   if (TAB.neg){ const N = NEG[TAB.neg], G = N.g; G.visible = true; G.position.set((TAB.o.lng - S.lng) * k.x, .012, -(TAB.o.lat - S.lat) * k.y); G.rotation.y = Math.PI - TAB.h * Math.PI / 180; const { x, z } = tabLocal(S);
-    if (!N.N) try{ N.N = staffMake(N.st[2], N.ru || "commesso"); }catch(e){} if (N.N){ if (N.N.p) N.N.p.pose = z > N.banco - 1.5 && Math.abs(x) < 3.5 ? "parla" : null; if (RAP.q === TAB.neg) rapTick(dt, now); if (LOC.q === TAB.neg){ if (N.N.p) N.N.p.pose = now < LOC.paura ? "mani" : TAB.neg === "bar" && z > 3.6 ? "parla" : "cucina"; locTick(dt, now); } staffPut(N.N, tabWorld(N.st[0], N.st[1]), .1, (TAB.h + 180 + Math.max(-35, Math.min(35, (x - N.st[0]) * 12)) + 360) % 360, dt); }
+    if (!N.N) try{ N.N = staffMake(N.st[2], N.ru || "commesso"); }catch(e){} if (N.N){ if (N.N.p) N.N.p.pose = z > N.banco - 1.5 && Math.abs(x) < 3.5 ? "parla" : null; if (RAP.q === TAB.neg) rapTick(dt, now); if (LOC.q === TAB.neg){ if (N.N.p) N.N.p.pose = now < LOC.paura ? "mani" : !locTav(TAB.neg) && z > 3.6 ? "parla" : "cucina"; locTick(dt, now); } staffPut(N.N, tabWorld(N.st[0], N.st[1]), .1, (TAB.h + 180 + (N.gira || Math.max(-35, Math.min(35, (x - N.st[0]) * 12))) + 360) % 360, dt); }
+    if (TAB.neg === "cinema"){ cineTick(dt, now); const lt = cineTasto(tabLocal(S)); if (lt !== undefined) return lt; }
+    if (TAB.neg === "museo"){ const lt = musTasto(tabLocal(S)); if (lt !== undefined) return lt; }
+    if (TAB.neg === "albergo"){ const lt = hotTasto(tabLocal(S)); if (lt !== undefined) return lt; }
     if (LOC.q === TAB.neg){ const lt = locTasto(tabLocal(S)); if (lt !== undefined) return lt; }
     return z < 1.35 && Math.abs(x) < 1.5 ? negO("out", TAB.neg, N.esc) : N.lab && !RAP.all && z > N.banco - .2 && Math.abs(x) < 3.6 ? negO("banco", TAB.neg, N.lab) : null; }
   NEG.near = null; const via = TAB.in || CHI.in || CMP.in || HOUSE.in || CAS.in || MIC.in || PON.in;
@@ -2180,14 +2562,14 @@ function negTick(dt, now){ if (NOST || !playing || !EMB) return null; const k = 
     const p = gmOff(f.C, f.out, .9); if (Math.hypot((p.lng - S.lng) * k.x, (p.lat - S.lat) * k.y) < 2.4) NEG.near = q; }
   if (!NEG.near || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || S.swim || S.fl > 1.2 || RESC.st) return null; return negO("in", NEG.near, NEG[NEG.near].ent); }
 function negEnter(q){ const N = NEG[q]; if (!N || !N.f) return; if (!N.g){ intApri("neg_" + q, () => negEnter(q)); hint("Apro…", 1200); return; } if (SK.on) try{ skSet(false); }catch(e){}
-  if (TAB.g) TAB.g.visible = false; NEG.TAB = { W: TAB.W, D: TAB.D, H: TAB.H, g: TAB.g }; Object.assign(TAB, { W: N.W, D: N.D, H: N.H, g: N.g, neg: q, cur: { f: N.f }, o: N.f.C, h: (N.f.out + 180) % 360, in: true, R: 1, near: null }); document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.6), TAB.h); if (SOL.pool[q]) rapEntra(q, N.f); if (LOC.V[q]) locEntra(q); hint(N.tit, 2000); }
-function negExit(){ const N = NEG[TAB.neg], f = TAB.cur.f, ra = RAP.q; if (LOC.q) try{ locEsce(); }catch(e){ console.warn("locale", e); } N.g.visible = false; if (N.N) N.N.root.visible = false; Object.assign(TAB, NEG.TAB, { neg: null, in: false }); document.documentElement.classList.remove("gtvCmp"); shopClose(); tabPut(gmOff(f.C, f.out, N === NEG.armi ? 4.2 : 1.1), f.out); if (ra) try{ rapEsce(); }catch(e){ console.warn("rapina", e); } try{ saveGame(); }catch(e){} }
-function negTocca(o){ if (o.neg === "in") negEnter(o.k); else if (o.neg === "out") negExit(); else if (o.neg === "siedi") locSiedi(); else negApri(o.k); }
+  if (TAB.g) TAB.g.visible = false; NEG.TAB = { W: TAB.W, D: TAB.D, H: TAB.H, g: TAB.g }; Object.assign(TAB, { W: N.W, D: N.D, H: N.H, g: N.g, neg: q, cur: { f: N.f }, o: N.f.C, h: (N.f.out + 180) % 360, in: true, R: 1, near: null }); document.documentElement.classList.add("gtvCmp"); tabPut(tabWorld(0, 1.6), TAB.h); if (q === "banca" || q === "gioie") rapEntra(q, N.f); if (LOC.V[q]) locEntra(q); if (q === "cinema") cineEntra(); hint(N.tit, 2000); if (q === "museo") musEntra(); }
+function negExit(){ const N = NEG[TAB.neg], f = TAB.cur.f, ra = RAP.q; if (LOC.q) try{ locEsce(); }catch(e){ console.warn("locale", e); } if (TAB.neg === "cinema") cineEsce(); if (TAB.neg === "albergo") hotEsce(); N.g.visible = false; if (N.N) N.N.root.visible = false; Object.assign(TAB, NEG.TAB, { neg: null, in: false }); document.documentElement.classList.remove("gtvCmp"); shopClose(); tabPut(gmOff(f.C, f.out, N === NEG.armi ? 4.2 : 1.1), f.out); if (ra) try{ rapEsce(); }catch(e){ console.warn("rapina", e); } try{ saveGame(); }catch(e){} }
+function negTocca(o){ if (o.neg === "in") negEnter(o.k); else if (o.neg === "out") negExit(); else if (o.neg === "siedi") o.k === "cinema" ? cineSiedi() : locSiedi(); else if (o.neg === "letto") hotLetto(); else if (o.neg === "guarda") musGuarda(); else negApri(o.k); }
 /* prezzi (scelti da Claude; tutti insieme si cambiano con la regola `armi_prezzi`): livello 1, poi × 2, 4, 8, 16. Il cecchino leggendario non si vende: sta in cima al Campanile. */
 const NEG_A = { coltello: 15, pistola: 30, pompa: 50, mitra: 60, fucile: 70, cecchino: 100, razzi: 130 }, NEG_M = { pistola: 3, pompa: 3, mitra: 5, fucile: 6, cecchino: 5, razzi: 10 }, NEG_S = {};
 const negP = (w, l) => Math.max(1, Math.round(NEG_A[w] * 2 ** (l - 1) * casReg("armi_prezzi", 100) / 100)), negC = w => Math.max(1, Math.round(NEG_M[w] * casReg("armi_prezzi", 100) / 100)), schN = n => n + (n === 1 ? " scheo" : " schei");
 function negTabs(L, cur, set){ $("#shopTabs").innerHTML = L.map(([k, t]) => `<button data-t="${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join(""); $("#shopTabs").querySelectorAll("button").forEach(b => b.onclick = () => set(b.dataset.t)); }
-function negApri(q, tab){ if (q === "gioie") return gioApri(); if (LOC_M[q]) return locApri(); const N = NEG[q], body = $("#shopB"); $("#shopT").textContent = N.tit; $("#shopS").textContent = N.so; tab = tab || (q === "armi" ? "armi" : "canne"); const again = t => negApri(q, t || tab);
+function negApri(q, tab){ if (q === "gioie") return gioApri(); if (LOC_M[q]) return locApri(); if (q === "ferramenta") return ferApri(); if (/^(farmacia|frutta|pescheria|cinema|macelleria|panificio)$/.test(q)) return servApri(q); if (q === "museo") return musApri(); if (q === "maschere" || q === "abiti") return vstApri(q); if (q === "albergo") return hotApri(); if (q === "souvenir") return souApri(); const N = NEG[q], body = $("#shopB"); $("#shopT").textContent = N.tit; $("#shopS").textContent = N.so; tab = tab || (q === "armi" ? "armi" : "canne"); const again = t => negApri(q, t || tab);
   if (q === "armi"){ negTabs([["armi", "Armi"], ["colpi", "Munizioni"]], tab, again);
     if (tab === "armi"){ body.innerHTML = Object.keys(NEG_A).map(w => { const A = ARMI[w], T = ARM_LV[w], ho = owns(w) ? A.lv : 0, l = T ? NEG_S[w] || (NEG_S[w] = Math.min(w === "cecchino" ? 4 : 5, ho + 1)) : 1, gia = T ? ho >= l : ho > 0, p = negP(w, l);
         return `<div class="shRow"><div class="shN"><b>${A.nome}</b><small>${T ? livN(w, l) + " · danno " + T.d[l - 1] + " · " + A.cap + (A.cap === 1 ? " colpo" : " colpi") + " · ricarica " + String(T.r[l - 1]).replace(".", ",") + " s" : "danno " + A.dmg}</small>${T ? `<div class="lvs">${[1, 2, 3, 4, 5].map(i => `<button data-w="${w}" data-l="${i}" class="${i === l ? "on" : ""}" style="--c:${livHex(i)}" ${w === "cecchino" && i === 5 ? "disabled" : ""}>${i}</button>`).join("")}</div>` : ""}</div><button class="shBuy" data-b="${w}" ${gia || S.schei < p ? "disabled" : ""}>${gia ? "Ce l'hai" : schN(p)}</button></div>`; }).join("");
@@ -2205,30 +2587,34 @@ function negApri(q, tab){ if (q === "gioie") return gioApri(); if (LOC_M[q]) ret
       pesSalva(); again(); }); }
   $("#shop").style.display = "flex"; }
 /* ---------- Pesca con la canna (`PES`): serve alle canne e alle esche del negozio ----------
-   Fermi davanti all'acqua, a piedi o in barca: «Pesca» lancia, quando il galleggiante affonda «Tira!». Pesci, taglie e foto dal catalogo dati/pesci-laguna.json (Click & Fish, CC BY-SA 3.0: la fonte sta sulla scheda).
+   Richiesta di Pietro: niente tasto «Pesca». La canna si prende dallo zaino (`PES.mano`); fermi davanti all'acqua, a piedi o in barca, un tocco sullo schermo lancia, quando il galleggiante affonda
+   si tocca ancora (o «Tira!», che compare solo allora); un tocco prima ritira la lenza. La canna si ripone da sola prendendo un'arma, nuotando, entrando in un posto chiuso. Pesci, taglie e foto dal catalogo dati/pesci-laguna.json (Click & Fish, CC BY-SA 3.0: la fonte sta sulla scheda).
    Prezzi, attese e probabilità scelti da Claude. [id, nome, cm minimi, cm massimi, schei a metà taglia, frequenza] */
 const PES_F = [["engraulis-encrasicolus", "Acciuga", 11, 17, 1, 14], ["sardina-pilchardus", "Sardina", 13, 22, 1, 12], ["boops-boops", "Boga", 15, 30, 2, 9], ["zosterisessor-ophiocephalus", "Ghiozzo go'", 14, 25, 4, 10], ["diplodus-annularis", "Sarago sparaglione", 12, 20, 3, 9], ["mugil-cephalus", "Cefalo comune", 25, 60, 4, 10], ["platichthys-flesus", "Passera pianuzza", 20, 38, 5, 8], ["belone-belone", "Aguglia", 40, 80, 6, 7], ["mullus-barbatus", "Triglia di fango", 14, 25, 6, 6], ["lithognathus-mormyrus", "Mormora", 20, 35, 7, 5], ["diplodus-sargus-sargus", "Sarago maggiore", 23, 40, 9, 4], ["solea-solea", "Sogliola comune", 22, 42, 10, 4], ["sparus-aurata", "Orata", 22, 60, 16, 3], ["dicentrarchus-labrax", "Spigola", 28, 80, 20, 2.5], ["pomatomus-saltatrix", "Pesce serra", 45, 90, 22, 1.2], ["umbrina-cirrosa", "Ombrina", 35, 90, 26, .8]];
 const PES_C = [{ t: "Canna da riva", s: "vetroresina, mulinello semplice", p: 30, w: 1.2, a: [6, 15], k: 1 }, { t: "Canna in carbonio", s: "leggera, sente prima il pesce", p: 150, w: 1.7, a: [5, 11], k: .72 }, { t: "Canna da spigola", s: "carbonio alto modulo, per i pesci grossi", p: 500, w: 2.2, a: [4, 8], k: .45 }], PES_E = 5;
-const PES = { st: 0, d: Object.assign({ canna: 0, esche: 0, f: [] }, store.get("ln_gtv_pes", {}) || {}), O: {} }, pesSalva = () => store.set("ln_gtv_pes", PES.d);
+const PES = { st: 0, mano: false, d: Object.assign({ canna: 0, esche: 0, f: [] }, store.get("ln_gtv_pes", {}) || {}), O: {} }, pesSalva = () => store.set("ln_gtv_pes", PES.d);
 function pesV(q){ const F = PES_F.find(x => x[0] === q[0]); if (!F) return 0; const t = (q[1] - F[2]) / (F[3] - F[2]); return Math.max(1, Math.round(F[4] * (.55 + .9 * t))); }
 const pesO = (k, lab) => PES.O[k] || (PES.O[k] = { pes: k, lab });
 function pesAcqua(){ for (let d = 1.6; d <= 5.2; d += .6){ const p = gmOff(S, S.hdg, d); if (waterOk(p)){ const q = gmOff(S, S.hdg, d + 2.2); return waterOk(q) ? q : gmOff(S, S.hdg, d + .5); } } return null; }
 function pesVia(){ PES.st = 0; if (PES.g) PES.g.visible = PES.fg.visible = PES.li.visible = false; }
 function pesTick(dt, now){ const C = document.documentElement.classList, D = PES.d;
-  const ok = !NOST && playing && EMB && D.canna > 0 && !wlIn() && !CRO.on && !SKY.on && !ELI.on && !S.car && !S.pass && !S.swim && !S.cl && !SK.on && !VITA.ko && !MIS.on && !RESC.st && S.fl < 3 && (S.boat ? Math.abs(S.boat.v || 0) < .7 && !S.boat.croL && !S.boat.sink : S.v < .2 && S.y <= 0);
-  if (!ok){ if (PES.st) pesVia(); PES.w = null; return null; }
-  if (!PES.st){ if (now - (PES.t || 0) > 350){ PES.t = now; PES.w = pesAcqua(); } return PES.w && D.esche > 0 ? pesO("lancia", "Pesca") : null; }
+  if (!PES.mano) return null; if (!pesPuo() || (S.gun && !S.drv)){ pesMano(false); return null; }
+  const ok = S.boat ? Math.abs(S.boat.v || 0) < .7 : S.v < .2 && S.y <= 0;   // fermi
+  if (!PES.st || !ok){ if (PES.st) pesVia(); PES.g.visible = !FP.on; PES.g.rotation.x = .3; PES.fg.visible = PES.li.visible = false; if (!ok) PES.w = null; else if (now - (PES.t || 0) > 350){ PES.t = now; PES.w = pesAcqua(); if (PES.w && !PES.sug){ PES.sug = true; hint("Tocca lo schermo per lanciare", 3000); } } return null; }
   // canna in mano, lenza e galleggiante
   const c = PES_C[D.canna - 1], k = gmM(S.lat), t = (now - PES.t0) / 1000; if (PES.st === 1 && now > PES.t1){ PES.st = 2; PES.t2 = now + c.w * 1000; if (navigator.vibrate) try{ navigator.vibrate([60, 50, 60]); }catch(e){} } if (PES.st === 2 && now > PES.t2){ pesVia(); hint("Scappato", 1400); return null; }
   man.updateWorldMatrix(true, false); const P = PES.v || (PES.v = [0, 1, 2].map(() => new THREE.Vector3())); PES.g.visible = PES.fg.visible = PES.li.visible = true; PES.g.rotation.x = .62 + (PES.st === 2 ? .12 * Math.sin(now / 45) : 0); PES.g.updateWorldMatrix(true, false); P[0].set(0, 2.15, 0).applyMatrix4(PES.g.matrixWorld);
   const l = Math.min(1, t / .7), ex = (PES.p.lng - S.lng) * k.x, ez = -(PES.p.lat - S.lat) * k.y; P[1].set(P[0].x + (ex - P[0].x) * l, P[0].y + (WL + .05 - P[0].y) * l * l + Math.sin(l * Math.PI) * .9, P[0].z + (ez - P[0].z) * l); if (l === 1) P[1].y = WL + .05 + .02 * Math.sin(now / 420) - (PES.st === 2 ? .1 + .05 * Math.sin(now / 60) : 0); PES.fg.position.copy(P[1]);
   const a = PES.li.geometry.attributes.position; for (let i = 0; i <= 12; i++){ const u = i / 12; a.setXYZ(i, P[0].x + (P[1].x - P[0].x) * u, P[0].y + (P[1].y + .05 - P[0].y) * u - Math.sin(u * Math.PI) * (PES.st === 2 ? .05 : .35), P[0].z + (P[1].z - P[0].z) * u); } a.needsUpdate = true;
-  return PES.st === 2 ? pesO("tira", "Tira!") : pesO("ritira", "Ritira la lenza"); }
+  return PES.st === 2 ? pesO("tira", "Tira!") : null; }
+// si può tenere la canna in mano? (posto e stato, non se si è fermi)
+function pesPuo(){ return !NOST && playing && EMB && PES.d.canna > 0 && !wlIn() && !CRO.on && !SKY.on && !ELI.on && !S.car && !S.pass && !S.swim && !S.cl && !SK.on && !VITA.ko && !MIS.on && !RESC.st && S.fl < 3 && !(S.boat && (S.boat.croL || S.boat.sink)); }
+function pesMano(su){ if (su && !pesPuo()) return; PES.mano = !!su; pesVia(); PES.w = null; if (!su) return; if (!PES.g) pesFai(); PES.g.visible = true; PES.sug = false; if (S.gun){ if (S.boat) try{ S.gun = false; S.gunOwn = true; GUN.adsOn = false; wpnVis(); }catch(e){} else wslot("pugni"); } }
 function pesFai(){ const G = new THREE.Group(), L = c => new THREE.MeshLambertMaterial({ color: c }), cy = (r0, r1, h, y, c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 7).translate(0, y + h / 2, 0), L(c)); m.frustumCulled = false; G.add(m); return m; }; cy(.018, .016, .45, -.2, 0xc69a68); cy(.013, .008, .85, .25, 0x1d2733); cy(.008, .003, 1.05, 1.1, 0xb23a2e); const r = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .05, 12).rotateZ(Math.PI / 2), L(0x9aa2aa)); r.position.set(0, .2, -.06); G.add(r);
   G.position.set(-.24, 1.02, .3); man.add(G); PES.g = G; const F = new THREE.Group(), s = new THREE.SphereGeometry(.05, 12, 8), a = new THREE.Mesh(s, L(0xf2f2ee)), b = new THREE.Mesh(new THREE.SphereGeometry(.052, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), L(0xe03326)), q = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .14, 5).translate(0, .1, 0), L(0xffd23a)); F.add(a, b, q); scene.add(F); PES.fg = F;
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(39), 3)); PES.li = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: .75 })); PES.li.frustumCulled = false; scene.add(PES.li); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(39), 3)); PES.li = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: .75 })); PES.li.frustumCulled = false; scene.add(PES.li); PES.fg.visible = PES.li.visible = false; }
 function pesTocca(){ const D = PES.d, now = performance.now(), c = PES_C[D.canna - 1]; if (!c) return;
-  if (!PES.st){ if (!PES.w || D.esche < 1) return; if (!PES.g) pesFai(); if (S.gun && !S.boat) wslot("pugni"); D.esche--; pesSalva(); PES.p = PES.w; PES.st = 1; PES.t0 = now; PES.t1 = now + 1000 * (c.a[0] + Math.random() * (c.a[1] - c.a[0])); return; }
+  if (!PES.st){ if (D.esche < 1){ hint("Esche finite", 1800); return; } if (!PES.w){ PES.w = pesAcqua(); if (!PES.w){ hint("Girati verso l'acqua", 1800); return; } } D.esche--; pesSalva(); PES.p = PES.w; PES.st = 1; PES.t0 = now; PES.t1 = now + 1000 * (c.a[0] + Math.random() * (c.a[1] - c.a[0])); return; }
   if (PES.st === 1){ pesVia(); return; }
   // più la canna è buona, più i pesci comuni pesano meno
   pesVia(); const L = PES_F.map(f => [f, Math.pow(f[5], c.k)]); let r = Math.random() * L.reduce((a, x) => a + x[1], 0), F = L[0][0]; for (const [f, w] of L){ r -= w; if (r <= 0){ F = f; break; } }
@@ -2375,7 +2761,7 @@ function casTick(now){ if (BEL.nero) return null; const k = gmM(S.lat), T = CAS;
   for (const key in CAS_L){ const C = CAS_L[key], d = C.d = Math.hypot((C.lng - S.lng) * k.x, (C.lat - S.lat) * k.y); if (d < 420){ casLoad(key); casHide(); } if (!C.g) continue;
     const oc = OCC.key && T.in !== C && OCC.key.split("@")[0].split(",").some(i => i !== "" && BLD.list[+i] && BLD.list[+i].casa === key);   // davanti alla telecamera: la disegna trasparente OCC
     C.g.visible = d < (ANDR ? 380 : 620) && !oc && !(HOUSE.in || SHIP.in || CHI.in || PON.in); if (!C.g.visible) continue; gira(C.g, C, .012); C.vet.visible = T.in !== C; C.car.visible = !casMia(key) && d < 120; }
-  if (T.in){ const C = T.in, G = T.g, { u, v } = casUV(C, S), su = S.fl, bel = casG(C); G.visible = true; gira(G, C, .012); T.N.terra.visible = su < 2.4; T.N.primo.visible = su > .5; T.mg.visible = su < 2.4; if (su < 2.4) casMotori(); if (bel){ const M = T.B; M.N.vista.visible = M.N.vetro.visible = su > .5; M.bar.visible = M.sca.visible = M.porta.visible = su < 2.4; if (M.gi) M.gi.g.visible = su < 2.4; if (su < 2.4) belMagazzino(); } else { if (su < 2.4) casBarcaP(); if (T.P.bar) T.P.bar.visible = su < 2.4; } man.visible = FP.on ? man.visible : T.R > .72;   // telecamera schiacciata al muro: il personaggio non copre la vista
+  if (T.in){ const C = T.in, G = T.g, { u, v } = casUV(C, S), su = S.fl, bel = casG(C); G.visible = true; gira(G, C, .012); T.N.terra.visible = su < 2.4; T.N.primo.visible = su > .5; T.mg.visible = su < 2.4; if (su < 2.4) casMotori(); if (bel){ const M = T.B; M.N.vista.visible = M.N.vetro.visible = su > .5; M.bar.visible = M.sca.visible = M.porta.visible = su < 2.4; if (M.gi) M.gi.g.visible = su < 2.4; if (su < 2.4) belMagazzino(); } else { if (su < 2.4) casBarcaP(); if (T.P.bar) T.P.bar.visible = su < 2.4; } souCasa(bel ? T.B : T.P, bel, su > .5); man.visible = FP.on ? man.visible : T.R > .72;   // telecamera schiacciata al muro: il personaggio non copre la vista
     const nt = !!BRI.night; if (!bel && (T.gn !== !!C.gen || T.nt !== nt)){ T.gn = !!C.gen; T.N.vetro.traverse(o => { if (o.isMesh) o.material.opacity = T.gn ? 1 : .1; }); }   // negli altri edifici fuori dalle finestre c'è un altro muro: vetro chiaro
     if (T.nt !== nt){ T.nt = nt; T.mat.forEach(([m, c, q]) => nt && q ? m.color.setRGB(c.r * (q === 1 ? .1 : .4), c.g * (q === 1 ? .13 : .45), c.b * (q === 1 ? .24 : .6)) : nt ? m.color.setRGB(c.r * .86, c.g * .76, c.b * .62) : m.color.copy(c)); }
     if (bel){ if (su < .3 && v < 1.6 && u > 13) return T.oO = T.oO || { cas: "out", lab: "Esci di casa" }; if (su > 7 && v > 4.7) return T.oS = T.oS || { cas: "bsu", lab: "Esci sull'altana" }; if (su < .3 && u < 2.9 && v > 2 && v < 6.4) return T.oM = T.oM || { cas: "mag", lab: "Magazzino" }; return null; }
@@ -2522,7 +2908,7 @@ const casTutte = () => { const L = [AFF.k, AFF.b.k, ...AFF.own].filter(Boolean);
 const CAS_LUN = {}; function hullLun(H){ if (H.gond) return 10.8; if (CAS_LUN[H.id]) return CAS_LUN[H.id]; const B = boats.find(b => b.hullId === H.id); let l = B ? B.L / BOAT_K : 0; if (!l) try{ l = boatModel(hullSpec(H)).userData.len; }catch(e){} return l ? CAS_LUN[H.id] = l : 9; }
 const casCiSta = (H, k) => hullLun(H) <= 7.02, casLibero = (k, H) => { for (let i = 0; i < casPosti(k); i++) if (!INV.hulls.some(o => o !== H && o.inv && o.inv.k === k && o.inv.i === i)) return i; return -1; };
 function casSalva(H, k){ if (BEL.gru || BEL.int || BEL.nero || !casMia(k) || !casCiSta(H, k)) return false; const B = boats.find(b => b.hullId === H.id); if (B && (S.boat === B || B.sink)) return false; const i = casLibero(k, H); if (i < 0) return false;
-  if (B){ H.fuel = B.fuel ?? H.tank; if (B.g.parent) B.g.parent.remove(B.g); const n = boats.indexOf(B); if (n >= 0) boats.splice(n, 1); B.gone = true; if (S.myBoat === B) S.myBoat = null; if (boardNear === B) boardNear = null; }
+  if (B){ H.fuel = B.fuel ?? H.tank; H.hp = scafoHp(B); if (B.g.parent) B.g.parent.remove(B.g); const n = boats.indexOf(B); if (n >= 0) boats.splice(n, 1); B.gone = true; if (S.myBoat === B) S.myBoat = null; if (boardNear === B) boardNear = null; }
   if (S.myKey === "h:" + H.id) S.myKey = null; H.at = null; H.inv = { k, i }; invSave(); try{ saveGame(); }catch(e){} return true; }
 function casSistema(){ let n = 0; const L = casTutte(); INV.hulls.forEach(H => { if (H.at || H.inv || H.gond || boats.some(b => b.hullId === H.id && !b.sink)) return; for (const k of L){ const i = casCiSta(H, k) ? casLibero(k, H) : -1; if (i >= 0){ H.inv = { k, i }; n++; break; } } }); if (n) invSave(); }
 // la barca nel magazzino della casa popolare (e di quella gratis): sul carrello, prua verso la parete in fondo
@@ -2567,7 +2953,7 @@ function belFrame(dt, now){ const R = BEL.gru; if (R){ if (BEL.car && BEL.car.vi
     if (R.verso > 0 && R.s >= BEL.TOT) belFineIn(); else if (R.verso < 0 && R.terra){ if (R.s <= 2.9){ R.fin = true; belNero(() => { belFine(); belVaria(R.B, R.dk); }); } } else if (R.verso < 0){ if (R.s <= 3.4 && !R.lib){ R.lib = true; const B = R.B; B.bel = false; B.lat = R.at.lat; B.lng = R.at.lng; B.h = R.at.h; B.wy = B.wvy = 0; document.documentElement.classList.remove("gtvGru"); boardShown = ""; try{ SND.start(B).catch(() => {}); }catch(e){} hint("In acqua!", 1600); } if (R.s <= 0) belFine(); } } }
 function belFine(){ const R = BEL.gru; if (R){ const F = BEL.f[R.k]; if (F && F.porta) F.porta.userData.apri(0); R.B.bel = false; } if (BEL.G) BEL.G.g.visible = false; if (BEL.car) BEL.car.visible = false; BEL.gru = null; document.documentElement.classList.remove("gtvGru"); boardShown = ""; }
 function belFineIn(){ const { B, H, i, k } = BEL.gru; belFine(); seatMan(null); S.boat = null; radioBoard(false); document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); if (B.g.parent) B.g.parent.remove(B.g); const n = boats.indexOf(B); if (n >= 0) boats.splice(n, 1); B.gone = true; if (S.myKey === "h:" + H.id) S.myKey = null; S.myBoat = null;
-  H.at = null; H.inv = { k, i }; H.fuel = B.fuel ?? H.tank; invSave(); belEntra(k, i ? 5.9 : 6.1, 10.4, 0, 0); hint((H.spec.name || "Barca").replace(" (mio)", "") + ": sull'invaso, al sicuro", 3000); try{ saveGame(); }catch(e){} }
+  H.at = null; H.inv = { k, i }; H.fuel = B.fuel ?? H.tank; H.hp = scafoHp(B); invSave(); belEntra(k, i ? 5.9 : 6.1, 10.4, 0, 0); hint((H.spec.name || "Barca").replace(" (mio)", "") + ": sull'invaso, al sicuro", 3000); try{ saveGame(); }catch(e){} }
 // barche sugli invasi, lift ed eliche sugli scaffali
 function belMagazzino(){ const M = CAS.B, L = INV.hulls.filter(H => H.inv && H.inv.k === (CAS.in ? CAS.k : BEL.gru && BEL.gru.k) && !(BEL.gru && BEL.gru.H === H)), key = L.map(H => H.id + ":" + H.inv.i + ":" + (INV.engs.find(e => e.on === "h:" + H.id) || {}).id).join(); if (!M.gi){ M.gi = belGruFa(M.g); belFermo(M.gi); } M.gi.g.visible = !BEL.gru; if (key !== M.bk){ M.bk = key; M.bar.clear(); M.bs = [];
     L.forEach(H => { try{ const m = boatModel(hullSpec(H)); m.scale.setScalar(BOAT_K); const D = belDim(m); m.traverse(o => { if (o.isSprite) o.visible = false; }); m.rotation.y = -Math.PI / 2; m.position.set(BEL.INV[H.inv.i] - 7.5, .6 - D.y0, -(BEL.VB + .3) - D.x); M.bar.add(m); M.bs.push([BEL.INV[H.inv.i] - D.w - .02, BEL.INV[H.inv.i] + D.w + .02, BEL.VB - D.L / 2, BEL.VB + D.L / 2, -1, .6 + D.h, H, m]); }catch(e){ console.warn("invaso", e); } }); }
@@ -2716,7 +3102,7 @@ function ponTick(now){
     const { x, z } = ponLocal(S); return Math.abs(x) < 1.5 && z < 1.5 ? (PON.outO = PON.outO || { pon: "out" }) : (PON.lineO = PON.lineO || { pon: "linee" }); }
   if (PON.g) PON.g.visible = false;
   if (!playing || NOST || MIS.on || CRO.on || SKY.on || ELI.on || S.boat || S.car || S.pass || S.cl || RESC.st || HOUSE.in || BIA.in || SHIP.in) return null;
-  if (!S.swim && !S.y && !VITA.ko){ const id = ponPasso(); if (id){ PON.su[id] = true; ponEnter(id, false); return PON.in ? (PON.lineO = PON.lineO || { pon: "linee" }) : null; } }
+  if (!S.swim && !S.y && !VITA.ko && !POS){ const id = ponPasso(); if (id){ PON.su[id] = true; ponEnter(id, false); return PON.in ? (PON.lineO = PON.lineO || { pon: "linee" }) : null; } }
   if (now - (PON.t || 0) > 300){ PON.t = now; let b = null, bd = 9, one = false; const k = gmM(S.lat); for (const id in PON.F){ const f = PON.F[id]; if (Math.abs(f[2] - S.lat) * k.y > 60 || Math.abs(f[3] - S.lng) * k.x > 60 || !PON.at[f[0]] || (!S.swim && ponPas(id))) continue; const d = ponDist(id, S); if (d > 45) continue;
       // pontoni lontani dalla riva (San Zaccaria, Tronchetto: ~25 m): si entra dal punto di terra più vicino, cercato una volta sola
       PON.lc = PON.lc || {}; if (PON.lc[id] === undefined && !one && bits(S) !== null && bldReady(S)){ one = true; const q = ponLand(id); PON.lc[id] = q ? ponDist(id, q) : 0; }
@@ -2801,26 +3187,26 @@ function targaTick(now){ if (NOST || now - TARGA.t < 400) return; TARGA.t = now;
 function bInfoOpen(){
   const B = S.boat; if (!B || NOST) return; S.cruise = null; S.camT = 0; fuelInit(B); const box = $("#shop"), body = $("#shopB"); $("#shopTabs").innerHTML = "";
   const paint = () => { if (S.boat !== B) return shopClose();
-    const sp = B.spec || {}, D = B.dv || {}, key = boatKey(B), o = boatOpt(B), lit = boatLit(B), fuo = canMount(B), JL = liftOf(B), EL = eliOf(B), go = Math.abs(B.v) < 1.5, sn = D.snd || {};
+    const sp = B.spec || {}, D = B.dv || {}, key = boatKey(B), o = boatOpt(B), lit = boatLit(B), fuo = canMount(B), JL = liftOf(B), EL = eliOf(B), sn = D.snd || {};
     $("#shopT").textContent = (B.name || "Barca").replace(" (mio)", ""); $("#shopS").textContent = B.hullId ? "La tua barca" : B.cro ? (B.moto ? "Moto dello yacht" : "Tender della Serenissima") : "Barca non tua";
     const vm = B.gond ? 8 : (B.vmax || 0) * 3.6 * (JL ? 1.1 : 1) * (EL ? EL.v : 1), row = (a, b) => `<div class="biR"><span>${a}</span><b>${b}</b></div>`;
     const sw = (k, t, s, on) => `<button class="biSw ${on ? "on" : ""}" data-sw="${k}" role="switch" aria-checked="${on}"><span><b>${t}</b><small>${s}</small></span><i></i></button>`;
     const loa = +sp.loa || (/MT 530/.test(B.name || "") ? 5.3 : /Elite 25/.test(sp.model || "") ? 7.6 : 0), dim = loa ? loa.toFixed(2).replace(".", ",") + (+sp.beam ? " × " + (+sp.beam).toFixed(2).replace(".", ",") : "") + " m" : "";
     const eng = [(sp.engBrand || B.engBrand || "").replace(" / Mariner", ""), sp.engModel || ""].filter(Boolean).join(" ");
-    let h = `<div class="biG"><div><h4 class="shH">BARCA</h4>${row("Modello", esc2(sp.model || B.name || "—"))}${dim ? row("Misure", dim) : ""}${row("Scafo", Math.round(hullKg(B)) + " kg")}${B.gond ? "" : row("Targa", o.noTarga ? "tolta" : targaOf(B))}${row("Velocità massima", "~" + Math.round(vm) + " km/h")}</div>
+    let h = `<div class="biG"><div><h4 class="shH">BARCA</h4>${row("Modello", esc2(sp.model || B.name || "—"))}${dim ? row("Misure", dim) : ""}${row("Scafo", Math.round(scafoKg(B)) + " kg")}${row("Salute dello scafo", Math.ceil(scafoHp(B) / BOAT_HP * 100) + "%")}${B.gond ? "" : row("Targa", o.noTarga ? "tolta" : targaOf(B))}${row("Velocità massima", "~" + Math.round(vm) + " km/h")}</div>
       <div><h4 class="shH">MOTORE</h4>${B.gond ? row("Propulsione", "a remi") : B.noEng ? row("Motore", "nessuno") : row("Motore", esc2(eng || "di serie")) + row("Potenza", Math.round(D.hp) + " CV") + (sn.cyl ? row("Tipo", sn.cyl + " cilindri" + (sn.t ? ", " + sn.t + " tempi" : "")) : "") + row("Peso", Math.round(B.engKg || engKgOf(sp) || 0) ? Math.round(B.engKg || engKgOf(sp)) + " kg" : "—") + row(isDiesel(B) ? "Gasolio" : "Benzina", (B.fuel || 0).toFixed(1).replace(".", ",") + " / " + B.tank + " l")}</div></div>`;
     if (!B.gond) h += `<div class="biG">${sw("luci", "Luci di via", lit ? "accese" : "spente", lit)}${sw("targa", "Targhe", o.noTarga ? "tolte" : "montate", !o.noTarga)}</div>`;
     h += `<h4 class="shH">ACCESSORI</h4>`;
     if (B.gond || !fuo) h += `<p class="shNote">${B.gond ? "Sulla gondola non si montano accessori." : "Questa barca ha il motore interno: motori, power lift ed eliche del magazzino vanno solo sui fuoribordo."}</p>`;
-    else { if (!go) h += `<p class="shMine">Fermati per montare o togliere gli accessori.</p>`;
-      const it = (t, s, k, i, on, can) => `<div class="shRow"><div class="shN"><b>${esc2(t)}</b><small>${s}</small></div><button class="shBuy ${on ? "off" : ""}" data-a="${k}" data-i="${i}" ${go && (on || can) ? "" : "disabled"}>${on ? "Togli" : "Monta"}</button></div>`, dove = x => { const b = x.on && x.on !== key && boatByKey(x.on); return b ? " · ora sulla " + esc2((b.name || "barca").replace(" (mio)", "")) : ""; };
+    else {   // anche in corsa (richiesta di Pietro)
+      const it = (t, s, k, i, on, can) => `<div class="shRow"><div class="shN"><b>${esc2(t)}</b><small>${s}</small></div><button class="shBuy ${on ? "off" : ""}" data-a="${k}" data-i="${i}" ${on || can ? "" : "disabled"}>${on ? "Togli" : "Monta"}</button></div>`, dove = x => { const b = x.on && x.on !== key && boatByKey(x.on); return b ? " · ora sulla " + esc2((b.name || "barca").replace(" (mio)", "")) : ""; };
       if (B.jp0 && canLift(B)) h += it(B.jp0.name, "power lift di questa barca", "jp0", 0, JL === B.jp0, !JL);
       INV.lifts.forEach((L, i) => { const on = L.on === key; h += L.eli ? it(L.name, eliTxt(L) + dove(L), "l", i, on, canLift(B)) : it(L.name, "power lift fino a " + L.hpMax + " CV" + (liftFits(L, B) ? "" : " · troppo piccolo per questo motore") + dove(L), "l", i, on, canLift(B) && liftFits(L, B)); });
       INV.engs.forEach((E, i) => { if (E.inb) return; const on = E.on === key; h += it((E.brand || "").replace(" / Mariner", "") + " " + E.name, "motore · " + E.hp + " CV · " + E.kg + " kg" + dove(E), "e", i, on, true); });
       if (!INV.lifts.length && !INV.engs.some(E => !E.inb)) h += `<p class="shNote">Non hai ancora comprato accessori. Power lift ed eliche: Cantiere Biasin. Motori: Donà a Murano e Cantiere Selva.</p>`; }
     body.innerHTML = h;
     body.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { if (b.dataset.sw === "luci"){ o.luci = !boatLit(B); NAVL.t = 0; NAVL.any = true; } else { o.noTarga = !o.noTarga; TARGA.t = 0; } if (B.hullId) invSave(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} paint(); });
-    body.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { if (S.boat !== B || Math.abs(B.v) >= 1.5) return paint(); const i = +b.dataset.i, off = b.classList.contains("off");
+    body.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { if (S.boat !== B) return paint(); const i = +b.dataset.i, off = b.classList.contains("off");
       if (b.dataset.a === "jp0"){ B.jpOff = off; LIFT_V++; }
       else if (b.dataset.a === "l"){ const L = INV.lifts[i]; if (off){ L.on = null; LIFT_V++; invSave(); } else mountLift(B, L); }
       else { const E = INV.engs[i]; if (off){ E.on = null; rebuildBoat(B); invSave(); saveGame(); } else mountEngine(B, E); seatMan(B); try{ SND.stop(); if (!B.noEng) SND.start(B).catch(() => {}); }catch(e){} }
@@ -2834,7 +3220,7 @@ function boatRect(B){ const u = B.m && B.m.userData; if (!u) return null; B.g.up
 function tapTaxi(e){ const k = gmM(S.lat); let best = null, bd = 220; for (const B of NPC.boats){ if (!B.placed || B.sink || B.dead || B.gond || !/taxi|vizianello/i.test((B.spec && B.spec.name) || B.name || "") || B.g.visible === false) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d >= bd) continue; const r = boatRect(B); if (!r) continue;
     const mx = Math.max(12, 24 - (r[2] - r[0]) / 2), my = Math.max(12, 24 - (r[3] - r[1]) / 2); if (e.clientX > r[0] - mx && e.clientX < r[2] + mx && e.clientY > r[1] - my && e.clientY < r[3] + my){ bd = d; best = B; } } return best; }
 // true = il tocco era per una barca (niente sparo né pugno)
-function tapWorld(e){ if (!e || NOST || MIS.on || CRO.on || S.car || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return false;
+function tapWorld(e){ if (!e || NOST || POS || MIS.on || CRO.on || S.car || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return false;
   if (S.boat){ if (S.boat.sink || !tapBoat(e)) return false; bInfoOpen(); return true; }
   const T = tapTaxi(e); if (!T) return false; txCall(T); return true; }
 /* ---------- taxi (richiesta di Pietro): toccando un taxi si ferma, si avvicina e chiede dove andare ----------
@@ -2911,7 +3297,6 @@ function skyLand(f){
   S.fl = f; S.y = S.vy = 0; S.v = Math.min(SKY.v, 3); S.camE = f; S.chMode = null; S.tpA = -2; SKY.v = 0;
   try{ rig.landed(); }catch(e){} MIS.bootT = performance.now();
   if (navigator.vibrate) try{ navigator.vibrate(25); }catch(e){}
-  if (BR.on && brLanded()) return;
   hint(inWater(S) ? "Atterrato in acqua: nuota fino alla riva o a una barca" : "Atterrato a Venezia. Buon divertimento!", 2600);
 }
 // fisica del lancio: caduta libera (planata fino a 24 m/s, 40-62 m/s in giù), poi paracadute (7 m/s in giù, 4-11 m/s avanti)
@@ -2950,26 +3335,25 @@ function skyCam(){
   return { center: [ctr.lng, ctr.lat], bearing: S.yaw, pitch: 90 - dl / d2r, zoom: z };
 }
 /* ---------- Inizio della partita sullo yacht «Serenissima» (modelli originali; prima c'era un traghetto; il paracadute resta solo in Battle Royale) ----------
-   Lo yacht (`NAVE2` di app.js, gtvenice/yacht-fuori.glb) parte all'altezza di Sant'Elena e va da solo alla Marittima, sempre per la stessa rotta, già calcolata
-   e salvata in gtvenice/inizio.json (`p`: lat, lng, rotta, secondi; `tappe`: nomi dei posti): in gioco si interpola tra due punti e basta (negli ultimi 60 m accosta alla banchina).
+   Lo yacht (`NAVE2` di app.js, gtvenice/yacht-fuori.glb) parte dalle Zattere e va da solo all'isola della Certosa (richiesta di Pietro), sempre per la stessa rotta, già calcolata
+   e salvata in gtvenice/inizio.json (`p`: lat, lng, rotta, secondi; `tappe`: nomi dei posti): in gioco si interpola tra due punti e basta. Rotta fatta con strumenti/yacht/rotta.py sull'acqua vera.
    A bordo (`CRO.on`) si cammina in coordinate della nave (x verso prua, z verso dritta, y dal pelo dell'acqua `WL`) su cinque ponti sovrapposti, dentro e fuori: piani, muri, scale e
    chiocciola in yacht.js (`yFloor`, `yBlocked`), generato da strumenti/yacht/ponti.py. Interni in yacht-dentro.glb: si disegna solo il ponte dove si è (`yacDentro`).
    «Scendi dalla nave» (`#bBoard`, sempre attivo): portellone di dritta, bracci fuori, il tender bimotore cala in acqua e lo guidi da lì. Da ormeggiato si sale dalla passerella di poppa, a nuoto o in barca. */
 const CRO = { D: null, on: false, done: false, mv: false, t: 0, i: 0, lat: 0, lng: 0, h: 0, v: 0, low: 0, lt: 0, port: 0, out: 0, B: null, g: null, R: 2, sh: 1, lv: -1, staff: [],
-  T0: 145.7, K: 4, X: -2.82, Z: 4.35, ZW: 11.2, Y: 1.66, START: [-28.2, -3], SY: 7.23 };   // T0 = si parte a Sant'Elena (secondi della rotta salvata), K = la nave va a quattro volte la velocità registrata; tender: x, z in garage e in acqua, altezza in garage
+  T0: 0, K: 4, X: -2.82, Z: 4.35, ZW: 11.2, Y: 1.66, START: [-28.2, -3], SY: 7.23 };   // T0 = si parte dalle Zattere (secondi della rotta salvata), K = la nave va a quattro volte la velocità salvata; tender: x, z in garage e in acqua, altezza in garage
 async function croLoad(){
-  try{ CRO.D = await (await fetch("gtvenice/inizio.json?v=1")).json(); croAt(CRO.T0); }catch(e){ console.warn("inizio sullo yacht", e); return; }
+  try{ CRO.D = await (await fetch("gtvenice/inizio.json?v=2")).json(); croAt(CRO.T0); }catch(e){ console.warn("inizio sullo yacht", e); return; }
   // il modello dello yacht (1,6 MB) si carica adesso, non a gioco iniziato
   const t0 = performance.now(); while (performance.now() - t0 < 12000 && typeof NAVE2 !== "undefined" && !NAVE2.g){ try{ nave2Tick(); }catch(e){} await new Promise(r => setTimeout(r, 200)); }
   try{ CRO.tpl = tendModel(); }catch(e){ console.warn("tender", e); }
 }
-// dov'è la nave al secondo t; negli ultimi 60 m si sposta di 8,2 m verso la banchina (la rotta era del traghetto, più largo)
+// dov'è la nave al secondo t (la rotta arriva già accostata alla riva della Certosa)
 function croAt(t){
   const P = CRO.D.p, n = P.length; let i = CRO.i; if (P[i][3] > t) i = 0; while (i < n - 2 && P[i + 1][3] <= t) i++; CRO.i = i;
   const a = P[i], b = P[i + 1], f = Math.max(0, Math.min(1, (t - a[3]) / Math.max(.01, b[3] - a[3])));
   CRO.lat = a[0] + (b[0] - a[0]) * f; CRO.lng = a[1] + (b[1] - a[1]) * f; CRO.h = (a[2] + angDiff(a[2], b[2]) * f + 360) % 360;
   CRO.v = t >= P[n - 1][3] ? 0 : distOf({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }) / Math.max(.01, b[3] - a[3]) * CRO.K;
-  const d = distOf(CRO, { lat: P[n - 1][0], lng: P[n - 1][1] }), q = Math.max(0, 1 - d / 60); if (q > 0){ const w = gmOff(CRO, CRO.h + 270, 8.2 * q * q * (3 - 2 * q)); CRO.lat = w.lat; CRO.lng = w.lng; }
 }
 function croLocal(p){ const k = gmM(CRO.lat), e = (p.lng - CRO.lng) * k.x, n = (p.lat - CRO.lat) * k.y, r = CRO.h * Math.PI / 180;
   return { x: e * Math.sin(r) + n * Math.cos(r), z: e * Math.cos(r) - n * Math.sin(r) }; }
@@ -2977,6 +3361,12 @@ const croWorld = (x, z) => gmOff(gmOff(CRO, CRO.h, x), CRO.h + 90, z);
 // piano sotto i piedi a bordo (null = non si cammina), e cosa ferma
 function croTop(p, Z){ const L = croLocal(p), f = yFloor(L.x, L.z, (Z ?? S.fl) - WL); return f === null ? null : f + WL; }
 function croBlocked(p, Z){ const L = croLocal(p); return (YM.a && S.fl - WL < 1.6 && Math.abs(L.x - YM.X) < YM.B.L / 2 + .2 && Math.abs(L.z - YM.Z) < YM.B.Bw / 2 + .2) || yBlocked(L.x, L.z, Z - WL, S.fl - WL, ELI.casa); }
+/* da un ponte all'altro con «Salta» (richiesta di Pietro), nella direzione in cui si guarda. In su: se entro 1,9 m comincia un ponte più alto di non più di 3,5 m e sopra la testa non c'è soffitto, ci si tira
+   su. In giù: se entro 3 m il ponte finisce, si atterra sul primo punto libero di quello sotto. Tutto in coordinate della nave, così funziona anche in viaggio. Prova: strumenti/yacht/salti.mjs */
+const ySalto = (x, z, y, a) => yacSalto(x, z, y, a, ELI.casa);
+function yacSu(){ const L = croLocal(S), w = ySalto(L.x, L.z, S.fl - WL, (S.hdg - CRO.h) * Math.PI / 180); if (!w) return false; S.cl = { st: "vault", t: 0, o: {}, yac: w }; S.v = 0; S.cruise = null; S.fallTop = null; if (!w.giu) rig.doVault(.8); if (navigator.vibrate) try{ navigator.vibrate(w.giu ? 12 : 18); }catch(e){} return true; }
+function yacSuTick(c){ const w = c.yac, u = Math.min(1, c.t / (w.giu ? .85 : 1.05)), k = w.giu ? u : smooth((u - .45) / .55), p = croWorld(w.x0 + (w.x - w.x0) * k, w.z0 + (w.z - w.z0) * k), h = w.y - w.y0; S.lat = p.lat; S.lng = p.lng;
+  S.fl = WL + w.y0 + (w.giu ? 2.2 * u + (h - 2.2) * u * u : h * smooth(u / .7)); S.y = S.vy = 0; S.v = 0; if (u >= 1){ S.fl = w.y + WL; S.cl = null; if (w.giu) rig.landed(); } }
 /* telecamera a bordo: dentro le stanze non passa attraverso pareti e soffitto */
 function croCam(R, a){ const L0 = croLocal(S), y = S.fl - WL, den = yDentro(L0.x, L0.z, y + .4), eC = (a <= -2 ? Math.min(30, 8 + .4 * (-2 - a)) : Math.max(-22, 8 - 1.6 * (a + 2))) * Math.PI / 180, top = den && eC > .02 ? 1.05 / Math.sin(eC) : 99;
   const free = sh => { let ok = .55; for (let d = .4; d <= R + .1; d += .15){ const L = croLocal(gmOff(gmOff(S, (S.yaw + 90) % 360, SHOULDER * sh * Math.min(1, d / 2.1)), (S.yaw + 180) % 360, d)); if (yWall(L.x, L.z, y + .4)) break; ok = d; } return Math.min(R, ok); };
@@ -3011,7 +3401,8 @@ function yacTalk(o){ if (o.yac === "in") yacSali(-42, S.boat || S.swim ? 0 : -5.
 function yacMetti(x, z, y, h){ const p = croWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = y + WL; S.camE = S.fl; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.swim = false; S.cl = null; S.fallTop = null; S.chMode = null; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
 function yacSali(x, z, y, h){ if (!CRO.D) return; if (S.boat){ const B = S.boat; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); if (B === CRO.B) CRO.B = null, boats.splice(boats.indexOf(B), 1), WGRP.remove(B.g); else if (B === YM.B) ymCasa(); }
   CRO.on = true; CRO.low = 0; croTender(); yacMetti(x, z, y, h ?? CRO.h); CRO.el.style.display = "block"; boardShown = ""; hint("A bordo della Serenissima: scale a poppa e chiocciola al centro, ascensore a sinistra della chiocciola", 4200); }
-function yacTerra(){ const p = croWorld(-42, -11.6); croLeave(); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = (CRO.h + 270) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } try{ saveGame(); }catch(e){} }
+function yacTerra(){ let p = croWorld(-42, -11.6); for (let d = 11.6; d < 24; d += .6){ const q = croWorld(-42, -d); if (landOk(q)){ p = croWorld(-42, -d - .5); break; } }   // sulla riva vera
+  croLeave(); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = (CRO.h + 270) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } try{ saveGame(); }catch(e){} }
 function yacLift(){ let m = $("#shipLift"); if (!m){ m = document.createElement("div"); m.id = "shipLift"; (document.querySelector(".gtvUI") || document.body).appendChild(m);
     m.addEventListener("pointerdown", e => { e.stopPropagation(); const b = e.target.closest("button"); if (!b) return; e.preventDefault(); m.classList.remove("on"); if (b.dataset.d != null && CRO.on && !CRO.low){ const i = +b.dataset.d; yacMetti(YA.lift[0], YA.lift[1] + .25, YA.chi.y[i], CRO.h + 90); hint(YAC_P[i], 2400); } }); }
   const k = yLevel(S.fl - WL + .3); m.innerHTML = "<b>ASCENSORE</b>" + YAC_P.map((t, i) => `<button data-d="${i}" class="${i === k ? "on" : ""}"><i>${i + 1}</i>${t}</button>`).reverse().join("") + `<button data-x="1" class="x">Chiudi</button>`; m.classList.add("on"); }
@@ -3036,7 +3427,7 @@ function croStart(){
   if (!CRO.D || !CRO.tpl || CRO.on) return false;
   CRO.t = CRO.T0; CRO.i = 0; croAt(CRO.t); CRO.g = new THREE.Group(); CRO.g.name = "yacht-dentro"; scene.add(CRO.g);
   CRO.on = CRO.mv = true; CRO.low = 0; if (!croTender()){ CRO.on = CRO.mv = false; return false; }
-  yacMetti(...CRO.START, CRO.SY, CRO.h); S.camT = 0; S.tpA = -2;
+  const P0 = ON ? ptPosto() : CRO.START; yacMetti(P0[0], P0[1], CRO.SY, CRO.h); S.camT = 0; S.tpA = -2;
   S.cam = { lat: S.lat, lng: S.lng, z: 0 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null;
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: 16, pitch: 80, bearing: S.yaw }); }catch(e){}
   if (!CRO.el){ const el = CRO.el = document.createElement("div"); el.id = "croInfo"; el.innerHTML = "<b></b><i></i>"; (document.querySelector(".gtvUI") || document.body).appendChild(el); }
@@ -3063,7 +3454,7 @@ function croTick(dt){
   if (!CRO.D || !CRO.g) return;
   // chi è a bordo si muove con la nave (posizione, visuale e telecamera)
   const ride = CRO.on && !CRO.low, L = ride ? croLocal(S) : null, C = ride && S.cam ? croLocal(S.cam) : null, h0 = CRO.h, B = CRO.B, U = (t, a, b) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
-  if (CRO.mv){ CRO.t += dt * CRO.K; croAt(CRO.t); if (CRO.t >= CRO.D.p[CRO.D.p.length - 1][3]){ CRO.mv = false; if (CRO.on) hint("Stazione Marittima, ultima fermata: scendi dalla passerella di poppa o col tender", 5000); } }
+  if (CRO.mv){ CRO.t = ON ? CRO.T0 + Math.max(0, ON.pt.adesso()) * CRO.K : CRO.t + dt * CRO.K; croAt(CRO.t); if (CRO.t >= CRO.D.p[CRO.D.p.length - 1][3]){ CRO.mv = false; if (CRO.on) hint("Isola della Certosa, ultima fermata: scendi dalla passerella di poppa o col tender", 5000); } }
   if (ride){ const p = croWorld(L.x, L.z), dh = angDiff(h0, CRO.h); S.lat = p.lat; S.lng = p.lng; S.hdg = (S.hdg + dh + 360) % 360; S.yaw = (S.yaw + dh + 360) % 360; if (C){ const c = croWorld(C.x, C.z); S.cam.lat = c.lat; S.cam.lng = c.lng; } }
   // tender in garage o in calata (circa 3 s): portellone, fuori coi bracci, giù in acqua mentre i motori si abbassano
   if (B && B.croL){ if (CRO.low === 1){ CRO.lt += dt; CRO.port = U(CRO.lt, 0, .9); CRO.out = U(CRO.lt, .6, 2); CRO.down = U(CRO.lt, 2, 3); }
@@ -3079,7 +3470,7 @@ function croTick(dt){
   for (const s of SLABS) if (s.nave2){ const w = croWorld(s.ox || 0, 0); s.lat = w.lat; s.lng = w.lng; s.out = CRO.h; }
   const k = gmM(S.lat), e = (CRO.lng - S.lng) * k.x, n = (CRO.lat - S.lat) * k.y; CRO.g.position.set(e, 0, -n); CRO.g.rotation.y = (90 - CRO.h) * Math.PI / 180; yacDentro(dt);
   if (CRO.on && performance.now() - (CRO.uiT || 0) > 500){ CRO.uiT = performance.now(); const T = CRO.D.tappe, a = T.filter(x => x[0] <= CRO.t + .1).pop() || T[0], m = Math.ceil((CRO.D.p[CRO.D.p.length - 1][3] - CRO.t) / 60 / CRO.K);
-    CRO.el.style.display = CRO.low ? "none" : "block"; CRO.el.children[0].textContent = a[1]; CRO.el.children[1].textContent = CRO.mv ? "Marittima tra " + m + " min" : "Ultima fermata"; }
+    CRO.el.style.display = CRO.low ? "none" : "block"; CRO.el.children[0].textContent = a[1]; CRO.el.children[1].textContent = CRO.mv ? "Certosa tra " + m + " min" : "Ultima fermata"; }
 }
 /* ---------- moto d'acqua della «Serenissima» (richiesta di Pietro) ----------
    Sta sugli invasi della spiaggetta di poppa (ponte acqua, lato dritta), prua verso il largo. «Sali sulla moto» → scivola in acqua (1,7 s) e la guidi, anche con lo yacht in viaggio.
@@ -3247,18 +3638,17 @@ function radioLoad(){
   return RADIO.loading = (async () => { let L = null;
     try{ L = typeof api === "function" ? await api("radio_brani?select=id,stazione,titolo,artista,url,durata_s&order=id.asc") : null; }catch(e){}
     if (Array.isArray(L) && L.length) store.set("ln_gtv_radioL", L); else L = store.get("ln_gtv_radioL", null);   // senza rete: l'ultimo elenco salvato
-    RADIO.L = Array.isArray(L) ? L : []; setTimeout(radioDownload, 6000); RADIO.st = [...new Set(RADIO.L.map(a => a.stazione))];
+    L = Array.isArray(L) ? L : [];
+    // canzoni di un altro server (elenco vecchio rimasto sul telefono dopo il cambio): si tengono solo quelle già salvate qui, mai scaricate da là
+    const SB = window.CV_SB && window.CV_SB.u, altro = x => SB && /\.supabase\.co\//.test(x.url || "") && !x.url.startsWith(SB + "/");
+    if (L.some(altro)){ let K = new Set(); try{ K = new Set((await (await caches.open(RADIO_CACHE)).keys()).map(q => q.url)); }catch(e){} L = L.filter(x => !altro(x) || K.has(new URL(x.url).href)); }
+    RADIO.L = L; RADIO.st = [...new Set(RADIO.L.map(a => a.stazione))];
     if (RADIO.cur == null || (RADIO.cur && !RADIO.st.includes(RADIO.cur))) RADIO.cur = RADIO.st[0] || ""; })();
 }
 /* radio offline: le canzoni si salvano sul telefono (cache «cv-radio-1», una alla volta, in sottofondo, non col risparmio dati)
    e si suonano da lì (blob); quelle tolte dall'elenco si cancellano. Finché una canzone non è salvata si ascolta in streaming. */
 const RADIO_CACHE = "cv-radio-1";
-async function radioDownload(){
-  if (RADIO.dl || !("caches" in window) || !RADIO.L || !RADIO.L.length) return; const cn = navigator.connection; if (cn && cn.saveData) return;
-  RADIO.dl = true; try{ const c = await caches.open(RADIO_CACHE), want = new Set(RADIO.L.map(x => x.url));
-    for (const k of await c.keys()) if (!want.has(k.url)) await c.delete(k);
-    for (const x of RADIO.L){ if (await c.match(x.url)) continue; try{ const r = await fetch(x.url, { mode: "cors" }); if (r.ok) await c.put(x.url, r); }catch(e){ break; } }   // senza rete si riprova alla prossima partita
-  }catch(e){} RADIO.dl = false; }
+// niente più scaricamento di tutte le canzoni (231 MB per telefono: il 26/12/2026 aveva finito il traffico gratuito di Supabase e bloccato tutta l'app); restano buone quelle già salvate
 async function radioSrc(url){ try{ if (!("caches" in window)) return url; const r = await (await caches.open(RADIO_CACHE)).match(url); if (!r) return url;
   const b = await r.blob(); if (RADIO.blob) URL.revokeObjectURL(RADIO.blob); return RADIO.blob = URL.createObjectURL(b); }catch(e){ return url; } }
 function radioEl(){
@@ -4155,7 +4545,8 @@ function perDirector(){
   let x = T.turista - cnt("turista"); if (x >= 2 && free >= 2){ let k = Math.min(4, x, free); if (x - k === 1 && k > 2) k--; if (perSpawn("turista", k)) return; }
   x = T.veneziano - cnt("veneziano"); if (x >= 1 && free >= 1) perSpawn("veneziano", x >= 2 && free >= 2 && Math.random() < .45 ? 2 : 1); }
 // un passo verso un punto: aggira muri e acqua, rallenta arrivando
-function perStep(n, q, v, dt, off){ const d = perD(n, q); const want = d < .1 ? 0 : Math.min(v * (d > 5 ? 2.3 : d > 1.6 ? 1.5 : 1), Math.max(.25, d * 2.2)); n.v += (want - n.v) * Math.min(1, dt * 7); if (d < .1 || n.v < .02) return d;
+const botOk = p => { if (landOk(p)) return true; const b = bits(p); return !!b && !!(b & 8) && !casIn(p) && !onPier(p); };
+function perStep(n, q, v, dt, off){ const landOk = n.bot >= 0 ? botOk : terraOk; const d = perD(n, q); const want = d < .1 ? 0 : q.c ? v : Math.min(v * (d > 5 ? 2.3 : d > 1.6 ? 1.5 : 1), Math.max(.25, d * 2.2)); n.v += (want - n.v) * Math.min(1, dt * 7); if (d < .1 || n.v < .02) return d;
   const b0 = bearOf(n, q) + (off || 0); let h = null; for (const a of [0, 28, -28, 58, -58, 95, -95, 140, -140]){ const b = (b0 + a * (n.lato || 1) + 720) % 360; if (landOk(gmOff(n, b, .45)) || landOk(gmOff(n, b, n.v * dt + .02)) && d < .5){ h = b; if (Math.abs(a) > 60 && a * (n.lato || 1) < 0) n.lato = -(n.lato || 1); break; } }
   if (h === null){ n.v = 0; return d; } const p = gmOff(n, h, Math.min(d, n.v * dt)); if (landOk(p)){ n.lat = p.lat; n.lng = p.lng; } n.hdg = (n.hdg + angDiff(n.hdg, h) * Math.min(1, dt * 7) + 360) % 360; return d; }
 const perFace = (n, h, dt) => { n.v += (0 - n.v) * Math.min(1, dt * 9); n.hdg = (n.hdg + angDiff(n.hdg, h) * Math.min(1, dt * 5) + 360) % 360; };
@@ -4186,12 +4577,12 @@ function perCerchio(G, c){ G.st = "cerchio"; G.t = 0; G.dur = 25 + Math.random()
 const VITA = { hp: 100, t: 0, ko: 0, el: null }, RISP = { tr: [], geo: null };
 const OSPEDALE = { lat: 45.43935, lng: 12.34165, name: "Ospedale Civile" };
 const rispVia = () => !!(VITA.ko || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || S.pass || PON.trip);
-function rispondi(n){ if (NOST || !n || n.du || rispVia()) return; const now = performance.now();
-  if (n.kind === "cop"){ for (const c of NPC.peds) if (c.kind === "cop" && c.placed && c.alive && perD(c, S) < 120){ if (!c.fuoco) c.cad = .5 + Math.random() * 1.1; c.fuoco = now + 2e4; } return; }
+function rispondi(n){ if (NOST || ptPace() || !n || n.du || rispVia()) return; const now = performance.now();
+  if (n.kind === "cop"){ if (RIC.on) RIC.armi = true; for (const c of NPC.peds) if (c.kind === "cop" && c.placed && c.alive && perD(c, S) < 120){ if (!c.fuoco) c.cad = .5 + Math.random() * 1.1; c.fuoco = now + 2e4; } return; }
   const G = n.g; if (!G || G.tipo !== "maranza") return; if (!G.armi){ G.armi = true; const L = G.n.filter(m => m.alive); G.sp = L.length ? L[Math.floor(Math.random() * L.length)] : null; G.n.forEach((m, i) => { m.pugno = .3 + i * .35; m.pw = 0; m.cad = .7 + Math.random() * .6; perArma(m, m === G.sp ? "pistola" : "coltello"); }); }
   G.via = false; G.st = "attacca"; G.t = 0; G.dur = 30; }
 // colpo passato a meno di 1,5 m da un vigile o da un maranza: conta come avergli sparato
-function rispVicino(o, d, len){ if (NOST) return; const k = gmM(S.lat); for (const n of NPC.peds){ if (!n.placed || !n.alive || n.fuoco || (n.g && n.g.armi) || !(n.kind === "cop" || n.tipo === "maranza")) continue;
+function rispVicino(o, d, len){ if (NOST || ptPace()) return; const k = gmM(S.lat); for (const n of NPC.peds){ if (!n.placed || !n.alive || n.fuoco || (n.g && n.g.armi) || !(n.kind === "cop" || n.tipo === "maranza")) continue;
     const x = (n.lng - S.lng) * k.x - o.x, y = (n.y || 0) + .8 - o.y, z = -(n.lat - S.lat) * k.y - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t > len + 1.5) continue; if (Math.hypot(x - d.x * t, y - d.y * t, z - d.z * t) < 1.5) rispondi(n); } }
 // si vedono? niente case né muri in mezzo (controllo ogni 0,3 s)
 function rispVede(n, now){ if (now - (n.vdT || 0) < 300) return n.vd; n.vdT = now; const k = gmM(S.lat), e = (S.lng - n.lng) * k.x, m = (S.lat - n.lat) * k.y, d = Math.hypot(e, m), y0 = (n.y || 0) + 1.1, y1 = feetZ() + .9; n.vd = true;
@@ -4225,16 +4616,16 @@ function perArmati(G, A, dt, now){ const L = A[0]; if (G.t > G.dur || rispVia() 
 function vitaShow(){ let m = VITA.el; if (!m){ m = VITA.el = document.createElement("div"); m.id = "vita"; m.style.cssText = "position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:5px 11px 5px 8px;border-radius:99px;background:rgba(10,14,22,.62);border:1px solid rgba(255,255,255,.25);z-index:4;pointer-events:none";
     m.innerHTML = '<svg viewBox="0 0 24 24" style="width:15px;height:15px;fill:#ff4d4d"><path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><u style="display:block;width:150px;height:10px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden"><s style="display:block;height:100%"></s></u><em style="font:italic 900 13px/1 system-ui;color:#fff;min-width:24px"></em>'; (document.querySelector(".gtvUI") || document.body).appendChild(m); }
   const v = Math.max(0, Math.ceil(VITA.hp)), on = v < 100 && !PON.trip; if (m.style.display !== (on ? "flex" : "none")) m.style.display = on ? "flex" : "none"; if (v === VITA.v) return; VITA.v = v; const b = m.querySelector("s"); b.style.width = v + "%"; b.style.background = v > 60 ? "#12A361" : v > 25 ? "#ffc400" : "#ff4d4d"; m.querySelector("em").textContent = v; }
-function colpito(d){ if (NOST || VITA.ko || (rispVia() && !RAP.sp)) return; VITA.hp = Math.max(0, VITA.hp - Math.round(d)); VITA.t = performance.now(); BLOOD.t = Math.min(BLOOD.t, VITA.t - 400); hurt(Math.min(.5, .12 + d / 90), "colpo"); vitaShow(); if (VITA.hp <= 0) vitaKo(); }
+function colpito(d){ if (NOST || ptPace() || VITA.ko || (rispVia() && !RAP.sp)) return; VITA.hp = Math.max(0, VITA.hp - Math.round(d)); VITA.t = performance.now(); BLOOD.t = Math.min(BLOOD.t, VITA.t - 400); hurt(Math.min(.5, .12 + d / 90), "colpo"); vitaShow(); if (VITA.hp <= 0) vitaKo(); }
 function rispBasta(){ for (const n of NPC.peds){ if (n.fuoco){ n.fuoco = 0; n.st = "walk"; n.t = 0; } } for (const G of PER.G) if (G.armi){ perDisarma(G); G.n.forEach(n => { n.p.pose = undefined; n.pw = 0; }); G.st = "sposta"; G.dest = null; G.t = 0; } }
 function vitaKo(){ rispBasta(); VITA.ko = performance.now(); S.cruise = null; S.v = 0; GUN.adsOn = false; if (S.cl) try{ clDrop(); }catch(e){} if (S.boat) S.boat.thr = 0; else if (!S.car) try{ rig.cade(true); }catch(e){} hint("Sei a terra", 2400); }
-function vitaRitorno(){ if (TAB.in) try{ RAP.reato = false; tabExit(); }catch(e){ console.warn(e); } VITA.ko = 0; if (MIS.on) try{ misFail("sei finito a terra"); }catch(e){ console.warn(e); } if (S.car){ S.car.v = 0; try{ carExit(); }catch(e){ console.warn(e); } } if (S.boat){ S.boat.v = 0; try{ boardToggle(); }catch(e){ console.warn(e); } }
+function vitaRitorno(){ if (ON) return ptFuori(); if (TAB.in) try{ RAP.reato = false; tabExit(); }catch(e){ console.warn(e); } VITA.ko = 0; if (MIS.on) try{ misFail("sei finito a terra"); }catch(e){ console.warn(e); } if (S.car){ S.car.v = 0; try{ carExit(); }catch(e){ console.warn(e); } } if (S.boat){ S.boat.v = 0; try{ boardToggle(); }catch(e){ console.warn(e); } }
   try{ rig.cade(false); }catch(e){} S.swim = false; S.cl = null; S.fl = 0; S.y = S.vy = 0; VITA.hp = 100; BLOOD.A = Math.min(BLOOD.A, .01); BLOOD.t = 0; const d = OSPEDALE; ponStop(); S.lat = d.lat; S.lng = d.lng; ponCam(); PON.in = true; PON.trip = { p: d, t: performance.now() }; WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
   ponFade("A TERRA", "#b3261e", "Ti risvegli davanti a", d.name); vitaShow(); }
 function rispTick(dt, now){ for (const T of RISP.tr) if (T.t < .09){ T.t += dt; T.m.material.opacity = Math.max(0, 1 - T.t / .09); if (T.t >= .09) T.m.visible = false; }
-  if (VITA.ko){ if (now - VITA.ko > 2600) vitaRitorno(); return; } if (VITA.hp < 100){ if (now - VITA.t > 6000) VITA.hp = Math.min(100, VITA.hp + dt * 12); vitaShow(); } }
+  if (VITA.ko){ if (now - VITA.ko > 2600 && !PTG.out) vitaRitorno(); return; } if (VITA.hp < 100){ if (now - VITA.t > 6000) VITA.hp = Math.min(100, VITA.hp + dt * 12); vitaShow(); } }
 // te la sei presa con uno di loro a mani nude (o col coltello): il gruppo ti viene addosso per qualche secondo
-function perOffeso(n){ const G = n.g; if (G && G.armi) return; if (!G || G.tipo !== "maranza" || G.st === "scappa" || G.via) return; if (G.st !== "attacca") G.t = 0; G.st = "attacca"; G.dur = 9; G.n.forEach((m, i) => { m.pugno = .3 + i * .45; }); }
+function perOffeso(n){ if (ptPace()) return; const G = n.g; if (G && G.armi) return; if (!G || G.tipo !== "maranza" || G.st === "scappa" || G.via) return; if (G.st !== "attacca") G.t = 0; G.st = "attacca"; G.dur = 9; G.n.forEach((m, i) => { m.pugno = .3 + i * .45; }); }
 const perAMe = () => !S.boat && !S.car && !S.pass && !S.swim && !S.cl && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in && !CRO.on && !SKY.on && !ELI.on && S.fl < 2.5;
 function perGroup(G, dt, now){ G.t += dt; G.cool -= dt; const A = G.n = G.n.filter(n => n.placed && n.alive); if (!A.length) return; const L = A[0], v = PER_V[G.tipo];
   if (G.armi) A.forEach(n => { if (n.st === "flee") n.st = "walk"; });
@@ -4287,7 +4678,7 @@ function npcBuildAll(){ if (NPC.built || !NPC.src || /[?&]nonpc=1/.test(location
   for (let i = 0; i < 5; i++) NPC.peds.push(npcMake("cop", i));
   NPC.peds.forEach(n => { n.root.visible = false; n.placed = false; });
 }
-const landOk = p => { if (casIn(p)) return false; const b = bits(p); return b !== null && (!!(b & 4) || !(b & 3)) && !onPier(p); };
+const terraOk = p => landOk(p), landOk = p => { if (casIn(p) || platIn(p)) return false; const b = bits(p); return b !== null && (!!(b & 4) || !(b & 3)) && !onPier(p); };
 const waterOk = p => { const b = bits(p); return b !== null && !!(b & 1); };
 const COP_R = 32;   // i vigili restano entro 32 m dalla loro caserma
 function npcSpawnPed(n){
@@ -4304,13 +4695,14 @@ function npcTick(dt, now){
   const k = gmM(S.lat), VW = (NPC.src.A.Walk_Loop ? NPC.src.A.Walk_Loop.s * MAN_K / NPC.src.A.Walk_Loop.d : 1.2);
   if (PER.on) persTick(dt, now, k);
   for (const n of NPC.peds){ if (n.p) continue;
-    if (Q.l && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
+    if (n.agente && !n.placed) continue; if (Q.l && !n.agente && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
     if (!n.placed){ if (now - (n.tryT || 0) > 1500){ n.tryT = now; npcSpawnPed(n); } continue; }
     let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
     if (d > 200 || (!n.alive && n.t > 40)){ n.placed = false; n.root.visible = false; continue; }
     n.t += dt; const want = {};
     if (!n.alive){ want.death = 1; }
     else if (n.st === "hit"){ want.hit = 1; if (n.t > .45){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
+    else if (n.pat) polAgente(n, want, d, dt, now);
     else if (n.fuoco) copFuoco(n, want, d, dt, now);
     else if (n.st === "aim"){ want.aim = 1; n.hdg = (Math.atan2(-e, -nn) * 180 / Math.PI + 360) % 360; if (n.t > 10){ n.st = "walk"; n.t = 0; } }
     else {
@@ -4351,7 +4743,7 @@ function npcPunch(){
   const k2 = new THREE.Vector3((n.lng - S.lng) * k.x, (n.y || 0) + FP.NPC_H * MAN_K, -(n.lat - S.lat) * k.y); hitMark(n.du ? DU.colpisci("pugno", ARMI.coltello.dmg, false) : n.on ? ON.colpisci(n.on, kn ? "coltello" : "pugno", ARMI.coltello.dmg, 0) : npcDamage(n, ARMI.coltello.dmg)); if (n.p) perOffeso(n); dmgNum(k2, ARMI.coltello.dmg); if (kn) gunBurst(k2.setY((n.y || 0) + 1), "sangue");
 }
 /* punti vita degli NPC: 100, come in Fortnite; danni nella tabella ARMI (pugno e coltello 20) */
-function npcDamage(n, dmg){ if (n.rap) rapAllarme();
+function npcDamage(n, dmg){ if (ON){ if (ptPace()){ ptAvviso(); return false; } if (n.bot !== undefined) return ptColpito(n, dmg); } if (n.rap) rapAllarme();
   n.hp = Math.max(0, (n.hp ?? 100) - dmg); if (n.hp <= 0){ npcKill(n); return true; }
   n.st = "hit"; n.t = 0; if (n.acts.hit){ n.acts.hit.reset(); n.acts.hit.play(); }
   return false;
@@ -4403,6 +4795,8 @@ function wlCell(ci, cj){
     if (!m && lib && (i % 3 === 0 || i > 30)){ roba("mun", p, 0, wlRnd(ci, cj, 6) * 360); m = true; continue; }
     if (e2){ if (!c && lib){ arma("calle", p, 0); c = true; } }
     else if (!q && !bldEdge(p, 5) && (bldEdge(p, 22) || SP)){ arma("piazza", p, 0); q = true; } }
+  // mirini: su un terreno libero, uno ogni ~6 celle (uno su 3 nei posti speciali)
+  if (wlRnd(ci, cj, 8) < (SP ? .34 : .17)) for (let i = 60; i < 84; i++){ const p = at(i); if (!landOk(p) || bldFind(p) || slabAt(p).length || bldBlock(p, 0, bits(p)) || out.some(w => distOf(w, p) < 3)) continue; const L = wlSpec(p) ? ["quattro", "tre", "stabile", "notte", "rapido", "olo"] : ["punto", "delta", "olo", "punto", "tre", "delta", "olo", "rapido"], k = L[Math.floor(wlRnd(ci, cj, 9) * L.length)]; out.push({ t: "mir", kind: "mir_" + k, mir: k, sp: wlSpec(p), lat: p.lat, lng: p.lng, y: 0, vy: .35, rot: 0, back: 0 }); break; }
   // tetto: tra le case della cella quella con la sorte più bassa (non dipende dall'ordine), abbastanza grande e non altissima
   if (wlRnd(ci, cj, 3) < .5){ let best = null, br = 2;
     for (const b of BLD.list){ bldGab(b); if (b.exc || b.h > 22) continue; const x = (b.bb[0] + b.bb[2]) / 2, y = (b.bb[1] + b.bb[3]) / 2, p = { lat: BLD.O.lat + y / BLD.k.y, lng: BLD.O.lng + x / BLD.k.x };
@@ -4422,6 +4816,7 @@ function wlPool(){ if (WLOOT.pool || !GUN.glb || !GUN.armi) return WLOOT.pool; c
     O[kind] = Array.from({ length: 6 }, () => { const g = new THREE.Group(), a = m.clone(true); a.name = "arma"; g.add(a, new THREE.Mesh(bg, WLOOT.bm[1])); g.visible = false; scene.add(g); return g; }); }
   const mu = munModel(); O.mun = Array.from({ length: 8 }, () => { const g = new THREE.Group(); g.add(mu.clone(true)); g.visible = false; scene.add(g); return g; });
   O.bau = Array.from({ length: 4 }, () => { const g = new THREE.Group(), t = tesModel(); g.add(t, new THREE.Mesh(bb, WLOOT.bm[5])); g.userData = t.userData; g.visible = false; scene.add(g); return g; });
+  WLOOT.bm[6] = bm(0x37e0ff); WLOOT.bm[6].opacity = .42; for (const k in MIRINI){ const m = bake(mirinoModel(THREE, MIRINI[k].w[0] === "cecchino" ? "quattro" : k, .035)); m.scale.setScalar(MIRINI[k].w[0] === "cecchino" ? 4 : 5); O["mir_" + k] = Array.from({ length: 3 }, () => { const g = new THREE.Group(); g.add(m.clone(true), new THREE.Mesh(bg, WLOOT.bm[6])); g.visible = false; scene.add(g); return g; }); }
   WLOOT.pool = O; warmUp(O.fucile[0]); warmUp(O.razzi[0]); return O; }
 const wlIn = () => HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in;
 function wlTick(now){
@@ -4434,16 +4829,17 @@ function wlTick(now){
         n++; const L = wlCell(ci + i, cj + j), g = bauSet(); for (const w of L) if (w.t === "bau" && g.k.includes(bauK(w))) w.back = Infinity; WLOOT.cells.set(key, L); WLOOT.list.push(...L); } }
     // le più vicine entro 95 m; nel Campanile solo quella della cella
     if (CMP.in) for (const w of WL_FISSI){ const p = cmpWorld(w.cmp[0], w.cmp[1]); w.lat = p.lat; w.lng = p.lng; }
-    const near = WLOOT.list.filter(w => (now >= w.back || w.ap) && !!w.cmp === !!CMP.in).map(w => [Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y), w]).filter(x => x[0] < (x[1].t === "arma" ? 95 : 60)).sort((a, b) => a[0] - b[0]);
+    const near = WLOOT.list.filter(w => !(w.mir && MIR.o[w.mir]) && (now >= w.back || w.ap) && !!w.cmp === !!CMP.in).map(w => [Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y), w]).filter(x => x[0] < (x[1].t === "arma" || x[1].mir ? 95 : 60)).sort((a, b) => a[0] - b[0]);
     WLOOT.vis = []; const c = {}; for (const kd in P) c[kd] = 0; for (const [, w] of near){ if (c[w.kind] >= P[w.kind].length) continue; const g = P[w.kind][c[w.kind]++]; WLOOT.vis.push([w, g]);
-      if (w.t !== "mun") g.children[1].material = WLOOT.bm[w.t === "bau" ? (w.sp ? 5 : 1) : ARM_LV[w.kind] ? w.lv : 0]; if (w.t !== "arma") g.rotation.y = Math.PI - w.rot * Math.PI / 180; if (w.t === "bau" && !w.ap){ g.userData.cop.rotation.x = 0; g.userData.oro.visible = false; g.children[1].visible = true; } }
+      if (w.t !== "mun") g.children[1].material = WLOOT.bm[w.mir ? 6 : w.t === "bau" ? (w.sp ? 5 : 1) : ARM_LV[w.kind] ? w.lv : 0]; if (w.t !== "arma" && !w.mir) g.rotation.y = Math.PI - w.rot * Math.PI / 180; if (w.t === "bau" && !w.ap){ g.userData.cop.rotation.x = 0; g.userData.oro.visible = false; g.children[1].visible = true; } }
     for (const kd in P) P[kd].forEach((g, i) => { g.visible = i < c[kd] && (!inn || !!CMP.in); }); }
   const base = S.fl + (S.y || 0) * MAN_K; let best = null, bd = 1.7;
   for (const [w, g] of WLOOT.vis){ const e = (w.lng - S.lng) * k.x, n = (w.lat - S.lat) * k.y, d = Math.hypot(e, n);
     if (w.ap){ const s = (now - w.ap) / 1000, j = Math.min(1, s / .7), U = g.userData; U.cop.rotation.x = -1.9 * j * (2 - j); U.oro.visible = s < 2.6; U.oro.position.y = s > 1.6 ? -(s - 1.6) * .12 : 0; g.children[1].visible = false; g.position.set(e, w.y, -n); if (s > 4){ w.ap = 0; g.visible = false; U.oro.position.y = 0; } continue; }
-    if (now < w.back){ g.visible = false; continue; } g.position.set(e, w.y + w.vy, -n); if (w.t === "arma"){ const a = g.children[0]; a.rotation.y = now / 900; a.position.y = .3 + Math.sin(now / 450) * .06; }
+    if (now < w.back){ g.visible = false; continue; } g.position.set(e, w.y + w.vy, -n); if (w.t === "arma" || w.mir){ const a = g.children[0]; a.rotation.y = now / 900; a.position.y = .3 + Math.sin(now / 450) * .06; }
     if (busy || Math.abs(base - w.y) > 1.3) continue;
-    if (w.t === "mun"){ if (d < 1.1 && munPrendi()){ w.back = now + WL_BACK; g.visible = false; gunSnd("rack"); } }
+    if (w.mir){ if (d < 1.2){ mirPrendi(w.mir); g.visible = false; WLOOT.T = 0; } }
+    else if (w.t === "mun"){ if (d < 1.1 && munPrendi()){ w.back = now + WL_BACK; g.visible = false; gunSnd("rack"); } }
     else if (w.t === "bau"){ if (d < 1.2) bauApri(w, now); }
     else if (owns(w.kind) && (ARMI[w.kind].melee || w.lv <= ARMI[w.kind].lv)){ if (d < 1.1 && !ARMI[w.kind].melee && !GUN.inf){ w.back = now + WL_BACK; g.visible = false; armTake(w.kind, w.lv); gunSnd("rack"); } }
     else if (d < bd){ bd = d; best = w; } }
@@ -4513,9 +4909,10 @@ function npcBoatTick(dt, now){
       for (const o of others(B)){ const dd = boatDistP(o, gmOff(B, B.h, Math.min(14, 4 + B.v * 1.5))); if (dd < 3){ B.vt = Math.min(B.vt, 1); B.want = 40; break; } } }
     const turn = Math.max(-1, Math.min(1, B.want / (B.cede ? 12 : 30))) * (22 + 20 * Math.min(1, B.v / 3)) * (B.cede ? 2.4 : 1) * dt; B.h = (B.h + turn + 360) % 360; B.want -= turn;
     { const vt = B.cede && Math.abs(B.want) > 70 ? Math.min(B.vt, 2) : B.vt, a = B.cede ? 2.6 : B.moto ? 2.4 : 1; B.v += Math.max(-2.5 * a * dt, Math.min(1.82 * a * dt, vt - B.v)); }
-    const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2);
-    const hit = !waterOk(tip) || others(B).some(o => boatDistP(o, tip) < .1) || B.nbS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
-    if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else { B.v = 0; B.want = 150; }
+    scarroccia(B, dt); const nx = gmOff(B, B.h, B.v * dt), tip = gmOff(nx, B.h, B.L / 2 * (B.v < 0 ? -1 : 1)), riva = !waterOk(tip);
+    const hit = riva || others(B).some(o => boatDistP(o, tip) < .1) || B.nbS.some(s => inRect(s, tip)) || (S.swim && Math.hypot((S.lng - tip.lng) * k.x, (S.lat - tip.lat) * k.y) < 1.2);
+    if (hit && !riva && S.boat && boatDistP(S.boat, tip) < .1) schianto(S.boat, B, Math.abs(B.v));   // è lei che viene addosso a te
+    if (!hit){ B.lat = nx.lat; B.lng = nx.lng; } else if (riva && Math.abs(B.v) > .5 && Math.abs(B.v) < BTZ_M && now - (B.rmT || 0) > 700 && urtoRiva(B, B.L / 2 * (B.v < 0 ? -1 : 1))){ B.rmT = now; B.want = 0; B.dec = .45; } else { B.v = 0; B.want = 150; }
     e = (B.lng - S.lng) * k.x; n = (B.lat - S.lat) * k.y; const vis = Math.hypot(e, n) < Q.brc; B.g.visible = vis; if (!vis) continue; farShow(B, Math.hypot(e, n)); if (B.gond) gondVivo(B, Math.hypot(e, n), t); if (B.moto) motoVivo(B, B.sv = (B.sv || 0) + (B.want / 30 - (B.sv || 0)) * Math.min(1, dt * 5));
     const pl = Math.min(1, Math.max(0, (B.v - 4) / 4));
     B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .04 + pl * .1, -n);
@@ -4541,6 +4938,7 @@ function bldScan(){ const t0 = performance.now();
     const h = +(f.properties && f.properties.render_height) || 0;
     for (const rings of P){ const r0 = rings[0]; if (!r0 || r0.length < 4) continue;
       const fx = (r0[0][0] - O.lng) * k.x, fy = (r0[0][1] - O.lat) * k.y; if (Math.abs(fx) > R + 80 || Math.abs(fy) > R + 80) continue;
+      if (window.GAR_VIA && garOn() && Math.abs(r0[0][1] - 45.4385) < .0015 && GAR_VIA((Math.min(...r0.map(q => q[0])) + Math.max(...r0.map(q => q[0]))) / 2, (Math.min(...r0.map(q => q[1])) + Math.max(...r0.map(q => q[1]))) / 2)) continue;   // Autorimessa Comunale (garage.js)
       if (window.RIA_VIA && Math.abs(r0[0][1] - 45.43805) < .0008 && Math.abs(r0[0][0] - 12.33593) < .0011 && RIA_VIA((Math.min(...r0.map(q => q[0])) + Math.max(...r0.map(q => q[0]))) / 2, (Math.min(...r0.map(q => q[1])) + Math.max(...r0.map(q => q[1]))) / 2)) continue;   // botteghe del Ponte di Rialto: ci sono le lastre del modello
       if (r0.length < 12 && casVia(r0.reduce((a, q) => a + q[0], 0) / r0.length, r0.reduce((a, q) => a + q[1], 0) / r0.length)) continue;   // qui c'è la casa in affitto
       const RR = rings.map(r => r.map(([lo, la]) => [(lo - O.lng) * k.x, (la - O.lat) * k.y]));
@@ -4897,7 +5295,7 @@ function segX(a, b, c, d){ const r = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1
 function segD(p, a, b){ const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 function misTick(dt, now){
   if (NOST) return;
-  if (!MIS.on){ if (playing && !MIS.offered && !MIS.done.rimozione && now - (MIS.bootT || (MIS.bootT = now)) > 6000 && !SKY.on && !ELI.on && !CRO.on && !S.boat && !S.swim && !RESC.st) misOffer(); return; }
+  if (!MIS.on){ if (playing && !ON && !MIS.offered && !MIS.done.rimozione && now - (MIS.bootT || (MIS.bootT = now)) > 6000 && !SKY.on && !ELI.on && !CRO.on && !S.boat && !S.swim && !RESC.st) misOffer(); return; }
   if (MIS.st === "load"){
     if (now - MIS.t0 > 25000){ misFail("la zona non si è caricata"); return; }
     if (bits(S) === null || typeof computeRoute !== "function") return;
@@ -4940,7 +5338,8 @@ function misTick(dt, now){
    `gsSearch`/`setDest`) e ti porta lì andando dritta verso la destinazione ed evitando le rive (niente calcolo del percorso).
    Durante il tragitto: «Pugno» butta in acqua il barcaiolo e la barca diventa tua da guidare; «Salta il tragitto» ti porta subito a destinazione. */
 const RESC = { st: null, B: null, dest: null, t: 0 };
-function rescStart(){
+function rescStart(){ if (RIC.on && RIC.armi) return;   // con la polizia che spara nessuno viene a prenderti
+ 
   if (RESC.st || !NPC.boats.length || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return;
   const k = gmM(S.lat); let best = null, bd = 1e9;
   for (const B of NPC.boats){ if (!B.placed || B.sink || B.gond || B.moto) continue; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < bd){ bd = d; best = B; } }
@@ -5033,7 +5432,7 @@ function copLivrea(g, m, L, Bw){ const top = (m.userData.hy || .6) * BOAT_K * 2.
   return [red, red2];
 }
 function copsSpawn(){
-  const k = gmM(S.lat); MIS.cops = [];
+  const k = gmM(S.lat); MIS.cops = []; MIS.armi = false;
   for (let i = 0; i < 2; i++){ const C = copMake(i); if (!C) continue;
     for (let t = 0; t < 60 && !C.placed; t++){ const a = (S.boat ? S.boat.h + 180 : 0) + (Math.random() - .5) * 140, r = 180 + Math.random() * 140, p = gmOff(S, a, r);
       if (waterOk(p) && [0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ C.lat = p.lat; C.lng = p.lng; C.h = (Math.atan2((S.lng - p.lng) * k.x, (S.lat - p.lat) * k.y) * 180 / Math.PI + 360) % 360; C.placed = true; } }
@@ -5076,21 +5475,45 @@ function sirCede(B){ for (const F of SIR.F){ if (F === B) continue; const k = gm
    Più la barca è vicina alla polizia (caserme di `POLIZIA`, vigili a piedi, barche di Polizia e Finanza in giro) più il limite scende (`polLimite` di app.js, scala
    decisa da tropss negli Strumenti); oltre `pol_d1` nessun limite. Superandolo di `pol_toll` per 0,8 s sei ricercato: le pattuglie escono dall'acqua più vicina alla polizia
    e inseguono la barca. Affiancato e fermo per 2 s = multa; lontano da tutte (o fuori dalla barca) per `pol_tempo` secondi = seminate. Speronando frenano, non affondano. */
-const RIC = { on: false, cops: [], pool: [], T: 0, d: 1e9, lim: null, su: 0, perso: 0, fermo: 0, urto: 0, via: 0 };
-const ricNo = () => NOST || !playing || MIS.on || CRO.on || SKY.on || ELI.on || VITA.ko || S.pass || RESC.st;
+const RIC = { armi: false, ag: [], on: false, cops: [], pool: [], T: 0, d: 1e9, lim: null, su: 0, perso: 0, fermo: 0, urto: 0, via: 0 };
+const ricNo = () => NOST || !playing || MIS.on || CRO.on || SKY.on || ELI.on || VITA.ko || S.pass || (RESC.st && !RIC.armi);
 function polDist(p){ const k = gmM(p.lat); let d = 1e9; const f = (la, lo) => { const q = Math.hypot((la - p.lat) * k.y, (lo - p.lng) * k.x); if (q < d) d = q; };
   for (const [la, lo] of POLIZIA) f(la, lo); for (const n of NPC.peds) if (n.kind === "cop" && n.placed && n.alive) f(n.lat, n.lng);
   for (const B of NPC.boats) if (B.placed && !B.sink && !B.dead && /polizia|finanza/i.test(((B.spec && B.spec.name) || ""))) f(B.lat, B.lng); return d; }
 // pattuglie in acqua (inseguimento e missione)
 const COP0 = []; function copAttive(){ const a = RIC.cops, b = MIS.cops; if (!a.length && !(b && b.length)) return COP0; return (b ? a.concat(b) : a).filter(C => C.placed); }
 // sparare a una barca della polizia (o della Finanza) = ricercato
-function ricOffesa(B){ if (RIC.on || ricNo() || !B || B === S.boat || !(B.cop || (B.npc && /polizia|finanza/i.test((B.spec && B.spec.name) || "")))) return; RIC.pace = 0;
-  if (RIC.cops.some(C => C.placed && !C.sink && !C.dead) && regV("pol_barche") > 0){ RIC.on = true; RIC.perso = RIC.fermo = 0; sirenOn(true); } else ricStart(); }
+function ricOffesa(B){ if (!B || B === S.boat || !(B.cop || (B.npc && isPol(B)))) return; if (MIS.on){ MIS.armi = true; return; } if (ricNo()) return; if (RIC.on){ RIC.armi = true; return; } RIC.pace = 0;
+  if (RIC.cops.some(C => C.placed && !C.sink && !C.dead) && regV("pol_barche") > 0){ RIC.on = true; RIC.perso = RIC.fermo = 0; sirenOn(true); } else ricStart(); RIC.armi = RIC.on; }
 // affonda, o senza pilota va alla deriva: true = non guida nessuno
 function copFuori(C, dt, now){ if (!C.sink && !C.dead) return false; const k = gmM(S.lat), t = now / 1000; if (C.sink) C.v = 0; else { C.v = Math.max(0, C.v - 2.2 * dt); const nx = gmOff(C, C.h, C.v * dt); if (C.v > 0 && waterOk(gmOff(nx, C.h, C.L / 2)) && !copUrto(C, nx, now)){ C.lat = nx.lat; C.lng = nx.lng; } else C.v = 0; }
   const e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, st = C.sink ? (now - C.sink.t0) / 1000 * SINK_V : 0, sk = Math.min(1, st / 6);
   if (st > 12 || Math.hypot(e, n) > 480){ C.placed = C.g.visible = false; return true; }
   C.g.visible = true; C.g.position.set(e, C.sink ? -sk * 2.6 : Math.sin(t * 1.1 + C.ph) * .05, -n); C.g.rotation.set(C.sink ? sk * .55 : Math.sin(t * .9 + C.ph) * .03, (90 - C.h) * Math.PI / 180, C.sink ? sk * .25 : Math.sin(t * 1.3 + C.ph) * .03, "YXZ"); C.lights.forEach(l => l.color.setHex(0x0a0a30)); return true; }
+/* Scontri della polizia (richiesta di Pietro): a più di 18 km/h l'una rispetto all'altra affonda lo scafo più leggero, anche se è della polizia (che lascia soldi e un'arma).
+   Per il limite di velocità non sparano: ti speronano. Colpi più piano = 40 punti su 200 al tuo scafo, se è più leggero o uguale. */
+function polVel(A, B){ const a = A.h * Math.PI / 180, b = B.h * Math.PI / 180; return Math.hypot((A.v || 0) * Math.sin(a) - (B.v || 0) * Math.sin(b), (A.v || 0) * Math.cos(a) - (B.v || 0) * Math.cos(b)) * 3.6; }
+function polAffonda(C, chi){ if (C.sink) return; C.sink = { t0: performance.now() }; C.v = 0; lootMetti(C); if (chi) hint(chi, 3000); }
+function polUrto(C, B, now){ if (now - (C.urtoT || 0) < 1300 || B.sink || C.sink) return false; C.urtoT = now; const kb = scafoKg(B), kc = scafoKg(C), rel = polVel(C, B); if (navigator.vibrate) try{ navigator.vibrate(70); }catch(e){}
+  if (rel > 18 && kb > kc){ ricOffesaUrto(C); polAffonda(C, "Hai affondato la polizia! Prendi soldi e arma"); B.v *= .7; return true; }
+  if (kb > kc || !(Math.abs(B.v) > 2 || rel > 18)) { B.v *= .8; return false; }
+  if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = rel > 18 && kb < kc ? 0 : Math.max(0, B.hp - 40); B.v *= .55; try{ hurt(.12); }catch(e){}
+  if (B.hp > 0){ hint("Ti speronano! Scafo al " + Math.round(B.hp / BOAT_HP * 100) + "%", 1600); return false; }
+  B.sink = { t0: now }; B.v = 0; B.thr = 0; hint("La polizia ti ha affondato", 3200); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); return true; }
+// affondarla con uno scontro non è un attacco con le armi: ti inseguono ma non sparano
+function ricOffesaUrto(C){ if (!RIC.on && !ricNo() && !MIS.on) try{ RIC.pace = 0; ricStart(); }catch(e){} }
+// dalla barca sparano solo se li hai attaccati con le armi
+function polSpara(C, dt, now){ if (C.sceso || C.sink || C.dead || rispVia()) return; const d = distOf(C, S); if (d > 45) return; const o = C.tir || (C.tir = { cad: .6 + Math.random() }); o.lat = C.lat; o.lng = C.lng; o.y = .25; o.hdg = bearOf(C, S); if (rispVede(o, now)) rispSpara(o, d, dt); }
+// l'agente scende a riva quando sei a terra; se torni in barca o ti perde risale
+function polTerra(C){ let best = null; for (let r = C.Bw / 2 + .6; r <= 9; r += .8) for (let a = 0; a < 360; a += 20){ const p = gmOff(C, a, r); if (!landOk(p) || !landOk(gmOff(p, a, .7)) || (bldReady(p) && bldFind(p))) continue; const d = distOf(p, S); if (!best || d < best.d) best = { lat: p.lat, lng: p.lng, d }; } return best; }
+function polScende(C){ const p = polTerra(C); if (!p) return false; let n = RIC.ag.find(q => !q.placed); if (!n){ if (RIC.ag.length >= (Q.l > 1 ? 1 : 3) || !NPC.src) return false; try{ n = npcMake("cop", 90 + RIC.ag.length); }catch(e){ return false; } n.agente = true; n.kind = "cop"; RIC.ag.push(n); NPC.peds.push(n); }
+  const P = pilotOf(C); if (P) P.visible = false; Object.assign(n, { lat: p.lat, lng: p.lng, cas: { lat: p.lat, lng: p.lng }, hdg: bearOf(p, S), placed: true, alive: true, hp: 100, st: "walk", t: 0, tt: 0, presa: 0, v: 0, y: 0, vdT: 0, fuoco: 0, cad: 1, pat: C, w: {} });
+  if (n.gun && !n.gun.parent){ const h = npcBone(n.body, /CC_Base_R_Hand_?\d*$/); if (h) h.add(n.gun); } Object.values(n.acts).forEach(a => { if (a){ a.stop(); a.play(); a.setEffectiveWeight(0); } }); C.sceso = true; C.ag = n; C.terra = { lat: p.lat, lng: p.lng }; C.v = 0; return true; }
+function polRisale(C, n){ n.placed = false; n.root.visible = false; n.pat = null; n.fuoco = 0; C.sceso = false; C.ag = null; pilotRevive(C); }
+function polAgente(n, want, d, dt, now){ const C = n.pat; if (!C.placed || C.sink){ n.pat = null; C.sceso = false; C.ag = null; if (d > 25) n.placed = n.root.visible = false; return; }
+  if (!RIC.on || S.boat || d > 90 || rispVia()){ n.fuoco = 0; n.tt += dt; const q = perStep(n, C.terra, 2.2, dt); n.spd = n.v; if (n.v > .3) want.run = 1; else want.pidle = 1; if (q < 1.2 || n.tt > 14) polRisale(C, n); return; } n.tt = 0;
+  if (RIC.armi){ n.fuoco = now + 9000; copFuoco(n, want, d, dt, now); return; }
+  if (d > 1.4 || S.fl > 2){ perStep(n, S, 2.4, dt); n.presa = 0; } else { perFace(n, bearOf(n, S), dt); if ((n.presa += dt) > .7) return ricMulta(); } n.spd = n.v; if (n.v > .3) want.run = 1; else want.pidle = 1; }
 // distanza tra due scafi (rettangoli girati): > 0 staccati, < 0 quanto sono uno dentro l'altro lungo l'asse (e, n) che va da `o` ad A
 function scafi(A, q, o){ const k = gmM(q.lat), e = (q.lng - o.lng) * k.x, n = (q.lat - o.lat) * k.y, a = A.h * Math.PI / 180, b = o.h * Math.PI / 180, ax = [[Math.sin(a), Math.cos(a)], [Math.cos(a), -Math.sin(a)], [Math.sin(b), Math.cos(b)], [Math.cos(b), -Math.sin(b)]]; let s = -1e9, x = 0, y = 0;
   for (const [u, v] of ax){ const d = e * u + n * v, r = (Math.abs(ax[0][0] * u + ax[0][1] * v) * A.L + Math.abs(ax[1][0] * u + ax[1][1] * v) * A.Bw + Math.abs(ax[2][0] * u + ax[2][1] * v) * o.L + Math.abs(ax[3][0] * u + ax[3][1] * v) * o.Bw) / 2, g = Math.abs(d) - r; if (g > s){ s = g; const z = d < 0 ? -1 : 1; x = u * z; y = v * z; } }
@@ -5102,9 +5525,9 @@ function ricStart(){ const N = Math.round(regV("pol_barche")); if (!N) return; R
   const resti = RIC.cops.filter(C => C.placed && (C.dead || C.sink)); for (const C of RIC.cops) if (!resti.includes(C)) C.g.visible = C.placed = false; RIC.cops = resti.slice();   // quelle colpite restano dove sono
   for (let i = 0; i < N; i++){ let C = RIC.pool.find(c => !c.placed); if (!C && RIC.pool.length < 8 && (C = copMake(RIC.pool.length))) RIC.pool.push(C); if (!C) continue; let best = null;
     for (let t = 0; t < 90; t++){ const p = gmOff(S.boat || S, Math.random() * 360, 100 + Math.random() * 150); if (!waterOk(p) || ![0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 2.5))) || RIC.cops.some(o => Math.hypot((o.lat - p.lat) * k.y, (o.lng - p.lng) * k.x) < 12)) continue; const d = polDist(p); if (!best || d < best.d) best = { p, d }; }
-    if (!best) continue; pilotRevive(C); Object.assign(C, best.p, { h: bearOf(best.p, S), v: 0, placed: true, okT: performance.now(), sink: null, hp: 0, nbL: null, dev: 0, i }); RIC.cops.push(C); }
+    if (!best) continue; pilotRevive(C); Object.assign(C, best.p, { h: bearOf(best.p, S), v: 0, placed: true, okT: performance.now(), sink: null, hp: 0, nbL: null, dev: 0, i, sceso: false, ag: null, botT: undefined }); RIC.cops.push(C); }
   if (RIC.cops.length === resti.length){ RIC.on = false; return; } sirenOn(true); if (navigator.vibrate) try{ navigator.vibrate([40, 80, 40]); }catch(e){} }
-function ricEnd(){ if (!RIC.on) return; RIC.on = false; RIC.su = 0; RIC.via = performance.now(); sirenOn(false); }
+function ricEnd(){ if (!RIC.on) return; RIC.on = RIC.armi = false; RIC.su = 0; RIC.via = performance.now(); sirenOn(false); }
 // multa: affiancata e fermata
 function ricMulta(){ const m = regV("pol_multa"), t = m ? -addSchei(-m) || 0 : 0; ricEnd(); RIC.pace = performance.now() + 8000; hint(t ? "Multa per eccesso di velocità: " + casIt(t) + " schei" : "La polizia ti ha fermato", 3600); }
 function ricTick(dt, now){ const E = $("#limP"), W = $("#ricP"), B = S.boat, no = ricNo();
@@ -5118,14 +5541,18 @@ function ricTick(dt, now){ const E = $("#limP"), W = $("#ricP"), B = S.boat, no 
   if (RIC.cops.some(C => !C.placed)){ RIC.cops = RIC.cops.filter(C => C.placed); }
   const k = gmM(S.lat), me = B || S, vm = regV("pol_vel") / 3.6; let near = 1e9;
   if (B) RIC.last = { lat: B.lat, lng: B.lng };
-  for (const C of RIC.cops){ if (copFuori(C, dt, now)) continue; const lato = C.i % 2 ? 1 : -1, fil = (C.Bw + (B ? B.Bw : 2)) / 2 + .5, d0 = Math.hypot((me.lat - C.lat) * k.y, (me.lng - C.lng) * k.x);
+  for (const C of RIC.cops){ if (copFuori(C, dt, now)) continue; if (C.sceso){ const n = C.ag; if (n && !n.alive){ C.sceso = false; C.ag = null; n.pat = null; C.dead = true; C.v = 0; continue; } if (!n || !n.placed || n.pat !== C){ C.sceso = false; C.ag = null; pilotRevive(C); } else { near = Math.min(near, distOf(n, S)); C.v = 0; copDraw(C, now); continue; } }
+    const lato = C.i % 2 ? 1 : -1, fil = (C.Bw + (B ? B.Bw : 2)) / 2 + .5, d0 = Math.hypot((me.lat - C.lat) * k.y, (me.lng - C.lng) * k.x);
     // da lontano taglia la strada, da vicino si affianca (una per lato, le altre dietro)
-    const meta = !RIC.on ? gmOff(C, C.h, 60) : !B ? RIC.last || S : d0 > 40 ? gmOff(B, B.h, Math.min(25, Math.abs(B.v) * 1.2)) : gmOff(gmOff(B, B.h, Math.max(0, B.v) * .8 + 1.5 - (C.i >> 1) * (C.L + 2)), B.h + 90 * lato, fil + .4);
-    C.vmax = !RIC.on ? 5 : B ? Math.max(1.2, Math.min(vm, Math.abs(B.v) + d0 * .4 - 1.5)) : vm; const d = copGo(C, meta, me, dt, now, RIC.on); near = Math.min(near, d);
-    if (RIC.on && B && !B.sink && now - RIC.urto > 1800 && Math.abs(B.v) > 2 && d < 15 && scafi(C, C, B).s < .25){ RIC.urto = now; B.v *= .55; if (navigator.vibrate) try{ navigator.vibrate(70); }catch(x){} }
+    const piu = B && scafoKg(B) > scafoKg(C), sper = RIC.on && B && !piu && Math.abs(B.v) > 2;   // se sei più leggero ti vengono addosso, se sei più pesante si affiancano
+    const meta = !RIC.on ? gmOff(C, C.h, 60) : !B ? S : sper && d0 < 40 ? gmOff(B, B.h, Math.min(8, Math.abs(B.v) * .35)) : d0 > 40 ? gmOff(B, B.h, Math.min(25, Math.abs(B.v) * 1.2)) : gmOff(gmOff(B, B.h, Math.max(0, B.v) * .8 + 1.5 - (C.i >> 1) * (C.L + 2)), B.h + 90 * lato, fil + .4);
+    C.vmax = !RIC.on ? 5 : !B ? (d0 < 25 ? 4 : vm) : sper ? vm : B ? Math.max(1.2, Math.min(vm, Math.abs(B.v) + d0 * .4 - 1.5)) : vm; const d = copGo(C, meta, me, dt, now, RIC.on); near = Math.min(near, d);
+    if (RIC.on && B && !B.sink && Math.abs(B.v) > 2 && d < 15 && scafi(C, C, B).s < .25) polUrto(C, B, now);
+    if (RIC.on && !B && !S.swim && !S.car && !S.pass && S.fl < 3 && d < 55 && now - (C.scT || 0) > 700){ C.scT = now; polScende(C); }
+    if (RIC.on && RIC.armi) polSpara(C, dt, now);
     copDraw(C, now); }
-  if (RIC.on){ const v = B ? Math.abs(B.v) : 0; RIC.fermo = B && near < 9 && v < 2 ? RIC.fermo + dt : 0; if (RIC.fermo > 2) return ricMulta();
-    RIC.perso = !B || near > regV("pol_fuga") ? RIC.perso + dt : 0; if (RIC.perso > regV("pol_tempo")) ricEnd(); }
+  if (RIC.on){ const v = B ? Math.abs(B.v) : 0; RIC.fermo = !RIC.armi && ((B && near < 9 && v < 2) || (S.swim && near < 5)) ? RIC.fermo + dt : 0; if (RIC.fermo > 2) return ricMulta();
+    RIC.perso = (!B && !RIC.cops.some(C => C.sceso && C.ag && distOf(C.ag, S) < 60)) || near > regV("pol_fuga") ? RIC.perso + dt : 0; if (RIC.perso > regV("pol_tempo") * (VST.m ? .5 : 1)) ricEnd(); }
   if (SIREN.g) SIREN.g.gain.setTargetAtTime(SND.on ? Math.max(0, .09 * (1 - near / 300)) : 0, SND.ensure().currentTime, .2); }
 // una pattuglia va verso `tgt` in acqua; `me` = chi insegue (per ricomparire dietro se resta incastrata). Torna la distanza da `me`
 function copGo(C, tgt, me, dt, now, segue){ const k = gmM(S.lat);
@@ -5136,17 +5563,18 @@ function copGo(C, tgt, me, dt, now, segue){ const k = gmM(S.lat);
     const r = rescSteer(C, tgt, dt), d = Math.hypot((me.lat - C.lat) * k.y, (me.lng - C.lng) * k.x);
     const turnMax = (75 - 40 * Math.min(1, C.v / C.vmax)) * dt, tr = Math.max(-turnMax, Math.min(turnMax, r.want)); C.h = (C.h + tr + 360) % 360;
     const vt = Math.abs(r.want) > 70 ? C.vmax * .35 : C.vmax; C.v += Math.max(-8 * dt, Math.min(4.5 * dt, vt - C.v));
-    const nx = gmOff(C, C.h, C.v * dt), tip = gmOff(nx, C.h, C.L / 2);
+    scarroccia(C, dt); const nx = gmOff(C, C.h, C.v * dt), tip = gmOff(nx, C.h, C.L / 2 * (C.v < 0 ? -1 : 1));
     const ur = copUrto(C, nx, now);
+    if (ur && ur !== S.boat && !ur.cop && polVel(C, ur) > 18 && scafoKg(ur) > scafoKg(C)) polAffonda(C, distOf(C, S) < 90 ? "La pattuglia si è schiantata ed è affondata" : "");
     if (ur){ C.v = Math.min(C.v, ur === S.boat ? Math.abs(ur.v || 0) * .9 : .5); if (ur !== S.boat){ C.dev = angDiff(C.h, bearOf(C, ur)) > 0 ? -70 : 70; C.devT = now + 900; } }
-    else if (waterOk(tip)){ C.lat = nx.lat; C.lng = nx.lng; } else { C.v *= .25; C.h = (C.h + (r.want >= 0 ? 25 : -25) + 360) % 360; }
+    else if (waterOk(tip)){ C.lat = nx.lat; C.lng = nx.lng; } else if (Math.abs(C.v) > .5 && Math.abs(C.v) < BTZ_M && now - (C.rmT || 0) > 700 && urtoRiva(C, C.L / 2 * (C.v < 0 ? -1 : 1))) C.rmT = now; else { C.v *= .25; C.h = (C.h + (r.want >= 0 ? 25 : -25) + 360) % 360; }
     // mai uno scafo dentro l'altro: se succede (girando, o arriva un'altra barca) si scosta
     for (const o of copVicini(C, now)){ const b = scafi(C, C, o); if (b.s >= 0) continue; const m = Math.min(-b.s, (3 + (o.dir ? ALI.V : Math.abs(o.v || 0))) * dt), q = { lat: C.lat + b.n * m / k.y, lng: C.lng + b.e * m / k.x }; if (waterOk(q)){ C.lat = q.lat; C.lng = q.lng; } }
     // incastrata (o fuori dall'acqua) per 6 s: ricompare in acqua 150-250 m dietro di te
     if ((C.v > 1.5 && waterOk(C)) || !segue || d < 15) C.okT = now; else if (now - (C.okT || (C.okT = now)) > 6000){ C.okT = now;
       for (let t = 0; t < 40; t++){ const p = gmOff(me, (S.boat ? S.boat.h + 180 : 0) + (Math.random() - .5) * 160, 150 + Math.random() * 100); if (waterOk(p) && [0, 90, 180, 270].every(b => waterOk(gmOff(p, b, 3)))){ C.lat = p.lat; C.lng = p.lng; C.v = C.vmax * .5; break; } } }
     return d; }
-function copDraw(C, now){ const k = gmM(S.lat), e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, pl = Math.min(1, C.v / 8);
+function copDraw(C, now){ const k = gmM(S.lat), e = (C.lng - S.lng) * k.x, n = (C.lat - S.lat) * k.y, pl = Math.max(0, Math.min(1, C.v / 8));
     C.g.position.set(e, Math.sin(now / 700 + C.i) * .04 + pl * .14, -n); C.g.rotation.set(0, (90 - C.h) * Math.PI / 180, pl * .06, "YXZ"); C.g.visible = Math.hypot(e, n) < 450;
     const ph = Math.floor(now / 160 + C.i) % 2; C.lights[0].color.setHex(ph ? 0x0a2cff : 0x0a0a30); C.lights[1].color.setHex(ph ? 0x0a0a30 : 0x2a6bff); }
 function copsTick(dt, now){
@@ -5156,9 +5584,11 @@ function copsTick(dt, now){
     const lead = S.boat ? Math.min(25, Math.abs(S.boat.v) * 1.2) : 0, tgt = gmOff(me, S.boat ? S.boat.h : 0, lead);
     const d = copGo(C, tgt, me, dt, now, true); near = Math.min(near, d);
     // sperona la barchetta
-    if (S.boat && !S.boat.sink && d < 12 && scafi(C, C, S.boat).s < .2 && !MIS.cut){
+    if (S.boat && !S.boat.sink && d < 12 && scafi(C, C, S.boat).s < .2 && !MIS.cut && scafoKg(S.boat) > scafoKg(C)){ if (polVel(C, S.boat) > 18) polAffonda(C, "Hai affondato la polizia! Prendi soldi e arma"); }
+    else if (S.boat && !S.boat.sink && d < 12 && scafi(C, C, S.boat).s < .2 && !MIS.cut){
       S.boat.sink = { t0: performance.now() }; S.boat.v = 0; try{ hurt(.3); }catch(e){} if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){}
       misFail("la Polizia ti ha speronato e la barchetta affonda"); return; }
+    if (MIS.armi) polSpara(C, dt, now);
     copDraw(C, now);
   }
   if (SIREN.g) SIREN.g.gain.setTargetAtTime(SND.on ? Math.max(0, .09 * (1 - near / 300)) : 0, SND.ensure().currentTime, .2);
@@ -5343,7 +5773,7 @@ function brSlabY(p){ let y = 0; const t = performance.now(); if (t - BRS.t > 400
   for (const s of BRS.L) if (s.br && s.top > y && inRect(s, p)) y = s.top; return y; }
 function slabAt(p){ const r = []; for (const s of SLABS) if (inRect(s, p)) r.push(s); return r; }
 // il piano più alto sotto i piedi (cima ≤ Z + gradino); undefined = non si sa ancora
-function floorAt(p, Z){ if (CAS.in) return casFloor(p, Z); if (CMP.in) return cmpFloor(p, Z); if (MIC.in) return MIC.Y; if (CRO.on){ const h = croTop(p, Z); return h !== null ? h : S.fl; } if (PON.in) return PON.trip ? 0 : PON.Y + .03; if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return 0; let f = 0; const b = bits(p);
+function floorAt(p, Z){ if (CAS.in) return casFloor(p, Z); if (CMP.in) return cmpFloor(p, Z); if (MIC.in) return MIC.Y; if (CRO.on){ const h = croTop(p, Z); return h !== null ? h : S.fl; } if (PON.in) return PON.trip ? 0 : PON.Y + .03; if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in) return 0; if (garIn(p)){ const q = GAR.UV(p), h = GAR.suolo(q.u, q.v, Z); return h === null ? 0 : h; } let f = 0; const b = bits(p);
   if (bldReady(p)){ const bb = bldFind(p); if (bb && bb.h <= Z + STEP) f = bldTop(bb, p); }   // piante vere degli edifici
   else if (b !== null && (b & 2)){ const h = bldH(p); if (h === undefined) return undefined; if (h <= Z + STEP) f = Math.max(f, h); }
   for (const s of slabAt(p)) if (s.top <= Z + STEP && s.top > f) f = s.top;
@@ -5360,6 +5790,7 @@ function blockedAt(p, Z){
   if (CMP.in) return cmpBlocked(p, Z);
   if (MIC.in) return micBlocked(p);
   if (TAB.in) return tabBlocked(p);
+  if (garIn(p)) return [[.28, 0], [-.28, 0], [0, .28], [0, -.28]].some(([a, b]) => { const q = GAR.UV(p); return GAR.duro(q.u + a, q.v + b, Z); });
   if (Z < 1.2){ if (onPier(p)) return false; if (boats.length && boats.some(B => boatDistP(B, p) < .15)) return true; if (NPC.boats.some(B => B.placed && boatDistP(B, p) < .15)) return true; }
   for (const s of SLABS) if (s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p)) return true;
   const b = bits(p); if (b === null) return false;
@@ -5456,7 +5887,7 @@ function clDrop(){ const c = S.cl; if (!c) return; const Z = S.fl; S.cl = null; 
 function clEnd(o){ S.cl = null; S.lat = o.land.lat; S.lng = o.land.lng; S.fl = o.top; S.y = 0; S.vy = 0; S.v = 0; }
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 function climbTick(dt, ix, iy){
-  const c = S.cl, o = c.o; c.t += dt;
+  const c = S.cl, o = c.o; c.t += dt; if (c.yac) return yacSuTick(c);
   if (c.st === "vault"){ const D = .84, u = c.t / D;
     S.fl = c.Z0 + (o.top - c.Z0) * smooth((u - .08) / .5);
     const f = smooth(u), P1 = o.land; S.lat = c.P0.lat + (P1.lat - c.P0.lat) * f; S.lng = c.P0.lng + (P1.lng - c.P0.lng) * f;
@@ -5543,7 +5974,7 @@ function climbPose(dt){
   limbIK(L.fR, pt(.2 * CK, wall - .12 * CK - lift("fR"), yF("fR")), F.clone().add(Rt.clone().multiplyScalar(.35)), LIMB.w);
 }
 /* ---------- Skateboard (`SK`; richiesta di Pietro: muoversi a terra in skate) ----------
-   Tasto `#bSk` (K) a piedi: sali e scendi. Levetta = spinta e curva, tutta indietro = frena, Corri = spinta più forte, Salta = ollie, Salta in volo = kickflip.
+   Tasto `#bSk` (K) a piedi: sali e scendi. Levetta = spinta e curva, tutta indietro = frena, Corri = spinta più forte, Salta = ollie (tenuto premuto si carica fino a `SK_T` 2 s: +150% di altezza, si salta lasciando), Salta in volo = kickflip.
    Lasciando la levetta si continua a rotolare. In salita sui ponti si rallenta, in discesa si prende velocità (`grad`). Si scende da soli in acqua, arrampicandosi,
    a bordo e negli interni (`skNo`). Il personaggio sta di lato sulla tavola: posa fatta con l'IK di gambe e braccia (`skPose`), il piede dietro scende a spingere.
    Velocità di gioco: 32 km/h, 45 con Corri, 58 al massimo in discesa. */
@@ -5567,7 +5998,7 @@ function skModel(){
     for (const x of [-.085, .085]){ const w = add(new THREE.CylinderGeometry(.03, .03, .036, 14).rotateZ(Math.PI / 2), 0xf3ead2, x, .03, z); add(new THREE.CylinderGeometry(.011, .011, .04, 8).rotateZ(Math.PI / 2), 0x3a3d42, x, .03, z); } }
   F.traverse(o => { o.frustumCulled = false; }); const T = new THREE.Group(); F.position.y = -.1; T.position.y = .1; T.add(F); G.add(T); SK.fl = T; SK.g = G; man.add(G); G.visible = false; }
 function skVia(){ if (SK.B) Object.values(SK.B).forEach(b => skRotW(b, 0)); SK.w = 0; SK.dy = 0; if (SK.g) SK.g.visible = false; model.rotation.order = "XYZ"; model.rotation.y = 0; model.position.z = 0; }
-function skSet(on){ if (on === SK.on || (on && skNo())) return; if (on && !SK.g) skModel(); SK.on = on; $("#bSk").classList.toggle("on", on); SK.pt = SK.since = 9; SK.dy = 0; SK.flip = 0; SK.air = false; SK.grad = 0; skRoll();
+function skSet(on){ if (on === SK.on || (on && POS) || (on && skNo())) return; if (on && !SK.g) skModel(); SK.on = on; $("#bSk").classList.toggle("on", on); SK.pt = SK.since = 9; SK.dy = 0; SK.flip = 0; SK.air = false; SK.grad = 0; skRoll();
   if (on){ SK.drop = 0; if (S.v > 1) S.v += 1.5; skClack(.5); } else { S.v = Math.min(S.v, rig.VJ * SPD); if (skNo()) skVia(); } if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} }
 const skBtn = $("#bSk"); skBtn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); skSet(!SK.on); });
 addEventListener("keydown", e => { if (e.code === "KeyK" && !e.repeat && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) skSet(!SK.on); });
@@ -5590,7 +6021,16 @@ function skMove(dt, ix, iy, mag, running){
   SK.pt += dt; SK.since += dt; if (!air && !SK.brake && tgt > 1 && SK.pt > .75 && (S.v < tgt * .9 || SK.since > 2.8)){ SK.pt = 0; SK.since = 0; }
   // pendenza sotto la tavola (ponti)
   const Z = feetZ(); let g = 0; if (!air){ const a = floorAt(gmOff(S, S.hdg, .45), Z + .1), b = floorAt(gmOff(S, (S.hdg + 180) % 360, .45), Z + .1); if (a !== undefined && b !== undefined && Math.abs(a - b) < .8) g = (a - b) / .9; } SK.grad += (g - SK.grad) * Math.min(1, dt * 7); }
-function skJump(){ if (S.y <= .001){ S.vy = JUMP * .92; SK.flip = 0; SK.fT = 0; skClack(.8, 1100); return; } if (!SK.fT && S.y > .05){ SK.fT = 1e-3; } }
+/* salto caricato (richiesta di Pietro): si prepara tenendo premuto Salta e si salta lasciando. Tocco = salto di sempre, 2 s = +150% di altezza (la velocità sale con la radice) */
+const SK_T = 2000, skCar = () => SK.ct ? Math.min(1, Math.max(0, performance.now() - SK.ct - 120) / (SK_T - 120)) : 0;
+function skGiu(){ if (S.y > .001) return SK.on ? skJump() : undefined; if (!SK.ct){ SK.ct = performance.now(); SK.ck = 0; SK.cs = SK.on; } }
+const saltoNo = () => !playing || S.boat || S.car || S.swim || S.cl || S.pass || LOC.sit || VITA.ko || ELI.on || SKY.on || (DU && DU.fermo) || SK.cs !== SK.on || (SK.on && skNo());
+const saltoBasso = () => HOUSE.in || BIA.in || PON.in || MIC.in || CMP.in || TAB.in || CAS.in || CRO.on;   // sotto un soffitto: al massimo un terzo della spinta in più
+function skSu(salta = true){ if (!SK.ct) return; const k = skCar(); SK.ct = 0; skBarra(0); if (!salta || S.y > .001 || saltoNo()) return; const h = 1 + 1.5 * k * (!SK.on && saltoBasso() ? .3 : 1); if (SK.on) skJump(h); else S.vy = JUMP * Math.sqrt(h); S.grabT = performance.now() + (SK.on ? 700 : 1100) + 500 * k; if (navigator.vibrate) try{ navigator.vibrate(12 + 20 * k); }catch(e){} }
+// a ogni fotogramma: anello attorno al tasto e gambe piegate (`SK.cw`; a piedi con la posa dell'atterraggio, `rig.carica`)
+function saltoTick(dt){ if (SK.ct){ if (saltoNo()) skSu(false); else { const k = skCar(); skBarra(Math.round(k * 100) / 100); if (k >= 1 && !SK.ck){ SK.ck = 1; if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} } } } SK.cw = (SK.cw || 0) + ((SK.ct && S.y <= .001 ? .35 + .65 * skCar() : 0) - (SK.cw || 0)) * Math.min(1, dt * 12); if (rig) rig.carica = SK.on || FP.on ? 0 : SK.cw; }
+function skBarra(k){ const b = $("#bJump"); if (k === SK.bk) return; SK.bk = k; b.style.setProperty("--car", k); b.classList.toggle("car", k > 0); b.classList.toggle("pieno", k >= 1); }
+function skJump(h = 1){ if (S.y <= .001){ S.vy = JUMP * .92 * Math.sqrt(h); SK.flip = 0; SK.fT = 0; skClack(.8, 1100); return; } if (!SK.fT && S.y > .05){ SK.fT = 1e-3; } }
 // ---- posa e tavola (dopo le animazioni, prima del disegno)
 // l'animazione non riscrive un osso che non cambia: prima di girarlo si riparte dalla sua posa, se no la rotazione si somma a ogni fotogramma
 function skRotW(b, ang){ if (!b) return; const u = b.userData; if (u.skA && b.quaternion.equals(u.skA)) b.quaternion.copy(u.skB); if (!ang){ u.skA = null; return; } u.skB = (u.skB || new THREE.Quaternion()).copy(b.quaternion); b.updateMatrixWorld(true); const q = LIMB.q.setFromAxisAngle(LIMB.v[0].set(0, 1, 0), ang); b.getWorldQuaternion(LIMB.q2); const pq = new THREE.Quaternion(); b.parent.getWorldQuaternion(pq); b.quaternion.copy(pq.invert().multiply(q.multiply(LIMB.q2))); u.skA = (u.skA || new THREE.Quaternion()).copy(b.quaternion); b.updateMatrixWorld(true); }
@@ -5608,7 +6048,7 @@ function skTick(dt){
   man.position.y += SK.dy; if (blob) blob.position.y += 0;
   const G = SK.g; G.visible = !FP.on; G.position.y = S.y + (1 - SK.drop) * .5; G.rotation.set(-SK.pitch, 0, 0); SK.fl.rotation.set(0, 0, SK.flip + SK.lean * .55); SK.fl.position.y = .1 + (SK.fT > 0 ? .12 * Math.sin(Math.PI * SK.fT) : 0); if (!SK.on) G.position.y -= 0, G.visible = G.visible && W > .5;
   // corpo di lato, ginocchia piegate, peso nella curva
-  const cr = .1 + .05 * Math.min(1, S.v / 10) + .16 * SK.sq + (air ? .10 : 0) + (push >= 0 ? .06 * Math.sin(Math.PI * push) : 0) + (running0() ? .03 : 0);
+  const cr = .1 + .05 * Math.min(1, S.v / 10) + .16 * SK.sq + .24 * SK.cw + (air ? .10 : 0) + (push >= 0 ? .06 * Math.sin(Math.PI * push) : 0) + (running0() ? .03 : 0);
   model.rotation.order = "ZYX"; model.rotation.set(0, SK.yaw * W, (SK.lean * .8) * W); model.position.y = S.y + rig.lift * (1 - W) + (.1 - cr) * W; model.position.z = -.02 * W;
   const L = limbs(), Bn = skBones(); man.updateMatrixWorld(true); if (!SK.am){ const p = L.fL.h.getWorldPosition(new THREE.Vector3()); man.worldToLocal(p); SK.am = Math.max(.06, Math.min(.16, p.y - model.position.y)); }
   const A = SK.am, up = SK.fT > 0 ? .16 * Math.sin(Math.PI * SK.fT) : 0, on = (x, z) => G.localToWorld(new THREE.Vector3(x, .115 + A + up, z)), lo = (x, y, z) => man.localToWorld(new THREE.Vector3(x, y, z)), dirL = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(man.matrixWorld);
@@ -5687,7 +6127,7 @@ function onPier(p){ if (!PIERS.length) return null; const k = gmM(p.lat);
     if (Math.abs(u) <= P.hl && Math.abs(w) <= P.hw) return P; } return null; }
 /* Lavoratore che disegna le tessere delle collisioni (OffscreenCanvas) e archivio delle tessere fatte sul telefono (IndexedDB, compresse, 30 giorni) */
 const TW = (() => {
-  const code = `onmessage = e => { const { k, x, y, S, Z, w, b, l } = e.data, n = 1 << Z;
+  const code = `onmessage = e => { const { k, x, y, S, Z, w, b, l, s } = e.data, n = 1 << Z;
     const c = new OffscreenCanvas(S, S), g = c.getContext("2d", { willReadFrequently: true });
     const px = lng => ((lng + 180) / 360 * n - x) * S, py = lat => { const r = lat * Math.PI / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - y) * S; };
     const fill = (L, col) => { g.fillStyle = col; L.forEach(geo => { const P = geo.type === "Polygon" ? [geo.coordinates] : geo.type === "MultiPolygon" ? geo.coordinates : [];
@@ -5697,12 +6137,14 @@ const TW = (() => {
       L.forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
     const D = g.getImageData(0, 0, S, S).data, m = new Uint8Array(S * S);
     for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
+    g.clearRect(0, 0, S, S); g.lineWidth = 2; fill(s || [], "#000"); (s || []).forEach(geo => (/Polygon/.test(geo.type) ? [] : geo.type === "LineString" ? [geo.coordinates] : geo.coordinates).forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }));
+    const E = g.getImageData(0, 0, S, S).data; for (let i = 0, j = 3; i < m.length; i++, j += 4) if (E[j] > 90) m[i] |= 8;
     postMessage({ k, m }, [m.buffer]); };`;
   let W = null; try{ if (typeof OffscreenCanvas !== "undefined") W = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); }catch(e){ W = null; }
   if (W) W.onmessage = e => { const { k, m } = e.data; GMT.set(k, m); GMISS.delete(k); TC.put(k, m); RLAST = null; };
   const geoOf = f => ({ type: f.geometry.type, coordinates: f.geometry.coordinates });
   return { send(k, t){
-    const msg = { k, x: t.x, y: t.y, S: GMT_S, Z: GMT_Z, w: t.w, b: t.b, l: t.l };
+    const msg = { k, x: t.x, y: t.y, S: GMT_S, Z: GMT_Z, w: t.w, b: t.b, l: t.l, s: t.s };
     if (W) try{ W.postMessage(msg); return; }catch(e){}
     // senza lavoratore (browser vecchi): si disegna qui come prima
     const c = document.createElement("canvas"); c.width = c.height = GMT_S; const g = c.getContext("2d", { willReadFrequently: true }), n = 1 << GMT_Z;
@@ -5714,10 +6156,12 @@ const TW = (() => {
       L.forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }); });
     const D = g.getImageData(0, 0, GMT_S, GMT_S).data, m = new Uint8Array(GMT_S * GMT_S);
     for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
+    g.clearRect(0, 0, GMT_S, GMT_S); g.lineWidth = 2; fill(t.s || [], "#000"); (t.s || []).forEach(geo => (/Polygon/.test(geo.type) ? [] : geo.type === "LineString" ? [geo.coordinates] : geo.coordinates).forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }));
+    const E = g.getImageData(0, 0, GMT_S, GMT_S).data; for (let i = 0, j = 3; i < m.length; i++, j += 4) if (E[j] > 90) m[i] |= 8;
     GMT.set(k, m); GMISS.delete(k); TC.put(k, m); c.width = c.height = 1; }, geoOf };
 })();
 const TC = (() => {
-  const V = "v1", MAXAGE = 30 * 864e5; let dbp = null; const checked = new Set();
+  const V = "v2", MAXAGE = 30 * 864e5; let dbp = null; const checked = new Set();
   const db = () => dbp || (dbp = new Promise(ok => { try{ const r = indexedDB.open("gtv-tessere", 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }catch(e){ ok(null); } }));
   const gz = async u => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
   const gunz = async u => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
@@ -5744,10 +6188,10 @@ function tilesBuild_(){
   want = new Set([...want].filter(k => !(GMISS.get(k)?.t > now)));
   if (!want.size || !map.getSource("openmaptiles")) return;
   const T = new Map(), get = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y;
-    if (z !== GMT_Z || x === undefined) return null; const k = x + "/" + y; if (!want.has(k)) return null; let t = T.get(k); if (!t){ t = { x, y, w: [], b: [], l: [] }; T.set(k, t); } return t; };
+    if (z !== GMT_Z || x === undefined) return null; const k = x + "/" + y; if (!want.has(k)) return null; let t = T.get(k); if (!t){ t = { x, y, w: [], b: [], l: [], s: [] }; T.set(k, t); } return t; };
   try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const t = get(f); if (t) t.w.push(TW.geoOf(f)); }); }catch(e){}
   try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "building" }).forEach(f => { const t = get(f); if (t) t.b.push(TW.geoOf(f)); }); }catch(e){}
-  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; if (bn !== "bridge" && bn !== "tunnel") return; const t = get(f); if (t) t.l.push([TW.geoOf(f), bn]); }); }catch(e){}
+  try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "transportation" }).forEach(f => { const bn = f.properties && f.properties.brunnel; const pol = /Polygon/.test(f.geometry.type), st = bn !== "bridge" && bn !== "tunnel" || pol; if (st && !(pol && bn === "bridge") && (!/^(path|service|minor|track|tertiary|secondary)$/.test(f.properties && f.properties.class) || !/LineString/.test(f.geometry.type))) return; const t = get(f); if (t) st ? t.s.push(TW.geoOf(f)) : t.l.push([TW.geoOf(f), bn]); }); }catch(e){}
   // tessere non trovate (non ancora caricate o tutta laguna): si riprova con attesa crescente, non ogni 0,7 s
   want.forEach(k => { const t = T.get(k); if (t && (t.w.length || t.b.length)) return; const o = GMISS.get(k) || { n: 0 }; o.n++; o.t = now + Math.min(30000, 1500 * 2 ** o.n); GMISS.set(k, o); });
   let done = 0;
@@ -5772,22 +6216,25 @@ function unstick(){ for (let r = 1.5; r <= 80; r += 1.5) for (let a = 0; a < 360
 
 /* ---------- comandi ---------- */
 const pad = $("#pad"), stick = $("#stick"), knob = $("#stick i");
+const lucch = document.createElement("div"); lucch.id = "lucch"; lucch.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'; stick.after(lucch);
 const T = { move: null, look: null, pinch: null };
 const P = new Map();
-pad.addEventListener("pointerdown", e => {
-  try{ pad.setPointerCapture(e.pointerId); }catch(_){} P.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (e.pointerType !== "mouse" && e.clientX < innerWidth * .45 && !T.move){ T.move = { id: e.pointerId, x: e.clientX, y: e.clientY }; stick.style.left = e.clientX + "px"; stick.style.top = e.clientY + "px"; stick.style.display = "block"; knob.style.transform = ""; }
+const DITA = "ontouchstart" in window, dito = e => DITA && e.pointerType === "touch";   // sul telefono le dita si seguono con gli eventi touch (sotto), gli eventi pointer restano per mouse e penna
+const giu = e => {
+  P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (e.pointerType !== "mouse" && e.clientX < innerWidth * .45 && !T.move && !(POS && POSG.lib)){ T.move = { id: e.pointerId, x: e.clientX, y: e.clientY }; stick.style.left = e.clientX + "px"; stick.style.top = e.clientY + "px"; stick.style.display = "block"; knob.style.transform = ""; }
   else if (!T.look){ T.look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() };
     if (e.pointerType === "mouse" && e.button === 2 && FP.on && S.gun) GUN.adsOn = true; }
   else if (S.gun && !T.fire && T.look.id !== e.pointerId && e.clientX > innerWidth * .45){ T.fire = { id: e.pointerId }; tapAction(); }   // secondo dito: spara mentre l'altro mira
   if (T.move && T.move.id === e.pointerId){ T.move.x0 = e.clientX; T.move.y0 = e.clientY; T.move.t0 = performance.now(); T.move.far = false; }
-});
-pad.addEventListener("pointermove", e => {
+};
+const muovi = e => {
   const p = P.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY;
   if (T.move && T.move.id === e.pointerId){
     let dx = e.clientX - T.move.x, dy = e.clientY - T.move.y; const d = Math.hypot(dx, dy), R = 42;
     if (d > R){ dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px,${dy}px)`; S.jx = dx / R; S.jy = -dy / R; if (d > 12) T.move.far = true;
+    if (T.move.lk){ const on = T.move.y - e.clientY > 66 && Math.abs(e.clientX - T.move.x) < 60; if (on !== T.move.lock){ T.move.lock = on; lucch.classList.toggle("si", on); if (on && navigator.vibrate) try{ navigator.vibrate([8, 30, 8]); }catch(_){} } }
   } else if (T.look && T.look.id === e.pointerId){
     const vs = MPV.vista / 100, k = (e.pointerType === "mouse" ? .22 : .32) * vs * (FP.on ? Math.max(.12, FP.fov / 60) : 1);
     S.yaw = (S.yaw + (e.clientX - T.look.x) * k + 360) % 360;
@@ -5795,12 +6242,22 @@ pad.addEventListener("pointermove", e => {
     else FP.aim = Math.max(-28, Math.min(22, FP.aim - (e.clientY - T.look.y) * .12 * vs * Math.max(.12, FP.fov / 60)));
     T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
   }
-});
+};
 const up = e => { P.delete(e.pointerId); const tap = e.type === "pointerup"; if (T.fire && T.fire.id === e.pointerId) T.fire = null;
-  if (T.move && T.move.id === e.pointerId){ const M = T.move; T.move = null; S.jx = S.jy = 0; stick.style.display = "none"; if (tap && !M.far && performance.now() - M.t0 < 350) tapAction(e); }
+  if (T.move && T.move.id === e.pointerId){ const M = T.move; T.move = null; S.jx = S.jy = 0; stick.style.display = "none"; lucch.style.display = "none"; S.fwdT = 0; if (tap && M.lock) S.cruise = { v: 1, rel: true }; if (tap && !M.far && performance.now() - M.t0 < 350) tapAction(e); }
   if (T.look && T.look.id === e.pointerId){ const L = T.look; T.look = null; if (e.pointerType === "mouse" && e.button === 2){ GUN.adsOn = false; return; }
     if (tap && !L.fire && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) < 12 && performance.now() - L.t0 < 350) tapAction(e); } };
-pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+pad.addEventListener("pointerdown", e => { if (dito(e)) return; try{ pad.setPointerCapture(e.pointerId); }catch(_){} giu(e); });
+pad.addEventListener("pointermove", e => { if (!dito(e)) muovi(e); });
+for (const t of ["pointerup", "pointercancel"]) pad.addEventListener(t, e => { if (!dito(e)) up(e); });
+/* Le dita (segnalazioni di Pietro: levetta incastrata, poi levetta che si toglieva mirando o saltando). Un dito c'è finché sta in e.touches, riconosciuto dal suo identificativo:
+   altri tasti, «blur», schermo intero e catture perse non lo tolgono. Se il «dito alzato» non arriva, lo si toglie al primo tocco dopo, ovunque sia. */
+const ditoEv = (t, type) => ({ pointerId: "t" + t.identifier, pointerType: "touch", clientX: t.clientX, clientY: t.clientY, target: pad, button: 0, type });
+const ditoOgni = (ev, type, f) => pad.addEventListener(ev, e => { for (const t of e.changedTouches) if (t.target === pad) f(ditoEv(t, type)); }, { passive: true });
+if (DITA){ ditoOgni("touchstart", "pointerdown", giu); ditoOgni("touchmove", "pointermove", muovi); ditoOgni("touchend", "pointerup", up); ditoOgni("touchcancel", "pointercancel", up);
+  for (const t of ["touchstart", "touchend", "touchcancel"]) addEventListener(t, e => { const V = new Set([...e.touches, ...e.changedTouches].map(t => "t" + t.identifier)); for (const id of [...P.keys()]) if (typeof id === "string" && !V.has(id)) up({ pointerId: id, type: "perso" }); }, { capture: true, passive: true }); }
+const ditaTutte = () => { for (const id of [...P.keys()]) up({ pointerId: id, type: "perso" }); T.move = T.look = T.fire = null; S.jx = S.jy = 0; stick.style.display = lucch.style.display = "none"; };
+addEventListener("pagehide", ditaTutte); document.addEventListener("visibilitychange", () => { if (document.hidden) ditaTutte(); });
 pad.addEventListener("wheel", e => { e.preventDefault(); if (document.documentElement.classList.contains("gtvScope")){ snipeZoom(SNIPE.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); return; } S.zoom = Math.max(19.5, Math.min(21.5, S.zoom - e.deltaY * .002)); }, { passive: false });
 pad.addEventListener("contextmenu", e => e.preventDefault());
 
@@ -5808,9 +6265,12 @@ const bRun = $("#bRun");
 const runOn = on => { S.runBtn = on; bRun.classList.toggle("on", on); };
 bRun.addEventListener("pointerdown", e => { e.preventDefault(); bRun.setPointerCapture(e.pointerId); runOn(true); });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => bRun.addEventListener(ev, () => runOn(false)));
-const jump = () => { if (S.cl){ if (S.cl.st === "hang" || S.cl.st === "ladder" || S.cl.st === "climb") clDrop(); return; }
-  if (DU && DU.fermo) return; if (SK.on){ skJump(); S.grabT = performance.now() + 700; return; } if (S.y <= 0.001 && playing && !S.boat && !S.swim){ S.vy = JUMP; S.grabT = performance.now() + 1100; if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} } };
-$("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
+const jump = () => { if (CRO.on && !CRO.low && !S.cl && !SK.on && S.y <= .001 && yacSu()) return; if (S.cl){ if (S.cl.st === "hang" || S.cl.st === "ladder" || S.cl.st === "climb") clDrop(); return; }
+  if (DU && DU.fermo) return; if (SK.on || (S.y <= .001 && playing && !S.boat && !S.car && !S.swim)) skGiu(); };   // a piedi e in skate: si carica tenendo premuto, si salta lasciando
+$("#bJump").addEventListener("pointerdown", e => { e.preventDefault(); SK.cid = e.pointerId; jump(); });
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { if (SK.ct && SK.cid === e.pointerId) skSu(); }, true);
+addEventListener("keyup", e => { if (e.code === "Space") skSu(); }); document.addEventListener("visibilitychange", () => { if (document.hidden) skSu(false); });
+$("#bJump").addEventListener("contextmenu", e => e.preventDefault());
 const punchNow = () => { if (playing && rig && !(DU && (DU.fermo || rig.punchT < 1)) && S.y <= 0 && !S.cl){ rig.dancing = false; rig.doPunch(); setTimeout(npcPunch, 260); } };
 $("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); if (FP.on) S.hdg = S.yaw; punchNow(); });
 $("#bShoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); shoot(); });
@@ -5820,12 +6280,13 @@ addEventListener("mouseup", e => { if (e.button === 2) GUN.adsOn = false; });
 addEventListener("keyup", e => { if (e.code === "KeyX") GUN.keyF = false; });
 addEventListener("contextmenu", e => { if (FP.on && e.target && e.target.tagName === "CANVAS") e.preventDefault(); });
 $("#bReload").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); gunReload(); });
+$("#bMir").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); mirGira(); });
 $("#bAds").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); aimToggle(); });
 /* Mira (al posto del vecchio tasto visuale): dalla terza persona passa in prima persona e mira; di nuovo = torna alla visuale alle spalle */
-function aimToggle(){ if (!S.gun || ARM().melee || S.boat || S.car || S.cl || S.pass) return; const fi = VIEWS.findIndex(v => v.fp);
-  if (!snipOn() && !FP.on){ GUN.adsOn = !GUN.adsOn; return; }   // pistola: mira dalla spalla, la visuale resta quella alle spalle
-  if (!FP.on){ S.aimPrev = S.view; S.view = fi; S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; GUN.adsOn = true; return; }
-  if (GUN.adsOn){ GUN.adsOn = false; const p = S.aimPrev != null && VIEWS[S.aimPrev] && !VIEWS[S.aimPrev].fp ? S.aimPrev : 0; S.view = p; S.zoom = VIEWS[p].z; S.pitch = VIEWS[p].p; S.aimPrev = null; }
+function aimToggle(){ if (!S.gun || ARM().melee || S.boat || S.car || S.cl || S.pass) return;
+  if (!snipOn() && !mirOn() && !FP.on){ GUN.adsOn = !GUN.adsOn; return; }   // senza mirino: si mira dalla spalla, la visuale resta quella alle spalle
+  if (!FP.on) return fpEntra();
+  if (GUN.adsOn) fpEsci();
   else GUN.adsOn = true; }
 document.querySelectorAll("#wbar .ws").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); const C = document.documentElement.classList, uno = document.querySelectorAll("#wbar .ws:not(.no)").length < 2; if (!C.contains("wbOpen")){ if (!uno) wbApri(true); return; } wbApri(false); if (!b.classList.contains("sel")) wslot(b.dataset.w); }));
 $("#bWpn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); wpnSet(S.wpn === "cecchino" ? "pistola" : "cecchino"); });
@@ -5862,6 +6323,8 @@ $("#misGo").addEventListener("click", e => { e.stopPropagation(); misStart(); })
 $("#misNo").addEventListener("click", e => { e.stopPropagation(); $("#misCard").style.display = "none"; });
 // Darsena e Casa: ti portano subito lì senza uscire dal gioco
 function tpGo(to){
+  if (ON && ON.pt.guerra()){ hint("Dopo la preparazione ci si sposta solo per davvero", 2600); return; }
+  if (POS){ hint("Qui ti sposti camminando davvero", 2200); return; }
   if (MIS.on){ hint("Non durante la missione", 1800); return; } if (S.pass || RESC.st){ hint("Non mentre ti portano in barca", 1800); return; }
   try{ closeBig(); }catch(_){} S.cruise = null; eliLeave(); croLeave();
   if (S.car){ S.car.v = 0; try{ carExit(); }catch(e){ console.warn(e); } }
@@ -5880,11 +6343,11 @@ $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"
 
 const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
 addEventListener("keydown", e => { if (KEYMAP[e.code]){ S.keys[KEYMAP[e.code]] = 1; e.preventDefault(); }
-  if (e.key === "Shift") S.keys.run = 1; if (e.code === "Space"){ jump(); e.preventDefault(); }
+  if (e.key === "Shift") S.keys.run = 1; if (e.code === "Space"){ if (!e.repeat) jump(); e.preventDefault(); }
   if (e.code === "KeyQ") S.yaw = (S.yaw - 6 + 360) % 360; if (e.code === "KeyE") S.yaw = (S.yaw + 6) % 360;
 });
 addEventListener("keyup", e => { if (KEYMAP[e.code]) S.keys[KEYMAP[e.code]] = 0; if (e.key === "Shift") S.keys.run = 0; });
-addEventListener("blur", () => { S.keys = {}; S.jx = S.jy = 0; runOn(false); });
+addEventListener("blur", () => { S.keys = {}; if (!T.move){ S.jx = S.jy = 0; runOn(false); } });   // col dito sulla levetta si continua a camminare
 
 let hintT = 0;
 function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => h.style.opacity = 0, ms || 2500); }
@@ -5905,7 +6368,7 @@ function fpSet(on){
     $("#xhair").style.top = (50 - FP.y0 * 100) + "%"; }
 }
 function fpCam(){
-  const tr = map.transform, p = 85 * Math.PI / 180, lat = S.lat * Math.PI / 180;
+  const tr = map.transform, lat = S.lat * Math.PI / 180; let p = 85 * Math.PI / 180;
   // a nuoto gli occhi (WL + 0,35 = −0,15 m) starebbero sotto il piano della mappa, dove MapLibre non può mettere la telecamera:
   // l'altezza negativa dava zoom NaN (schermo grigio o immagine ferma). Si tengono 0,3 m sopra il piano (0,8 m sull'acqua del gioco).
   const alt0 = S.swim ? .3 : FP.eye * MAN_K + S.fl + (S.y || 0) * MAN_K;
@@ -5915,6 +6378,8 @@ function fpCam(){
   // sale insieme (+log2 del rapporto delle distanze), così la telecamera resta negli occhi e si stringe solo il campo, come un vero zoom.
   const Hc = map.getCanvas().clientHeight || innerHeight, C60 = Hc / 2 / Math.tan(Math.PI / 6), Cn = tr.cameraToCenterDistance || C60;
   const ppm = z => 512 * 2 ** z / (40075016.7 * Math.cos(lat)), D21 = C60 / ppm(21);
+  // campo stretto e mira in basso: il centro prospettico non può uscire dallo schermo, quindi si inclina davvero la telecamera quanto basta (finché lo zoom 24 lascia gli occhi alla loro altezza)
+  if (S.gun && FP.fov < 45){ const L = FP.fov / 2 * .7, giu = -(5 + FP.aim + (FP.rec || 0)) - L; if (giu > 0) p = Math.max(p - giu * Math.PI / 180, Math.acos(Math.min(1, alt0 * ppm(23.95) / Cn))); p = Math.min(p, 85 * Math.PI / 180); }
   const z0 = Math.min(S.swim ? 23.3 : 21, 21 + Math.log2(D21 / (alt0 / Math.cos(p)))), z = Math.min(24, z0 + Math.max(0, Math.log2(Cn / C60)));
   if (z > (tr.maxZoom || 22) - .01){ try{ map.setMaxZoom(24); }catch(e){} }
   const alt = Cn / ppm(z) * Math.cos(p);
@@ -5925,9 +6390,9 @@ function fpCam(){
   // (padding) finché la direzione mirata arriva al centro (con campo 60° si arriva a ~30° dall'asse: mira da −35° a +25°). Col cannocchiale
   // del cecchino si aggiunge il respiro.
   { const H = map.getCanvas().clientHeight || innerHeight, f = H / 2 / Math.tan(FP.fov / 2 * Math.PI / 180), sc = snipOn() && GUN.ads > .02;
-    const th = (5 + FP.aim + (FP.rec || 0) + (sc ? SNIPE.swY : 0)) * Math.PI / 180, off = Math.max(-H / 2 + 1, Math.min(H / 2 - 1, f * Math.tan(th)));
+    const th = (90 - p * 180 / Math.PI + FP.aim + (FP.rec || 0) + (sc ? SNIPE.swY : 0)) * Math.PI / 180, off = Math.max(-H / 2 + 1, Math.min(H / 2 - 1, f * Math.tan(th)));
     const y = (H / 2 + off - f * Math.tan(th)) / H; if (Math.abs(y - (FP.yS ?? -1)) > .001){ FP.yS = y; $("#xhair").style.top = (y * 100).toFixed(2) + "%"; }
-    return { center: [c.lng, c.lat], bearing: sc ? (S.yaw + SNIPE.swX + 360) % 360 : S.yaw, pitch: 85, zoom: z, padding: off >= 0 ? { top: 2 * off, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: -2 * off, left: 0, right: 0 } }; }
+    return { center: [c.lng, c.lat], bearing: sc ? (S.yaw + SNIPE.swX + 360) % 360 : S.yaw, pitch: p * 180 / Math.PI, zoom: z, padding: off >= 0 ? { top: 2 * off, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: -2 * off, left: 0, right: 0 } }; }
 }
 function shotSnd(){ const c = SND.ensure(); if (!c || !SND.on) return; const out = stepFx(), t = c.currentTime, n = Math.floor(c.sampleRate * .35);
   const b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * .045));
@@ -5988,7 +6453,7 @@ const gunWFlash = new THREE.Sprite(gunFlashMat); gunWFlash.scale.setScalar(.35);
 const TRACER = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, -.5),
   new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }));
 TRACER.visible = false; TRACER.frustumCulled = false; scene.add(TRACER);
-const PART_N = 160, PARTS = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), PART_N);
+const PART_N = 260, PARTS = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), PART_N);
 PARTS.setColorAt(0, new THREE.Color()); PARTS.count = 0; PARTS.frustumCulled = false; PARTS.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(PARTS);
 const PART = [];   // { a: ancoraggio lat/lng, p, v, life, t, s, c }
 function gunMats(root){ root.traverse(o => { if (!o.isMesh) return; const m = o.material;
@@ -6064,7 +6529,7 @@ function armCarica(n = 0){ if (ARM_OK) return; if ((!GUN.glb || !GUN.armi) && n 
   S.gunOwn = true; const w = store.get("ln_gtv_wpn", ""); S.wpn = owns(w) ? w : L[0]; if (!gia) S.gun = false; wpnVis(); gunHud(); }
 /* numero del danno sul bersaglio, come Fortnite: bianco sul corpo, giallo alla testa. Nient'altro (richiesta di Pietro). */
 const DNUM = [];
-function dmgNum(P, dmg, head){ const v = Math.round(dmg); if (!(v > 0)) return; const e = document.createElement("div"); e.className = "dnum" + (head ? " head" : ""); e.textContent = v; (document.querySelector(".gtvUI") || document.body).appendChild(e);
+function dmgNum(P, dmg, head){ if (ptPace()) return ptAvviso(); const v = Math.round(dmg); if (!(v > 0)) return; const e = document.createElement("div"); e.className = "dnum" + (head ? " head" : ""); e.textContent = v; (document.querySelector(".gtvUI") || document.body).appendChild(e);
   DNUM.push({ e, a: { lat: S.lat, lng: S.lng }, p: P.clone(), t: 0, dx: (Math.random() - .5) * 44 }); if (DNUM.length > 14) DNUM.shift().e.remove(); }
 function dmgTick(dt){ if (!DNUM.length) return; const k = gmM(S.lat), cv = map.getCanvas(), W = cv.clientWidth || innerWidth, H = cv.clientHeight || innerHeight;
   for (let i = DNUM.length - 1; i >= 0; i--){ const D = DNUM[i]; D.t += dt; if (D.t > .95){ D.e.remove(); DNUM.splice(i, 1); continue; }
@@ -6129,7 +6594,7 @@ function gunHud(){ const a = $("#ammo"); if (!a) return; if (!GUN.inf && snipOn(
   a.classList.toggle("low", !GUN.inf && GUN.mag <= GUN.cap * .2);
   { const H = ARMI.razzi.hand, t = H && H.getObjectByName("testata"); if (t) t.visible = GUN.inf || ARMI.razzi.mag > 0; } $("#bReload").classList.toggle("off", GUN.mag >= GUN.cap || !GUN.res || GUN.rl > 0); }
 function gunReload(){ if (!S.gun || GUN.inf || GUN.rl > 0 || GUN.mag >= GUN.cap || snipOn() || ARM().melee) return; if (!GUN.res){ hint("Colpi finiti: cercane altri sui tetti, nelle calli e nelle piazze", 2200); return; }
-  GUN.rl = GUN.RL; GUN.adsOn = false; gunSnd("out"); setTimeout(() => GUN.rl > 0 && gunSnd("in"), GUN.RL * 470); setTimeout(() => S.gun && gunSnd("rack"), GUN.RL * 800); gunHud(); }
+  MIR.torna = GUN.adsOn && FP.on && mirOn() ? curW() : false; GUN.rl = GUN.RL; GUN.adsOn = false; gunSnd("out"); setTimeout(() => GUN.rl > 0 && gunSnd("in"), GUN.RL * 470); setTimeout(() => S.gun && gunSnd("rack"), GUN.RL * 800); gunHud(); }
 function hitMark(kill){ const h = $("#hitm"); if (!h) return; h.className = kill ? "on kill" : "on"; h.style.top = ((FP.on ? FP.yS ?? .45 : TP.yS ?? .5) * 100).toFixed(2) + "%";
   clearTimeout(hitMark.t); hitMark.t = setTimeout(() => h.className = "", kill ? 320 : 170); }
 /* schegge: tipo «muro» (polvere di intonaco), «metallo» (scintille), «sangue», «acqua» (spruzzo) */
@@ -6141,7 +6606,7 @@ function gunBurst(at, kind, nrm){ const k = gmM(S.lat), A = { lat: S.lat, lng: S
     PART.push({ a: A, p: at.clone(), v, life: (kind === "metallo" ? .25 : .55) + Math.random() * .35, t: 0, s: kind === "metallo" ? .02 : kind === "acqua" ? .06 : .035 + Math.random() * .03, c: new THREE.Color(C[i % C.length]), g: kind === "metallo" ? 6 : 9.8 }); } }
 function gunFxTick(dt){ rocketTick(dt); boomTick(dt); dmgTick(dt); const k = gmM(S.lat), M = new THREE.Matrix4(), q = new THREE.Quaternion();
   let j = 0; for (let i = PART.length - 1; i >= 0; i--){ const P = PART[i]; P.t += dt; if (P.t > P.life){ PART.splice(i, 1); continue; } }
-  for (const P of PART){ P.v.y -= P.g * dt; P.p.addScaledVector(P.v, dt); if (P.p.y < 0){ P.p.y = 0; P.v.set(0, 0, 0); }
+  for (const P of PART){ P.v.y -= P.g * dt; P.p.addScaledVector(P.v, dt); const F = P.f || 0; if (P.p.y < F){ P.p.y = F; P.v.set(0, 0, 0); }
     const ox = (P.a.lng - S.lng) * k.x, oz = -(P.a.lat - S.lat) * k.y, s = P.s * (1 - P.t / P.life * .7);
     M.compose(new THREE.Vector3(P.p.x + ox, P.p.y, P.p.z + oz), q, new THREE.Vector3(s, s, s)); PARTS.setMatrixAt(j, M); PARTS.setColorAt(j, P.c); j++; }
   PARTS.count = j; PARTS.instanceMatrix.needsUpdate = true; if (PARTS.instanceColor) PARTS.instanceColor.needsUpdate = true;
@@ -6150,7 +6615,7 @@ function gunFxTick(dt){ rocketTick(dt); boomTick(dt); dmgTick(dt); const k = gmM
     const tl = T.sp ? 14 : 4; if (d - tl > T.len){ GUN.tr = null; TRACER.visible = false; }
     else { const a = Math.max(0, d - tl), b = Math.min(T.len, d); TRACER.visible = b > a;
       TRACER.position.set(T.o.x + T.d.x * b + ox, T.o.y + T.d.y * b, T.o.z + T.d.z * b + oz); TRACER.lookAt(TRACER.position.clone().add(T.d)); TRACER.scale.set(1, 1, Math.max(.01, b - a)); } }
-  if (GUN.flashT > 0){ GUN.flashT -= dt; if (GUN.flashT <= 0){ gunLight.intensity = 0; gunWFlash.visible = false; VM.flashL.intensity = 0; if (GUN.vm) GUN.vm.fl.visible = false; } } }
+  if (GUN.flashT > 0){ GUN.flashT -= dt; if (GUN.flashT <= 0){ gunLight.intensity = 0; gunWFlash.visible = false; VM.flashL.intensity = 0; if (GUN.vm) GUN.vm.fl.visible = false; for (const q in MIR.lv) MIR.lv[q].fl.visible = false; } } }
 /* dove va il colpo: il primo tra persone (testa = sfera, corpo = capsula), muri, tetti, barche, terra e acqua */
 function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K, GENTE = TAB.in ? RAP.q === "banca" ? RAP.P : [] : ONG.P.size ? NPC.peds.concat(onlGente()) : NPC.peds;
   let best = null, bt = maxD, head = false;
@@ -6181,6 +6646,7 @@ function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K, GENTE
     if (CAS.in){ if (casMuro(ll, y)){ hit = { t, kind: "muro" }; break; } continue; }
     if (CMP.in){ if (cmpMuro(ll, y)){ hit = { t, kind: "muro" }; break; } continue; }
     if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in){ if (y < 3.2 && (HOUSE.in ? houseBlocked(ll) : BIA.in ? biaBlocked(ll) : PON.in ? ponBlocked(ll) : chiBlocked(ll, .02, y))){ hit = { t, kind: "muro" }; break; } if (y < 0){ hit = { t, kind: "terra" }; break; } continue; }
+    if (garIn(ll)){ const q = GAR.UV(ll), zz = S.car ? S.car.z || 0 : S.fl; if (y < zz - 1.5 || GAR.muro(q.u, q.v, Math.min(y, GAR.N * GAR.H - 2)) || (garIn(S) && !GAR.torre(q.u, q.v) && (y < zz + .02 || (zz < GAR.N * GAR.H - 1 && y > zz + GAR.H - .3))) || (y < zz + 1.3 && GAR.duro(q.u, q.v, zz))){ hit = { t, kind: "muro" }; break; } continue; }
     if (y < 1.6){ const bh = boatHitAt(ll, y, pB || (best && best.on && ONG.P.get(best.on) ? ONG.P.get(best.on).B : null)); if (bh){ hit = { t, kind: "metallo", boat: bh.B, eng: bh.eng }; break; } }
     let solid = false; for (const s of slabAt(ll)) if (y >= s.bot && y <= s.top){ solid = true; break; }
     if (solid){ hit = { t, kind: "muro" }; break; }
@@ -6200,9 +6666,12 @@ function gunAssist(o){ const k = gmM(S.lat); let best = null, bs = 1e9;
 /* terza persona (come Fortnite): il colpo va dove sta il mirino al centro dello schermo. Raggio dalla telecamera attraverso il mirino,
    saltando il tratto fino al personaggio; poi il colpo parte dal petto verso il punto trovato (così i muri tra te e il bersaglio fermano il colpo). */
 function tpAimDir(o){ const r = gunScreenRay(.5, TP.yS ?? .5); if (!r) return null;
-  const skip = Math.max(0, o.clone().sub(r.o).dot(r.d)) + .5, o0 = r.o.clone().addScaledVector(r.d, skip), t = gunTrace(o0, r.d, 400).t;
-  const P = o0.addScaledVector(r.d, Math.max(2, Math.min(400, t || 400))), d = P.sub(o); if (!(d.lengthSq() > 1e-6)) return null; d.normalize();
+  const P = mirPunto(r, o), d = P.sub(o); if (!(d.lengthSq() > 1e-6)) return null; d.normalize();
   S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; return d; }
+/* punto del mondo sotto il mirino. Bersagli vicinissimi: prima si cercano le persone già da accanto al petto (la telecamera sta 0,5 m a destra), poi tutto il resto da mezzo metro più avanti;
+   il punto è quello vero anche a pochi centimetri: prima si mirava sempre ad almeno 2 m e da vicino il colpo passava di fianco (segnalazione di Pietro) */
+function mirPunto(r, o){ const c = Math.max(0, o.clone().sub(r.o).dot(r.d)), a = r.o.clone().addScaledVector(r.d, Math.max(0, c - .1)), v = gunTrace(a, r.d, 1.5); if (v.npc || v.pilot) return a.addScaledVector(r.d, Math.max(.12, v.t));
+  const b = r.o.clone().addScaledVector(r.d, c + .5), h = gunTrace(b, r.d, 400), ogg = h.npc || h.pilot || h.kind; return b.addScaledVector(r.d, ogg ? Math.max(.1, h.t) : 400); }
 function gunScreenRay(fx, fy){ try{ const inv = cam.projectionMatrixInverse, nx = fx * 2 - 1, ny = 1 - fy * 2;
   const a = new THREE.Vector4(nx, ny, -1, 1).applyMatrix4(inv), b = new THREE.Vector4(nx, ny, .5, 1).applyMatrix4(inv);
   if (!a.w || !b.w) return null; a.divideScalar(a.w); b.divideScalar(b.w);
@@ -6210,8 +6679,13 @@ function gunScreenRay(fx, fy){ try{ const inv = cam.projectionMatrixInverse, nx 
   return { o, d: d.normalize() }; }catch(e){ return null; } }
 /* tropss: pistola con colpi infiniti fin dall'inizio */
 const isTropss = () => { try{ const p = store.get("ln_profile", null); return !!(p && /^tropss$/i.test(p.clickname || "")); }catch(e){ return false; } };
-if (isTropss() && typeof strOpen === "function"){ $("#bStr").style.display = ""; $("#bStr").addEventListener("click", e => { e.stopPropagation(); strOpen(); }); }
-function adminGun(){ if (!model || NOST) return; if (!isTropss()) return void armCarica(); GUN.inf = true;
+// segnalatore di bug (bug.js): si scarica solo per tropss
+if (EMB && isTropss() && typeof rpc === "function") import("./bug.js?v=1").then(m => m.bugInit({ map, box: document.querySelector(".gtvUI") || document.body, rpc, avviso: t => hint(t, 2600), info: () => { let g = {}; try{ g = window.SCAT && window.SCAT.gioco ? window.SCAT.gioco() : {}; }catch(e){}
+  const D = (window.SCAT && window.SCAT.D) || {}, s = document.querySelector('script[src*="app.js?v="]'), V = S.boat || S.car; let ponte = null; try{ const k = gmM(S.lat); let bd = 60; for (const p of PONTI.lista || []){ const la = SAL_O.lat + p.m[1] / VD_KY, ln = SAL_O.lng + p.m[0] / VD_KX, d = Math.hypot((la - S.lat) * k.y, (ln - S.lng) * k.x); if (d < bd){ bd = d; ponte = (p.e ? p.e.n : ["ponte con ringhiera", "ponte in mattoni", "ponte in legno"][p.k]) + " a " + Math.round(d) + " m (" + la.toFixed(5) + ", " + ln.toFixed(5) + ")"; } } }catch(e){}
+  return Object.assign({}, g, { ver: s ? s.src.split("v=")[1] : null, modo: BR.on ? "battle" : DU ? "duello" : g.on ? "online" : "storia", neg: TAB.neg || null, mezzo: V ? V.name || "" : null, dir: Math.round(S.hdg), vista: Math.round(S.yaw), mira: Math.round(S.tpA ?? 0), quota: +(S.fl || 0).toFixed(2), kmh: S.kmh, notte: !!BRI.night, ponte, schermo: innerWidth + "×" + innerHeight + " @" + devicePixelRatio, classi: document.documentElement.className, tel: D.tel, os: D.os, passi: D.passi, err: D.err, sess: LOG.sess, ora: new Date().toISOString() }); } })).catch(e => console.warn("segnalatore", e));
+if (typeof strOpen === "function"){ const v = () => { $("#bStr").style.display = isTropss() ? "" : "none"; }; v(); $("#bImp").addEventListener("click", v); $("#bStr").addEventListener("click", e => { e.stopPropagation(); if (isTropss()) strOpen(); }); }
+function adminGun(){ if (!model || NOST) return; if (ON) return;   // Online si parte senza armi (richiesta di Pietro): quelle della Storia restano salvate e non si toccano, perché senza armCarica armSalva non scrive
+  if (!isTropss()) return void armCarica(); GUN.inf = true;
   if (!S.pist) armPistol(pistolMesh()); snipeArm(); armLiv("pistola", 5); armLiv("cecchino", 5); for (const w in ARMI) if (w !== "pistola" && w !== "cecchino"){ const A = ARMI[w]; A.own = true; armLiv(w, 5); A.mag = A.cap; armHand(w); if (!A.hand) setTimeout(() => { armHand(w); wpnVis(); }, 4000); }
   const w = store.get("ln_gtv_wpn", "pistola"); wpnSet(ARMI[w] ? w : "pistola", true); gunHud(); hint("Armi di tropss: colpi infiniti", 2400); }
 /* ---------- cecchino di tropss: fucile a otturatore girevole, colpi infiniti, cannocchiale con zoom regolabile ----------
@@ -6219,9 +6693,39 @@ function adminGun(){ if (!model || NOST) return; if (!isTropss()) return void ar
    la scala si allarga con lo zoom). Respiro: la croce ondeggia, meno dopo un secondo fermo col cannocchiale, di più camminando. Otturatore a mano:
    un colpo ogni 1,25 s. Zoom 1,5×-6× (barra a destra, + e −, rotella): oltre ~6× MapLibre 4 non riesce a mostrare l'orizzonte (inclinazione max 85°). */
 const SNIPE = { own: false, zoom: Math.max(1.5, Math.min(6, +store.get("ln_gtv_snz", 4) || 4)), Z0: 1.5, Z1: 6, V0: 450, G: 9.81 * .12, get CYC(){ return GUN.inf ? 1 / ARMI.cecchino.rate : ARMI.cecchino.RL; }, shotT: -1e9, swX: 0, swY: 0, steady: 0, vm: null, hand: null, svgK: "", ammo: 0 };
+/* ---------- mirini (richiesta di Pietro): elenco, modelli e reticoli in mirini.js ----------
+   Si trovano in giro (`t: "mir"` in `WLOOT`), restano tuoi e si montano da soli sulle armi adatte che non ne hanno; `#bMir` accanto ai colpi passa da uno all'altro.
+   Con un mirino montato «Mira» passa in prima persona: 1× = arma vera con la finestra in 3D e il reticolo acceso, 3× e 4× = cannocchiale a schermo. Senza mirino si mira dalla spalla come prima.
+   MIR.o = trovati, MIR.m = montato per arma; salvati in `ln_gtv_mir` (SYNC_KEYS). Online si parte senza e non si salva, come per le armi. */
+const MIR = { o: {}, m: {}, lv: {}, k: "", torna: false }; if (!window.CV_ON && !window.CV_DU) try{ const q = store.get("ln_gtv_mir", null); if (q){ for (const k of q.o || []) if (MIRINI[k]) MIR.o[k] = 1; for (const w in q.m || {}) if (MIR.o[q.m[w]] && MIRINI[q.m[w]].w.includes(w)) MIR.m[w] = q.m[w]; } }catch(e){}
+const mirOf = w => NOST ? null : MIR.m[w] || null, mirPer = w => Object.keys(MIRINI).filter(k => MIR.o[k] && MIRINI[k].w.includes(w));
+const mirOn = () => S.gun && !S.swim && curW() !== "cecchino" ? mirOf(curW()) : null;
+function mirSalva(){ if (window.CV_ON || NOST) return; store.set("ln_gtv_mir", { o: Object.keys(MIR.o), m: MIR.m }); }
+function mirPrendi(k){ if (MIR.o[k]) return; MIR.o[k] = 1; const su = MIRINI[k].w.filter(w => !MIR.m[w]); for (const w of su) MIR.m[w] = k; mirSalva(); const mie = MIRINI[k].w.filter(owns); hint("Mirino: " + MIRINI[k].n + (mie.length ? " · " + mie.map(w => ARMI[w].nome.toLowerCase()).join(", ") : " · per " + MIRINI[k].w.map(w => ARMI[w].nome.toLowerCase()).join(", ")), 3400); gunSnd("rack"); if (navigator.vibrate) try{ navigator.vibrate([15, 40, 15]); }catch(e){} mirUpd(); }
+function mirGira(){ const w = curW(), L = [null, ...mirPer(w)], k = L[(L.indexOf(mirOf(w)) + 1) % L.length]; if (k) MIR.m[w] = k; else delete MIR.m[w]; gunSnd("in"); mirSalva(); if (w !== "cecchino" && FP.on && VIEWS[S.view].fp) fpEsci(); mirUpd(); }
+// arma in mano col mirino montato, tasto e cannocchiale del cecchino
+function mirMonta(H, w, dietro){ if (!H) return; const k = mirOf(w), v = H.userData.mir; if (v === (k || "")) return; H.userData.mir = k || ""; const old = H.getObjectByName("mirino"); if (old) old.parent.remove(old); const A = ATTACCO[w]; if (!k || !A) return;
+  const m = mirinoModel(THREE, k, A[1]); m.name = "mirino"; if (dietro){ m.position.set(0, A[0] + A[1] - .03, .02); m.rotation.y = Math.PI; } else m.position.set(0, A[0] + A[1], A[2]); H.add(m); }
+function mirUpd(){ const w = curW(), b = $("#bMir"); mirMonta(GUN.hand, "pistola", true); for (const q of ["fucile", "mitra", "pompa"]) mirMonta(ARMI[q].hand, q); const L = S.gun && !S.swim && !NOST ? mirPer(w) : [], k = mirOf(w);
+  if (b){ b.classList.toggle("on", !!L.length); b.querySelector("span").textContent = k ? MIRINI[k].n : w === "cecchino" ? "Standard" : "Senza mirino"; }
+  const c = MIRINI[mirOf("cecchino")]; SNIPE.Z0 = c ? c.Z[0] : 1.5; SNIPE.Z1 = c ? c.Z[1] : 6; if (SNIPE.zoom > SNIPE.Z1) snipeZoom(SNIPE.Z1); else if (MIR.zk !== SNIPE.Z1){ MIR.zk = SNIPE.Z1; snipeZoom(SNIPE.zoom); } SNIPE.svgK = ""; MIR.k = ""; }
+/* in prima persona e ritorno senza spostare la mira: gli occhi stanno mezzo metro a sinistra della telecamera, da vicino il bersaglio usciva dal centro */
+function fpEntra(){ const r = !FP.on && gunScreenRay(.5, TP.yS ?? .5); FP.aim = Math.max(-28, Math.min(22, S.tpA ?? -2)); FP.sh = FP.dA = 0; if (r) try{ const base = S.fl + (S.y || 0) * MAN_K, P = mirPunto(r, new THREE.Vector3(0, base + 1.3 * MAN_K, 0)), Hc = map.getCanvas().clientHeight || innerHeight, ey = Math.max(FP.eye * MAN_K + base, Hc / 2 / Math.tan(Math.PI / 6) / (512 * 2 ** 21 / (40075016.7 * Math.cos(S.lat * Math.PI / 180))) * Math.cos(85 * Math.PI / 180)), D = Math.hypot(P.x, P.z);
+    if (D > .5){ const y = (Math.atan2(P.x, -P.z) * 180 / Math.PI + 360) % 360, dy = angDiff(S.yaw, y); if (Math.abs(dy) < 50){ S.yaw = y; FP.sh = dy; FP.aim = Math.max(-28, Math.min(22, Math.atan2(P.y - ey, Math.max(.3, D - .12)) * 180 / Math.PI)); FP.dA = FP.aim - (S.tpA ?? -2); } } }catch(e){}
+  S.aimPrev = S.view; S.view = VIEWS.findIndex(v => v.fp); S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; GUN.adsOn = true; }
+function fpEsci(){ GUN.adsOn = false; const p = S.aimPrev != null && VIEWS[S.aimPrev] && !VIEWS[S.aimPrev].fp ? S.aimPrev : 0; S.view = p; S.zoom = VIEWS[p].z; S.pitch = VIEWS[p].p; S.aimPrev = null; S.tpA = Math.max(-34, Math.min(20, FP.aim - (FP.dA || 0))); S.yaw = (S.yaw - (FP.sh || 0) + 360) % 360; FP.sh = FP.dA = 0; }   // si toglie la stessa correzione dell'ingresso: la visuale non deriva
+// arma lunga in prima persona (la pistola ha la sua, `gunVM`)
+function lungaVM(w){ const k = mirOf(w) || ""; let V = MIR.lv[w]; if (V && V.k === k) return V; if (V) VM.scene.remove(V.root); const m = armModel(w); if (!m) return null; const root = new THREE.Group(); root.add(m); mirMonta(root, w); root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  const fl = new THREE.Sprite(gunFlashMat); fl.position.set(0, ARMI[w].y || .06, (ARMI[w].z || -.6) - .05); fl.scale.setScalar(.22); fl.visible = false; root.add(fl); VM.scene.add(root); return MIR.lv[w] = { root, fl, k }; }
+function mirTick(dt, now, on, sn){ const w = curW(), k = on && !sn ? mirOf(w) : null, M = k && MIRINI[k], a = GUN.ads, su = !!(M && a > .8 && GUN.rl <= 0), C = document.documentElement.classList; if (su !== !!MIR.su){ MIR.su = su; C.toggle("gtvMir", su); MIR.k = ""; }
+  if (su){ const W = innerWidth, H = innerHeight, cy = (FP.yS ?? .5) * H, key = [k, W, H, cy | 0].join(); if (key !== MIR.k){ MIR.k = key; $("#mirSvg").innerHTML = reticolo(k, W, H, W / 2, cy); } }
+  const lunga = on && !sn && w !== "pistola" && !ARMI[w].melee; for (const q in MIR.lv) MIR.lv[q].root.visible = lunga && q === w && !(su && !M.ot);
+  if (GUN.vm){ GUN.vm.root.visible = on && w === "pistola"; mirMonta(GUN.vm.root, "pistola"); } if (!lunga) return;
+  const V = lungaVM(w); if (!V) return; V.root.visible = !(su && !M.ot); const A = ATTACCO[w], hc = M && A ? A[0] + A[1] : .13, zc = M && A ? A[2] : 0, mv = Math.min(1, S.v / 2.5) * (1 - a * .85), ph = now / 1000 * (5 + S.v * 1.2); let rl = 0; if (GUN.rl > 0) rl = Math.sin(Math.min(1, (1 - GUN.rl / GUN.RL) * 1.15) * Math.PI);
+  V.root.position.set(.13 * (1 - a) - GUN.sw * (1 - a) + Math.sin(ph) * .006 * mv, -.185 * (1 - a) - hc * a - Math.abs(Math.cos(ph)) * .006 * mv - rl * .08, -.3 * (1 - a) - (.19 + zc) * a + GUN.kick * .03); V.root.rotation.set(GUN.kick * .05 * (1 - a * .8) + rl * .35, .05 * (1 - a) + GUN.sw * 2, rl * .4 + Math.sin(ph * .5) * .01 * mv); }
 const snipOn = () => S.wpn === "cecchino" && SNIPE.own && S.gun && !S.swim;   // a nuoto solo la pistola
 function wpnVis(){ const sn = snipOn(), w = curW(), C = document.documentElement.classList; C.toggle("gtvSnip", sn); C.toggle("gtvSwim", !!S.swim); C.toggle("gtvMelee", !!S.gun && !!ARMI[w].melee);
-  if (GUN.hand) GUN.hand.visible = !!S.gun && w === "pistola" && !!S.pist; if (SNIPE.hand) SNIPE.hand.visible = sn && !FP.on; for (const k in ARMI) if (ARMI[k].hand) ARMI[k].hand.visible = !!S.gun && k === w && !FP.on; wbarUpd(); }
+  if (GUN.hand) GUN.hand.visible = !!S.gun && w === "pistola" && !!S.pist; if (SNIPE.hand) SNIPE.hand.visible = sn && !FP.on; for (const k in ARMI) if (ARMI[k].hand) ARMI[k].hand.visible = !!S.gun && k === w && !FP.on; wbarUpd(); mirUpd(); }
 /* scelta delle armi in basso al centro (come Fortnite): pugni = arma in tasca (S.gun falso, S.gunOwn resta vero) */
 /* una sola icona, quella in uso (richiesta di Pietro): toccandola si allarga con tutte le armi, scelta una si richiude; da sola si richiude dopo 5 s */
 let WBT = 0; function wbApri(on){ clearTimeout(WBT); document.documentElement.classList.toggle("wbOpen", on); if (on) WBT = setTimeout(() => wbApri(false), 5000); }
@@ -6322,20 +6826,21 @@ function scopeDraw(){ const W = innerWidth, H = innerHeight, cy = (FP.yS ?? .5) 
   let h = `<defs><radialGradient id="sv" cx="${cx}" cy="${cy}" r="${R}" gradientUnits="userSpaceOnUse"><stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient></defs>`;
   h += `<path fill="#000" fill-rule="evenodd" d="M0 0H${W}V${H}H0Z M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#sv)"/>`;
   const L = (x1, y1, x2, y2, w) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#050505" stroke-width="${w}"/>`;
-  const inner = Math.min(R * .55, mil * 10.5);
+  const altra = croceCecchino(mirOf("cecchino"), cx, cy, R), inner = Math.min(R * .55, mil * 10.5);
+  if (altra) h += altra; else {
   h += L(cx - R, cy, cx - inner, cy, 5) + L(cx + inner, cy, cx + R, cy, 5) + L(cx, cy - R, cx, cy - inner, 5) + L(cx, cy + inner, cx, cy + R, 5);
   h += L(cx - inner, cy, cx + inner, cy, 1.2) + L(cx, cy - inner, cx, cy + inner, 1.2);
   for (let i = 1; i <= 10; i++){ const q = i * mil; if (q > inner - 2) break; const r = Math.max(1.4, Math.min(3.2, mil * .12));
-    for (const [x, y] of [[cx + q, cy], [cx - q, cy], [cx, cy + q], [cx, cy - q]]) h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#050505"/>`; }
+    for (const [x, y] of [[cx + q, cy], [cx - q, cy], [cx, cy + q], [cx, cy - q]]) h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#050505"/>`; } }
   h += `<text x="${cx}" y="${(cy + R * .86).toFixed(0)}" fill="#e9f0c8" font-size="13" font-weight="800" text-anchor="middle" font-family="system-ui" style="paint-order:stroke" stroke="#000" stroke-width="3">${SNIPE.zoom.toFixed(1).replace(".", ",")}×</text>`;
   $("#scopeSvg").innerHTML = h; }
 function snipeTick(dt, now, on){
   if (!SNIPE.own) return;
   if (SNIPE.hand) SNIPE.hand.visible = snipOn() && !FP.on;
-  const scope = on && GUN.ads > .85; document.documentElement.classList.toggle("gtvScope", scope);
+  const scope = on && GUN.ads > .85; document.documentElement.classList.toggle("gtvScope", scope); { const nt = scope && mirOf("cecchino") === "notte"; if (nt !== !!MIR.nt){ MIR.nt = nt; document.documentElement.classList.toggle("gtvNott", nt); document.documentElement.classList.toggle("gtvNottB", nt && !!BRI.night); } }
   // respiro: la croce ondeggia (figura a 8 lenta), meno dopo un secondo fermo col cannocchiale, di più camminando e subito dopo lo sparo
   SNIPE.steady = scope ? Math.min(1, SNIPE.steady + dt / 1.2) : 0;
-  const t = now / 1000, amp = on ? (.11 + .14 * Math.min(1, S.v * .6)) * (1 - .55 * SNIPE.steady) * (1 + Math.max(0, 1 - (now - SNIPE.shotT) / 1200) * 1.5) * GUN.ads : 0;
+  const t = now / 1000, amp = on ? (.11 + .14 * Math.min(1, S.v * .6)) * (1 - .55 * SNIPE.steady) * ((MIRINI[mirOf("cecchino")] || {}).resp || 1) * (1 + Math.max(0, 1 - (now - SNIPE.shotT) / 1200) * 1.5) * GUN.ads : 0;
   SNIPE.swX = Math.sin(t * 1.05) * amp; SNIPE.swY = Math.sin(t * 2.1 + .6) * amp * .7 + Math.sin(t * .37) * amp * .5;
   if (scope) scopeDraw();
   if (!on){ if (SNIPE.vm) SNIPE.vm.visible = false; return; }
@@ -6378,7 +6883,8 @@ function drvArm(now){ const w = curW(), H = w === "pistola" ? GUN.hand : w === "
   limbIK(L, t.addScaledVector(d, .52 * MAN_K), new THREE.Vector3(0, -1, 0), 1);
   if (!H || !H.parent) return; H.parent.updateWorldMatrix(true, false); H.parent.getWorldQuaternion(HQ[0]).invert(); HQ[1].setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - y); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
   if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); impugna(model, H, w, 1); }
-function tapAction(e){ if (playing && e && e.clientX !== undefined && !SKY.on && !ELI.on && !S.pass && !RESC.st) try{ if (tapWorld(e)) return; }catch(err){ console.warn("tocco", err); }
+function tapAction(e){ if (PES.mano && playing){ if (S.boat ? Math.abs(S.boat.v || 0) < .7 : S.v < .2) pesTocca(); return; }
+  if (playing && e && e.clientX !== undefined && !SKY.on && !ELI.on && !S.pass && !RESC.st) try{ if (tapWorld(e)) return; }catch(err){ console.warn("tocco", err); }
   if (BEL.can || BEL.gru) return; if (!playing || SKY.on || ELI.on || ((S.boat || S.car) && !S.drv) || S.pass || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) S.hdg = S.yaw; punchNow(); } }
 /* colpito qualcosa: danno, numero, sangue o schegge */
 function hitTarget(r, dmg, P, d){ const back = d.clone().negate(); dmg = Math.round(dmg);
@@ -6408,7 +6914,7 @@ function shoot(){
     const rx = new THREE.Vector3(Math.cos(yr), 0, Math.sin(yr)); d.applyAxisAngle(rx, (Math.random() - .5) * sp).applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp).normalize();
     mz = o.clone().addScaledVector(d, .35).add(rx.multiplyScalar(GUN.ads > .6 ? 0 : .09)).add(new THREE.Vector3(0, GUN.ads > .6 ? -.03 : -.1, 0));
     FP.rec = (FP.rec || 0) + (GUN.ads > .6 ? .7 : 1.2); S.yaw = (S.yaw + (Math.random() - .5) * (GUN.ads > .6 ? .35 : .7) + 360) % 360; GUN.kick = 1; GUN.slide = 1;
-    if (GUN.vm){ GUN.vm.fl.visible = true; GUN.vm.fl.material.rotation = Math.random() * 6; VM.flashL.intensity = 3; const sh = GUN.vm.shell; sh.visible = true; GUN.vm.sh = { t: 0 }; }
+    if (w !== "pistola"){ const V = MIR.lv[w]; if (V){ V.fl.visible = true; V.fl.material.rotation = Math.random() * 6; VM.flashL.intensity = 3; } } else if (GUN.vm){ GUN.vm.fl.visible = true; GUN.vm.fl.material.rotation = Math.random() * 6; VM.flashL.intensity = 3; const sh = GUN.vm.shell; sh.visible = true; GUN.vm.sh = { t: 0 }; }
   } else {
     o = S.drv ? drvFrom() : new THREE.Vector3(0, base + 1.3 * MAN_K, 0);
     const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; }
@@ -6439,7 +6945,7 @@ function shoot(){
 const BOAT_HP = 200;
 /* pilota delle barche NPC: 100 punti vita (corpo −40, testa −100); ucciso sparisce, la barca si ferma e si può rubare («Sali a bordo») */
 const pilotOf = B => B && B.m ? (B.pil !== undefined ? B.pil : (B.pil = B.m.getObjectByName("pilot") || null)) : null;
-function pilotKill(B){ const P = pilotOf(B); if (P) P.visible = false; B.dead = true; B.php = 0; B.vt = 0; B.want = 0; }
+function pilotKill(B){ const P = pilotOf(B); if (P) P.visible = false; B.dead = true; B.php = 0; B.vt = 0; B.want = 0; lootMetti(B, 45); }
 function pilotRevive(B){ const P = pilotOf(B); if (P) P.visible = true; B.dead = false; B.php = 100; }
 // salire su una barca NPC col pilota ucciso: diventa una barca da guidare (come col pugno al barcaiolo), quella NPC rinasce altrove dopo un po'
 function npcSteal(B){ const spec = Object.assign({}, B.spec, { noAvatar: true, crew: false }), at = { lat: B.lat, lng: B.lng }, h = B.h;
@@ -6464,34 +6970,34 @@ function boatShot(B, eng, dmg, arma){
   B.hp = Math.max(0, B.hp - dmg); hitMark(B.hp <= 0);
   if (B.hp > 0) return;
   const now = performance.now();
-  if (NPC.boats.includes(B) || B.cop){ B.sink = { t0: now }; B.v = 0; NPC.loot = { b: B, amt: lootAmount(), until: now + 25000 }; return; }
+  if (NPC.boats.includes(B) || B.cop){ B.sink = { t0: now }; B.v = 0; lootMetti(B); return; }
   B.sink = { t0: now }; B.v = 0; B.thr = 0; if (B.hullId) hint("Hai affondato la tua barca: torna nel magazzino", 2600);
   if (B.hullId) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000);
 }
 /* ogni fotogramma: pistola in prima persona (posa dal fianco ↔ mira, passo, rinculo, carrello, ricarica), effetti, rinculo del mirino */
 function gunTick(dt, now){
-  gunFxTick(dt); cashTick(now); briNight(now); FP.rec = (FP.rec || 0) * Math.exp(-dt * 6);
+  gunFxTick(dt); cashTick(now); briNight(now); cantTick(now); FP.rec = (FP.rec || 0) * Math.exp(-dt * 6);
   handAim(dt);
   // raffica: si tiene premuto lo schermo (fermi per 0,18 s), un secondo dito a destra, X o il tasto del mouse
   GUN.bloom = Math.max(0, GUN.bloom - dt * 1.6);
   if (S.gun && (S.drv || (!S.boat && !S.car)) && ARM().auto){ const L = T.look; if (L && !L.chk && now - L.t0 > 180){ L.chk = true; L.fire = Math.hypot(L.x - L.x0, L.y - L.y0) < 12; } if ((L && L.fire) || T.fire || GUN.keyF) shoot(); }
   if (rig) rig.aiming = !!S.gun && !ARM().melee && !FP.on && !S.boat && !S.swim && !S.cl && (S.v < 4.5 || now - GUN.last < 2500);
-  if (GUN.rl > 0){ GUN.rl -= dt; if (GUN.rl <= 0){ const n = Math.min(GUN.cap - GUN.mag, GUN.res); GUN.mag += n; GUN.res -= n; GUN.rl = 0; } gunHud(); }
+  if (GUN.rl > 0){ GUN.rl -= dt; if (GUN.rl <= 0){ const n = Math.min(GUN.cap - GUN.mag, GUN.res); GUN.mag += n; GUN.res -= n; GUN.rl = 0; if (MIR.torna === curW() && S.gun && !GUN.adsOn){ MIR.torna = false; aimToggle(); } } gunHud(); }
   const on = FP.on && S.gun; document.documentElement.classList.toggle("gtvAds", on && GUN.adsOn);
-  const sn = snipOn();
-  GUN.ads += ((on && GUN.adsOn && (sn || GUN.rl <= 0) ? 1 : 0) - GUN.ads) * Math.min(1, dt * (sn ? 7 : 12));
-  { const f = BEL.can && FP.on ? 60 / BEL.z : sn && FP.on ? 60 + (60 / SNIPE.zoom - 60) * GUN.ads : 60 - 20 * GUN.ads; if (Math.abs(f - FP.fov) > .02){ FP.fov = f; if (FP.on) try{ map.transform.fov = f; }catch(e){} } }
+  const sn = snipOn(), mk = on && !sn ? mirOf(curW()) : null; if (FP.on && !sn && VIEWS[S.view] && VIEWS[S.view].fp && !GUN.adsOn) fpEsci();   // abbassato il mirino si torna alle spalle
+  GUN.ads += ((on && GUN.adsOn && (sn || GUN.rl <= 0) ? 1 : 0) - GUN.ads) * Math.min(1, dt * (sn ? (MIRINI[mirOf("cecchino")] || {}).asc || 7 : 12));
+  { const f = BEL.can && FP.on ? 60 / BEL.z : sn && FP.on ? 60 + (60 / SNIPE.zoom - 60) * GUN.ads : mk ? 60 + (60 / MIRINI[mk].z - 60) * GUN.ads : 60 - 20 * GUN.ads; if (Math.abs(f - FP.fov) > .02){ FP.fov = f; if (FP.on) try{ map.transform.fov = f; }catch(e){} } }
   snipeTick(dt, now, on && sn);
   if (GUN.vm) GUN.vm.root.visible = !sn;
-  if (!on || sn) return; const V = gunVM(); if (!V) return;
+  if (!on || sn){ mirTick(dt, now, on, sn); return; } const V = gunVM(); if (!V) return;
   const cv = map.getCanvas(), W = cv.clientWidth || innerWidth, Hh = cv.clientHeight || innerHeight;
   VM.cam.aspect = W / Hh; VM.cam.fov = 54 - 8 * GUN.ads; VM.cam.setViewOffset(W, Hh, 0, (.5 - (FP.yS ?? .45)) * Hh, W, Hh); VM.cam.updateProjectionMatrix();
   GUN.kick *= Math.exp(-dt * 14); GUN.slide = Math.max(0, GUN.slide - dt * 14);
   const a = GUN.ads, mv = Math.min(1, S.v / 2.5) * (1 - a * .8), ph = now / 1000 * (5 + S.v * 1.2);
   const dy = angDiff(GUN.yaw0 ?? S.yaw, S.yaw); GUN.yaw0 = S.yaw; GUN.sw = ((GUN.sw || 0) + dy * .004) * Math.exp(-dt * 9);
   let rl = 0; if (GUN.rl > 0){ const t = 1 - GUN.rl / GUN.RL; rl = Math.sin(Math.min(1, t * 1.15) * Math.PI); }
-  const R = V.root;
-  R.position.set(.13 * (1 - a) - GUN.sw * (1 - a) + Math.sin(ph) * .006 * mv, -.165 * (1 - a) - .107 * a - Math.abs(Math.cos(ph)) * .006 * mv - rl * .07, -.36 * (1 - a) - .44 * a + GUN.kick * .045);
+  mirTick(dt, now, on, sn); if (curW() !== "pistola") return; const R = V.root, am = mk ? ATTACCO.pistola[0] + ATTACCO.pistola[1] : .107;
+  R.position.set(.13 * (1 - a) - GUN.sw * (1 - a) + Math.sin(ph) * .006 * mv, -.165 * (1 - a) - am * a - Math.abs(Math.cos(ph)) * .006 * mv - rl * .07, -.36 * (1 - a) - (mk ? .2 : .44) * a + GUN.kick * .045);
   R.rotation.set(GUN.kick * (.22 - a * .1) + rl * .35, .06 * (1 - a) + GUN.sw * 2, rl * .55 + Math.sin(ph * .5) * .01 * mv);
   // carrello: arretra a ogni colpo; resta aperto a caricatore vuoto finché non ricarichi
   const sl = GUN.mag <= 0 && GUN.rl <= 0 ? 1 : GUN.rl > 0 ? (1 - GUN.rl / GUN.RL < .8 ? 1 : 0) : GUN.slide;
@@ -6519,11 +7025,11 @@ function chaseCam(){
   const veh = S.boat || S.car, mode = veh || S.pass ? (S.bview ? "far" : "near") : "foot", C = CHASE[mode];
   if (S.chMode !== mode){ S.chMode = mode; S.pitch = C.p; S.zoom = 21; }
   const L = Math.max(3, Math.min(12, (veh && veh.L) || (S.pass ? 6 : 5)));
-  let R = C.R(L) * 2 ** Math.max(-.6, Math.min(1.6, 21 - S.zoom)) * 2 ** (-S.cam.z), th = C.th + (veh ? (S.boat && S.boat.croY) || 0 : S.camE || 0);
+  let R = C.R(L) * 2 ** Math.max(-.6, Math.min(1.6, 21 - S.zoom)) * 2 ** (-S.cam.z), th = C.th + (veh ? (S.boat && S.boat.croY) || (S.car && S.car.z) || 0 : S.camE || 0);
   const foot = mode === "foot", tpA = S.tpA ?? -2;   // a piedi: tpA = gradi sopra l'orizzonte del mirino
   if (foot && GUN.adsOn && S.gun) R *= .62;   // Mira con la pistola: la telecamera si avvicina alla spalla
-  if (foot) return footCam(CAS.in ? casCam(R, tpA) : CMP.in ? cmpCam(R) : CRO.on ? croCam(R, tpA) : MIC.in ? micCam(R, tpA) : TAB.in ? tabCam(R, tpA) : belSu() ? Math.min(R, 1.5) : squR(cavR(R)), th + (CMP.in && S.fl > CMP.Y - .5 ? .3 : 0), tpA);
-  R = Math.max(2, cavR(R));
+  if (foot) return footCam(CAS.in ? casCam(R, tpA) : CMP.in ? cmpCam(R) : CRO.on ? croCam(R, tpA) : MIC.in ? micCam(R, tpA) : TAB.in ? tabCam(R, tpA) : belSu() ? Math.min(R, 1.5) : squR(cavR(garR(R))), th + (CMP.in && S.fl > CMP.Y - .5 ? .3 : 0), tpA);
+  R = Math.max(2, cavR(R)); if (S.car && garIn(S)) R = garR(R, Math.max(5.2, 90 - S.pitch) * Math.PI / 180, C.th);
   if (!S.drv && S.pitch > 82) S.pitch = 82;
   const e = Math.max(S.drv ? 10 : 5.2, 90 - S.pitch) * Math.PI / 180, H = map.transform.height || innerHeight, cl = Math.cos(S.lat * Math.PI / 180);
   const ppm = zz => 512 * 2 ** zz / (40075016.7 * cl);
@@ -6540,7 +7046,7 @@ function chaseCam(){
 }
 /* alla guida con un'arma, mirando sopra i −10°: la mappa resta inclinata a 80° (il massimo di Naviga) e il resto della mira si fa spostando
    il centro prospettico, come a piedi; la telecamera scende piano dietro la barca. Sotto i −10° è la visuale di guida normale (stesso punto a −10°). */
-function driveCam(R, th, a, fov, H, cl){ const d2r = Math.PI / 180, eC = (10 - .6 * (a + 10)) * d2r, base = (S.boat && S.boat.croY) || 0;
+function driveCam(R, th, a, fov, H, cl){ const d2r = Math.PI / 180, eC = (10 - .6 * (a + 10)) * d2r, base = (S.boat && S.boat.croY) || (S.car && S.car.z) || 0;
   const camH = Math.max(base + 1.2, th + R * Math.sin(eC)), eA = 10 * d2r, tf = Math.tan(fov / 2 * d2r), z = Math.min(24, Math.log2(H / 2 / (tf * camH / Math.sin(eA)) * 40075016.7 * cl / 512));
   if (z > map.getMaxZoom()) try{ map.setMaxZoom(24); }catch(e){}
   const q = gmOff(S.cam, S.yaw, camH / Math.tan(eA) - R * Math.cos(eC)), f = H / 2 / tf, t = f * Math.tan((10 + a) * d2r), off = Math.max(0, Math.min(H / 2 - 1, t)), y = (H / 2 + off - t) / H;
@@ -6580,7 +7086,7 @@ function footCam(R, th, tpA){
 }
 function camSet(o, now){
   const tr = map.transform;
-  try{ window.GTV_UP = !SKY.on && ((S.camE || 0) > 3 || CRO.on || ELI.on || MIC.in || TAB.in || CAS.in || (PON.in && !PON.trip) || !!(S.boat && S.boat.croY > 3));
+  try{ window.GTV_UP = !SKY.on && (FP.on || (S.camE || 0) > 3 || CRO.on || ELI.on || MIC.in || TAB.in || CAS.in || (PON.in && !PON.trip) || !!(S.boat && S.boat.croY > 3));
     // in quota serve l'inclinazione vera (85°): con gli 80° di Naviga la telecamera finiva al doppio dell'altezza e il personaggio spariva. A terra resta com'è
     if (EMB){ const mp = window.GTV_UP ? 85 : 80; if (map.getMaxPitch() !== mp) map.setMaxPitch(mp); }
     tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
@@ -6597,6 +7103,54 @@ function camSet(o, now){
 /* ---------- gioco ---------- */
 const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
 let last = performance.now(), saveT = 0, bumpT = 0;
+/* ---------- «La tua posizione» (richiesta di Pietro; `POS` in posizione.js): la Storia, ma il personaggio va dove sei tu ----------
+   Ogni lettura del GPS dà una meta: il posto libero più vicino (terra a piedi, acqua in barca). Se la linea dritta è chiusa si cerca il cammino tra le calli (`cammino`, griglia di 1 m),
+   quindi non si attraversano le case; se la meta è lontana o non ci si arriva si salta lì. In acqua lontano dalla riva per qualche secondo si passa in barca da soli (copia della tua, mai salvata).
+   Negli interni la levetta torna a funzionare e il GPS aspetta. Fermi, il personaggio guarda dove punta il telefono (bussola di app.js). */
+const POSG = { lib: false, n: -1, t: 0, P: [], w: 0, B: null, O: null, C: new Map(), bl: null, no: 0, el: null, nul: 0 };
+const posLibera = () => !(HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || S.car || S.pass || VITA.ko || BEL.gru || BEL.can || S.cl || !playing) && !(S.boat && !S.boat.pos);
+const posIJ = q => { const O = POSG.O; return [Math.round((q.lng - O.lng) * O.kx), Math.round((q.lat - O.lat) * O.ky)]; }, posLL = (i, j) => { const O = POSG.O; return { lat: O.lat + j / O.ky, lng: O.lng + i / O.kx }; };
+function posTerra(q){ const b = bits(q); if (b === null || onPier(q) || (b & 4)) return true; if (b & 1) return false; if (bldReady(q) ? bldBlock(q, 0, b) : b & 2) return false; return !blockedAt(q, 0) || (floorAt(q, 4) || 0) > .3; }
+const posAcqua = q => { const b = bits(q); return b === null || !!(b & 1); };
+function posCella(i, j){ const k = (i + 5000) * 10007 + j + 5000; let v = POSG.C.get(k); if (v === undefined){ const q = posLL(i, j); v = S.boat ? posAcqua(q) : posTerra(q); POSG.C.set(k, v); } return v; }
+function posDritta(a, b){ const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2)); for (let t = 1; t <= n; t++) if (!posCella(Math.round(a[0] + (b[0] - a[0]) * t / n), Math.round(a[1] + (b[1] - a[1]) * t / n))) return false; return true; }
+function posVicina(q, R){ const [i, j] = posIJ(q); if (posCella(i, j)) return [i, j]; for (let r = 1; r <= R; r++){ let best = null, bd = 1e9; for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++){ if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue; const d = x * x + y * y; if (d < bd && posCella(i + x, j + y)){ bd = d; best = [i + x, j + y]; } } if (best) return best; } return null; }
+function posSalta(p, piano){ const B = S.boat, d = distOf(S, p); S.lat = p.lat; S.lng = p.lng; S.v = 0; S.y = S.vy = 0; S.fallTop = null; S.swim = false; S.fl = !B && (bits(p) & 4) ? floorAt(p, 4) || 0 : 0; if (B){ B.lat = p.lat; B.lng = p.lng; B.v = 0; } POSG.P = [];
+  if (piano && d < 30) return; S.camE = S.fl; if (S.cam){ S.cam.lat = p.lat; S.cam.lng = p.lng; } WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [p.lng, p.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){} }
+function posInizio(){ MIS.offered = true; const el = POSG.el = document.createElement("button"); el.id = "posI"; el.type = "button"; el.setAttribute("aria-label", "La tua posizione: tocca per scegliere a piedi, in barca o automatico"); (document.querySelector(".gtvUI") || document.body).appendChild(el);
+  el.addEventListener("click", e => { e.stopPropagation(); POS.modo = { auto: "barca", barca: "piedi", piedi: "auto" }[POS.modo]; POSG.w = 0; POSG.n = -1; posInfo(); hint({ auto: "Automatico: in acqua passi in barca da solo", barca: "Sempre in barca", piedi: "Sempre a piedi" }[POS.modo], 2200); });
+  posSalta(POS.f); S.tpA = -2; const sveglia = () => { try{ if (!document.hidden && navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {}); }catch(e){} }; sveglia(); document.addEventListener("visibilitychange", sveglia); posInfo(); }
+function posInfo(){ const F = POS.f, el = POSG.el; if (!el || !F) return; const fermo = Date.now() - F.t > 45000, t = POS.err === "no" ? "Posizione spenta" : fermo ? "Cerco il segnale…" : "GPS ±" + F.acc + " m", m = { auto: S.boat ? "in barca" : "a piedi", barca: "sempre in barca", piedi: "sempre a piedi" }[POS.modo], h = `<b>${t}</b><i>${m}</i>`; if (el.innerHTML !== h) el.innerHTML = h; el.className = POS.err === "no" || fermo ? "r" : F.acc > 25 ? "g" : ""; }
+function posBarca(on){ const C = document.documentElement.classList, G = POSG; G.C.clear(); G.P = [];
+  if (on){ if (S.boat) return; const M = myBoat(), sp = Object.assign({}, M && M.spec && !M.gond && !M.moto && !M.noEng ? M.spec : FLEET[0], { noAvatar: true, crew: false }), B = G.B || (G.B = addBoat(sp, S, S.hdg, null, { noSave: true, pos: 1 })); if (!B) return; if (!boats.includes(B)){ boats.push(B); WGRP.add(B.g); }
+    if (SK.on) skSet(false); B.lat = S.lat; B.lng = S.lng; B.h = S.hdg; B.v = B.thr = B.steer = 0; B.fuel = B.tank; B.pier = null; S.boat = B; S.v = S.y = S.vy = S.fl = 0; S.swim = false; seatMan(B); C.add("gtvBoat"); try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); hint("In barca", 1600); }
+  else { const B = S.boat; if (!B || !B.pos) return; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); C.remove("gtvBoat", "gtvOar", "gtvDisl"); WGRP.remove(B.g); const i = boats.indexOf(B); if (i >= 0) boats.splice(i, 1); hint("A piedi", 1600); }
+  boardShown = ""; }
+function posMira(now){ const G = POSG, F = POS.f, nuova = F.n !== G.n; G.n = F.n; G.t = now; if (nuova) posInfo();
+  if (!G.O || distOf(G.O, S) > 1500){ const k = gmM(S.lat); G.O = { lat: S.lat, lng: S.lng, kx: k.x, ky: k.y }; G.C.clear(); } if (G.bl !== BLD.list){ G.bl = BLD.list; G.C.clear(); } if (G.C.size > 60000) G.C.clear();
+  if (distOf(S, F) > (S.boat ? 220 : 90)) return posSalta(F);
+  const b = bits(F); if (b === null && (G.nul = G.nul || now) && now - G.nul < 8000) return; if (b !== null) G.nul = 0;   // mappa non ancora arrivata: si aspetta (in laguna aperta la tessera non c'è proprio)
+  // a piedi o in barca
+  if (nuova){ const r = Math.max(3, Math.min(9, F.acc * .35)), acq = b === null ? S.boat || F.v > 3 ? 1 : 0 : (b & 1) && !(b & 4) && !onPier(F) ? [0, 45, 90, 135, 180, 225, 270, 315].every(a => { const q = bits(gmOff(F, a, r)); return q === null || (q & 1); }) ? 1 : 0 : -1;
+    const secco = acq < 0 && S.boat && !posVicina(F, 10); if (acq * G.w < 0) G.w = 0; G.w = Math.max(-5, Math.min(5, G.w + acq * (G.via ? secco ? 4 : 1 : 4))); G.via = true; }
+  const vuole = POS.modo === "barca" ? true : POS.modo === "piedi" ? false : S.boat ? !(G.w <= -4 && (F.v || 0) < 2.5) : G.w >= 4; if (vuole !== !!S.boat){ posBarca(vuole); posInfo(); }
+  const g = posVicina(F, S.boat ? 30 : 25); if (!g){ G.P = []; return; }
+  const a = posIJ(S), gl = posLL(g[0], g[1]); if (!posCella(a[0], a[1])) return posSalta(gl, true);
+  if (posDritta(a, g)){ G.P = [gl]; G.no = 0; return; }
+  const R = cammino(posCella, a, g, posIJ(F)); if (!R.ok && R.d > Math.max(12, F.acc) && nuova && ++G.no >= 3){ G.no = 0; return posSalta(gl); } if (R.ok) G.no = 0;
+  const L = R.P, O = []; for (let i = 0; i < L.length - 1;){ let k = Math.min(L.length - 1, i + 40); while (k > i + 1 && !posDritta(L[i], L[k])) k--; O.push(posLL(L[k][0], L[k][1])); i = k; } G.P = O; }
+// un passo lungo il cammino: circa 2 s dietro alla posizione vera, più svelto se è rimasto indietro
+function posPasso(dt, now, A, vmax, acc){ const G = POSG, F = POS.f; if (F.n !== G.n ? now - G.t > 250 : now - G.t > 1500) posMira(now); let rem = 0, p = A; for (const q of G.P){ rem += distOf(p, q); p = q; }
+  const want = rem < (A.v > 0 ? .4 : S.boat ? 2.5 : 1.2) ? 0 : Math.min(vmax, Math.max(.8, rem / 2)); A.v = want > A.v ? Math.min(want, A.v + acc * dt) : Math.max(want, A.v - acc * 1.5 * dt); let s = A.v * dt, dir = null;
+  while (s > 0 && G.P.length){ const q = G.P[0], d = distOf(A, q), k = gmM(A.lat); if (d > .02) dir = (Math.atan2((q.lng - A.lng) * k.x, (q.lat - A.lat) * k.y) * 180 / Math.PI + 360) % 360; if (d <= s){ A.lat = q.lat; A.lng = q.lng; s -= d; G.P.shift(); } else { const w = gmOff(A, dir, s); A.lat = w.lat; A.lng = w.lng; s = 0; } }
+  if (!G.P.length && rem < .4) A.v = 0; return dir; }
+function posMuovi(dt, now){ const dir = posPasso(dt, now, S, 9, 5); let h = S.v > .3 ? dir : null, f = 8;
+  if (h === null && typeof compassHeading === "number" && Date.now() - compassAt < 3000 && Math.abs(angDiff(S.hdg, compassHeading)) > 5){ h = compassHeading; f = 5; }
+  if (h !== null) S.hdg = (S.hdg + angDiff(S.hdg, h) * Math.min(1, dt * f) + 360) % 360; }
+function posNaviga(B, dt, now){ const dir = posPasso(dt, now, B, 28, 4), h0 = B.h; if (dir !== null) B.h = (B.h + angDiff(B.h, dir) * Math.min(1, dt * 3) + 360) % 360;
+  B.planed = B.v > 7; B.thr = Math.min(1, B.v / Math.max(6, B.vmax)); B.steer = 0; const pl = Math.min(1, B.v / 8); B.lift = (B.lift || 0) + (pl * .14 * BOAT_K - (B.lift || 0)) * Math.min(1, dt * 2); B.pitch = (B.pitch || 0) + (pl * .05 - (B.pitch || 0)) * Math.min(1, dt * 2); B.roll = Math.max(-.2, Math.min(.2, angDiff(h0, B.h) / Math.max(dt, .001) * .004)); B.fuel = B.tank;
+  S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; }
+
 function frame(now){
   requestAnimationFrame(frame);
   if (Q.cap && now - last < 1000 / Q.cap - 4) return;   // livello 3: 30 fotogrammi fissi, più regolari e il telefono scalda meno
@@ -6609,16 +7163,14 @@ function step(now){
   // ingresso: levetta o tasti, relativo alla visuale
   let ix = S.jx, iy = S.jy;
   if (S.keys.f || S.keys.b || S.keys.l || S.keys.r){ ix = (S.keys.r ? 1 : 0) - (S.keys.l ? 1 : 0); iy = (S.keys.f ? 1 : 0) - (S.keys.b ? 1 : 0); const d = Math.hypot(ix, iy) || 1; ix /= d; iy /= d; }
+  if (POS){ const L = posLibera(); if (L !== POSG.lib){ POSG.lib = L; POSG.P = []; POSG.n = -1; document.documentElement.classList.toggle('gtvPos', L); if (L && T.move){ T.move = null; stick.style.display = 'none'; } S.jx = S.jy = 0; } if (L){ ix = iy = 0; S.cruise = null; S.fwdT = 0; } if (now - (POSG.ti || 0) > 2000){ POSG.ti = now; posInfo(); } }
   if (DU){ DU.tick(performance.now()); DUG.p0 = { lat: S.lat, lng: S.lng }; if (DU.fermo){ ix = iy = 0; S.cruise = null; S.fwdT = 0; } }
-  // avanti da solo: levetta tutta avanti per 0,8 s → lasciandola si continua dritti (a piedi, a nuoto e in barca) finché non la tocchi di nuovo
-  { const held = !!(T.move || S.keys.f || S.keys.b || S.keys.l || S.keys.r);
-    if (S.cl || ELI.on || !playing) S.cruise = null;
-    if (S.cruise){ if (!S.cruise.rel && !held) S.cruise.rel = true; else if (S.cruise.rel && held){ S.cruise = null; } }
-    if (S.cruise && S.cruise.rel){ ix = 0; iy = S.cruise.v; }
-    else if (held && iy > .85 && Math.abs(ix) < .4){ S.fwdT = (S.fwdT || 0) + dt;
-      if (S.fwdT > .8 && !S.cruise){ S.cruise = { v: 1, rel: false }; if (navigator.vibrate) try{ navigator.vibrate([8, 30, 8]); }catch(e){} } }
-    else if (!S.cruise) S.fwdT = 0;
-    const on = !!(S.cruise && S.cruise.rel); if (on !== S.cruiseOn){ S.cruiseOn = on; $("#cruise").classList.toggle("on", on); } }
+  // avanti da solo: tenendo la levetta tutta avanti compare un lucchetto sopra; solo facendo scivolare il dito fin lì e lasciandolo si continua da soli, finché non si tocca di nuovo la levetta.
+  // Prima scattava da solo dopo 0,8 s di camminata e sembrava la levetta incastrata.
+  { const M = T.move, held = !!(M || S.keys.f || S.keys.b || S.keys.l || S.keys.r); if (S.cl || ELI.on || !playing || held) S.cruise = null;
+    if (S.cruise){ ix = 0; iy = S.cruise.v; } S.fwdT = M && iy > .85 && Math.abs(ix) < .4 ? (S.fwdT || 0) + dt : 0;
+    if (M && !M.lk && S.fwdT > .4 && M.y > 115 && !PON.in && !LOC.sit && !ELI.on){ M.lk = { x: M.x, y: M.y - 92 }; M.lock = false; lucch.classList.remove("si"); lucch.style.left = M.lk.x + "px"; lucch.style.top = M.lk.y + "px"; lucch.style.display = "grid"; }
+    const on = !!S.cruise; if (on !== S.cruiseOn){ S.cruiseOn = on; $("#cruise").classList.toggle("on", on); } }
   if (VITA.ko || BEL.gru || BEL.can){ ix = iy = 0; S.cruise = null; }
   if (LOC.sit){ if (Math.hypot(ix, iy) < .2) LOC.su = true; else if (LOC.su && !LOC.ord) locAlzati(); ix = iy = 0; S.cruise = null; S.fwdT = 0; }   // seduti a tavola: ci si alza con la levetta
   if (PON.in){ S.cruise = null; S.fwdT = 0; if (PON.fermo){ if (Math.hypot(ix, iy) < .12) PON.fermo = false; else ix = iy = 0; } }   // appena entrati ci si ferma: si riparte lasciando e ripremendo la levetta
@@ -6626,11 +7178,11 @@ function step(now){
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
   const h0 = S.hdg;
-  if (SK.on) skMove(dt, ix, iy, mag, running); else {
+  if (POS && POSG.lib){ if (!S.boat) posMuovi(dt, now); } else if (SK.on) skMove(dt, ix, iy, mag, running); else {
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
   if (want > rig.VW) want *= ciboV("corsa");
   want *= SPD * (1 - .4 * Math.min(1, (S.folla || 0) * 1.4));   // tra la gente si va più piano, mai fermi
-  if (S.swim) want = mag < .12 ? 0 : running ? SWIM_FAST : SWIM_V * Math.max(.45, Math.min(1, mag / .8));   // a nuoto: levetta = bracciata, Corri = crawl veloce
+  if (S.swim) want = mag < .12 ? 0 : (running ? SWIM_FAST : SWIM_V * Math.max(.45, Math.min(1, mag / .8))) * ciboV("nuoto");   // a nuoto: levetta = bracciata, Corri = crawl veloce
   if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
   const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
   S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
@@ -6640,10 +7192,10 @@ function step(now){
   S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
   const Zf = feetZ(), air = S.y > .02 || S.vy > 0, go = q => !blockedAt(q, Zf);
   if (S.cl){ S.v = 0; climbTick(dt, ix, iy); }
-  else if (S.v > .05){
+  else if (S.v > .05 && !(POS && POSG.lib)){
     const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
     // con le piante vere degli edifici: passo e poi il cerchio del corpo spinto fuori dai muri (scivola lungo i muri, entra nelle calli strette)
-    const vm = !air && !CRO.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in && bldReady(S) ? vecMove(nx, Zf) : null, vd = vm ? distOf(S, vm) : 0;
+    const vm = !air && !CRO.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in && !garIn(S, 1.5) && bldReady(S) ? vecMove(nx, Zf) : null, vd = vm ? distOf(S, vm) : 0;
     if (vm && vd > step * .15){ S.lat = vm.lat; S.lng = vm.lng; if (SK.on && vd < step * .8) S.v = Math.max(1, S.v - 16 * dt); }
     else if (go(nx) && go(look)){ S.lat = nx.lat; S.lng = nx.lng; }
     else if ((air || S.swim) && tryGrab(S.swim)){}   // saltando (o nuotando verso un palo) contro una superficie: ci si aggrappa da soli
@@ -6657,12 +7209,12 @@ function step(now){
   // il piano sotto i piedi (tetti, gru, bricole): se manca si cade, se è più su si sale
   if (!S.cl && !S.boat && !S.car && !S.pass && !ELI.on){ const Z = feetZ(), f = floorAt(S, Z);
     if (SK.on && f !== undefined && Math.abs(f - S.fl) > 1e-3 && Math.abs(f - S.fl) < .5 && S.y <= 0 && S.vy <= 0){ SK.dy += S.fl - f; S.fl = f; }   // in skate: su e giù per i ponti senza saltellare
-    else if (f !== undefined && f < S.fl && S.fl - f < .3 && S.y <= 0 && S.vy <= 0 && (f > 2 || CRO.on || CMP.in || MIC.in || TAB.in || CAS.in)) S.fl = f;   // giù per le tegole senza saltellare
+    else if (f !== undefined && f < S.fl && S.fl - f < .3 && S.y <= 0 && S.vy <= 0 && (f > 2 || garIn(S) || CRO.on || CMP.in || MIC.in || TAB.in || CAS.in)) S.fl = f;   // giù per le tegole senza saltellare
     else if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
   if (!FP.on && !T.look && now - (S.camT || 0) > (S.drv ? 1500 : 800) && !(S.drv && now - GUN.last < 2500)) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
-  { const was = S.swim; S.swim = !SKY.on && !ELI.on && !CRO.on && !S.boat && !S.car && !S.pass && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
+  { const was = S.swim; S.swim = !POS && !SKY.on && !ELI.on && !CRO.on && !S.boat && !S.car && !S.pass && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
     if (S.swim !== was){ GUN.adsOn = false; try{ wpnVis(); gunHud(); }catch(e){} }
     if (S.swim && !was){ S.swimY = S.swimY ?? 0; if (!S.swimHint){ S.swimHint = true; hint("Stai nuotando: avvicinati a una barca per salire a bordo", 3200); } if (navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} } }
   // salto
@@ -6670,8 +7222,8 @@ function step(now){
     if (S.y === 0){ S.vy = 0; rig.landed(); const drop = (S.fallTop ?? S.fl) - S.fl; S.fallTop = null;
       if (drop > 4) hurt(S.fl < .2 && inWater(S) ? (drop - 12) / 30 : (drop - 4) / 14, "caduta"); } }
   else S.fallTop = null;
-  if (S.boat && !S.boat.croL && !S.boat.bel){ boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
-  if (S.car){ carDrive(S.car, dt, ix, iy); try{ SND.tick(dt, S.car); }catch(e){} }
+  if (S.boat && !S.boat.croL && !S.boat.bel){ if (S.boat.pos) posNaviga(S.boat, dt, now); else boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
+  if (S.car){ carDrive(S.car, dt, ix, iy); if (!S.car.bici) try{ SND.tick(dt, S.car); }catch(e){} }
   if (!DU) try{ roadTick(); carTick(dt); }catch(e){ console.warn("auto", e); }
   try{ wakeTick(dt); }catch(e){ console.warn("scia", e); }
   if (!NOST){ try{ waveTick(dt, now); }catch(e){ console.warn("onde", e); } }
@@ -6681,26 +7233,26 @@ function step(now){
   if (!S.boat && !S.car) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
   model.rotation.z = S.boat ? 0 : S.lean;
-  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, !S.cl && !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : S.boat.gond ? null : "manetta") : LOC.sit ? "manetta" : null, S.cl ? (S.cl.st === "vault" ? "vault" : "ik") : null);
+  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, S.cl ? !!(S.cl.yac && S.cl.yac.giu) : !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : S.boat.gond ? null : "manetta") : LOC.sit || (S.car && S.car.t === 11) ? "manetta" : null, S.cl && !(S.cl.yac && S.cl.yac.giu) ? (S.cl.st === "vault" ? "vault" : "ik") : null);
   model.position.y = S.y + rig.lift;
   S.swimY = (S.swimY || 0) + ((S.swim ? WL + SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
   if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy + (LOC.sit ? LOC_Y : 0);
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
-  if (!DU) skTick(dt);
+  saltoTick(dt); if (!DU) skTick(dt);
   drvTick(); fpSet(fpActive()); document.documentElement.classList.toggle("gtvArmed", !!S.gun); wbarUpd();
   blob.visible = !SKY.on && !ELI.on && !FP.on && !S.boat && !S.car && !S.swim && !(S.cl && S.cl.st !== "vault");
   if (DU){ if (model) climbPose(dt); stepTick(); shopTick(dt, now); occTick(now); occPos(); bloodTick(dt); gunTick(dt, now); caseTick(); try{ ambTick(dt, now); duFrame(dt, now); }catch(e){ console.warn("duello", e); } }
   else {
-  if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); try{ parkTick(now); }catch(e){ console.warn("ormeggi", e); } if (BR.on) brTick(dt, now); stepTick(); try{ ambTick(dt, now); }catch(e){} taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
+  if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); try{ parkTick(now); }catch(e){ console.warn("ormeggi", e); } stepTick(); try{ ambTick(dt, now); }catch(e){} taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
   { const T0 = performance.now(); wlTick(now); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
-    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); rispTick(dt, now); try{ ricTick(dt, now); }catch(e){ console.warn('limite', e); } sirTick(now); try{ navLightsTick(now); targaTick(now); }catch(e){} txTick(dt, now); bloodTick(dt); gunTick(dt, now); caseTick(); misTick(dt, now); rescTick(dt, now); aliTick(dt, now); }
+    const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); rispTick(dt, now); try{ if (!POS) ricTick(dt, now); }catch(e){ console.warn('limite', e); } sirTick(now); try{ navLightsTick(now); targaTick(now); }catch(e){} txTick(dt, now); bloodTick(dt); gunTick(dt, now); caseTick(); misTick(dt, now); rescTick(dt, now); aliTick(dt, now); }
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
   if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
   const kc = Math.min(1, dt * 9); S.cam.lat += (S.lat - S.cam.lat) * kc; S.cam.lng += (S.lng - S.cam.lng) * kc;
   S.cam.z += ((S.boat ? -.4 - .3 * Math.min(1, Math.abs(S.boat.v) / S.boat.vmax) : S.car ? -.35 - .45 * Math.min(1, Math.abs(S.car.v) / 60) : SK.on ? -.5 * Math.min(1, S.v / 12) : -.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
-  { const fz = feetZ(), falling = !S.boat && !S.car && !S.cl && S.y * MAN_K > 2, tgt = S.boat || S.car ? 0 : falling ? fz : S.fl;   // cadendo dall'alto la telecamera scende insieme al personaggio
+  { const fz = feetZ(), falling = !S.boat && !S.car && !S.cl && S.y * MAN_K > 2, tgt = S.boat ? 0 : S.car ? S.car.z || 0 : falling ? fz : S.fl;   // cadendo dall'alto la telecamera scende insieme al personaggio
     S.camE = (S.camE || 0) + (tgt - (S.camE || 0)) * Math.min(1, dt * (falling ? 14 : 4)); }
   { const tp = !SKY.on && !ELI.on && !FP.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !S.pass && !S.cl && (S.drv || (!S.boat && !S.car)); { const am = !!(GUN.adsOn && S.gun && !FP.on); if (am !== !!S.amOn){ S.amOn = am; document.documentElement.classList.toggle("gtvAimTP", am); } }
     if (tp !== !!S.tpOn){ S.tpOn = tp; document.documentElement.classList.toggle("gtvTP", tp); if (tp) $("#xhair").style.top = ((TP.yS ?? .5) * 100).toFixed(2) + "%"; } }
@@ -6729,7 +7281,7 @@ function step(now){
   if (S.car) kmh = Math.round(Math.abs(S.car.v) * 3.6);
   if (ELI.on) kmh = Math.round(Math.abs(ELI.v) * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; }
-  { const md = ELI.on ? (ELI.terra ? "A TERRA" : "IN VOLO") : S.boat ? "A BORDO" : S.car ? "IN AUTO" : S.cl ? CL_LBL[S.cl.st] : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : SK.on ? (kmh < 1 ? "FERMO" : "SKATE") : S.y > 0 ? (S.vy < -6 ? "CADUTA" : "SALTO") : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
+  { const md = ELI.on ? (ELI.terra ? "A TERRA" : "IN VOLO") : S.boat ? "A BORDO" : S.car ? S.car.bici ? S.car.t === 11 ? "IN BICI" : "MONOPATTINO" : "IN AUTO" : S.cl ? CL_LBL[S.cl.st] : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : SK.on ? (kmh < 1 ? "FERMO" : "SKATE") : S.y > 0 ? (S.vy < -6 ? "CADUTA" : "SALTO") : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
   // fotogrammi al secondo (per misurare la fluidità)
   S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
     $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
@@ -6755,6 +7307,9 @@ function rClamp(u, v){ const f = Math.min(1, .9 / Math.max(1e-6, Math.abs(u)), .
 const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN; const RTG = RTMP.getContext("2d", { willReadFrequently: true });
 let RLAST = null;
 const RCOL = { u: [44, 47, 52], g: [61, 65, 72], b: [108, 114, 124], w: [59, 111, 166], p: [154, 160, 168] };
+// la N scorre lungo la cornice della mappa piccola, dalla parte del nord (richiesta di Pietro: sulla cornice, non dentro)
+function nordCornice(){ const w = RAD.offsetWidth / 2 - 1, h = RAD.offsetHeight / 2 - 1; if (w < 5) return; const a = -S.yaw * Math.PI / 180, x = Math.sin(a), y = -Math.cos(a), k = Math.min(w / Math.max(1e-6, Math.abs(x)), h / Math.max(1e-6, Math.abs(y)));
+  $("#rnorth b").style.transform = `translate(${(x * k).toFixed(1)}px,${(y * k + h).toFixed(1)}px)`; }
 function drawRadar(){ const _t0 = performance.now(); try{ return drawRadar_(); }finally{ const ms = performance.now() - _t0; slowNote("gioco:drawRadar", ms); } }
 function drawRadar_(){
   const W = RCV.clientWidth || 122, dpr = Math.min(2, devicePixelRatio || 1);
@@ -6785,7 +7340,7 @@ function drawRadar_(){
       const e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y; if (Math.hypot(e, n) > RR * 1.6 && on) break;
       const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR, x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; on ? RG.lineTo(x, y) : RG.moveTo(x, y); on = true; }
     RG.stroke(); RG.restore(); }
-  if (BR.on) brRadar(s, k, cy, sy); if (DU) duRadar(s, k, cy, sy); if (ON) onlRadar(s, k, cy, sy);
+  if (DU) duRadar(s, k, cy, sy); if (ON) onlRadar(s, k, cy, sy);
   // destinazione: dentro il radar la bandierina, fuori una freccia sul bordo (come GTA)
   if (S.wp){ const e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y;
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const edge = rOut(u, v); if (edge) [u, v] = rClamp(u, v);
@@ -6844,7 +7399,7 @@ function radarWp(){
 radarWp();
 function radarTick(){
   if (big){ if (meMk){ meMk.setLngLat([S.lng, S.lat]); meMt.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); } mpDest(); if (ON) onlMappa(); return; }
-  drawRadar(); $("#rnorth").style.transform = `rotate(${-S.yaw}deg)`;
+  drawRadar(); nordCornice();
 }
 // coordinate e riquadro della destinazione
 function mpDest(){ const w = S.wp, E = $("#mpDe"); $("#mpCo").textContent = S.lat.toFixed(4).replace(".", ",") + "° N  " + S.lng.toFixed(4).replace(".", ",") + "° E"; E.classList.toggle("on", !!w); if (!w) return; const k = gmM(S.lat), d = Math.hypot((w.lat - S.lat) * k.y, (w.lng - S.lng) * k.x); E.children[1].textContent = w.name || ""; E.children[2].textContent = d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1).replace(".", ",") + " km"; }
@@ -6876,17 +7431,26 @@ function zonaTogli(id, st){ const M = { gesuiti: () => GES, foscari: () => CAF, 
   if ((id === "smk" && CMP.in) || CHI.in) return; if (id === "smk") SMB.old = null;
   if (M){ const X = M(); X.gl = X.det = X.lon = null; X.loading = false; if ("g" in X) X.g = null; if (id === "basilica"){ X.fatto = false; X.mat = []; if (X.old) X.old.visible = true; } }
   SAL.scene.remove(st.group); st.group.clear(); st.group = null; st.tolta = 1; }
-/* per la scatola nera (scatola.js): stima dei MB di modelli e immagini tenuti dalle due scene, ogni 9 s */
-const MEMO = { t: 0, v: null };
-function memStima(){ if (performance.now() - MEMO.t < 9000 && MEMO.v) return MEMO.v; MEMO.t = performance.now(); const g = new Set(), x = new Set(); let gb = 0, tb = 0;
-  const giro = (r, on) => { if (on && !r.visible) return; const m = r.material; if (r.geometry && !g.has(r.geometry)){ g.add(r.geometry); const q = r.geometry; for (const k in q.attributes){ const a = q.attributes[k].array; if (a) gb += a.byteLength; } if (q.index) gb += q.index.array.byteLength; }
-    if (m) for (const u of Array.isArray(m) ? m : [m]) for (const t of matTex(u)) if (!x.has(t.source)){ x.add(t.source); const i = t.image; if (i && i.width) tb += i.width * i.height * 5.33; }
-    for (const c of r.children) giro(c, on); };
-  giro(scene, false); const sd = typeof SAL !== "undefined" && SAL.scene; if (sd) giro(sd, true); const I = renderer ? renderer.info.memory : {}, J = typeof SAL !== "undefined" && SAL.r ? SAL.r.info.memory : {};
-  return MEMO.v = { mod: Math.round(gb / 1e6), img: Math.round(tb / 1e6), geo: (I.geometries || 0) + (J.geometries || 0), tex: (I.textures || 0) + (J.textures || 0), js: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; }
+/* Memoria usata (indicatore `#ram`, scatola nera e tetto): `gpu` = byte veri sulla scheda grafica (memoria.js), `cpu` = copie di geometrie e immagini tenute dal gioco (tutte le zone 3D, anche
+   nascoste), `tot` = la somma, in MB. È una stima: Safari non dice quanta memoria usa la pagina. `mod`/`img` = come prima, solo ciò che si vede. */
+const MEMO = { t: 0, v: null, cpu: 0 };
+function memStima(){ if (performance.now() - MEMO.t < 5000 && MEMO.v) return MEMO.v; MEMO.t = performance.now(); const g = new Set(), x = new Set(), g2 = new Set(), x2 = new Set(); let gb = 0, tb = 0, cb = 0;
+  const giro = (r, on, vis) => { const v = vis && !(on && !r.visible), m = r.material, q = r.geometry; if (q){ const nuovo = !g2.has(q), nv = v && !g.has(q); if (nuovo || nv){ let n = 0; for (const k in q.attributes){ const a = q.attributes[k].array; if (a) n += a.byteLength; } if (q.index && q.index.array) n += q.index.array.byteLength; if (nuovo){ g2.add(q); cb += n; } if (nv){ g.add(q); gb += n; } } }
+    if (m) for (const u of Array.isArray(m) ? m : [m]) for (const t of matTex(u)){ const i = t.image; if (!i || !i.width) continue; const n = i.width * i.height; if (!x2.has(t.source)){ x2.add(t.source); if (!i.via) cb += n * 4; } if (v && !x.has(t.source)){ x.add(t.source); tb += n * 5.33; } }
+    for (const c of r.children) giro(c, on, v); };
+  giro(scene, false, true); const sd = typeof SAL !== "undefined" && SAL.scene; if (sd) giro(sd, true, true); const I = renderer ? renderer.info.memory : {}, J = typeof SAL !== "undefined" && SAL.r ? SAL.r.info.memory : {}, gpu = window.GMEM ? GMEM.mb() : tb / 1e6 + gb / 1e6; MEMO.cpu = cb / 1e6;
+  return MEMO.v = { mod: Math.round(gb / 1e6), img: Math.round(tb / 1e6), geo: (I.geometries || 0) + (J.geometries || 0), tex: (I.textures || 0) + (J.textures || 0), cpu: Math.round(cb / 1e6), gpu: Math.round(gpu), tot: Math.round(gpu + cb / 1e6), st: MT.st, js: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; }
+/* Tetto (solo `LEGG`): sopra `MT.max` MB si butta subito tutto ciò che non si vede e la distanza dei palazzi 3D scende un passo ogni 3 s (fino a 240 m); sotto l'88% per 20 s risale (440 MB scelti il 25/12/2026 dal giro di prova: senza gente prima ~510, dopo ~300; con gente e barche in giro ~370-390; tararlo con `mem.tot` delle chiusure in `gtv_log`). */
+const MT = { st: 0, max: LEGG && !ANDR ? 440 : 0, giu: 0, t: 0 };
+function memTetto(){ const now = performance.now(), m = window.GMEM ? GMEM.mb() + MEMO.cpu : 0, el = $("#ram"); if (now - MEMO.t > 5000) memStima();
+  if (el){ const T = MT.max || 900, q = m / T, tx = Math.round(m) + " MB"; if (el.textContent !== tx) el.textContent = tx; el.className = q > 1 ? "r" : q > .92 ? "g" : ""; }
+  if (!MT.max || now - MT.t < 3000 || !playing) return; MT.t = now; if (!MT.cull) MT.cull = QL[0].cull;
+  if (m > MT.max){ MT.st = 1; MT.giu = 0; if (QL[0].cull > 240) QL[0].cull = Math.max(240, QL[0].cull * .8); if (window.SCAT) window.SCAT.passo("tetto " + Math.round(m) + " MB"); try{ if (PONTI.C && !PONTI.job) PONTI.C.clear(); }catch(e){} MEMO.t = 0; }
+  else if (m < MT.max * .88 && MT.st){ if (!MT.giu) MT.giu = now; else if (now - MT.giu > 20000){ MT.giu = now; QL[0].cull = Math.min(MT.cull, QL[0].cull * 1.25); if (QL[0].cull >= MT.cull) MT.st = 0; } } else MT.giu = 0; }
+if (EMB) setInterval(memTetto, 1000);
 if (window.SCAT) window.SCAT.gioco = () => { let z = 0, zl = 0; try{ for (const s of Object.values(SAL.site)) if (s && s.group){ z++; if (s.lib) zl++; } }catch(e){}
   const dove = CHI.in ? "chiesa" : CMP.in ? "campanile" : MIC.in ? "michelangelo" : TAB.in ? "negozio" : CAS.in ? "casa" : PON.in ? "imbarcadero" : BIA.in ? "cantiere" : ELI.on ? "elicottero" : CRO.on ? "yacht" : S.boat ? "barca" : S.car ? "macchina" : S.swim ? "a nuoto" : "a piedi";
-  return { fase: playing ? "in gioco" : "caricamento", lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5), dove, v: Math.round((S.v || 0) * 3.6), fps: S.fpsLast ?? null, q: Q.l, pr: PR, on: typeof ON !== "undefined" && ON ? 1 : 0, legg: LEGG, zone: z, libere: zl, mem: memStima() }; };
+  return { fase: playing ? "in gioco" : "caricamento", ...(POS ? { pos: 1 } : { lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5) }), dove, v: Math.round((S.v || 0) * 3.6), fps: S.fpsLast ?? null, q: Q.l, pr: PR, on: typeof ON !== "undefined" && ON ? 1 : 0, legg: LEGG, zone: z, libere: zl, mem: memStima() }; };
 function cull3d(){
   if (!EMB) return;
   try{
@@ -6896,7 +7460,7 @@ function cull3d(){
       const cx = (z.box[0] + z.box[2]) / 2, cy = (z.box[1] + z.box[3]) / 2, rx = (z.box[2] - z.box[0]) / 2 * k.x, ry = (z.box[3] - z.box[1]) / 2 * k.y;
       const d = Math.max(0, Math.hypot((cx - S.lng) * k.x, (cy - S.lat) * k.y) - Math.hypot(rx, ry));
       if (st.tolta){ if (d < Math.min(700, Q.cull)) delete SAL.site[z.id]; return; }   // salTryBuild la rifà
-      st.group.visible = d < Q.cull; if (d < Q.cull){ st.lib = 0; st.via = 0; } else if (st.lib && d > Q.cull + 300 && Date.now() - st.via > 12000 && !/^(actv_|gond|pol_)/.test(z.id)) zonaTogli(z.id, st); else if (!st.lib && d > Q.cull + 150){ if (!st.via) st.via = Date.now(); else if (Date.now() - st.via > 5000) L.push(st); } });
+      st.group.visible = d < Q.cull; if (d < Q.cull){ st.lib = 0; st.via = 0; } else if (st.lib && d > Q.cull + (LEGG ? 120 : 300) && Date.now() - st.via > (MT.st ? 2000 : LEGG ? 7000 : 12000) && !/^(actv_|gond|pol_)/.test(z.id)) zonaTogli(z.id, st); else if (!st.lib && d > Q.cull + (LEGG ? 60 : 150)){ if (!st.via) st.via = Date.now(); else if (Date.now() - st.via > (MT.st ? 700 : LEGG ? 3000 : 5000)) L.push(st); } });
     if (L.length) zonaLibera(L.slice(0, 6));
   }catch(e){}
 }
@@ -6939,7 +7503,7 @@ function parkTick(now){
   for (const t in PARK.sp){ const L = PARK.sp[t], i = L.findIndex(q => Math.hypot((q[0] - S.lat) * k.y, (q[1] - S.lng) * k.x) < 700); if (i < 0) continue;
     let P = PARK.tpl[t]; if (!P){ const m = boatModel(LAVORO[t]); P = PARK.tpl[t] = { m, geo: m && lodGeo(m, .16) }; return; } if (!P.m){ PARK.sp[t] = []; return; }
     const [lat, lng, h] = L.splice(i, 1)[0]; parkAdd(P, LAVORO[t], lat, lng, h); return; }
-  if (motoTick(now)) return;
+  if (motoTick(now)) return; try{ x3Tick(now); }catch(e){ console.warn("barche caricate", e); }
   parkMT(now); }
 function parkAdd(P, sp, lat, lng, h){
     const g = new THREE.Group(), u = P.m.userData, dv = Object.assign({}, u.drive), Bw = u.beam * BOAT_K; g.visible = false; WGRP.add(g);
@@ -6968,6 +7532,18 @@ function mtPosto(o, L, Bw){
   // niente riva comoda: in fila col pontone, si sale dal pontone
   for (const s of [1, -1]){ const d = o.lw / 2 + L / 2 + .75, e = o.c[0] + ax[0] * d * s, y = o.c[1] + ax[1] * d * s; if (libero(e, y, 0, ax)) return Object.assign(ll(e, y), { h: ((b * 180 / Math.PI) + (s > 0 ? 0 : 180) + 360) % 360, pier: ll(o.c[0] + ax[0] * (o.lw / 2 - .8) * s, o.c[1] + ax[1] * (o.lw / 2 - .8) * s) }); if (buio) return null; }
   return false; }
+/* ---------- barche caricate da tropss (barche3d.js, tabella `barche3d`) ----------
+   Si vedono e si guidano da tutti: ormeggiate lungo il pontile centrale della Darsena della Misericordia, dopo le gondole (poi gli altri due pontili). Un modello per volta, solo quando si è entro 500 m. */
+const X3 = { R: {}, L: null, M: {}, T: 0, ask: 0, busy: 0, posti: null, no: {} };
+async function x3Lista(){ X3.ask = 1; let L = null; try{ L = await api("barche3d?select=id,nome,url,kg,hp,vmax,lung,cfg&attiva=eq.true&order=creato.asc&limit=30"); if (Array.isArray(L)) store.set("ln_barche3d", L); }catch(e){} if (!Array.isArray(L)) L = store.get("ln_barche3d", []) || []; L.forEach(r => { if (r && r.id && r.url && !X3.R[r.id]) X3.R[r.id] = r; }); X3.L = L; }
+function x3Spec(r){ const kg = r.kg + Math.round(80 + r.hp * .8); return { noAvatar: true, x3d: r.id, name: r.nome, model: r.nome, bbCat: "Motoscafi", loa: +r.lung, engType: "Entrobordo", hp: r.hp, tank0: Math.round(Math.min(400, 30 + r.hp * .6)), fuel0: Math.round(Math.min(400, 30 + r.hp * .6)), parts: {}, drive: { kg, C: r.vmax / Math.sqrt(r.hp / kg), hp: r.hp, trim: 3, disl: r.vmax < 28, snd: { t: 4, cyl: r.hp > 150 ? 6 : 4, idle: 700, max: 6000, rough: .3, dark: .5 } } }; }
+async function x3Carica(id){ const r = X3.R[id]; if (!r || X3.M[id] || X3.no[id] || X3.busy) return; X3.busy = 1; try{ const g = await new GLTFLoader().loadAsync(r.url), m = x3Prepara(THREE, g.scene, +r.lung, r.cfg, Q.l ? 512 : 1024), c = Object.assign({ gx: 0, gy: .3, gz: 0 }, r.cfg), mano = new THREE.Vector3(c.gx + .5, c.gy + .95, c.gz);
+    g.scene.traverse(o => { if (o.isMesh){ o.geometry.dispose(); for (const x of [].concat(o.material)) if (x.map) x.map.dispose(); } }); const via = viaTake(m); m.add(via); Object.assign(m.userData, { helm: { type: "volante", hand: mano, wheel: mano.clone(), floor: c.gy, seat: new THREE.Vector3(c.gx, c.gy + .36, c.gz), u: .14 }, eng: null, lamp: null, drive: x3Spec(r).drive }); X3.M[id] = m; }catch(e){ console.warn("barca caricata", r.nome, e); X3.no[id] = 1; } X3.busy = 0; }
+function x3Copia(id){ const t = X3.M[id], m = t.clone(true); m.userData = Object.assign({}, t.userData, { drive: Object.assign({}, t.userData.drive) }); return m; }
+function x3Tick(now){ if (NOST || !EMB || !S.moored || now - X3.T < 500) return; X3.T = now; if (!X3.ask) x3Lista(); if (!X3.L || !X3.L.length || X3.busy || !DARS_P || distOf(DARS_P, S) > 500) return;
+  const r = X3.L.find(q => !q.messa && !X3.no[q.id]); if (!r) return; if (!X3.M[r.id]) return void x3Carica(r.id); r.messa = 1; const L = +r.lung * BOAT_K, W = X3.M[r.id].userData.beam * BOAT_K;
+  if (!X3.posti) X3.posti = [[1, 47], [0, 6], [2, 6]].flatMap(([f, s]) => [90, 270].map(l => ({ f, l, s }))); const P = X3.posti.map(p => { const [a, b] = DARS_FINGERS[p.f], pa = { lat: a[0], lng: a[1] }, pb = { lat: b[0], lng: b[1] }; return { p, pa, out: bearOf(pa, pb), len: distOf(pa, pb) }; }).find(o => o.p.s + L < o.len - 4); if (!P) return;
+  const mid = gmOff(P.pa, P.out, P.p.s + L / 2), at = gmOff(mid, (P.out + P.p.l) % 360, 1 + W / 2 + .4); P.p.s += L + 1.6; const B = parkAdd({ m: X3.M[r.id], geo: lodGeo(X3.M[r.id], .12) }, x3Spec(r), at.lat, at.lng, P.out); B.pier = mid; B.hullKg = r.kg; }
 function parkMT(now){
   if (!PARK.mt || typeof ACTV_P === "undefined" || typeof SAL_O === "undefined") return; const D = PARK.mtD, kx = 111320 * Math.cos(SAL_O.lat * Math.PI / 180), e = (S.lng - SAL_O.lng) * kx, n = (S.lat - SAL_O.lat) * 111320;
   const T = [ACTV_P, ACTV_PX]; for (const X of T) for (const id in X){ if (D[id] === 1 || D[id] > now) continue; const o = X[id]; if (!o.pas || Math.hypot(o.c[0] - e, o.c[1] - n) > 480) continue;
@@ -7011,6 +7587,7 @@ function darsenaPier([x, z], out, len, w){
 // bricola veneziana: tre pali di rovere legati in cima con la fascia di ferro, la punta a diamante
 function boatModel(b){
   if (/moto d.acqua/i.test(b.model || "")) return motoModel(b);
+  if (b.x3d && X3.M[b.x3d]) return x3Copia(b.x3d);
   if (typeof mbModel !== "function") return null;
   const keep = (typeof MB !== "undefined") ? MB.env : null;
   try{ if (typeof MB !== "undefined") MB.env = null;
@@ -7133,7 +7710,7 @@ function darsenaKiosk(){   // chiosco ottagonale col tetto a punta, come quello 
   return g;
 }
 function moorBoats_(){
-  if (DU) return true; if (BR.on) return brPlace();
+  if (DU) return true;
   const cro = boats.filter(B => B.cro); if (boats.length > cro.length || !EMB) return true;
   cro.forEach(B => boats.splice(boats.indexOf(B), 1));   // il tender del traghetto va in fondo: i posti della darsena (chiavi `d:`) restano gli stessi
   try{ return moorDars_(); }finally{ boats.push(...cro); }
@@ -7500,24 +8077,25 @@ let boardNear = null, boardShown = "", PASSA = null;   // PASSA = barca o moto a
 function passaTrova(){ const A = S.boat; if (!A || A.sink || A.croL || A.bel || Math.abs(A.v) > 1.5 || BR.on || MIS.on || NOST) return null; let b = null, bd = 2.2;
   for (const B of [...NPC.boats, ...copAttive(), ...boats]){ if (B === A || !B.L || B.sink || B.gone || B.gond || B.croL || Math.abs(B.v) > 2 || !(B.dead ? B.placed : B.moto && !B.npc && !B.on)) continue; const d = scafi(A, A, B).s; if (d < bd){ bd = d; b = B; } } return b; }
 function boardTick(){
+  if (POS && !S.boat && !S.car){ boardNear = null; if (boardShown !== "pos"){ boardShown = "pos"; BB.style.display = "none"; } return; }   // niente barche né macchine del gioco: ti muovi tu
   if (ELI.on){ const lab = ELI.terra ? "Scendi dall'elicottero" : ""; if (boardShown !== "eli" + lab){ boardShown = "eli" + lab; boardNear = null; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   if (CRO.on){ const lab = !playing || CRO.low ? "" : YM.near ? "Sali sulla moto" : "Scendi col tender";
     if (boardShown !== "cro" + lab){ boardShown = "cro" + lab; boardNear = null; BB.classList.remove("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
-  if (S.car){ const lab = Math.abs(S.car.v) < 2 ? "Scendi dalla macchina" : "";
+  if (S.car){ const lab = Math.abs(S.car.v) < 2 ? S.car.bici ? S.car.t === 11 ? "Scendi dalla bici" : "Scendi dal monopattino" : "Scendi dalla macchina" : "";
     if (boardShown !== "carOff" + lab){ boardShown = "carOff" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
-  if (S.boat){ const B = S.boat; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.v = 0; if (B.bel) return;
-    PASSA = passaTrova(); if (PASSA){ const i = NPC.boats.indexOf(PASSA), w = "passa" + (i >= 0 ? "n" + i : PASSA.cop ? "c" + PASSA.i : "b" + boats.indexOf(PASSA)); if (boardShown !== w){ boardShown = w; BB.classList.remove("off"); BB.querySelector("span").textContent = PASSA.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = "flex"; } return; }
+  if (S.boat){ const B = S.boat; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.v = 0; if (B.bel || B.pos){ if (B.pos && boardShown !== "pos"){ boardShown = "pos"; BB.style.display = "none"; } return; }
+    PASSA = B.pos ? null : passaTrova(); if (PASSA){ const i = NPC.boats.indexOf(PASSA), w = "passa" + (i >= 0 ? "n" + i : PASSA.cop ? "c" + PASSA.i : "b" + boats.indexOf(PASSA)); if (boardShown !== w){ boardShown = w; BB.classList.remove("off"); BB.querySelector("span").textContent = PASSA.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = "flex"; } return; }
     const lab = Math.abs(B.v) < 1.5 ? (B.moto ? "Scendi dalla moto" : "Scendi dalla barca") : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
   if (playing && !S.cl && S.fl < .5 && !BR.out && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) boats.forEach(B => { if (B.sink || B.gone || B.croL) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   if (playing && !S.cl && S.fl < .5 && !BR.on && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) [...NPC.boats, ...copAttive()].forEach(B => { if (!B.dead || !B.placed || B.sink || B.gond) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
-  if (playing && !S.cl && S.fl < .5 && !BIA.in && !HOUSE.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) CARS.list.forEach(C => { if (!C.g.visible) return; const d = boatDist(C); if (d <= Math.max(bd, 1.5)){ bd = d; boardNear = C; } });
+  if (playing && !S.cl && !CRO.on && !BIA.in && !HOUSE.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) CARS.list.forEach(C => { if (!C.g.visible || Math.abs((C.z || 0) - S.fl) > .6) return; const d = boatDist(C); if (d <= Math.max(bd, 1.5)){ bd = d; boardNear = C; } });
   const want = boardNear ? (boardNear.car ? "car:" + CARS.list.indexOf(boardNear) : boardNear.cop ? "cop:" + boardNear.i : boardNear.npc ? "npc:" + NPC.boats.indexOf(boardNear) : "on:" + boats.indexOf(boardNear)) : "";
   if (want === boardShown) return; boardShown = want;
-  BB.classList.remove("off"); BB.querySelector("span").textContent = boardNear && boardNear.car ? "Sali in macchina" : boardNear && boardNear.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
+  BB.classList.remove("off"); BB.querySelector("span").textContent = boardNear && boardNear.bici ? boardNear.t === 11 ? "Prendi la bici" : "Prendi il monopattino" : boardNear && boardNear.car ? "Sali in macchina" : boardNear && boardNear.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
 }
-function boardToggle(){ if (BEL.nero && !(boardNear && !S.boat)) return; if (ELI.on) return eliGiu(); if (CRO.on) return YM.near ? ymGo() : croDown(); S.cruise = null;
+function boardToggle(){ if (POS) return; if (BEL.nero && !(boardNear && !S.boat)) return; if (ELI.on) return eliGiu(); if (CRO.on) return YM.near ? ymGo() : croDown(); S.cruise = null;
   if (S.boat && PASSA){ const T = PASSA, B = S.boat; PASSA = null; if (T !== passaTrova()) return; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); try{ engHome(B); liftHome(B); }catch(e){} B.thr = B.v = B.lift = B.pitch = B.roll = 0; B.planed = false; document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); boardNear = T; } if (S.car) return carExit(); if (boardNear && boardNear.car && !S.boat) return carEnter(boardNear);
   if (boardNear && boardNear.npc && !S.boat){ const NB = npcSteal(boardNear); boardNear = NB; if (NB) hint(NB.moto ? "Moto rubata" : "Barca rubata", 1800); }
   if (boardNear) boatEnsure(boardNear);
@@ -7682,6 +8260,76 @@ function liftShow(){ const B = S.boat, L = B ? liftOf(B) : null; document.docume
   $("#liftV").textContent = B.jpH || 0; $("#liftL").style.setProperty("--lp", ((B.jpH || 0) / LIFT_MAX * 100) + "%"); $("#lift").classList.toggle("cav", (B.jpH || 0) > LIFT_OPT); }
 function liftStep(d){ const B = S.boat; if (!B || !liftOf(B)) return; const h = Math.max(0, Math.min(LIFT_MAX, (B.jpH || 0) + d)); if (h === (B.jpH || 0)) return; B.jpH = h; liftShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
 function trimStep(d){ const B = S.boat; if (!B) return; const t = Math.max(0, Math.min(TRIM_MAX, B.trim + d)); if (t === B.trim) return; B.trim = t; trimShow(); if (navigator.vibrate) try{ navigator.vibrate(8); }catch(e){} }
+/* Bottazzo (bottazzo.js, richiesta di Pietro): sotto i 30 km/h niente più barche piantate nel muro, si rimbalza e si gira secondo il punto toccato. Sopra resta l'urto di prima, coi danni.
+   La riva è quella che si vede (contorni di WATER.vec), altrimenti le tessere. */
+const BTZ_V = VMAX, BTZ_M = 70 / 3.6, BTZ = { t: 0, S: null, V: null, x: 0, y: 0, n: 0 };
+// lati della riva vicini a p (raggio 14 m), in metri da WATER.vec
+function rivaLati(p){ const V = WATER.vec; if (!V) return null; const x = (p.lng - V.lng) * V.kx, y = (p.lat - V.lat) * V.ky, M = V.M - 1; if (Math.abs(x) > M - 8 || Math.abs(y) > M - 8) return null;
+  if (BTZ.V === V && Math.hypot(x - BTZ.x, y - BTZ.y) < 3) return BTZ.S; const L = [], R = 14;
+  for (const w of V.W){ const b = w.bb; if (x + R < b[0] || x - R > b[2] || y + R < b[1] || y - R > b[3]) continue; for (const g of w.R) for (let i = 0, j = g.length - 1; i < g.length; j = i++){ const a = g[j], c = g[i]; if (Math.max(a[0], c[0]) < x - R || Math.min(a[0], c[0]) > x + R || Math.max(a[1], c[1]) < y - R || Math.min(a[1], c[1]) > y + R) continue; if ((Math.abs(a[0]) > M && Math.abs(c[0]) > M) || (Math.abs(a[1]) > M && Math.abs(c[1]) > M)) continue; L.push([a[0], a[1], c[0], c[1]]); } }
+  BTZ.V = V; BTZ.x = x; BTZ.y = y; return BTZ.S = L; }
+const libera = q => biaMouth(q) || (BASIN && basinHas(q)) || cavBits(q) === 1;   // darsene interne: acqua anche se la mappa dice di no
+// p è fuori dall'acqua? → { n: verso l'acqua [est, nord], d: metri da rientrare }
+function muroRiva(p, B){ if (libera(p)) return null; const L = rivaLati(B), V = WATER.vec;
+  if (L){ const x = (p.lng - V.lng) * V.kx, y = (p.lat - V.lat) * V.ky; for (const w of V.W){ const b = w.bb; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && pip(w.R, x, y)) return null; }
+    let m = 1e9, u = 0, v = 0; for (const [ax, ay, bx, by] of L){ const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), e = ax + dx * t - x, n = ay + dy * t - y, d = e * e + n * n; if (d < m){ m = d; u = e; v = n; } }
+    m = Math.sqrt(m); if (m < 1e-3 || m > 5) return null; return { n: [u / m, v / m], d: m }; }
+  const b = bits(p); if (b === null || (b & 1)) return null; let e = 0, n = 0; for (let a = 0; a < 360; a += 30) for (const d of [.9, 1.8, 3]){ const q = bits(gmOff(p, a, d)); if (q !== null && (q & 1)){ e += Math.sin(a * Math.PI / 180) / d; n += Math.cos(a * Math.PI / 180) / d; } }
+  const m = Math.hypot(e, n); if (m < .05) return null; const h = Math.atan2(e, n) * 180 / Math.PI; let d = .2; while (d < 2.4 && !waterOk(gmOff(p, h, d))) d += .25; return { n: [e / m, n / m], d }; }
+// p dentro un rettangolo girato (palo, pontile, scafo): normale verso la faccia più vicina
+function muroRett(p, lat, lng, h, hl, hw){ const k = gmM(p.lat), e = (p.lng - lng) * k.x, n = (p.lat - lat) * k.y; if (Math.abs(e) + Math.abs(n) > (hl + hw) * 1.5 + 1) return null; const A = assi(h), u = e * A.fe + n * A.fn, w = e * A.se + n * A.sn, a = hl - Math.abs(u), b = hw - Math.abs(w); if (a < 0 || b < 0) return null;
+  return a < b ? { n: [A.fe * Math.sign(u || 1), A.fn * Math.sign(u || 1)], d: a } : { n: [A.se * Math.sign(w || 1), A.sn * Math.sign(w || 1)], d: b }; }
+/* Dai 30 ai 70 km/h (richiesta di Pietro): si rimbalza ancora, ma lo scafo perde salute secondo la forza del colpo contro il muro e il bottazzo fa scintille; strisciando solo scintille.
+   `c` = velocità contro il muro in m/s: di punta a 70 km/h ~60% della salute, a 30 ~17%, strisciando quasi niente. Sopra i 70 l'urto è quello vecchio, con lo stesso danno (al massimo 75%). */
+const SCAFO_KO = .3, scafoHp = B => B && B.hp > 0 ? Math.min(BOAT_HP, B.hp) : BOAT_HP;   // SCAFO_KO = salute con cui torna una barca affondata
+const scafoColpo = c => c < 1 ? 0 : Math.min(150, BOAT_HP * .6 * Math.pow(c / BTZ_M, 1.5));
+function scafoDanno(B, c, k = 1){ if (BR.on || B.sink || B.croL) return; const d = scafoColpo(c) * k; if (d < 1) return; const mia = B === S.boat, prima = scafoHp(B); B.hp = Math.max(0, prima - d); if (mia){ scafoShow(true); if (B.hp > 0 && prima > 100 && B.hp <= 100) hint("Scafo al " + Math.ceil(B.hp / 2) + "%: portala in un cantiere", 3000); }
+  if (B.hp > 0) return; const now = performance.now(); if (B.cop){ polAffonda(B, distOf(B, S) < 90 ? "La pattuglia si è schiantata ed è affondata" : ""); return; } B.sink = { t0: now }; B.v = B.vs = B.wz = 0; if (NPC.boats.includes(B)){ if (distOf(B, S) < 90) lootMetti(B); return; }
+  B.thr = 0; if (mia) hint("Scafo distrutto: la barca affonda", 3000); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
+let SCAFO_K = ""; function scafoShow(giu){ const B = S.boat, el = $("#scafo"); if (!el) return; const p = B && !BR.on ? Math.ceil(scafoHp(B) / BOAT_HP * 100) : 100, k = p + (giu ? "g" : ""); if (giu){ el.classList.remove("giu"); void el.offsetWidth; el.classList.add("giu"); } if (k === SCAFO_K) return; SCAFO_K = k; el.classList.toggle("on", p < 100); const i = el.querySelector("i"); i.style.width = p + "%"; i.style.background = p < 26 ? "#ff4d4d" : p < 55 ? "#ffc400" : "#12A361"; el.querySelector("b").textContent = p + "%"; }
+/* cantieri: con la barca ferma lì davanti (a bordo o a terra) lo scafo torna intero in ~6 s, gratis */
+const CANT = { t: 0, on: null }; function cantPunti(){ return [...SHOPS.map(s => [s, 25]), [SELVA.hook, 22], [biaWorld(17, -6), 24], [squLLp(10.5, 2.35), 16]]; }
+function cantTick(now){ if (now - CANT.t < 200) return; const dt = Math.min(.5, (now - CANT.t) / 1000); CANT.t = now; scafoShow(); if (NOST) return; const L = boats.filter(B => B.hp > 0 && B.hp < BOAT_HP && !B.sink && !B.gone && B.lat && Math.abs(B.v || 0) < 1.5 && distOf(B, S) < 90); let on = null;
+  if (L.length) for (const [p, R] of cantPunti()){ if (distOf(p, S) > 130) continue; for (const B of L) if (B === BIA.boat || distOf(p, B) < R){ B.hp = Math.min(BOAT_HP, B.hp + BOAT_HP / 6 * dt); on = B; if (B.hp >= BOAT_HP){ hint("Scafo riparato", 2200); try{ saveGame(); }catch(e){} } } }
+  if (on && CANT.on !== on && on.hp < BOAT_HP) hint("Riparazione in corso: resta fermo", 1800); CANT.on = on; }
+// scintille dal punto toccato: schizzano lungo il muro, nel verso in cui struscia la barca. n = normale [est, nord], A = assi(rotta)
+function scintille(p, n, A, v, quante){ const k = gmM(S.lat), e = (p.lng - S.lng) * k.x, m = (p.lat - S.lat) * k.y; if (Math.hypot(e, m) > 120) return; const ve = A.fe * v, vn = A.fn * v, c = ve * n[0] + vn * n[1], te = (ve - c * n[0]) * .55, tn = (vn - c * n[1]) * .55, C = [0xfff6d8, 0xffd27a, 0xffa53a, 0xff7a1f], O = { lat: S.lat, lng: S.lng };
+  for (let i = 0; i < quante * 1.4 && PART.length < PART_N; i++){ const f = 1 + Math.random() * 3.4, z = (Math.random() - .5) * 5, u = .4 + Math.random() * .9; PART.push({ a: O, f: WL + .02, p: new THREE.Vector3(e + n[0] * .08, WL + .3 + Math.random() * .25, -(m + n[1] * .08)), v: new THREE.Vector3(te * u + n[0] * f - n[1] * z, .8 + Math.random() * 3.6, -(tn * u + n[1] * f + n[0] * z)), life: .28 + Math.random() * .5, t: 0, s: .045 + Math.random() * .05, c: new THREE.Color(C[i % 4]), g: 9.8 }); } }
+function rimbalzo(B, dt, rate){ const n = Math.max(1, Math.min(6, Math.ceil((Math.abs(B.v) + Math.abs(B.vs || 0)) * dt / .22))); for (let i = 0; i < n; i++) rimPasso(B, dt / n, rate); }   // veloci: più passi, così il muro non si salta
+// scontro con una barca più leggera: chi pesa di più non perde salute (richiesta di Pietro)
+const piuLeggera = (o, B) => !!o && !BR.on && Math.round(scafoKg(o)) < Math.round(scafoKg(B));
+function rimPasso(B, dt, rate){
+  const k = gmM(B.lat), la = 12 / k.y, lo = 12 / k.x, vic = o => o !== B && !o.sink && !o.gone && o.placed !== false && o.L && Math.abs(o.lat - B.lat) < la && Math.abs(o.lng - B.lng) < lo, npc = NPC.boats.filter(vic), alt = npc.concat(boats.filter(vic), copAttive().filter(vic), ONG.boats.filter(vic), BR.on ? (BR.near || []).filter(o => o.alive && o.st === "boat" && vic(o)) : []);
+  const sl = SLABS.filter(s => (s.climb === "pole" || s.hard) && Math.abs(s.lat - B.lat) * k.y < 8 + s.hl + s.hw && Math.abs(s.lng - B.lng) * k.x < 8 + s.hl + s.hw);
+  const A0 = assi(B.h), q0 = { lat: B.lat, lng: B.lng }; B.lat += (A0.fn * B.v + A0.sn * (B.vs || 0)) * dt / k.y; B.lng += (A0.fe * B.v + A0.se * (B.vs || 0)) * dt / k.x;
+  let forte = 0, male = 0, lato = 0, prua = 0, pt = null; const v0 = Math.hypot(B.v, B.vs || 0), va = B.v;
+  for (let giro = 0; giro < 3; giro++){ const A = assi(B.h); let T = null; const prova = (c, r, o) => { if (c && (!T || c.d > T.d)) T = { ...c, r, o }; };
+    for (const [l, w] of GIRO){ const u = l * B.L, z = w * B.Bw / 2, r = [A.fe * u + A.se * z, A.fn * u + A.sn * z], p = { lat: B.lat + r[1] / k.y, lng: B.lng + r[0] / k.x };
+      prova(muroRiva(p, B), r); for (const s of sl) prova(muroRett(p, s.lat, s.lng, s.out, s.hl, s.hw), r); for (const o of alt) prova(muroRett(p, o.lat, o.lng, o.h || 0, o.L / 2, o.Bw / 2), r, o); }
+    // spigoli della riva e pali che entrano nel fianco tra un punto e l'altro
+    const sp = (e, n, m, o) => { const u = e * A.fe + n * A.fn, z = e * A.se + n * A.sn, f = u / B.L; if (Math.abs(f) > .5) return; const d = mezza(f) * B.Bw / 2 + m - Math.abs(z); if (d > .02 && d < B.Bw) prova({ n: [-A.se * Math.sign(z || 1), -A.sn * Math.sign(z || 1)], d }, [e, n], o); };
+    const V = WATER.vec, L = rivaLati(B); if (L){ const x = (B.lng - V.lng) * V.kx, y = (B.lat - V.lat) * V.ky; for (const q of L) if (Math.abs(q[0] - x) < B.L && Math.abs(q[1] - y) < B.L && !libera({ lat: V.lat + q[1] / V.ky, lng: V.lng + q[0] / V.kx })) sp(q[0] - x, q[1] - y, 0); }
+    for (const s of sl) if (s.hl < 1 && s.hw < 1) sp((s.lng - B.lng) * k.x, (s.lat - B.lat) * k.y, Math.min(s.hl, s.hw) * .6);
+    if (!T) break;
+    if (T.o && !BR.on){ const O = assi(T.o.h || 0), ov = T.o.v || 0, app = -((A.fe * B.v + A.se * (B.vs || 0) - O.fe * ov) * T.n[0] + (A.fn * B.v + A.sn * (B.vs || 0) - O.fn * ov) * T.n[1]);
+      if (schianto(B, T.o, app)){ bottoSnd(app, 1, true); if (B.sink){ B.v = B.vs = B.wz = 0; return; } for (const l of [npc, alt]){ const i = l.indexOf(T.o); if (i >= 0) l.splice(i, 1); } continue; } }
+    const o = T.o && npc.includes(T.o) ? T.o : null, ra = o ? [T.r[0] + (B.lng - o.lng) * k.x, T.r[1] + (B.lat - o.lat) * k.y] : null, c = urto(B, T.r, T.n, rate, o, ra, o ? Math.min(4, scafoKg(B) / Math.max(80, scafoKg(o))) : 0);
+    if (c > male && !piuLeggera(T.o, B)) male = c;
+    if (v0 >= BTZ_V && (!pt || c > forte)) pt = { p: { lat: B.lat + T.r[1] / k.y, lng: B.lng + T.r[0] / k.x }, n: T.n, A };
+    if (c > forte){ forte = c; lato = T.n[0] * A.se + T.n[1] * A.sn; prua = Math.abs(T.n[0] * A.fe + T.n[1] * A.fn); } const m = Math.min(T.d, .05 + (Math.abs(B.v) + Math.abs(B.vs || 0) + 1) * dt); B.lat += T.n[1] * m / k.y; B.lng += T.n[0] * m / k.x; }
+  if (muroRiva(B, B) && !muroRiva(q0, B)){ B.lat = q0.lat; B.lng = q0.lng; B.v = B.vs = 0; }   // il centro non finisce mai a terra
+  if (forte > .45){ B.roll = (B.roll || 0) + lato * Math.min(.16, forte * .03); B.pitch = (B.pitch || 0) - prua * Math.min(.07, forte * .013); B.thr *= Math.max(.25, 1 - forte * .14); BTZ.n++; bottoSnd(forte, 1, v0 >= BTZ_V); if (B === S.boat && forte > 1.2 && navigator.vibrate) try{ navigator.vibrate(Math.min(70, 10 + forte * 6)); }catch(e){} }
+  if (pt && !BR.on){ scintille(pt.p, pt.n, pt.A, va, forte > .45 ? 8 + forte * 4 : Math.random() < .5 ? 2 : 0); if (male > 1){ if (B === S.boat && male > 5) hurt(Math.min(.45, male / 32), "barca"); scafoDanno(B, male); } } }
+// tonfo sordo della gomma + lo sciacquio
+function bottoSnd(f, vol = 1, ferro){ const now = performance.now(); if (now - BTZ.t < 160 || !SND.on || !SND.ctx || !SND.noise) return; BTZ.t = now; try{ const out = stepFx(), c = SND.ctx, t = c.currentTime, v = Math.min(1, f / 5) * vol, o = c.createOscillator(), g = c.createGain(), s = c.createBufferSource(), l = c.createBiquadFilter(), h = c.createGain(); if (!out) return;
+  o.frequency.setValueAtTime(105, t); o.frequency.exponentialRampToValueAtTime(42, t + .16); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(1.5 * v + .2, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(g); g.connect(out); o.start(t); o.stop(t + .26);
+  s.buffer = SND.noise; l.type = "lowpass"; l.frequency.value = 520; h.gain.setValueAtTime(.7 * v, t); h.gain.exponentialRampToValueAtTime(.001, t + .3); s.connect(l); l.connect(h); h.connect(out); s.start(t, Math.random(), .32);
+  if (ferro){ const q = c.createBufferSource(), b = c.createBiquadFilter(), w = c.createGain(); q.buffer = SND.noise; b.type = "bandpass"; b.frequency.value = 2600 + Math.random() * 900; b.Q.value = 5; w.gain.setValueAtTime(1.1 * v + .15, t); w.gain.exponentialRampToValueAtTime(.001, t + .22); q.connect(b); b.connect(w); w.connect(out); q.start(t, Math.random(), .24); } }catch(e){} }
+/* le altre barche (NPC, pattuglie): stesso urto, con un punto solo; tornano true se hanno toccato la riva */
+function urtoRiva(C, u){ const A = assi(C.h), r = [A.fe * u, A.fn * u], k = gmM(C.lat), T = muroRiva({ lat: C.lat + r[1] / k.y, lng: C.lng + r[0] / k.x }, C); if (!T) return false; const va = C.v, v0 = Math.abs(C.v), lo = (Math.sin(C.lat * 1e6) > 0 ? .5 : -.5) * C.Bw / 2;   // mai perfettamente al centro: la prua scivola da una parte
+  const c = urto(C, [r[0] + A.se * lo, r[1] + A.sn * lo], T.n), forza = v0 >= BTZ_V; if (forza && c > .45){ const p = { lat: C.lat + r[1] / k.y, lng: C.lng + r[0] / k.x }; scintille(p, T.n, A, va, 6 + c * 3); scafoDanno(C, c, C.cop ? .5 : 1); } const m = Math.min(T.d, .2), q = { lat: C.lat + T.n[1] * m / k.y, lng: C.lng + T.n[0] * m / k.x }; if (waterOk(q)){ C.lat = q.lat; C.lng = q.lng; } if (c > 1){ const d = distOf(C, S); if (d < 40) bottoSnd(c, 1 - d / 40, forza); } return true; }
+// scarroccio e giro rimasti dopo un urto
+function scarroccia(C, dt){ if (!C.vs && !C.wz) return; gira(C, dt); if (C.vs){ const q = gmOff(C, C.h + 90, C.vs * dt), z = gmOff(q, C.h + 90, Math.sign(C.vs) * C.Bw / 2); if (waterOk(z)){ C.lat = q.lat; C.lng = q.lng; } else C.vs *= -.4; } }
 function boatDrive(B, dt, ix, iy){
   if (B.sink){ ix = 0; iy = 0; }
   fuelTick(B, dt); if (B.fuel <= 0 || B.noEng) iy = 0;   // a secco (o senza motore) non tira
@@ -7716,15 +8364,21 @@ function boatDrive(B, dt, ix, iy){
   const wash = 80 * thrA * slow * slow, flow = (moto ? 78 : 42) * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vmax));   // la moto d'acqua gira più stretta
   // in retro la poppa va dalla parte della levetta (levetta a sinistra = poppa a sinistra, prua a destra): getto dell'elica secondo il gas, acqua secondo il moto
   const rate = B.steer * (wash * Math.sign(B.thr) + flow * (B.v < 0 ? -1 : 1)) * (B.air ? .1 : 1) * (disl ? .5 : 1);
-  B.h = (B.h + rate * dt + 360) % 360;
+  B.h = (B.h + rate * dt + 360) % 360; gira(B, dt);
   // avanti, ma solo in acqua: contro riva, ponti bassi o altre barche si urta
-  if (sv > .01){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
-    const wet = q => { if (biaMouth(q)) return true; const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && boatDistP(o, q) < .05) || copAttive().some(o => !o.sink && boatDistP(o, q) < .05) || ONG.boats.some(o => o.placed && boatDistP(o, q) < .05 && boatDistP(o, q) < boatDistP(o, B)) || (BR.on && brHit(q)) || SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, q));
+  if (sv > .01 || B.vs || B.wz || Math.abs(rate) > 1){ const step = B.v * dt, nx = gmOff(B, B.h, step), tip = gmOff(nx, B.h, Math.sign(B.v) * B.L / 2), sides = [90, -90].map(a => gmOff(nx, B.h + a, B.Bw / 2));
+    const wet = q => { if (biaMouth(q)) return true; const b = bits(q); return b === null || !!(b & 1); }, hitBoat = q => boats.some(o => o !== B && !o.sink && boatDistP(o, q) < .05) || NPC.boats.some(o => o.placed && !o.sink && boatDistP(o, q) < .05) || copAttive().some(o => !o.sink && boatDistP(o, q) < .05) || ONG.boats.some(o => o.placed && boatDistP(o, q) < .05 && boatDistP(o, q) < boatDistP(o, B)) || SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, q));
     const nb = B === S.boat && !B.sink ? NPC.boats.find(o => o.placed && !o.sink && boatDistP(o, tip) < .3) : null;
     if (nb && (B.gond || nb.gond) && !(B.gond && nb.gond) && (sv + Math.abs(nb.v) * .6) * 3.6 > 4) gondCrash(B, nb);   // la gondola è la più fragile: qualsiasi barca la affonda
     else if (nb && (sv + Math.abs(nb.v) * .6) * 3.6 > 18) boatCrash(B, nb, sv + Math.abs(nb.v) * .6);
+    else if (!nb && B === S.boat && !B.sink && !MIS.on){ const pc = copAttive().find(o => !o.sink && !o.dead && boatDistP(o, tip) < .3); if (pc && polVel(B, pc) > 18) polUrto(pc, B, performance.now()); else if (!pc) schianto(B, boats.find(o => o !== B && !o.sink && boatDistP(o, tip) < .3), sv); }
+    if (B.sink) B.vs = B.wz = 0; else if (sv < BTZ_M) return void (rimbalzo(B, dt, rate), boatAssetto(B, dt, iy, sv, vr, vmax, disl, moto, ing, opt, jVent, jh, JP, jd));
     if (wet(tip) && sides.every(wet) && !hitBoat(tip)){ B.lat = nx.lat; B.lng = nx.lng; }
-    else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } if (B === S.boat) hurt((sv * 3.6 - 12) / 45, "barca"); B.v *= -.15; } }
+    else { if (sv > 3){ hint("Hai urtato! Piano con le manovre"); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} } const salvo = wet(tip) && sides.every(wet) && !SLABS.some(s => (s.climb === "pole" || s.hard) && inRect(s, tip)) && piuLeggera([...boats, ...NPC.boats.filter(o => o.placed), ...copAttive(), ...ONG.boats.filter(o => o.placed)].find(o => o !== B && boatDistP(o, tip) < .05), B);
+      if (B === S.boat && !salvo) hurt((sv * 3.6 - 12) / 45, "barca");
+      if (!BR.on){ const A = assi(B.h), T = [tip, ...sides].map(q => [q, muroRiva(q, B)]).find(q => q[1]), c = T ? Math.abs((A.fe * T[1].n[0] + A.fn * T[1].n[1]) * B.v) : sv * .6; scintille(T ? T[0] : tip, T ? T[1].n : [-A.fe, -A.fn], A, B.v, 26 + c); bottoSnd(c, 1, true); if (!salvo) scafoDanno(B, c); } B.v *= -.15; } }
+  boatAssetto(B, dt, iy, sv, vr, vmax, disl, moto, ing, opt, jVent, jh, JP, jd); }
+function boatAssetto(B, dt, iy, sv, vr, vmax, disl, moto, ing, opt, jVent, jh, JP, jd){
   // assetto: da fermo piatta, in partenza la prua si alza (scalino), planando l'angolo lo decide il trim
   const pl = disl ? 0 : Math.min(1, Math.max(0, (sv / vr - .35) / .25)), hump = (disl ? .25 : 1) * Math.exp(-Math.pow((sv / vr - .28) / .13, 2)) * Math.max(0, B.thr) * 6 + ing * 7 * Math.min(1, sv / 2);   // ingavonata: prua alta
   const trimDeg = B.trim <= opt ? -1.2 + 5.6 * B.trim / opt : 4.4 + .7 * (B.trim - opt);
@@ -7771,7 +8425,7 @@ function armIK(target){
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
-$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.yac){ yacTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.cas){ casTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.squ){ squOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.sup){ supTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.neg){ negTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.pes){ pesTocca(); return; } if (SHOP_NEAR && SHOP_NEAR.tab){ SHOP_NEAR.tab === "in" ? tabEnter(TAB.near) : SHOP_NEAR.tab === "out" ? tabExit() : tabOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.mic){ SHOP_NEAR.mic === "in" ? micEnter() : micExit(); return; } if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter(SHOP_NEAR.c) : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
+$("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.yac){ yacTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.cas){ casTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.squ){ squOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.gar){ garOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.sup){ supTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.neg){ negTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.pes){ pesTocca(); return; } if (SHOP_NEAR && SHOP_NEAR.tab){ SHOP_NEAR.tab === "in" ? tabEnter(TAB.near) : SHOP_NEAR.tab === "out" ? tabExit() : tabOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.mic){ SHOP_NEAR.mic === "in" ? micEnter() : micExit(); return; } if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter(SHOP_NEAR.c) : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 negozio({ $, map, schei: () => S.schei, pesci: n => { const F = PES_F.find(x => x[1] === n); return F ? "pesci/foto/" + F[0] + ".webp" : null; } });
 $("#shopX").addEventListener("click", e => { e.stopPropagation(); shopClose(); });
 $("#shop").addEventListener("pointerdown", e => { e.stopPropagation(); if (e.target.id === "shop" || e.target.id === "shopBg") shopClose(); });
@@ -8226,11 +8880,11 @@ function routeMeshBuild(){
 let NOSAVE = false;
 function saveGame(){
   if (!S.moored || NOSAVE || MIS.on || NOST) return;
-  const sv = { t: Date.now(), lat: S.lat, lng: S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat && !S.boat.noSave ? boats.indexOf(S.boat) : -1,
+  const sv = { t: Date.now(), lat: POS ? START.lat : S.lat, lng: POS ? START.lng : S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat && !S.boat.noSave ? boats.indexOf(S.boat) : -1,
     v: 4, boats: boats.filter(B => !B.hullId && !B.noSave).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
   store.set("ln_gtv_save", sv); armSalva();
   // le barche comprate: posizione, benzina e tanica nel magazzino
-  boats.forEach(B => { if (!B.hullId || B.sink) return; const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = { lat: B.lat, lng: B.lng, h: B.h }; H.fuel = B.fuel; H.tank = B.tank; } }); invSave();
+  boats.forEach(B => { if (!B.hullId || B.sink) return; const H = INV.hulls.find(h => h.id === B.hullId); if (H){ H.at = { lat: B.lat, lng: B.lng, h: B.h }; H.fuel = B.fuel; H.tank = B.tank; H.hp = scafoHp(B); } }); invSave();
   const el = $("#saved"); el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1600);
 }
 function loadGame(){
@@ -8258,7 +8912,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { LOC, LOC_T, locOrdina, locSiedi, locAlzati, SOL, RAP, GIO, NEG, solTick, rapAllarme, gioApri, gioMetti, negEnter, VITA, gunScreenRay, TP, rapMira, bones: npcBone, get manM(){ return model; }, INT, intApri, CHC, Q, NEG_P, zonaTogli, shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, brLaunch, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { POS, POSG, posTerra, bits, bldFind, MEMO, MT, memStima, SNELLA, FACV, scene, MUS, MUSA, SOU, SOUV, HOT, hotDormi, VST, MSK, MSK_T, mskMetti, VES, vesMetti, vstApri, BICI, biciMake, biciPosa, limbs, negLoad, CINE, FILM, cineSiedi, servApri, CURE, CURA, curaUsa, ZAI, negTocca, X3, x3Spec, RIC, ricStart, ricOffesa, polUrto, polAffonda, polScende, scafoKg, bottino, lootMetti, takeLoot, pilotKill, isPol, ROAD, CAR_POSTI, CARS, AUTO, GARG, garOpen, garIn, carEnter, carExit, carUrta, carDrive, garR, PLAT, LOC, LOC_T, locOrdina, locSiedi, locAlzati, SOL, RAP, GIO, NEG, solTick, rapAllarme, gioApri, gioMetti, negEnter, VITA, gunScreenRay, TP, rapMira, bones: npcBone, get manM(){ return model; }, INT, intApri, CHC, Q, NEG_P, zonaTogli, shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -8274,6 +8928,7 @@ function boatsTick(t){
   const B = S.boat; if (B && B.helm && B.helm.type === "manetta" && B.eng && B.eng.userData.grip && model){ B.g.updateMatrixWorld(true); armIK(B.eng.localToWorld(B.eng.userData.grip.clone())); }
   if (B && B.gond && model) try{ const H = limbs(); gondMani(B, { l: H.hL, r: H.hR }, true); }catch(e){}   // le mani sul remo (la destra si stacca per sparare)
   if (B && B.moto && model) try{ motoVivo(B, B.steer); motoPosa(B, limbs(), true); }catch(e){}
+  if (S.car && S.car.bici && model) try{ biciPosa(S.car); }catch(e){ if (!BICI.er){ BICI.er = 1; console.warn("bici", e); } }
   if (B && S.drv && model) drvArm(performance.now());
 }
 
@@ -8381,518 +9036,173 @@ function duMuri(){ const k = gmM(S.lat), x = (DU.F.lng - S.lng) * k.x, z = -(DU.
 function duRadar(s, k, cy, sy){ const e = (DU.F.lng - S.lng) * k.x, n = (DU.F.lat - S.lat) * k.y, x = ((e * cy - n * sy) / RR + 1) / 2 * s, y = (1 - (e * sy + n * cy) / RR) / 2 * s; const c = (r, col) => { RG.strokeStyle = col; RG.lineWidth = s / 60; RG.beginPath(); RG.arc(x, y, r / RR * s / 2, 0, 7); RG.stroke(); };
   c(DU.R0, "#ff5a46"); if (DU.R < DU.R0 - .05) c(DU.R, "#7fd0ff"); }
 
-/* ---------- Battle Royale (clickvenice.com/battle → ?modo=gtv&br=1) ----------
-   100 partecipanti (tu + 99 NPC) in patana Yamaha 40/60 (60 km/h) da punti diversi della laguna, 60 cofani MT Yamaha 40/70 (80 km/h) ormeggiati
-   da rubare (affiancati sotto ~9 km/h e tieni premuto «Ruba il cofano» 2 s). Partenze, cofani e centri della Bora sui nodi della rete dei canali (`G`).
-   Urti: vince la barca più pesante (patana 800 kg, cofano 600 kg); tra uguali vince chi colpisce la poppa (terzo di poppa, rotte entro 75°),
-   altrimenti rimbalzo; sotto 11 km/h di avvicinamento solo una botta. Chi perde: barca affondata, −50 salute, a nuoto fino a una barca libera.
-   NPC intelligenti (tappa 3): ogni NPC ha un'abilità `sk` (0,25-1: raggio di vista, velocità, riflessi) e decide ogni 0,6-1,6 s:
-   Bora (torna nel cerchio) > scappa (da chi è più pesante e gli viene incontro, o da chi lo punta di poppa) > ruba un cofano (metà degli NPC in patana)
-   > caccia (il più vicino che può battere: più leggero, o uguale ma più lento) > giro libero. Si muovono sulla rete dei canali con A* (`brPath`,
-   budget di nodi); vicino a te (tessere pronte) l'ultimo tratto della caccia è libero, dritto sulla poppa della preda (`o.free`).
-   Bora (tappa 4): cerchio che si stringe in 5 fasi (`BR_ZT`: attesa + chiusura, 10 minuti), raggi `BR_ZR`, centri `BR.zones` su nodi d'acqua;
-   fuori si perde salute (`BR_DPS` per fase), nebbia a schermo e vento da nord-est che spinge. Muro di nebbia in 3D, cerchio attuale e prossimo
-   sul radar, fase e tempo sotto la salute. */
-const BR_C = { lat: 45.4372, lng: 12.3346 }, BR_R0 = 2600, BR_N = 100, BR_COFN = 60, BR_K = gmM(45.4372);
-const BR_PAT = Object.assign({}, FLEET_NPC[3], { name: "Patana Studioplast", colorHull: "#1f4fbf", colorStripe: "#141516", engModel: "F40", hp: 60,
-  drive: { kg: 650, C: 197, hp: 60, trim: 5, snd: DRIVE["Patana Studioplast|40"].snd } });   // Yamaha 40/60: C·√(60/650) = 60 km/h
-const BR_COF = Object.assign({}, FLEET_NPC[4], { name: "Cofano MT 530", colorHull: "#f4efe6", colorStripe: "#8c2d19", engModel: "F40", hp: 70,
-  drive: { kg: 700, C: 269, hp: 70, trim: 6, snd: DRIVE["Cofano MT 530|70"].snd } });          // Yamaha 40/70: C·√(70/700) = 85 km/h
-const BR_KG = { pat: 800, cof: 600 };   // peso negli urti: la patana vince sul cofano
-const BR_VMAX = { pat: 16.6, cof: 23.6 };   // m/s: 60 e 85 km/h
-// spunto degli NPC = quello della tua barca (boatDrive): 0,8 + 12·CV/kg m/s² a tutto gas, che cala avvicinandosi alla velocità voluta;
-// per rallentare chiudono il gas (l'acqua frena) e al massimo danno retromarcia come te: niente scatti né frenate impossibili
-const BR_ACC = { pat: 1.3 * (.8 + 12 * BR_PAT.drive.hp / BR_PAT.drive.kg), cof: 1.3 * (.8 + 12 * BR_COF.drive.hp / BR_COF.drive.kg) };
-// virata come la tua barca a tutto gas (boatDrive): da ferma il getto dell'elica gira quasi sul posto, in velocità solo ~18°/s
-function brSteer(o, want, dt){ const sv = Math.abs(o.v), vm = BR_VMAX[o.kind] || 16.6, slow = Math.max(0, 1 - sv / (.4 * vm));
-  const rate = (80 * slow * slow + 42 * Math.min(1, sv / 3.5) * (1 - .58 * Math.min(1, sv / vm))) * dt, d = angDiff(o.h, want);
-  o.h = (o.h + Math.max(-rate, Math.min(rate, d)) + 360) % 360; o.herr = Math.abs(angDiff(o.h, want)); }
-function brAccel(o, vt, dt){ const a = BR_ACC[o.kind] || 1.9, v = o.v;
-  if (v < vt) o.v = Math.min(vt, v + a * Math.max(.3, 1 - v / Math.max(vt, .1)) * dt);
-  else if (v > vt) o.v = Math.max(vt, v - (1.6 + (.35 + .045 * v) * 2.2) * dt); }
-const BR_ZR = [2600, 1700, 1000, 550, 250, 0];           // raggi della Bora: partenza e fine di ogni fase (m); alla fine 0: tutti nella Bora, vince chi resiste
-const BR_ZT = [[60, 60], [60, 60], [60, 60], [60, 60], [50, 70]];   // per fase: secondi di attesa, secondi di chiusura (10 minuti)
-const BR_DPS = [1, 2, 3, 5, 8, 12];                     // salute persa al secondo fuori dal cerchio, per fase
-const BR_NPC_COL = [["#c9c9c4", "#d0302a"], ["#2a6a46", "#f2efe6"], ["#8c2d19", "#f2b738"], ["#141516", "#ffffff"]];
-const brXY = p => [(p.lng - BR_C.lng) * BR_K.x, (p.lat - BR_C.lat) * BR_K.y];
-const brNode = i => ({ lat: G.la[i], lng: G.lo[i] });
-const brWet = p => { const b = bits(p); return b === null || !!(b & 1); };   // tessera non pronta = acqua (lontano non si sa)
-function brSetKind(o, kind){ o.kind = kind; o.L = BR.dim[kind].L; o.Bw = BR.dim[kind].Bw; o.vmax = BR_VMAX[kind] * (.78 + .14 * o.sk); o.cruise = o.vmax * (.6 + .15 * Math.random()); }
-async function brPrep(){
-  document.documentElement.classList.add("gtvBR");
-  const h1 = $("#load h1"); if (h1) h1.innerHTML = "Battle<b>Royale</b>";
-  $("#lt").textContent = "Carico i canali della laguna…";
-  if (typeof loadGraph === "function"){ try{ await loadGraph(); }catch(e){ console.warn(e); } }
-  for (let t = 0; t < 80 && !(G.la && G.la.length); t++) await new Promise(r => setTimeout(r, 250));
-  if (!G.la || !G.la.length) throw new Error("rete dei canali non disponibile");
-  // candidati: nodi con almeno un collegamento dentro il cerchio iniziale (un po' più stretto, così nessuno parte sul bordo)
-  const cand = []; for (let i = 0; i < G.la.length; i++){ if (!G.adj[i] || !G.adj[i].length) continue; const [x, y] = brXY(brNode(i)); if (Math.hypot(x, y) < BR_R0 * .9) cand.push([i, x, y]); }
-  for (let i = cand.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
-  // partenze solo in laguna, mai nei canali del centro: fuori dai riquadri dei centri (ZTL di Naviga: centro storico con Giudecca, Murano, Burano, Lido)
-  // e delle isole con le darsene (Certosa, Vignole, Sant'Elena); se in laguna i nodi non bastano, i più lontani dal centro
-  const boxes = (typeof ZTL_AREAS !== "undefined" ? ZTL_AREAS : []).concat(typeof SPD_ISOLE !== "undefined" ? SPD_ISOLE : []);
-  const inside = c => { const q = brNode(c[0]); let m = -1e9; for (const b of boxes) if (q.lat > b[0] && q.lat < b[1] && q.lng > b[2] && q.lng < b[3]) m = Math.max(m, Math.min(q.lat - b[0], b[1] - q.lat, (q.lng - b[2]) * .7, (b[3] - q.lng) * .7)); return m; };
-  const lag = cand.filter(c => inside(c) < 0); let spPool = lag;
-  if (lag.length < BR_N * 2) spPool = lag.concat(cand.filter(c => inside(c) >= 0).sort((a, b) => inside(a) - inside(b)).slice(0, BR_N * 2 - lag.length));
-  const pick = [];
-  const take = (src, n) => { const pool = src.slice(0, 4000), md = pool.map(() => 1e12), got = [];
-    for (let c = 0; c < n && pool.length; c++){ let bi = 0; if (pick.length) for (let i = 1; i < pool.length; i++) if (md[i] > md[bi]) bi = i;
-      if (pick.length && got.length === 0) for (let i = 0; i < pool.length; i++) for (const p of pick){ const d = (pool[i][1] - p[1]) ** 2 + (pool[i][2] - p[2]) ** 2; if (d < md[i]) md[i] = d; }
-      if (pick.length && got.length === 0){ bi = 0; for (let i = 1; i < pool.length; i++) if (md[i] > md[bi]) bi = i; }
-      const p = pool[bi]; pick.push(p); got.push(p); pool.splice(bi, 1); md.splice(bi, 1); for (let i = 0; i < pool.length; i++){ const d = (pool[i][1] - p[1]) ** 2 + (pool[i][2] - p[2]) ** 2; if (d < md[i]) md[i] = d; } }
-    return got; };
-  const spawns = take(spPool, BR_N), cofs = take(cand, BR_COFN);   // i cofani da rubare restano ovunque nel cerchio
-  if (spawns.length < 10) throw new Error("pochi canali");
-  // centri della Bora: ogni cerchio nuovo sta tutto dentro il precedente, centrato su un nodo d'acqua (nodi con almeno 2 collegamenti: canali veri)
-  BR.zones = [{ lat: BR_C.lat, lng: BR_C.lng }];
-  const good = cand.filter(c => G.adj[c[0]].length >= 2);
-  for (let i = 1; i < BR_ZR.length; i++){ const prev = BR.zones[i - 1], maxd = (BR_ZR[i - 1] - BR_ZR[i]) * .85;
-    const ok = good.filter(c => distOf(prev, brNode(c[0])) < maxd); const c = ok.length ? ok[Math.floor(Math.random() * ok.length)] : null; BR.zones.push(c ? brNode(c[0]) : prev); }
-  const hdgOf = i => { const e = G.adj[i][0]; return e ? bearOf(brNode(i), brNode(e[0])) : Math.random() * 360; };
-  BR.me = { i: spawns[0][0], h: hdgOf(spawns[0][0]), kind: Math.random() < .5 ? "cof" : "pat" };   // metà dei giocatori parte in patana, metà in cofano (tu a sorte)
-  BR.cofAt = cofs.map(s => ({ i: s[0], h: hdgOf(s[0]) }));
-  $("#lt").textContent = "Preparo patane e cofani…"; await new Promise(r => setTimeout(r, 30));
-  BR.patT = boatModel(BR_PAT); BR.cofT = boatModel(BR_COF);
-  BR.npcT = BR_NPC_COL.map(([h, s]) => boatModel(Object.assign({}, BR_PAT, { noAvatar: false, colorHull: h, colorStripe: s })));
-  BR.npcCofT = boatModel(Object.assign({}, BR_COF, { noAvatar: false }));
-  if (!BR.patT || !BR.cofT) throw new Error("modelli");
-  try{ await MeshoptSimplifier.ready; }catch(e){}
-  BR.geo = { pat: lodGeo(BR.patT), cof: lodGeo(BR.cofT), npc: BR.npcT.map(t => t ? lodGeo(t) : null), npcCof: BR.npcCofT ? lodGeo(BR.npcCofT) : null };
-  const dim = t => ({ L: t.userData.len * BOAT_K, Bw: t.userData.beam * BOAT_K });
-  BR.dim = { pat: dim(BR.patT), cof: dim(BR.cofT) };
-  // NPC: partono dal loro nodo verso un vicino; abilità e carattere a caso
-  BR.npcs = spawns.slice(1).map((sp, n) => { const i = sp[0], e = G.adj[i][Math.floor(Math.random() * G.adj[i].length)];
-    const o = { id: n, a: i, b: e[0], s: 0, len: Math.max(.5, e[4] || distOf(brNode(i), brNode(e[0]))), lat: G.la[i], lng: G.lo[i], h: bearOf(brNode(i), brNode(e[0])),
-      v: 0, col: n % BR_NPC_COL.length, ph: Math.random() * 6, g: null, m: null, st: "boat", hp: 100, alive: true, hitT: 0,
-      sk: .1 + .55 * Math.random(), wantCof: Math.random() < .5, mode: "roam", thinkT: Math.random() * 1500 };   // NPC meno forti: abilità 0,1-0,65
-    brSetKind(o, (n + (BR.me.kind === "cof" ? 1 : 0)) % 2 ? "cof" : "pat"); return o; });
-  BR.alive = BR_N; BR.hp = 100; BR.ready = true; BR.wrecks = [];
-  BR.Z = { c: BR.zones[0], R: BR_ZR[0], nc: BR.zones[1], nR: BR_ZR[1], ph: 0, shr: false, left: BR_ZT[0][0] };
-  // la telecamera va subito alla tua partenza, così la mappa carica le tessere giuste
-  const p = brNode(BR.me.i); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = BR.me.h; S.placed = false; S.moored = false; S.wp = null;
-  if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } try{ map.jumpTo({ center: [S.lng, S.lat], bearing: S.yaw }); }catch(e){}
-  brUI();
-}
-// punto d'acqua libero vicino (la rete dei canali passa a volte sulla riva): serve un po' d'acqua attorno per lo scafo
-function brWater(p, rmax){ const ok = q => waterOk(q) && [0, 90, 180, 270].every(a => waterOk(gmOff(q, a, 2.2)));
-  if (ok(p)) return p; for (let r = 2; r <= (rmax || 40); r += 2) for (let a = 0; a < 360; a += 20){ const q = gmOff(p, a, r); if (ok(q)) return q; } return p; }
-function brBoat(tpl, spec, v, p, h, kind){
-  const g = new THREE.Group(); g.visible = false; WGRP.add(g); const dv = Object.assign({}, tpl.userData.drive);
-  const B = { g, m: null, tpl, eng: null, lat: p.lat, lng: p.lng, h, ph: Math.random() * 6, L: tpl.userData.len * BOAT_K, Bw: tpl.userData.beam * BOAT_K, name: spec.name, pier: null,
-    deck: (tpl.userData.hy || .5) * BOAT_K, helm: tpl.userData.helm, home: { lat: p.lat, lng: p.lng, h }, spec, spec0: spec, dv, dv0: Object.assign({}, dv), vmax: dv.C * Math.sqrt(dv.hp / dv.kg) / 3.6,
-    v: 0, thr: 0, steer: 0, trim: dv.trim, pitch: 0, roll: 0, porp: 0, lodV: v, full: false, tank: 22, fuel: 22, br: kind, noSave: true };
-  boats.push(B); return B;
-}
-const brIM = (geo, n) => { if (!geo) return null; const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n); im.frustumCulled = false; BR.ng.add(im); return im; };
-function brPlace(){
-  if (!BR.ready) return false; if (BR.placed) return true; BR.placed = true;
-  const me = brWater(brNode(BR.me.i), 60);
-  const P = BR.me.kind === "cof" ? brBoat(BR.cofT, BR_COF, 0, me, BR.me.h, "cof") : brBoat(BR.patT, BR_PAT, 1, me, BR.me.h, "pat");
-  BR.cof = BR.cofAt.map(c => brBoat(BR.cofT, BR_COF, 0, brNode(c.i), c.h, "cof"));
-  // copie leggere: 0 = cofani, 1 = patane libere (la tua + 120 posti per quelle che verranno lasciate)
-  LOD.g = new THREE.Group(); WGRP.add(LOD.g); LOD.lists = [[], []];
-  boats.forEach(B => { if (B.lodV != null) LOD.lists[B.lodV].push(B); });
-  LOD.im = [BR.geo.cof, BR.geo.pat].map((geo, v) => { const n = LOD.lists[v].length; if (!geo || !n) return null;
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n + (v ? 120 : 0)); im.frustumCulled = false; LOD.g.add(im);
-    LOD.lists[v].forEach((B, i) => { B.lodI = i; }); im.count = n; return im; });
-  // NPC: patane per colore, cofani, teste di chi nuota (un posto per NPC in ognuno, scala 0 = nascosto)
-  BR.ng = new THREE.Group(); WGRP.add(BR.ng); const N = BR.npcs.length;
-  BR.nim = BR.geo.npc.map(geo => brIM(geo, N)); BR.ncof = brIM(BR.geo.npcCof, N);
-  { const hg = new THREE.SphereGeometry(.16, 8, 6), cols = new Float32Array(hg.attributes.position.count * 3); for (let i = 0; i < cols.length; i += 3){ cols[i] = 1; cols[i + 1] = .45; cols[i + 2] = .1; }
-    hg.setAttribute("color", new THREE.BufferAttribute(cols, 3)); BR.nswim = brIM(hg, N); }
-  // Bora: muro di nebbia (cilindro aperto) e anello del prossimo cerchio sull'acqua
-  BR.wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 160, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fb3c6, transparent: true, opacity: .34, side: THREE.DoubleSide, depthWrite: false }));
-  BR.wall.frustumCulled = false; BR.wall.renderOrder = 5; scene.add(BR.wall);
-  BR.ring = new THREE.Mesh(new THREE.RingGeometry(.994, 1, 160), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false }));
-  BR.ring.rotation.x = -Math.PI / 2; BR.ring.frustumCulled = false; WGRP.add(BR.ring);
-  // a bordo della tua patana, assetto già giusto
-  S.lat = P.lat; S.lng = P.lng; S.hdg = S.yaw = P.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-  boardNear = P; boardToggle(); P.trim = Math.min(P.dv.trim, TRIM_GO(P.dv.trim)); try{ trimShow(); }catch(e){}
-  brHud(); if (playing) try{ brLaunch(); }catch(e){ console.warn("lancio", e); }
-  setTimeout(() => hint(BR.me.kind === "cof" ? "BATTLE ROYALE: 100 in gara, metà in patana e metà in cofano. Sei in cofano 40/70 (80 km/h, leggero: scappa dalle patane, colpisci le poppe). Fra un minuto la Bora comincia a stringersi"
-    : "BATTLE ROYALE: 100 in gara, metà in patana e metà in cofano. Sei in patana 40/60 (60 km/h, pesante: vince gli urti). I cofani liberi sono gialli sul radar. Fra un minuto la Bora comincia a stringersi", 7500), 600);
-  return true;
-}
-// lancio col paracadute sopra la tua barca: resta tua (`claim` "me": nessun NPC la prende) finché non ci sali
-function brLaunch(){ if (!BR.placed || SKY.on || BR.sky) return; const P = S.boat; if (!P) return; BR.sky = P; P.claim = "me";
-  try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); document.documentElement.classList.remove("gtvBoat"); boardShown = ""; skyStart({ lat: P.lat, lng: P.lng });
-  if (!SKY.on){ boardNear = P; boardToggle(); } }
-function brLanded(){ const P = BR.sky; if (!P || P.gone || P.sink) return false; if (distOf(S, P) < 60){ S.fl = 0; boardNear = P; boardToggle(); return true; }
-  try{ setDest({ lat: P.lat, lng: P.lng }); }catch(e){} hint("La tua barca è segnata sul radar: raggiungila", 4000); return true; }
-// una patana lasciata libera entra nelle copie leggere
-function brFreeLod(B){ if (B.lodI != null) return; const im = LOD.im && LOD.im[1]; if (!im || im.count >= im.instanceMatrix.count) return; B.lodV = 1; B.lodI = im.count++; LOD.lists[1].push(B); }
-// cofano ormeggiato: quando le tessere attorno ci sono, si sposta in acqua accanto alla riva più vicina (entro 16 m), parallelo a lei
-function brSnap(B){
-  if (bits(B) === null) return false; let q = B;
-  if (!waterOk(q)){ q = brWater(q, 30); if (!waterOk(q)) return true; }
-  let best = null; for (let r = 2; r <= 16 && !best; r += 1) for (let a = 0; a < 360; a += 15){ const t = gmOff(q, a, r), b = bits(t); if (b !== null && !(b & 1) && !(b & 4)){ best = { a, r }; break; } }
-  if (best){ const c = gmOff(q, best.a, Math.max(0, best.r - B.Bw / 2 - .6)); if (waterOk(c) && waterOk(gmOff(c, best.a + 180, B.Bw / 2))){ q = c; B.h = (best.a + 90) % 360; } }
-  B.lat = q.lat; B.lng = q.lng; B.home = { lat: q.lat, lng: q.lng, h: B.h }; return true;
-}
-/* ---------- Bora ---------- */
-function brZoneAt(t){
-  let t0 = 0;
-  for (let i = 0; i < BR_ZT.length; i++){ const [w, s] = BR_ZT[i], a = BR.zones[i], b = BR.zones[i + 1];
-    if (t < t0 + w) return { c: a, R: BR_ZR[i], nc: b, nR: BR_ZR[i + 1], ph: i, shr: false, left: t0 + w - t };
-    if (t < t0 + w + s){ const f = (t - t0 - w) / s; return { c: { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f }, R: BR_ZR[i] + (BR_ZR[i + 1] - BR_ZR[i]) * f, nc: b, nR: BR_ZR[i + 1], ph: i, shr: true, left: t0 + w + s - t }; }
-    t0 += w + s; }
-  const L = BR.zones[BR.zones.length - 1], R = BR_ZR[BR_ZR.length - 1]; return { c: L, R, nc: L, nR: R, ph: BR_ZT.length, shr: false, left: 0, end: true };
-}
-const brOutside = p => distOf(p, BR.Z.c) > BR.Z.R;
-/* ---------- percorsi sulla rete dei canali: A* con un massimo di nodi; se non arriva, il pezzo che avvicina di più ---------- */
-function brPath(from, to, budget){
-  if (from === to) return [from];
-  const tla = G.la[to], tlo = G.lo[to], ky = 111320, kx = BR_K.x, h = i => Math.hypot((G.la[i] - tla) * ky, (G.lo[i] - tlo) * kx);
-  const g = new Map([[from, 0]]), par = new Map(), closed = new Set(), H = [[h(from), from]];
-  const push = x => { H.push(x); let i = H.length - 1; while (i){ const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } };
-  const pop = () => { const top = H[0], last = H.pop(); if (H.length){ H[0] = last; let i = 0; for (;;){ const l = 2 * i + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m; } } return top; };
-  let n = 0, best = from, bh = h(from), end = null;
-  while (H.length && n++ < budget){ const [, u] = pop(); if (closed.has(u)) continue; closed.add(u); if (u === to){ end = u; break; }
-    const hu = h(u); if (hu < bh){ bh = hu; best = u; }
-    for (const e of G.adj[u]){ const v = e[0], ng = g.get(u) + (e[4] || 1); if (ng < (g.get(v) ?? 1e18)){ g.set(v, ng); par.set(v, u); push([ng + h(v), v]); } } }
-  let u = end ?? best; if (u === from) return null; const out = [u]; while (par.has(u) && u !== from){ u = par.get(u); out.push(u); } return out.reverse();
-}
-// prossimo tratto per un NPC: segue il percorso se ce l'ha, altrimenti sceglie (scappa: lontano dal pericolo; Bora: verso il centro; giro: a caso senza inversioni)
-function brNext(o){
-  const a = o.a, b = o.b, E = G.adj[b] || []; if (!E.length){ [o.a, o.b] = [b, a]; o.s = 0; return; }
-  const set = e => { o.a = b; o.b = e[0]; o.s = 0; o.len = Math.max(.5, e[4] || distOf(brNode(b), brNode(e[0]))); };
-  if (o.path && o.pi < o.path.length && o.path[o.pi - 1] === b){ const nx = o.path[o.pi], e = E.find(x => x[0] === nx); if (e){ o.pi++; set(e); return; } }
-  o.path = null;
-  const hIn = bearOf(brNode(a), brNode(b)), out = distOf(brNode(b), BR.Z.c) > BR.Z.R * .97, noise = 2.2 * (1.2 - o.sk);
-  let best = null, bs = -1e9;
-  for (const e of E){ const n = e[0]; if (n === a && E.length > 1) continue;
-    const mid = { lat: (G.la[b] + G.la[n]) / 2, lng: (G.lo[b] + G.lo[n]) / 2 }; if (!brWet(mid)) continue;
-    const q = brNode(n), turn = Math.abs(angDiff(hIn, bearOf(brNode(b), q)));
-    let sc;
-    if (out || o.mode === "zone") sc = -distOf(q, out ? BR.Z.c : BR.Z.nc) / 10 + Math.random() * noise;
-    else if (o.mode === "flee" && o.away) sc = distOf(q, o.away) / 10 + Math.random() * noise;
-    else sc = -turn * .02 + Math.random() * 2.2;
-    if (sc > bs){ bs = sc; best = e; } }
-  if (!best) best = E.find(e => e[0] === a) || E[0];
-  set(best);
-}
-// torna sulla rete dei canali dal nodo più vicino (dopo il tratto libero o salendo su una barca nuova)
-function brRejoin(o){ o.free = false; o.path = null;
-  const nb = typeof gNear === "function" ? gNear(o.lat, o.lng, 400) : null; if (!nb) return;
-  const e = G.adj[nb.n][Math.floor(Math.random() * G.adj[nb.n].length)]; o.a = nb.n; o.b = e ? e[0] : nb.n; o.s = 0; o.len = Math.max(.5, e ? (e[4] || 1) : 1);
-  o.pre = { a: { lat: o.lat, lng: o.lng }, s: 0, len: Math.max(.5, nb.d) }; }
-/* ---------- cervello degli NPC ---------- */
-// tutti gli altri in barca (te compreso), con la loro barca e velocità
-function brOthers(o){ const L = []; for (const t of BR.npcs){ if (t !== o && t.alive && t.st === "boat") L.push({ lat: t.lat, lng: t.lng, h: t.h, v: t.v, kind: t.kind, L: t.L, ref: t }); }
-  const me = brMe(); if (me && !BR.out && !me.B.sink) L.push(Object.assign(me, { ref: "me" })); return L; }
-function brTarget(o){ if (o.prey === "me"){ const m = brMe(); return m && !BR.out && !m.B.sink ? m : null; } const t = o.prey; return t && t.alive && t.st === "boat" ? t : null; }
-function brGoal(o, mode, tgt, now){
-  const ch = o.mode !== mode; o.mode = mode; if (mode !== "hunt") o.free = false;
-  if (o.free || o.pre) return;
-  if (!ch && o.path && now - (o.planT || 0) < (mode === "hunt" ? 2500 : 5000)) return;
-  if (BR.planF !== now){ BR.planF = now; BR.planN = 0; } if (BR.planN >= 2) return; BR.planN++;   // al massimo 2 percorsi per fotogramma
-  o.planT = now; const tn = typeof gNear === "function" ? gNear(tgt.lat, tgt.lng, 350) : null; if (!tn) { o.path = null; return; }
-  const P = brPath(o.b, tn.n, 1200 + 1800 * o.sk); if (P && P.length > 1){ o.path = P; o.pi = 1; } else o.path = null;
-}
-function brThink(o, now){
-  const Z = BR.Z, sk = o.sk;
-  // 1) Bora: fuori dal cerchio, o vicino alla chiusura e fuori dal prossimo
-  if (distOf(o, Z.c) > Z.R * .97 || (distOf(o, Z.nc) > Z.nR * .85 && (Z.shr || Z.left < 15 + 40 * sk))){ o.prey = null; return brGoal(o, "zone", Z.nc, now); }
-  const others = brOthers(o);
-  // 2) pericoli: chi è più pesante e mi viene incontro, o una barca uguale e più veloce che mi punta la poppa
-  let threat = null, td = 60 + 100 * sk;
-  for (const t of others){ const d = distOf(o, t); if (d > td) continue; const toMe = Math.abs(angDiff(t.h, bearOf(t, o))) < 45;
-    const heavier = BR_KG[t.kind] > BR_KG[o.kind], stern = BR_KG[t.kind] === BR_KG[o.kind] && d < 60 && toMe && Math.abs(angDiff(t.h, o.h)) < 70 && t.v > o.v + .5;
-    if ((heavier && toMe) || stern){ td = d; threat = t; } }
-  if (threat){ o.mode = "flee"; o.away = { lat: threat.lat, lng: threat.lng }; o.path = null; o.free = false; o.prey = null; return; }
-  // 3) rubare un cofano (metà degli NPC in patana)
-  if (o.kind === "pat" && o.wantCof){ let best = null, bd = 300 + 350 * sk;
-    for (const B of boats){ if (B.br !== "cof" || !brFree(B) || (B.claim && B.claim !== o)) continue; const d = distOf(o, B); if (d < bd){ bd = d; best = B; } }
-    if (best){ if (o.tgtB && o.tgtB !== best && o.tgtB.claim === o) o.tgtB.claim = null; o.tgtB = best; best.claim = o; o.prey = null; return brGoal(o, "steal", best, now); } }
-  if (o.tgtB && o.tgtB.claim === o){ o.tgtB.claim = null; o.tgtB = null; }
-  // 4) caccia: il più vicino che posso battere (più leggero, o uguale ma più lento di me)
-  let prey = null, pd = Math.random() < .35 + .5 * sk ? 100 + 220 * sk : 0;   // cacciano meno spesso e da meno lontano
-  for (const t of others){ const d = distOf(o, t); if (d > pd) continue; const kw = BR_KG[o.kind], tw = BR_KG[t.kind]; if (kw < tw) continue;
-    if (kw === tw && !(t.v < o.vmax - 1.5 || t.v < 2)) continue; pd = d; prey = t; }
-  if (prey){ o.prey = prey.ref; return brGoal(o, "hunt", prey, now); }
-  // 5) giro libero
-  o.prey = null; o.mode = "roam"; o.path = null; o.free = false;
-}
-// l'NPC ruba il cofano: lascia lì la sua patana (libera per tutti) e riparte col cofano
-function brNpcSteal(o, B){
-  const P = brBoat(BR.patT, BR_PAT, 1, { lat: o.lat, lng: o.lng }, o.h, "pat"); brFreeLod(P);
-  o.lat = B.lat; o.lng = B.lng; o.h = B.h; B.claim = null; B.gone = true; B.g.visible = false; B.lat = 0; B.lng = 0; o.tgtB = null;
-  if (o.g){ scene.remove(o.g); o.g = null; o.m = null; } brSetKind(o, "cof"); o.v = 0; o.mode = "roam"; brRejoin(o);
-}
-// barche libere: cofani e patane lasciate, non affondate e non guidate da te
-const brFree = B => B.br && !B.gone && !B.sink && B !== S.boat;
-function brTick(dt, now){
-  if (!BR.placed) return; const k = gmM(S.lat), t = now / 1000, me = S.boat;
-  const live = playing && !BR.over;
-  if (live && !BR.t0) BR.t0 = now;
-  BR.Z = BR.t0 ? brZoneAt((now - BR.t0) / 1000) : BR.Z;
-  // cofani da sistemare vicino alla riva
-  if (now - (BR.snapT || 0) > 700){ BR.snapT = now; let n = 0;
-    for (const B of BR.cof){ if (B.snapped || n > 3 || B.gone) continue; if (distOf(S, B) > 260) continue; if (brSnap(B)){ B.snapped = true; n++; } } }
-  if (live){
-    for (const o of BR.npcs){ if (!o.alive) continue;
-      brStorm(o, dt); if (!o.alive) continue;
-      if (o.st === "swim"){ brSwimTick(o, dt, now); continue; }
-      if (now >= o.thinkT){ o.thinkT = now + 1100 + 1600 * (1 - o.sk) + Math.random() * 500; brThink(o, now); }   // NPC più lenti a decidere
-      if (o.mode === "steal" && o.tgtB && brFree(o.tgtB)){ const B = o.tgtB, d = distOf(o, B);
-        if (d < 40 && !o.pre && bits(o) !== null && bits(B) !== null){   // vicino a te (tessere pronte): guida libera fino ad affiancarsi
-          const want = bearOf(o, B); brSteer(o, want, dt); brAccel(o, Math.min(o.vmax, Math.max(1, (d - 3) * .45)) * Math.max(.08, 1 - (o.herr || 0) / 75), dt);
-          if (d < B.L * .5 + 2.2 && o.v < 3){ brNpcSteal(o, B); continue; }
-          const nx = gmOff(o, o.h, o.v * dt); if (brWet(gmOff(nx, o.h, o.L / 2 + .8))){ o.lat = nx.lat; o.lng = nx.lng; } else o.v *= .3;
-          o.sfree = true; continue; }
-        if (o.sfree){ o.sfree = false; brRejoin(o); }
-        if (d < 22 && bits(o) === null){ brNpcSteal(o, B); continue; } }   // lontano da te (niente tessere) come prima
-      else if (o.sfree){ o.sfree = false; brRejoin(o); }
-      const vt = (o.mode === "roam" ? o.cruise : o.vmax) * Math.max(.08, 1 - (o.herr || 0) / 75); brAccel(o, vt, dt);   // per girare stretto si rallenta
-      // ultimo tratto della caccia, libero sull'acqua (solo dove ci sono le tessere): dritto sulla poppa della preda
-      if (o.mode === "hunt" && !o.pre){ const T = brTarget(o), d = T ? distOf(o, T) : 1e9;
-        if (!o.free && T && d < 45 && bits(o) !== null){ o.free = true; o.path = null; }
-        if (o.free && (!T || d > 80)){ brRejoin(o); } }
-      if (o.free){ const T = brTarget(o); if (!T || o.mode !== "hunt"){ brRejoin(o); continue; }
-        const aim = BR_KG[T.kind] === BR_KG[o.kind] ? gmOff(T, T.h + 180, T.L * .35) : T, want = bearOf(o, aim);
-        brSteer(o, want, dt);
-        const nx = gmOff(o, o.h, o.v * dt); if (!brWet(gmOff(nx, o.h, o.L / 2 + 1.5))){ o.v *= .3; brRejoin(o); continue; } o.lat = nx.lat; o.lng = nx.lng; continue; }
-      if (o.pre){ const P = o.pre; P.s += o.v * dt; const f = Math.min(1, P.s / P.len); o.lat = P.a.lat + (G.la[o.a] - P.a.lat) * f; o.lng = P.a.lng + (G.lo[o.a] - P.a.lng) * f;
-        brSteer(o, bearOf(P.a, brNode(o.a)), dt); if (f >= 1) o.pre = null; continue; }
-      o.s += o.v * dt; let guard = 0; while (o.s >= o.len && guard++ < 6){ const r = o.s - o.len; brNext(o); o.s = r; }
-      const f = Math.min(1, o.s / o.len); o.lat = G.la[o.a] + (G.la[o.b] - G.la[o.a]) * f; o.lng = G.lo[o.a] + (G.lo[o.b] - G.lo[o.a]) * f;
-      brSteer(o, bearOf(brNode(o.a), brNode(o.b)), dt); }
-    brCrashes(now); brStormMe(dt);
-    if (!BR.out && BR.alive <= 1) brCheckWin();
-  }
-  // i più vicini (al massimo 6 entro 140 m) col modello vero e il pilota
-  if (now - (BR.nearT || 0) > 300){ BR.nearT = now;
-    const near = BR.npcs.filter(o => o.alive && o.st === "boat").map(o => [Math.hypot((o.lng - S.lng) * k.x, (o.lat - S.lat) * k.y), o]).filter(x => x[0] < 140).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
-    BR.npcs.forEach(o => { const f = near.includes(o); if (f && o.g && o.gk !== o.kind){ scene.remove(o.g); o.g = null; o.m = null; }
-      if (f && !o.g){ const tp = o.kind === "cof" ? BR.npcCofT || BR.cofT : BR.npcT[o.col] || BR.patT; o.m = tp.clone(true); o.m.scale.setScalar(BOAT_K); o.g = new THREE.Group(); o.g.add(o.m); WGRP.add(o.g); o.gk = o.kind; }
-      if (!f && o.g){ scene.remove(o.g); o.g = null; o.m = null; } o.full = f; }); BR.near = near; }
-  // disegno: modelli veri e copie leggere (posizioni rispetto a BR_C; il gruppo segue te)
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(BOAT_K, BOAT_K, BOAT_K), z0 = new THREE.Vector3(0, 0, 0), one = new THREE.Vector3(1, 1, 1), Pv = new THREE.Vector3();
-  BR.ng.position.set((BR_C.lng - S.lng) * k.x, 0, -(BR_C.lat - S.lat) * k.y);
-  const hide = (im, i) => { if (im){ M.compose(Pv.set(0, -50, 0), q.identity(), z0); im.setMatrixAt(i, M); } };
-  for (const o of BR.npcs){ const e = (o.lng - S.lng) * k.x, n = (o.lat - S.lat) * k.y, d = Math.hypot(e, n), pl = Math.min(1, Math.max(0, (o.v - 5) / 5));
-    if (o.g){ o.g.position.set(e, Math.sin(t * 1.1 + o.ph) * .04 + pl * .1, -n); o.g.rotation.set(Math.sin(t * .9 + o.ph) * .02, (90 - o.h) * Math.PI / 180, pl * .06 + Math.sin(t * 1.3 + o.ph) * .02, "YXZ"); }
-    const [x, y] = brXY(o), boat = o.alive && o.st === "boat" && !o.full && d < 900;
-    BR.nim.forEach((im, c) => { if (!im) return; if (boat && o.kind === "pat" && o.col === c){ q.setFromAxisAngle(up, (90 - o.h) * Math.PI / 180); M.compose(Pv.set(x, .02 + pl * .1, -y), q, sc); im.setMatrixAt(o.id, M); } else hide(im, o.id); });
-    if (BR.ncof){ if (boat && o.kind === "cof"){ q.setFromAxisAngle(up, (90 - o.h) * Math.PI / 180); M.compose(Pv.set(x, .02 + pl * .1, -y), q, sc); BR.ncof.setMatrixAt(o.id, M); } else hide(BR.ncof, o.id); }
-    if (BR.nswim){ if (o.alive && o.st === "swim" && d < 200 && brWet(o)){ M.compose(Pv.set(x, .08 + Math.sin(t * 2 + o.ph) * .03, -y), q.identity(), one); BR.nswim.setMatrixAt(o.id, M); } else hide(BR.nswim, o.id); } }
-  BR.nim.concat([BR.ncof, BR.nswim]).forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
-  // relitti che affondano (modelli veri degli NPC battuti vicino a te)
-  BR.wrecks = BR.wrecks.filter(W => { const st = (now - W.t0) / 1000 * SINK_V, sk = Math.min(1, st / 6); if (st > 8){ scene.remove(W.g); return false; }
-    W.g.position.set((W.lng - S.lng) * k.x, -sk * 2.6, -(W.lat - S.lat) * k.y); W.g.rotation.set(sk * .55, (90 - W.h) * Math.PI / 180, sk * .25, "YXZ"); return true; });
-  // Bora: muro e prossimo cerchio
-  { const Z = BR.Z; BR.wall.position.set((Z.c.lng - S.lng) * k.x, 60, -(Z.c.lat - S.lat) * k.y); BR.wall.scale.set(Math.max(1, Z.R), 160, Math.max(1, Z.R));
-    BR.ring.position.set((Z.nc.lng - S.lng) * k.x, .25, -(Z.nc.lat - S.lat) * k.y); BR.ring.scale.set(Math.max(1, Z.nR), Math.max(1, Z.nR), 1); BR.ring.visible = !Z.end; }
-  brStealTick(dt, now); brClaimTick();
-  if (now - (BR.hudT || 0) > 250){ BR.hudT = now; brZoneHud(); }
-  if (me) BR.meV = Math.max(0, me.v);
-}
-// fuori dalla Bora si perde salute (NPC)
-function brStorm(o, dt){ if (!brOutside(o)) return; o.hp -= 1.5 * BR_DPS[Math.min(BR.Z.ph, BR_DPS.length - 1)] * dt; if (o.hp > 0) return;
-  o.alive = false; if (o.g){ scene.remove(o.g); o.g = null; o.m = null; } if (o.tgtB && o.tgtB.claim === o) o.tgtB.claim = null; if (o.tgt && o.tgt.claim === o) o.tgt.claim = null;
-  BR.alive--; brHud(); }
-// fuori dalla Bora: tu perdi salute, nebbia a schermo, il vento da nord-est ti spinge verso sud-ovest
-function brStormMe(dt){
-  const p = S.boat || S, out = !BR.out && brOutside(p), fog = $("#brFog"); if (fog) fog.classList.toggle("on", out);
-  if (!out) return;
-  BR.hp -= BR_DPS[Math.min(BR.Z.ph, BR_DPS.length - 1)] * dt; brHpShow();
-  const w = S.boat ? 1.6 : (S.swim ? .6 : 0); if (w){ const q = gmOff(p, 225, w * dt); if (brWet(q) && (!S.boat || brWet(gmOff(q, 225, S.boat.L / 2)))){ p.lat = q.lat; p.lng = q.lng; if (S.boat){ S.lat = q.lat; S.lng = q.lng; } } }
-  if (BR.hp <= 0 && !BR.out){ BR.out = true; const pos = BR.alive; BR.alive--; brHud(); hint("La Bora ti ha preso: sei stato eliminato", 3000);
-    if (S.boat){ S.boat.thr = 0; S.boat.v = 0; } setTimeout(() => brEnd(false, pos), 1800); }
-}
-// NPC a nuoto: dritto verso la barca libera più vicina (entro 500 m), se non c'è verso il centro della Bora; sale e riparte
-function brSwimTick(o, dt, now){
-  if (now - (o.tgtT || 0) > 1500){ o.tgtT = now; let best = null, bd = 500; for (const B of boats){ if (!brFree(B) || (B.claim && B.claim !== o)) continue; const d = distOf(o, B); if (d < bd){ bd = d; best = B; } }
-    if (o.tgt && o.tgt !== best && o.tgt.claim === o) o.tgt.claim = null; o.tgt = best; if (best) best.claim = o; }
-  const B = o.tgt;
-  if (!B || !brFree(B)){ o.tgt = null; if (distOf(o, BR.Z.nc) > 20){ o.h = bearOf(o, BR.Z.nc); const q = gmOff(o, o.h, 1.7 * dt); o.lat = q.lat; o.lng = q.lng; } return; }
-  const d = distOf(o, B); o.h = bearOf(o, B);
-  if (d > 1.5){ const q = gmOff(o, o.h, Math.min(d, 1.7 * dt)); o.lat = q.lat; o.lng = q.lng; return; }
-  // sale: la barca libera sparisce dal mondo e diventa la sua
-  o.lat = B.lat; o.lng = B.lng; o.h = B.h; B.claim = null; B.gone = true; B.g.visible = false; B.lat = 0; B.lng = 0;
-  brSetKind(o, B.br); o.st = "boat"; o.v = 0; o.tgt = null; o.mode = "roam"; o.thinkT = 0; brRejoin(o);
-}
-// le barche NPC vicine fermano la tua (l'urto vero si decide in brCrashes un attimo prima)
-function brHit(q){ for (const o of (BR.near || [])) if (o.alive && o.st === "boat" && boatDistP(o, q) < .05) return true; return false; }
-/* ---------- urti ----------
-   att colpisce def con la prua. Più pesante vince; uguali: poppa colpita = affonda def, altrimenti si rimbalza. */
-function brHitSide(att, def){ const tip = gmOff(att, att.h, att.L / 2), k = gmM(def.lat), e = (tip.lng - def.lng) * k.x, n = (tip.lat - def.lat) * k.y, r = def.h * Math.PI / 180;
-  const u = e * Math.sin(r) + n * Math.cos(r); return u < -def.L / 6 && Math.abs(angDiff(att.h, def.h)) < 75 ? "poppa" : "altro"; }
-function brResolve(att, def, rel){
-  if (rel < 3){ return "botta"; }
-  const ka = BR_KG[att.kind], kd = BR_KG[def.kind];
-  if (ka > kd) return "def"; if (ka < kd) return "att";
-  return brHitSide(att, def) === "poppa" ? "def" : "rimbalzo";
-}
-// partecipante per il calcolo: tu (con la barca che guidi)
-const brMe = () => { const B = S.boat; return B ? { lat: B.lat, lng: B.lng, h: B.h, L: B.L, Bw: B.Bw, v: Math.max(B.v, BR.meV || 0), kind: B.br || "pat", me: true, B } : null; };
-function brCrashes(now){
-  const me = brMe(), list = BR.npcs.filter(o => o.alive && o.st === "boat"), cell = new Map(), C = 25, key = (x, y) => x + "," + y;
-  list.forEach(o => { const [x, y] = brXY(o), kk = key(Math.floor(x / C), Math.floor(y / C)); let a = cell.get(kk); if (!a) cell.set(kk, a = []); a.push(o); });
-  const around = p => { const [x, y] = brXY(p), cx = Math.floor(x / C), cy = Math.floor(y / C), out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (cell.get(key(cx + i, cy + j)) || []).forEach(o => out.push(o)); return out; };
-  const tipHits = (a, b) => boatDistP(b, gmOff(a, a.h, a.L / 2 + .6)) < .3;
-  const closing = (a, b) => a.v - b.v * Math.cos(angDiff(a.h, b.h) * Math.PI / 180);
-  // tu contro gli NPC
-  if (me && !me.B.sink && !BR.out) for (const o of around(me)){
-    if (now - (o.hitT || 0) < 1500) continue;
-    let att = null, def = null; if (tipHits(me, o) && me.v > .5){ att = me; def = o; } else if (tipHits(o, me)){ att = o; def = me; } if (!att) continue;
-    o.hitT = now; const res = brResolve(att, def, closing(att, def));
-    if (res === "botta" || res === "rimbalzo"){ if (att === me) brBounce(o, me); else brBounce(o); if (res === "rimbalzo") hint("Urto alla pari: nessuno affonda. Per vincere tra barche uguali colpisci la poppa", 2600); continue; }
-    const loser = res === "def" ? def : att;
-    if (loser.me) brSinkMe(o);
-    else { const nm = brKindName(o.kind); brSinkNpc(o, now); hint(nm + " affondata! " + (o.alive ? "Il pilota è in acqua con metà salute" : "Pilota eliminato: ora siete " + BR.alive), 2800); if (navigator.vibrate) try{ navigator.vibrate([40, 30, 80]); }catch(e){} } }
-  // NPC contro NPC
-  for (const a of list){ if (!a.alive || a.st !== "boat") continue;
-    for (const b of around(a)){ if (b === a || !b.alive || b.st !== "boat" || now - (a.hitT || 0) < 1500 || now - (b.hitT || 0) < 1500) continue; if (!tipHits(a, b)) continue;
-      a.hitT = b.hitT = now; const res = brResolve(a, b, closing(a, b));
-      if (res === "botta" || res === "rimbalzo"){ const va = { h: a.h, v: a.v }; brBounce(b, va); brBounce(a); continue; }
-      brSinkNpc(res === "def" ? b : a, now); } }
-}
-const brKindName = k => k === "cof" ? "Cofano" : "Patana";
-// rimbalzo: l'NPC torna indietro (sul suo tratto, o girandosi se era fuori rete) e riparte piano
-// urto senza affondare, come in acqua vera: niente inversioni né salti di posizione. Preso da dietro da chi va più forte = spinto avanti;
-// preso di fianco o di fronte = frenato quasi del tutto, poi riparte col suo spunto
-function brBounce(o, by){ if (by && Math.abs(angDiff(by.h, o.h)) < 60 && by.v > o.v) o.v = Math.max(o.v, by.v * .7); else o.v *= .25; o.path = null; o.planT = 0; }
-function brSinkNpc(o, now){
-  o.hp -= 100; o.st = "swim";   // NPC: un affondamento e sono fuori o.v = 0; o.pre = null; o.tgt = null; o.tgtT = 0; o.free = false; o.path = null; o.mode = "roam"; o.prey = null;
-  if (o.tgtB && o.tgtB.claim === o) o.tgtB.claim = null; o.tgtB = null;
-  if (o.g){ BR.wrecks.push({ g: o.g, lat: o.lat, lng: o.lng, h: o.h, t0: now }); o.g = null; o.m = null; o.full = false; }
-  if (o.hp <= 0){ o.alive = false; BR.alive--; brHud(); }
-  BR.npcs.forEach(t => { if (t.prey === o) t.prey = null; });
-}
-function brSinkMe(o){
-  const B = S.boat; if (!B || B.sink) return; BR.hp -= 50; B.sink = { t0: performance.now() }; B.v = 0; B.thr = 0;
-  brBounce(o); hurt(.6, "barca"); if (navigator.vibrate) try{ navigator.vibrate([80, 40, 160]); }catch(e){}
-  BR.npcs.forEach(t => { if (t.prey === "me") t.prey = null; });
-  const why = BR_KG[o.kind] > BR_KG[B.br] ? "La " + brKindName(o.kind).toLowerCase() + " è più pesante" : "Ti hanno preso di poppa";
-  if (BR.hp <= 0){ BR.out = true; hint(why + ": sei stato eliminato", 3000); const pos = BR.alive; BR.alive--; brHud(); setTimeout(() => brEnd(false, pos), 2200); }
-  else hint(why + ": la tua barca affonda! Ti resta metà salute", 3400);
-  brHpShow();
-}
-function brCheckWin(){ if (BR.over) return; BR.over = true; setTimeout(() => brEnd(true, 1), 800); }
-/* ---------- rubare un cofano: affiancato (entro ~2,5 m dallo scafo), sotto ~9 km/h, tieni premuto 2 s ---------- */
-function brStealTick(dt, now){
-  const me = S.boat; let C = null;
-  if (me && Math.abs(me.v) < 2.5 && !me.sink && !BR.out){ let bd = me.Bw / 2 + 2.5; for (const B of BR.cof){ if (B === me || B.sink || B.gone) continue; const d = boatDistP(B, me); if (d < bd){ bd = d; C = B; } } }
-  BR.stealC = C; const el = $("#bSteal"); if (!el) return;
-  if (!C){ BR.hold = 0; if (el.style.display !== "none") el.style.display = "none"; return; }
-  if (el.style.display !== "flex") el.style.display = "flex";
-  if (BR.holding){ BR.hold += dt; if (navigator.vibrate && BR.hold < dt * 1.5) try{ navigator.vibrate(15); }catch(e){} } else BR.hold = Math.max(0, BR.hold - dt * 3);
-  el.style.setProperty("--p", Math.min(100, BR.hold / 2 * 100) + "%");
-  if (BR.hold >= 2){ BR.hold = 0; BR.holding = false; brSwap(C); }
-}
-function brSwap(C){
-  const old = S.boat; if (!old) return;
-  try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; old.thr = 0; old.v = 0; old.lift = 0; old.pitch = 0; old.roll = 0; document.documentElement.classList.remove("gtvBoat");
-  brFreeLod(old);
-  S.lat = C.lat; S.lng = C.lng; boardNear = C; boardShown = ""; boardToggle(); C.trim = Math.min(C.dv.trim, TRIM_GO(C.dv.trim)); try{ trimShow(); }catch(e){}
-  hint(C.br === "cof" ? "Cofano rubato! 80 km/h, ma negli urti perde contro le patane. La tua patana resta lì: chiunque può prenderla" : "Sei a bordo", 4500);
-  if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){}
-}
-// la barca su cui sali tu non è più prenotata da nessun NPC
-function brClaimTick(){ const B = S.boat; if (!B || !B.claim) return; const o = B.claim; B.claim = null; if (o.tgtB === B){ o.tgtB = null; o.thinkT = 0; } if (o.tgt === B) o.tgt = null; }
-/* ---------- interfaccia della Battle Royale ---------- */
-function brUI(){
-  if ($("#brHud")) return;
-  const st = document.createElement("style"); st.textContent = `
-  html.gtvBR #gs, html.gtvBR #gsRes, html.gtvBR #schei, html.gtvBR #lvl, html.gtvBR #fuel, html.gtvBR #bMis, html.gtvBR :is(#bNew,#bCasa){display:none!important}
-  #brHud{position:fixed;z-index:6;top:calc(14px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-  #brHud b{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;border-radius:20px;background:rgba(5,7,6,.68);border:2px solid rgba(255,255,255,.85);color:#fff;font:italic 900 14px/1 system-ui;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
-  #brHud i{font-style:normal;color:#ffd54a}
-  #brHp{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 7px;border-radius:99px;background:rgba(5,7,6,.6)}
-  #brHp svg{width:15px;height:15px;fill:#ff4d4d;flex:none}
-  #brHp u{display:block;width:110px;height:8px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden}
-  #brHp u s{display:block;height:100%;width:100%;background:#12A361;transition:width .4s,background .4s}
-  #brHp em{font:italic 900 12px/1 system-ui;color:#fff;min-width:26px}
-  /* salute in basso al centro, come Fortnite */
-  #brHp{position:fixed;left:50%;bottom:calc(16px + var(--safe-b));transform:translateX(-50%);padding:6px 12px 6px 9px;background:rgba(10,14,22,.6);border:1px solid rgba(255,255,255,.25)}
-  #brHp u{width:190px;height:12px;border-radius:3px} #brHp svg{width:17px;height:17px} #brHp em{font-size:14px}
-  #brZone{padding:4px 10px;border-radius:99px;background:rgba(5,7,6,.6);color:#cfe3f3;font:italic 800 11px/1 system-ui;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
-  #brZone.shr{color:#ffd54a} #brZone.out{background:#c81e1e;color:#fff}
-  #brFog{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center,rgba(180,195,210,.25) 0%,rgba(150,168,186,.75) 70%,rgba(120,140,160,.9) 100%)}
-  #brFog.on{opacity:1}
-  #bSteal{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:56px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;
-    background:linear-gradient(90deg,#ffc400 var(--p,0%),#c99a06 var(--p,0%));color:#111;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none;user-select:none;-webkit-user-select:none}
-  #bSteal i{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.18);display:grid;place-items:center}
-  #bSteal svg{width:22px;height:22px;stroke:#111;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-  #bSteal small{display:block;font:700 10px/1 system-ui;letter-spacing:.06em;margin-top:3px;opacity:.75;font-style:normal}
-  #brEnd{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,7,6,.78);color:#fff;text-align:center;padding:24px}
-  #brEnd h2{margin:0;font:italic 900 44px/1 system-ui;letter-spacing:.02em;text-transform:uppercase}
-  #brEnd h2.win{color:#ffd54a}
-  #brEnd p{margin:0;font:italic 900 22px/1.2 system-ui}
-  #brEnd small{opacity:.75;font:600 13px/1.4 system-ui}
-  #brEnd div{display:flex;gap:10px;margin-top:8px}
-  #brEnd button{min-width:130px;height:50px;border-radius:25px;border:2px solid #fff;background:#fff;color:#111;font:italic 900 16px/1 system-ui;text-transform:uppercase}
-  #brEnd button+button{background:transparent;color:#fff}`;
-  document.head.appendChild(st);
-  const box = document.querySelector(".gtvUI") || document.body;
-  box.insertAdjacentHTML("beforeend", `<div id="brFog"></div><div id="brHud" class="hud"><b>Battle Royale · <i id="brAlive">100</i> vivi</b>
-    <span id="brHp"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><u><s id="brHpBar"></s></u><em id="brHpV">100</em></span>
-    <span id="brZone">Bora · fase 1/5</span></div>
-  <button id="bSteal" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17h13l4-5H7z"/><path d="M16 17l2 3M8 12V8h5"/></svg></i><span>Ruba il cofano<small>Tieni premuto</small></span></button>
-  <div id="brEnd"><h2 id="brEndT">Eliminato</h2><p id="brEndP"></p><small id="brEndS"></small><div><button id="brAgain">Rigioca</button><button id="brExit">Esci</button></div></div>`);
-  const b = $("#bSteal"), on = e => { e.preventDefault(); e.stopPropagation(); try{ b.setPointerCapture(e.pointerId); }catch(_){} BR.holding = true; }, off = e => { if (e) e.stopPropagation(); BR.holding = false; };
-  b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => b.addEventListener(ev, off));
-  addEventListener("keydown", e => { if (e.code === "KeyY" && BR.stealC && !e.repeat) BR.holding = true; });   // da computer: tieni premuto Y
-  addEventListener("keyup", e => { if (e.code === "KeyY") BR.holding = false; });
-  $("#brAgain").addEventListener("click", () => location.reload());
-  $("#brExit").addEventListener("click", () => { location.href = "./"; });
-}
-function brHud(){ const a = $("#brAlive"); if (a) a.textContent = Math.max(1, BR.alive); }
-function brHpShow(){ const v = Math.max(0, Math.round(BR.hp)), bar = $("#brHpBar"); if (!bar) return; bar.style.width = v + "%"; bar.style.background = v > 60 ? "#12A361" : v > 25 ? "#ffc400" : "#ff4d4d"; $("#brHpV").textContent = v; }
-const brMMSS = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-function brZoneHud(){ const el = $("#brZone"), Z = BR.Z; if (!el || !Z) return; const p = S.boat || S, out = !BR.out && brOutside(p);
-  el.className = out ? "out" : Z.shr ? "shr" : "";
-  el.textContent = out ? "Sei nella Bora! Torna nel cerchio" : Z.end ? "Bora chiusa · ultimo cerchio" : !BR.t0 ? "Bora · fase 1/5" : (Z.shr ? "La Bora si stringe · " : "Bora · fase " + (Z.ph + 1) + "/5 · si stringe tra ") + brMMSS(Z.left); }
-function brEnd(win, pos){
-  BR.over = true; const el = $("#brEnd"); if (!el || el.style.display === "flex") return; el.style.display = "flex";
-  $("#brEndT").textContent = win ? "Vittoria!" : "Eliminato"; $("#brEndT").classList.toggle("win", win);
-  $("#brEndP").textContent = "#" + pos + " su " + BR_N;
-  const m = Math.round((performance.now() - (BR.t0 || performance.now())) / 1000); $("#brEndS").textContent = "Partita di " + Math.floor(m / 60) + " min " + (m % 60) + " s";
-  try{ SND.stop(); }catch(e){}
-}
-// radar: Bora (cerchio attuale azzurro, prossimo bianco tratteggiato, freccia verso il centro se sei fuori), cofani liberi gialli, patane libere azzurre,
-// patane NPC rosse, cofani NPC arancioni, chi nuota bianco
-function brRadar(s, k, cy, sy){
-  const toR = p => { const e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y; return [(e * cy - n * sy) / RR, (e * sy + n * cy) / RR]; }, px = ([u, v]) => [(u + 1) / 2 * s, (1 - v) / 2 * s];
-  const Z = BR.Z; if (Z){ RG.save(); RG.beginPath(); RG.rect(0, 0, s, s); RG.clip();
-    const [cx, cyy] = px(toR(Z.c)); RG.strokeStyle = "#7fd0ff"; RG.lineWidth = s / 40; RG.beginPath(); RG.arc(cx, cyy, Z.R / RR * s / 2, 0, 7); RG.stroke();
-    if (!Z.end){ const [nx, ny] = px(toR(Z.nc)); RG.strokeStyle = "rgba(255,255,255,.9)"; RG.lineWidth = s / 70; RG.setLineDash([s / 30, s / 40]); RG.beginPath(); RG.arc(nx, ny, Z.nR / RR * s / 2, 0, 7); RG.stroke(); RG.setLineDash([]); }
-    RG.restore(); }
-  const dot = (p, col, r, edge) => { let [u, v] = toR(p); const rr = Math.hypot(u, v);
-    if (rOut(u, v)){ if (!edge) return; [u, v] = rClamp(u, v); } const [x, y] = px([u, v]); RG.fillStyle = col; RG.strokeStyle = "#111"; RG.lineWidth = s / 110; RG.beginPath(); RG.arc(x, y, r, 0, 7); RG.fill(); RG.stroke(); };
-  for (const o of BR.npcs) if (o.alive) dot(o, o.st === "swim" ? "#ffffff" : o.kind === "cof" ? "#ff9500" : "#ff3b30", s / (o.st === "swim" ? 44 : 34), false);
-  let best = null, bd = 1e9;
-  for (const B of boats){ if (!brFree(B)) continue; const d = distOf(S, B); dot(B, B.br === "cof" ? "#ffc400" : "#5bc0eb", s / 26, false); if (B.br === "cof" && d < bd){ bd = d; best = B; } }
-  if (best && bd > RR * .9) dot(best, "#ffc400", s / 30, true);
-  if (Z && brOutside(S.boat || S)) dot(Z.nc, "#7fd0ff", s / 24, true);
-}
-
 /* ---------- Online: gli altri giocatori nella Storia (rete e regole in online.js) ----------
    Ogni giocatore vicino è un avversario del duello con la maglietta del suo colore (`ONG.P`: id → un «DUG» suo, scambiato durante il disegno) e, se è in barca, la sua barca
    vera costruita da `boatModel` (`ONG.boats`: si colpiscono, sono solide, fanno onda e scia). Mai più di `ONL_N` disegnati: i più vicini. NPC, polizia e armi per terra
    restano di ogni telefono: non sono gli stessi per tutti. */
+const ONV = new THREE.Vector3(), ONQ = new THREE.Quaternion();
+/* ---------- partita a squadre dell'Online (richiesta di Pietro del 26/12/2026): fasi, zone, sala e classifica in partita.js; qui il collegamento col gioco ----------
+   Tempesta (vita che scende, muro viola, radar e mappa), danni spenti nella preparazione, eliminazione al posto dell'ospedale, avversari guidati dal gioco.
+   Avversari (`PTG.B`: id → persona di persone.js con un'arma, dentro `NPC.peds`): quelli lontani non esistono, sono solo conti in partita.js; una squadra per volta compare a 60-130 m da te,
+   fuori dalla vista, e ti cerca (strade vere con `cammino`). Li muove il telefono che li ha fatti comparire (`n.mio`), gli altri li ricevono coi messaggi «p» e mandano a lui i colpi.
+   Bravura, armi e frequenza vengono da `PT.forza()` = livello medio dei giocatori veri: con i livelli 1 e 2 di oggi sono scarsi. */
+const PTG = { B: new Map(), pool: [], g: { tipo: "bot", st: "attacca", armi: false, n: [] }, t: 0, tH: 0, sp: 0, int: 0, out: false, muro: null, giro: 0, av: 0, cT: 0, off: new Map(), fl: null, fn: null, flT: -1e9, next: -1, pt: [], ptT: 0, mT: 0, F: null, fT: 0, fine: false, armi: {} };
+const ptPace = () => !!ON && !ON.pt.guerra();
+const ptAvviso = () => { const n = performance.now(); if (n - PTG.av > 5000 && playing){ PTG.av = n; hint("Preparazione: nessuno può colpire nessuno", 2200); } };
+const ptMax = () => ANDR ? 2 : LEGG ? 3 : 5, ONL_CS = ["#2f9bff", "#ffd60a", "#ff9f0a"];
+const ptCol = id => { const L = [ON.id, ...ON.pt.squadra].sort(); return ONL_CS[Math.max(0, L.indexOf(id)) % 3]; };
+const ptRiparo = () => rispVia() && !VITA.ko;
+/* yacht: la posizione si manda come se la nave fosse ferma all'ormeggio, così chi riceve la rimette sulla sua nave (stessa ora della partita = stesso punto) */
+const ptMolo = () => { const p = CRO.D && CRO.D.p[CRO.D.p.length - 1]; return p ? { lat: p[0], lng: p[1], h: p[2] } : null; };
+const ptLoc = (p, C) => { const k = gmM(C.lat), e = (p.lng - C.lng) * k.x, n = (p.lat - C.lat) * k.y, r = C.h * Math.PI / 180; return { x: e * Math.sin(r) + n * Math.cos(r), z: e * Math.cos(r) - n * Math.sin(r) }; };
+const ptNave = q => { const M = ptMolo(); if (!M) return {}; const l = ptLoc(q, M), w = croWorld(l.x, l.z), g = CRO.h - M.h; return { lat: w.lat, lng: w.lng, d: q.d + g, w: q.w + g }; };
+// ognuno in un punto libero diverso della terrazza: compagni vicini, le altre squadre vere un po' più in là
+function ptPosto(){ const [x, z] = CRO.START, L = []; for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++){ const a = x - r * 1, b = z + q * 1.05; if (yFloor(a, b, CRO.SY) !== null && Math.abs(yFloor(a, b, CRO.SY) - CRO.SY) < .3 && !yBlocked(a, b, CRO.SY)) L.push([a, b]); } const i = [ON.id, ...ON.pt.squadra].sort().indexOf(ON.id) + ON.pt.posto * 3; return L.length ? L[i % L.length] : [x, z]; }
+/* ---- avversari ---- */
+function ptNodo(){ let n = PTG.pool.find(n => !n.placed && !PTG.B.has(n.bot)); if (n) return n; if (PTG.pool.length >= ptMax() || !PER.on) return null;
+  const i = PTG.pool.length, p = personaMake("maranza", 211 + i * 13, ""), root = new THREE.Group(); root.add(p.body); root.scale.setScalar(MAN_K); root.visible = false; scene.add(root);
+  n = { kind: "ped", tipo: "bot", ruolo: "", i: 900 + i, root, body: p.body, mixer: p.mixer, acts: p.acts, p, w: {}, st: "walk", t: 0, hp: 100, lat: 0, lng: 0, hdg: 0, v: 0, y: 0, alive: true, placed: false, upd: 0, g: null, bot: -1 };
+  const t = document.createElement("div"); t.className = "onT ptN"; t.innerHTML = "<span></span><u></u>"; (document.querySelector(".gtvUI") || document.body).appendChild(t); n.tag = t; NPC.peds.push(n); PTG.pool.push(n); return n; }
+function ptMetti(b, p, mio, pad, w){ const n = ptNodo(); if (!n) return null; Object.values(n.acts).forEach(a => { if (a){ a.stop(); a.play(); a.setEffectiveWeight(0); } }); Object.assign(n, { bot: b, lat: p.lat, lng: p.lng, y: brSlabY(p), hdg: p.h || 0, v: 0, hp: 100, alive: true, placed: true, st: "walk", t: 0, w: {}, g: PTG.g, mio, pad, tgt: null, via: null, viaT: 0, vT: 0, vd: false, pr: 0, cad: 1, lato: 1, rx: null, rxT: performance.now(), arm: w, solo: 0, fug: false, fugT: 0, bloc: 0, ris: 0, tr: 0, mvT: 0, mvA: null }); n.p.pose = undefined; perArma(n, w); PTG.B.set(b, n); return n; }
+// torna tra quelli lontani (solo un puntino sulla mappa) senza morire: riparte da dov'era
+function ptLascia(n){ const b = n.bot, P = ON.pt, v = P.dove(b), k = gmM(S.lat); PTG.off.set(b, { e: (n.lng - v.lng) * k.x, n: (n.lat - v.lat) * k.y }); P.riposo.set(b, P.adesso() + 50 + 60 * Math.random()); ptTogli(n); }
+function ptTogli(n){ if (n.placed) perOff(n); PTG.B.delete(n.bot); n.bot = -1; if (n.tag) n.tag.style.display = "none"; n.tOn = false; }
+function ptCade(n, mia){ if (!n.alive) return; n.p.pose = null; npcKill(n); n.v = 0; if (n.mio) ON.pt.morto(n.bot); else ON.pt.morti.add(n.bot); if (mia && !n.cont){ n.cont = 1; ON.pt.uccisi++; } }
+function ptColpito(n, dmg){ if (!n.alive) return false; n.hp -= dmg; n.st = "hit"; n.t = 0; if (n.acts.hit){ n.acts.hit.reset(); n.acts.hit.play(); }
+  if (n.mio){ if (n.hp <= 0){ ptCade(n, true); return true; } return false; }
+  ON.colpisci("#" + n.bot, S.car || S.boat && !S.gun ? "veicolo" : S.gun ? curW() : "pugno", dmg, 0); if (n.hp <= 0 && !n.cont){ n.cont = 1; ON.pt.uccisi++; return true; } return n.hp <= 0; }
+/* puntini rossi (richiesta di Pietro): dove sono tutti gli avversari ancora in gara. Vicini = posizione vera; lontani = `PT.dove` (uguale su tutti i telefoni, resta sempre nella zona)
+   più uno spostamento loro (`PTG.off`): la prossima squadra che ti incontra (`PTG.next`) si avvicina davvero sulla mappa, le altre tornano piano al loro giro. */
+const ptTot = () => ({ 1: 100, 2: 50, 3: 33 })[ON.pt.n], ptIn = s => [0, 1, 2].some(j => PTG.B.has(s * 3 + j));
+function ptPunti(dt){ const P = ON.pt, k = gmM(S.lat), L = [], T = ptTot(), g = P.giro(), lim = g === 3 ? Math.min(140, Math.max(15, P.raggio() * .8)) : 140; let bs = -1, bd = 1e9;
+  for (let s = P.posti; s < T; s++) for (let j = 0; j < P.n; j++){ const b = s * 3 + j; if (!P.vivoBot(b)) continue; const N = PTG.B.get(b); if (N && N.placed){ L.push(N); continue; } if (g < 3 && P.locale && !P.via) continue;
+    const v = P.dove(b); let o = PTG.off.get(b), e = (v.lng - S.lng) * k.x + (o ? o.e : 0), n = (v.lat - S.lat) * k.y + (o ? o.n : 0); const d = Math.hypot(e, n) || 1;
+    if (s === PTG.next && g > 1 && d > 95){ const f = Math.min(15 * dt, d - 95) / d; o = { e: (o ? o.e : 0) - e * f, n: (o ? o.n : 0) - n * f }; PTG.off.set(b, o); } else if (o && s !== PTG.next){ const q = Math.hypot(o.e, o.n); if (q < 5) PTG.off.delete(b); else { const f = Math.max(0, 1 - 4 * dt / q); o.e *= f; o.n *= f; } }
+    if (d < bd && !ptIn(s)){ bd = d; bs = s; } const f = d < lim ? lim / d : 1; L.push({ b, lat: S.lat + n * f / k.y, lng: S.lng + e * f / k.x, d }); }   // chi non è ancora comparso non può stare addosso a te
+  for (const o of ON.lista) if (!P.compagno(o.id)){ const q = ON.P.get(o.id), w = q && !q.ko && performance.now() - q.last < 7000 && (q.vis || q.qui) || o; L.push({ lat: w.lat, lng: w.lng }); }   // avversari veri
+  const s = PTG.next, qn = L.find(q => q.b !== undefined && Math.floor(q.b / 3) === s); if (s < 0 || (qn && qn.d > bd * 1.6 + 60) || ptIn(s) || ![0, 1, 2].some(j => P.vivoBot(s * 3 + j))) PTG.next = bs; PTG.pt = L; }
+// compare la squadra che si è avvicinata: a distanza giusta, dalla parte del suo puntino, al sicuro dalla tempesta e non sotto gli occhi
+function ptCompare(now){ const P = ON.pt, g = P.giro(), F = PTG.F; if (g < 2 || g > 3 || !P.vivo || VITA.ko || P.fine || ptRiparo() || !PER.on || !bldReady(S)) return;
+  if (!PTG.sp) PTG.sp = now + 15000; const sq = PTG.next; if (now < PTG.sp || sq < 0) return; let vive = 0; for (const n of PTG.B.values()) if (n.alive) vive++; if (vive + P.n > Math.max(P.n, ptMax())){ PTG.sp = now + 3000; return; }
+  const dot = PTG.pt.find(q => q.b !== undefined && Math.floor(q.b / 3) === sq); if (!dot || dot.d > 210 && now - PTG.sp < 25000) return;
+  // posto da cui si arriva a te camminando: si allarga a macchia dal tuo punto e la strada è già pronta
+  const M = ptMacchia(S, 9000); if (!M){ PTG.sp = now + 2500; return; } let c = null, cq = null, cd = 1e9; for (let t = 0; t < 40; t++){ const q = M.L[Math.floor(M.L.length * (.35 + .65 * Math.random()))], p = M.at(q.i, q.j), d = perD(p, S), w = perD(p, dot); if (w >= cd || d < 38 || d > 125 || P.fuori(p) && !(g === 3 && P.raggio() < 150 && P.bordo(P.zona(), p).d < 70)) continue; if (Math.abs(angDiff(S.yaw, bearOf(S, p))) < 50 && d < 90 && ptVede(p, S, .9, feetZ() + 1.2)) continue; c = p; cq = q; cd = w; }
+  if (!c){ PTG.sp = now + 2500; return; } PTG.sp = now + F.ogni * 1000 * (g === 3 ? .42 : 1) * (.7 + Math.random() * .6); const via = []; for (let q = cq.p, i = 1; q; q = q.p, i++) via.push(Object.assign(M.at(q.i, q.j), { c: q.p ? 1 : 0 }));
+  for (let j = 0; j < P.n; j++){ const b = sq * 3 + j; if (!P.vivoBot(b)) continue; let q = j ? gmOff(c, j * 160, 1.1) : c; if (!botOk(q)) q = c; q.h = bearOf(q, S); const n = ptMetti(b, q, true, null, F.armi[(b + P.seme) % F.armi.length]); if (n){ PTG.off.delete(b); n.via = via.slice(); n.viaT = now; n.meta = { lat: S.lat, lng: S.lng }; } } }
+/* tutte le strade che portano al punto finale, trovate una volta sola (macchia dal punto finale, caselle di 1 m, 2 ms per fotogramma): ogni casella sa da che parte andare, quindi
+   nessuno resta bloccato davanti a un canale e i ponti si trovano da soli. `d`: 0 = non raggiunta, 1-8 = verso, 9 = arrivo, 255 = muro o acqua. Si rifà se mancavano tessere e ti sei spostato. */
+const FL_V = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], FL_N = 2000;
+function ptStrade(now){ let F = PTG.fn; const P = ON.pt, c = P.finale().c, kk = P.finale().k; if (PTG.fl && PTG.fl.kk !== kk) PTG.fl = null;
+  if (!F){ const L = PTG.fl; if (L && !(L.nulli && now - L.t > 15000 && perD(L.S, S) > 200) || !L && now - (PTG.flT || -1e9) < 4000) return; PTG.flT = now; const C = { lat: c[1], lng: c[0] }; if (bits(C) === null) return;
+    F = PTG.fn = { kk, C, k: gmM(C.lat), d: new Uint8Array(FL_N * FL_N), q: new Int32Array(1 << 20), a: 0, b: 1, nulli: 0, t: now, S: { lat: S.lat, lng: S.lng } }; const m = FL_N / 2 * FL_N + FL_N / 2; F.d[m] = 9; F.q[0] = m; }
+  const { d, q, C, k } = F, N = FL_N, ok = (i, j) => { if (i < 1 || j < 1 || i > N - 2 || j > N - 2) return false; const x = j * N + i, v = d[x]; if (v) return v !== 255; const p = { lat: C.lat + (j - N / 2) / k.y, lng: C.lng + (i - N / 2) / k.x }; if (botOk(p)) return true; if (bits(p) === null) F.nulli++; d[x] = 255; return false; };
+  const t0 = performance.now(); let g = 0; while (F.a < F.b && F.b < q.length - 9){ if (!(++g & 31) && performance.now() - t0 > 2) return; const x = q[F.a++], i = x % N, j = (x - i) / N; for (let z = 0; z < 8; z++){ const [u, w] = FL_V[z], y = x + w * N + u; if (d[y] && d[y] !== 255 || !ok(i + u, j + w) || z > 3 && !(ok(i + u, j) && ok(i, j + w))) continue; d[y] = (z ^ (z < 4 ? 1 : 3)) + 1; q[F.b++] = y; } }
+  F.q = null; F.n = F.b; PTG.fn = null; if (F.b > 400 || !PTG.fl) PTG.fl = F.b > 400 ? F : null; }
+// strada da `p` verso il punto finale, fin dove si è al sicuro (e qualche passo in più); null = da qui non si sa
+function ptFilo(p){ const F = PTG.fl; if (!F) return null; const N = FL_N, D = F.d, at = (i, j) => ({ lat: F.C.lat + (j - N / 2) / F.k.y, lng: F.C.lng + (i - N / 2) / F.k.x, c: 1 }); let i = Math.round((p.lng - F.C.lng) * F.k.x + N / 2), j = Math.round((p.lat - F.C.lat) * F.k.y + N / 2), ok = false; if (i < 4 || j < 4 || i > N - 5 || j > N - 5) return null;
+  for (let r = 0; r <= 3 && !ok; r++) for (let a = -r; a <= r && !ok; a++) for (let b = -r; b <= r && !ok; b++){ const v = D[(j + b) * N + i + a]; if (v && v < 10){ i += a; j += b; ok = true; } } if (!ok) return null;
+  const V = []; let in_ = 0; for (let s = 0; s < 160; s++){ const v = D[j * N + i]; if (!v || v > 8) break; const [u, w] = FL_V[v - 1]; i += u; j += w; const q = at(i, j); V.push(q); if (s % 3 === 0 && ON.pt.sicura(q) <= 0 && ++in_ > 2) break; } if (V.length) V[V.length - 1].c = 0; return V; }
+/* scappa dalla tempesta: si allarga a macchia dalle strade attorno e va dove si è al sicuro (`PT.sicura` = metri che mancano alla zona di adesso o, se manca poco, a quella dopo);
+   se da qui non ci si arriva sceglie il punto che avvicina di più e poi riprova; chiuso su un'isola senza ponti e lontano da te torna tra i lontani */
+function ptFuga(n, now){ if (n.fug && n.via && n.via.length) return; if (now - PTG.cT < 350 || now - (n.fugT || 0) < 1200) return; PTG.cT = n.fugT = now; const P = ON.pt, W = (n.bloc || 0) < 2 && ptFilo(n); if (W && W.length){ n.fug = true; n.via = W; return; } const M = ptMacchia(n, n.bloc ? 14000 : 6000, 25), Tp = P.tappa(n), mt = q => Tp ? Math.max(0, perD(q, Tp) - 2) : P.sicura(q), s0 = mt(n); n.fug = true; n.via = null; let q = null, m = 1e9; if (M) for (let i = 0; i < M.L.length; i += 4){ const c = M.L[i], s = mt(M.at(c.i, c.j)); if (s < m - .5){ m = s; q = c; if (s <= 0) break; } }
+  if (!q || m > s0 - 4){ n.bloc = (n.bloc || 0) + 1; if (n.bloc > 2 && (perD(n, S) > 45 || !n.root.visible)) return ptLascia(n); if (M) q = M.L[Math.floor(M.L.length * (.6 + .4 * Math.random()))]; } else n.bloc = 0;
+  if (!q) return; n.via = []; for (let c = q, i = 0; c && c.p; c = c.p, i++) n.via.unshift(Object.assign(M.at(c.i, c.j), { c: i ? 1 : 0 })); }
+// cammina (o corre) lungo la sua strada: caselle vicine e tutte libere, quindi dritto da una all'altra senza sondare i muri (così non si pianta negli angoli delle calli)
+function ptVai(n, v, dt){ const V = n.via, k = gmM(n.lat); n.v += (v - n.v) * Math.min(1, dt * 7); let r = n.v * dt; while (V.length && r > 0){ const e = (V[0].lng - n.lng) * k.x, m = (V[0].lat - n.lat) * k.y, d = Math.hypot(e, m); if (d <= r + .02){ n.lat = V[0].lat; n.lng = V[0].lng; V.shift(); r -= d; } else { n.lat += m * r / d / k.y; n.lng += e * r / d / k.x; r = 0; } }
+  const q = V[Math.min(2, V.length - 1)]; if (q) n.hdg = (n.hdg + angDiff(n.hdg, bearOf(n, q)) * Math.min(1, dt * 7) + 360) % 360; }
+function ptMacchia(p0, max, min = 500){ let p = botOk(p0) ? p0 : null; for (let r = 2; r < 14 && !p; r += 2) for (let a = 0; a < 360 && !p; a += 30){ const q = gmOff(p0, a, r); if (botOk(q)) p = q; } if (!p) return null; const k = gmM(p.lat), at = (i, j) => ({ lat: p.lat + j / k.y, lng: p.lng + i / k.x }), M = new Map(), ok = (i, j) => { const q = i * 4096 + j; let v = M.get(q); if (v === undefined) M.set(q, v = botOk(at(i, j)) ? 1 : 0); return v; }, F = new Set([0]), L = [{ i: 0, j: 0, p: null }]; M.set(0, 1);
+  for (let h = 0; h < L.length && L.length < max; h++){ const q = L[h]; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]){ const i = q.i + x, j = q.j + y, c = i * 4096 + j; if (F.has(c) || !ok(i, j) || (x && y && (!ok(q.i + x, q.j) || !ok(q.i, q.j + y)))) continue; F.add(c); L.push({ i, j, p: q }); } } return L.length > min ? { L, at } : null; }
+// si vede da a (alto ya) a b (alto yb)?
+function ptVede(a, b, ya, yb){ const k = gmM(a.lat), e = (b.lng - a.lng) * k.x, m = (b.lat - a.lat) * k.y, d = Math.hypot(e, m); for (let t = .8; t < d - .6; t += .8){ const p = { lat: a.lat + m * t / d / k.y, lng: a.lng + e * t / d / k.x }, y = ya + (yb - ya) * t / d, q = bldFind(p); if (q && q.h > y && !((bits(p) || 0) & 4)) return false; if (slabAt(p).some(s => y > s.bot && y < s.top)) return false; } return true; }
+const ptBers = () => { const L = []; if (ON.pt.vivo && !VITA.ko && !ptRiparo()) L.push({ id: "", lat: S.lat, lng: S.lng, y: feetZ() + .9, v: S.boat ? S.boat.v : S.car ? S.car.v : S.v }); const now = performance.now(); for (const o of ON.P.values()) if (o.vis && !o.ko && now - o.last < 3000 && o.qui && !(o.qui.b & 4096)) L.push({ id: o.id, lat: o.vis.lat, lng: o.vis.lng, y: (o.vis.h || 0) + .9, v: o.qui.v }); return L; };
+// strada vera verso il bersaglio (griglia di 1 m), una ricerca per volta
+function ptStrada(n, T, now){ if (now - PTG.cT < 500 || now - n.viaT < (n.via && n.via.length ? 3000 : 5500) || (n.via && n.via.length && n.meta && perD(n.meta, T) < 7)) return; PTG.cT = now; n.viaT = now; n.meta = { lat: T.lat, lng: T.lng }; const k = gmM(n.lat), O = { lat: n.lat, lng: n.lng }, M = new Map(), at = (i, j) => ({ lat: O.lat + j / k.y, lng: O.lng + i / k.x }), ok = (i, j) => { const q = i * 4096 + j; let v = M.get(q); if (v === undefined) M.set(q, v = Math.abs(i) < 150 && Math.abs(j) < 150 && botOk(at(i, j))); return v; }, b = [Math.round((T.lng - O.lng) * k.x), Math.round((T.lat - O.lat) * k.y)];
+  try{ const R = cammino((i, j) => (!i && !j) || ok(i, j), [0, 0], b, b, 8000); n.via = R.P.slice(1).map((q, i, A) => Object.assign(at(q[0], q[1]), { c: i < A.length - 1 ? 1 : 0 })); n.arr = R.d; }catch(e){ n.via = null; } }
+function ptSpara(n, T, d, dt, F){ n.cad -= dt; if (n.cad > 0) return; n.cad = F.cad * (.75 + Math.random() * .6); const w = n.arm, W = PTG.armi[w + F.liv] || (PTG.armi[w + F.liv] = Object.assign({}, ARMI[w], { dmg: ARM_LV[w].d[F.liv - 1] })), k = gmM(S.lat), r = n.hdg * Math.PI / 180;
+  const mz = new THREE.Vector3((n.lng - S.lng) * k.x + Math.sin(r) * .55, (n.y || 0) + 1.32 * MAN_K, -(n.lat - S.lat) * k.y - Math.cos(r) * .55), to = new THREE.Vector3((T.lng - S.lng) * k.x, T.y, -(T.lat - S.lat) * k.y), ok = Math.random() < Math.max(.05, F.mira - d * .003) * (Math.abs(T.v) > 4 ? .5 : 1);
+  if (!ok){ const a = Math.random() * 6.28, q = .5 + Math.random(); to.x += Math.cos(a) * q; to.z += Math.sin(a) * q; to.y += (Math.random() - .35) * q; }
+  ptVampa(mz, to, w); if (!ok) return; const dm = dmgAt(W, d); if (T.id) ON.colpisci(T.id, w, dm, 3); else { PTG.da = Math.floor(n.bot / 3) + 1; colpito(dm); } }
+function ptVampa(a, b, w){ const d = a.length(); if (d > 200) return; try{ duSuono(() => wpnSnd(w), Math.max(.12, Math.pow(1 - Math.min(1, d / 170), 2)), a.x, -a.z); }catch(e){} gunWFlash.position.copy(a); gunWFlash.visible = true; gunLight.position.copy(a); gunLight.intensity = 25; GUN.flashT = .055; rispScia(a, b); }
+const rnd01 = b => (Math.imul(b + 7, 2654435761) >>> 0) / 4294967296;
+function ptGente(dt, now){ const P = ON.pt, F = PTG.F, B = ptBers(), k = gmM(S.lat);
+  for (const [b, n] of [...PTG.B]){ if (!n.placed || n.bot !== b){ ptTogli(n); PTG.B.delete(b); continue; } if (!n.alive) continue;
+    if (!n.mio){ const X = n.rx; if (now - n.rxT > 3500){ ptTogli(n); continue; } if (X){ const d = perD(n, X); if (d > 14){ n.lat = X.lat; n.lng = X.lng; } else { const u = Math.min(1, dt * 5); n.lat += (X.lat - n.lat) * u; n.lng += (X.lng - n.lng) * u; } n.v += (Math.min(4, d * 4) - n.v) * Math.min(1, dt * 6); n.hdg = (n.hdg + angDiff(n.hdg, X.h) * Math.min(1, dt * 8) + 360) % 360; n.p.pose = X.p ? "mira" : undefined; } continue; }
+    // la tempesta toglie vita anche a loro, come a te
+    if (P.fuori(n)){ n.hp -= P.dps() * dt; if (n.hp <= 0){ ptCade(n, false); continue; } }
+    if (n.st === "hit"){ n.v = 0; continue; } if (n.st === "flee") n.st = "walk";
+    if (now - n.vT > 400){ n.vT = now + Math.random() * 90; let T = null, m = 170; for (const q of B){ const d = perD(n, q); if (d < m){ m = d; T = q; } } n.tgt = T; n.vd = !!T && m < F.vista && Math.abs(T.y - .9 - (n.y || 0)) < 9 && ptVede(n, T, (n.y || 0) + 1.1, T.y); n.ris = P.sicura(n); n.tr = T ? P.sicura(T) : 0; }
+    const T0 = n.tgt, T = T0 && B.find(q => q.id === T0.id), d = T ? perD(n, T) : 1e9;
+    if (T) n.solo = 0; else if ((n.solo = (n.solo || 0) + dt) > 8 && perD(n, S) > 70){ ptLascia(n); continue; }   // vi siete persi: torna a essere un puntino
+    // 1. mettersi al sicuro dalla tempesta viene prima di tutto; si ferma a sparare solo se è già dentro o quasi e ti ha vicino
+    if (n.ris > 0 && !(n.vd && d < 16 && n.ris < 12 && !P.fuori(n))){ n.p.pose = undefined; n.pr = 0; ptFuga(n, now); if (n.bot < 0) continue; if (n.via && n.via.length) ptVai(n, 4.6 + .8 * rnd01(n.bot), dt); else n.v *= .8; }
+    else { if (n.fug){ n.fug = false; n.via = null; n.viaT = 0; n.bloc = 0; }
+      if (!T){ n.p.pose = undefined; n.pr = 0; n.v += (0 - n.v) * Math.min(1, dt * 6); continue; }
+      // 2. ti vede: mira, spara e si muove (di lato; col fucile a pompa viene sotto, gli altri tengono le distanze), senza mai entrare nella tempesta
+      if (n.vd){ n.via = null; n.p.pose = "mira"; n.pr += dt; if (now > (n.mvT || 0)){ n.mvT = now + 600 + Math.random() * 1100; n.mvA = n.arm === "pompa" && d > 8 ? 0 : d < 6 ? 180 : Math.random() < .35 ? null : Math.random() < .5 ? 80 : -80; }
+        const h = bearOf(n, T), q = n.mvA === null ? null : gmOff(n, h + n.mvA, .5), v = q && botOk(q) && !P.fuori(gmOff(n, h + n.mvA, 3)) ? n.mvA === 0 ? 2.2 : 1.15 : 0; if (q && !v) n.mvT = 0; n.v += (v - n.v) * Math.min(1, dt * 7); if (v){ const p = gmOff(n, h + n.mvA, n.v * dt); if (botOk(p)){ n.lat = p.lat; n.lng = p.lng; } } n.hdg = (n.hdg + angDiff(n.hdg, h) * Math.min(1, dt * 5) + 360) % 360;
+        if (n.pr > F.pronto && (n.p.w.mira || 0) > .8) ptSpara(n, T, d, dt, F); continue; }
+      // 3. ti cerca; se sei nella tempesta non ti segue: aspetta al sicuro
+      n.pr = Math.max(0, n.pr - dt * .5); n.p.pose = undefined; if (n.tr > 4){ n.via = null; perFace(n, bearOf(n, T), dt); continue; } ptStrada(n, T, now); const vc = F.corsa * (d > 45 ? 1.35 : .85); if (n.via && n.via.length) ptVai(n, vc, dt); else if (d > 3) perStep(n, T, F.corsa * .7, dt); }
+    if (now - (n.feT || 0) > 2500){ if (n.feP && perD(n, n.feP) < .8){ n.via = null; n.viaT = 0; n.meta = null; } n.feT = now; n.feP = { lat: n.lat, lng: n.lng }; } }   // incastrato: nuova strada
+  // nome della squadra sopra la testa, solo da vicino e senza muri in mezzo
+  for (const n of PTG.pool){ let on = n.placed && n.alive && n.bot >= 0 && n.root.visible && perD(n, S) < 55; if (on) on = rispVede(n, now); if (on) on = onlScritta(n.tag, n); if (on !== n.tOn){ n.tOn = on; n.tag.style.display = on ? "block" : "none"; } if (on && (n.tK !== n.bot || n.tH !== (n.hp | 0))){ n.tK = n.bot; n.tH = n.hp | 0; n.tag.firstChild.textContent = "Squadra " + (Math.floor(n.bot / 3) + 1); n.tag.lastChild.style.width = Math.max(0, n.hp) + "%"; } } }
+function onlScritta(T, N){ const k = gmM(S.lat); ONV.set((N.lng - S.lng) * k.x, N.y + FP.NPC_H * MAN_K * 1.12, -(N.lat - S.lat) * k.y); const w = cam.projectionMatrix.elements, W = w[3] * ONV.x + w[7] * ONV.y + w[11] * ONV.z + w[15]; if (W <= 0) return false; ONV.applyMatrix4(cam.projectionMatrix); if (Math.abs(ONV.x) > 1.05 || Math.abs(ONV.y) > 1.05) return false;
+  T.style.transform = `translate(${((ONV.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - ONV.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; return true; }
+/* ---- tempesta: muro viola lungo il bordo, radar, mappa grande ---- */
+function ptMuro(Z){ if (PTG.muro){ scene.remove(PTG.muro); PTG.muro.geometry.dispose(); PTG.muro.material.dispose(); PTG.muro = null; } if (!Z || !Z.length) return; const O = { lat: Z[0][1], lng: Z[0][0] }, k = gmM(O.lat), v = [], c = [], ix = [], n = Z.length;
+  for (let i = 0; i <= n; i++){ const p = Z[i % n], e = (p[0] - O.lng) * k.x, m = (p[1] - O.lat) * k.y; for (const [y, a] of [[-1, .62], [14, .42], [75, 0]]){ v.push(e, y, -m); c.push(.5, .3, .95, a); } if (i < n) for (const j of [0, 1]){ const a = i * 3 + j; ix.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 4)); g.setIndex(ix); const m = PTG.muro = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 5; m.userData.O = O; scene.add(m); }
+const ptProssima = () => { const g = ON.pt.giro(); return g === 2 ? ZONA3() : g === 3 ? ON.pt.arrivo() : null; }, ZONA3 = () => ON.pt.zona(3);   // giallo: il sestiere, poi il punto d'arrivo
+function ptRadar(s, k, cy, sy){ const P = ON.pt; if (!P.via) return; const Z = P.zona(), via = R => R.forEach(([x, y], i) => { const e = (x - S.lng) * k.x, n = (y - S.lat) * k.y, u = ((e * cy - n * sy) / RR + 1) / 2 * s, v = (1 - (e * sy + n * cy) / RR) / 2 * s; i ? RG.lineTo(u, v) : RG.moveTo(u, v); });
+  RG.save(); if (Z){ RG.beginPath(); RG.rect(0, 0, s, s); if (Z.length){ via(Z); RG.closePath(); } RG.fillStyle = "rgba(107,53,201,.5)"; RG.fill("evenodd"); } const Q = ptProssima(); if (Q){ RG.beginPath(); via(Q); RG.closePath(); RG.strokeStyle = "#ffd866"; RG.lineWidth = s / 55; RG.stroke(); }
+  if (P.giro() === 3){ const c = P.finale().c, e = (c[0] - S.lng) * k.x, n = (c[1] - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; if (rOut(u, v)){ [u, v] = rClamp(u, v); RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / 26, 0, 7); RG.fillStyle = "#ffd866"; RG.fill(); RG.strokeStyle = "#1a1206"; RG.lineWidth = s / 80; RG.stroke(); } }   // punto d'arrivo lontano: pallino giallo sul bordo
+  RG.restore(); if (!P.fine) ptDotRadar(s, k, cy, sy); }
+function ptMappa(){ const P = ON.pt; if (!radar || !P.via) return; const g = P.giro(), an = Z => Z.concat([Z[0]]), Z = P.zona(), Q = ptProssima(), F = [], cor = [[11.8, 45], [13, 45], [13, 45.8], [11.8, 45.8], [11.8, 45]]; const pg = g + "/" + (g === 3 ? Math.floor(P.passo() / 3) : 0); if (radar.getSource && radar.getSource("pt") && PTG.mG === pg) return;
+  if (Z){ F.push({ type: "Feature", properties: { t: "f" }, geometry: { type: "Polygon", coordinates: Z.length ? [cor, an(Z)] : [cor] } }); if (Z.length) F.push({ type: "Feature", properties: { t: "z" }, geometry: { type: "LineString", coordinates: an(Z) } }); } if (Q) F.push({ type: "Feature", properties: { t: "s" }, geometry: { type: "LineString", coordinates: an(Q) } });
+  const D = { type: "FeatureCollection", features: F }; try{ const R = radar.getSource("pt"); if (R) R.setData(D); else { if (!radar.isStyleLoaded()) return; radar.addSource("pt", { type: "geojson", data: D }); radar.addLayer({ id: "pt-f", type: "fill", source: "pt", filter: ["==", ["get", "t"], "f"], paint: { "fill-color": "#6b35c9", "fill-opacity": .42 } }); radar.addLayer({ id: "pt-l", type: "line", source: "pt", filter: ["!=", ["get", "t"], "f"], paint: { "line-color": ["match", ["get", "t"], "s", "#ffd866", "#c9b2ff"], "line-width": ["match", ["get", "t"], "s", 4, 2] } }); } PTG.mG = pg; }catch(e){} }
+/* ---- eliminato: niente ospedale; se la squadra gioca ancora si guarda un compagno ---- */
+/* ---- puntini rossi: radar e mappa grande ---- */
+function ptDotRadar(s, k, cy, sy){ RG.fillStyle = "#ff2d20"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 95; for (const q of PTG.pt){ const e = (q.lng - S.lng) * k.x, n = (q.lat - S.lat) * k.y, u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; if (rOut(u, v) || q.alive === false) continue; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / 34, 0, 7); RG.fill(); RG.stroke(); } }
+function ptDotMappa(){ const now = performance.now(); if (now - PTG.mT < 900 || !radar || !ON.pt.via) return; PTG.mT = now; const D = { type: "FeatureCollection", features: PTG.pt.filter(q => q.alive !== false).map(q => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [q.lng, q.lat] } })) };
+  try{ const R = radar.getSource("ptn"); if (R) R.setData(D); else { if (!radar.isStyleLoaded()) return; radar.addSource("ptn", { type: "geojson", data: D }); radar.addLayer({ id: "pt-n", type: "circle", source: "ptn", paint: { "circle-color": "#ff2d20", "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3, 15, 5, 18, 8], "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 } }); } }catch(e){} }
+function ptFuori(){ if (PTG.out) return; PTG.out = true; const P = ON.pt; P.vivo = false; ON.presto(); if (TAB.in) try{ RAP.reato = false; tabExit(); }catch(e){} if (MIS.on) try{ misFail("sei stato eliminato"); }catch(e){} if (S.car){ S.car.v = 0; try{ carExit(); }catch(e){} } if (S.boat){ try{ SND.stop(); }catch(e){} S.boat.v = S.boat.thr = 0; seatMan(null); S.boat = null; try{ radioBoard(false); }catch(e){} document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); } $("#shop").style.display = "none"; P.controlla(); }
+function ptGuarda(){ const P = ON.pt; let o = null; for (const i of P.squadra){ const q = ON.P.get(i), v = P.veri.get(i); if (q && v && v.vivo && !q.ko && q.qui && performance.now() - q.last < 7000){ o = q; break; } } P.guarda(o ? o.nm : ""); if (!o || P.fine) return; const w = o.vis || o.qui; S.lat = w.lat; S.lng = w.lng; S.fl = Math.max(0, w.h || 0); S.y = S.vy = S.v = 0; S.swim = false; S.cl = null; S.hdg = w.d || 0; S.yaw = (S.yaw + angDiff(S.yaw, w.w ?? S.hdg) * .06 + 360) % 360; man.visible = false; }
+/* ---- a ogni fotogramma ---- */
+function ptTick(dt, now){ const P = ON.pt; if (!P.via) return; const g = P.giro(), t = P.adesso(), me = S.boat || S; if (!PTG.F || now - PTG.fT > 3000){ PTG.fT = now; PTG.F = P.forza(); }
+  const fuori = !PTG.out && P.fuori(me); if (!PTG.out && !P.fine && !VITA.ko && g > 1 && !PON.trip){ PTG.int = g > 2 && P.raggio() < 150 && ptRiparo() ? PTG.int + dt : 0; if (PTG.int > 18 && !PTG.iA){ PTG.iA = 1; hint("La tempesta sta entrando: esci!", 4000); } if (PTG.int < 1) PTG.iA = 0;   // quando la zona è ormai piccola al chiuso si resta al massimo mezzo minuto
+    if (fuori || PTG.int > 30){ VITA.hp -= P.dps(t) * dt; VITA.t = now; vitaShow(); if (VITA.hp <= 0){ VITA.hp = 0; PTG.da = 0; vitaKo(); } } }
+  const gp = g + "/" + (g === 3 ? P.passo() : 0); if (PTG.giro !== gp){ PTG.giro = gp; ptMuro(P.zona()); if (big && g === 3) ptMappa(); RLAST = null; } if (PTG.muro){ const O = PTG.muro.userData.O, k = gmM(S.lat); PTG.muro.position.set((O.lng - S.lng) * k.x, 0, -(O.lat - S.lat) * k.y); PTG.muro.visible = !TAB.in; }
+  if (PTG.out) ptGuarda(); if (!P.fine){ ptStrade(now); ptGente(dt, now); }
+  if (now - PTG.tH > 250){ PTG.tH = now; const Z = P.zona(); P.schermo({ fuori, metri: fuori && Z.length ? P.bordo(Z, me).d : 0, compagni: [...P.squadra].map(i => { const v = P.veri.get(i), o = ON.P.get(i), q = o && (o.vis || o.qui); return { nm: v.nm, col: ptCol(i), vivo: v.vivo && !(o && o.ko), hp: o ? o.hp : 100, d: q ? distOf(S, q) : null }; }) }); }
+  if (now - PTG.t > 1000){ const w = Math.min(3, (now - PTG.t) / 1000); PTG.t = now; if (!P.fine) ptPunti(w); ptCompare(now); P.controlla(); } }
+if (ON){ const st = document.createElement("style"); st.textContent = `#croInfo{top:calc(48px + env(safe-area-inset-top,0px))!important}.ptN{color:#ff7b6e!important}.ptN u{background:#ff453a!important}`; document.head.appendChild(st);
+  ON.pt.G = { qui: b => { const n = PTG.B.get(b); return !!n && n.alive && n.placed; }, finita: v => { PTG.fine = true; for (const n of [...PTG.B.values()]) ptTogli(n); try{ SND.stop(); }catch(e){} } }; }
+const ptRete = { nave: ptNave, padrone: b => { const n = PTG.B.get(b); return n ? n.mio ? ON.id : n.pad : null; },
+  gente: m => { const L = []; let vic = false; for (const o of ON.P.values()) if (o.qui && distOf(o.qui, m) < 420) vic = true; if (vic) for (const n of PTG.B.values()) if (n.mio && L.length < 8 && (n.alive || n.t < 4)) L.push([n.bot, Math.round(n.lat * 1e7), Math.round(n.lng * 1e7), Math.round(n.hdg), Math.max(0, Math.round(n.hp)), n.p.pose === "mira" ? 1 : 0, Math.max(0, DU_W.indexOf(n.arm))]); return L; },
+  // avversari mossi da un altro telefono; se due telefoni hanno lo stesso, lo tiene quello con l'id più basso
+  genteDi: (o, L, now) => { for (const q of L){ if (!Array.isArray(q) || q.length < 7 || !q.every(x => typeof x === "number" && isFinite(x))) continue; const b = q[0] | 0, p = { lat: q[1] / 1e7, lng: q[2] / 1e7, h: q[3], p: q[5] }; if (b < 0 || b > 299 || Math.abs(p.lat - S.lat) > .003 || Math.abs(p.lng - S.lng) > .004) continue; let n = PTG.B.get(b);
+      if (q[4] <= 0){ if (n && n.alive && !n.mio) ptCade(n, false); ON.pt.morti.add(b); continue; } if (ON.pt.morti.has(b) || !PER.on) continue; if (n && n.mio){ if (o.id < ON.id){ n.mio = false; n.pad = o.id; } else continue; }
+      if (!n && !(n = ptMetti(b, p, false, o.id, DU_W[Math.max(0, Math.min(3, q[6] | 0))]))) continue; if (!n.alive) continue; n.pad = o.id; n.rx = p; n.rxT = performance.now(); if (q[4] < n.hp || q[4] > n.hp + 60) n.hp = q[4]; } },
+  gentePresa: (b, d) => { const n = PTG.B.get(b); if (!n || !n.mio || !n.alive) return; n.hp -= d; n.st = "hit"; n.t = 0; if (n.hp <= 0) ptCade(n, false); } };
 const ONL_N = ANDR ? 5 : 8, ONL_COL = ["#ff3b30", "#0a84ff", "#ffd60a", "#30d158", "#bf5af2", "#ff9f0a", "#64d2ff", "#ff375f"];
 const onlGente = () => { if (!ONG.P.size) return []; const L = []; for (const G of ONG.P.values()) if (G.n && G.n.placed) L.push(G.n); return L; };
-const onlCol = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ONL_COL[h % ONL_COL.length]; };
-const onlVia = () => !playing || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || S.pass || PON.trip;   // qui gli altri non ti vedono
-function onlStato(){ if (onlVia()) return null; const B = S.boat, C = S.car, i = S.gun ? DU_W.indexOf(curW()) : 7, now = performance.now();
-  return [Math.round(S.lat * 1e7), Math.round(S.lng * 1e7), Math.round((B || C ? 0 : feetZ()) * 100), Math.round((B ? B.h : C ? C.h : S.hdg) * 10), Math.round(S.yaw * 10), Math.round((FP.on ? FP.aim : S.tpA ?? -2) * 10),
-    (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0) | (B ? 32 : 0) | (C ? 64 : 0) | (VITA.ko ? 128 : 0) | (SK.on ? 256 : 0) | (now < (ONG.prot || 0) ? 512 : 0),
+const onlCol = id => { if (ON.pt.compagno(id)) return ptCol(id); let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ONL_COL[h % ONL_COL.length]; };
+const onlVia = () => !playing || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || (CRO.on && CRO.low) || SKY.on || ELI.on || S.pass || PON.trip || PTG.out;   // qui gli altri non ti vedono
+const onlNave = () => CRO.on && !CRO.low;
+function onlStato(){ if (onlVia()) return null; const nv = onlNave(), Mo = nv && ptMolo(), nl = Mo && croLocal(S), np = Mo && gmOff(gmOff(Mo, Mo.h, nl.x), Mo.h + 90, nl.z), ng = Mo ? Mo.h - CRO.h : 0; if (nv && !Mo) return null; const B = S.boat, C = S.car, i = S.gun ? DU_W.indexOf(curW()) : 7, now = performance.now();
+  return [Math.round((np || S).lat * 1e7), Math.round((np || S).lng * 1e7), Math.round((B || (C && !C.bici) ? 0 : C ? C.z : feetZ()) * 100), Math.round(((B ? B.h : C ? C.h : S.hdg) + ng) * 10), Math.round((S.yaw + ng) * 10), Math.round((FP.on ? FP.aim : S.tpA ?? -2) * 10),
+    (np ? 4096 : 0) | (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0) | (B ? 32 : 0) | (C ? C.bici ? C.t === 11 ? 3072 : 1024 : 64 : 0) | (VITA.ko ? 128 : 0) | (SK.on ? 256 : 0) | (now < (ONG.prot || 0) ? 512 : 0),
     i < 0 ? 7 : i, Math.round((B ? B.v : C ? C.v : S.v) * 10), ON.spari, Math.ceil(VITA.hp), ...(B ? [Math.round(((B.pitch || 0) + (B.wp || 0)) * 573), Math.round(((B.roll || 0) + (B.wr || 0)) * 573), Math.round((B.steer || 0) * 100), Math.round(B.trim || 0), Math.round(((B.lift || 0) + (B.wy || 0)) * 100), B.jpH || 0] : [])]; }
 function onlSpec(){ const B = S.boat; if (!B) return null; if (B.onSp !== B.spec || !B.onK){ B.onSp = B.spec; const s = Object.assign({}, B.spec || {}); if (B.gond) s.gond = true; B.onK = { k: Math.random() + "", d: null };
     const d = {}; for (const q of ["name", "bbCat", "bbBrand", "model", "engType", "engBrand", "engModel", "liftType", "propType", "colorHull", "colorStripe", "colorDeck", "colorCop", "colorRub", "colorInt", "colorSport", "colorCasse", "colorBitte", "colorSeat", "colorCusc", "hp", "loa", "beam", "parts", "gond"]) if (s[q] !== undefined && s[q] !== null) d[q] = s[q]; B.onK.d = d; } return B.onK; }
-function onlFerito(d, come, o){ if (onlVia() || VITA.ko || performance.now() < (ONG.prot || 0)) return false;
+function onlFerito(d, come, o){ if (onlVia() || onlNave() || VITA.ko || performance.now() < (ONG.prot || 0)) return false;
   if (come === 2){ const B = S.boat; if (!B || B.sink || B.croL) return false; if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = Math.max(0, B.hp - d); hurt(.12, "colpo"); if (B.hp > 0) return false;
     B.sink = { t0: performance.now() }; B.v = B.thr = 0; hint(o.nm + " ha affondato la tua barca", 3200); if (B.hullId || INV.engs.some(e => e.on === boatKey(B))) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); return false; }
-  colpito(d); if (VITA.ko){ hint(o.nm + " ti ha steso", 2600); ONG.koV = true; return true; } return false; }
-if (ON){ ON.collega({ dove: () => S, stato: onlStato, barca: onlSpec, ferito: onlFerito, elenco: () => onlHud(), steso: nm => { ONG.stesi = (ONG.stesi || 0) + 1; hint("Hai steso " + nm, 3000); if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){} } });
-  const st = document.createElement("style"); st.textContent = `#onl{position:fixed;z-index:4;left:192px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:14px;background:rgba(5,7,6,.62);color:#fff;font:800 13px/1 system-ui;pointer-events:none;white-space:nowrap}
-#onl i{width:8px;height:8px;border-radius:50%;background:#30d158}#onl.no i{background:#ff453a}@media (orientation:portrait){#onl{left:170px}}html:is(.gtvBig,.gtvMenu) #onl{display:none}
-.onT{position:fixed;left:0;top:0;z-index:3;pointer-events:none;font:800 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap;display:none;will-change:transform}.onT u{display:block;height:3px;border-radius:2px;margin-top:3px;background:#30d158;text-decoration:none}
+  colpito(d); if (VITA.ko){ hint(come === 3 ? "Una squadra avversaria ti ha steso" : o.nm + " ti ha steso", 2600); ONG.koV = true; return true; } return false; }
+if (ON){ ON.collega({ dove: () => S, stato: onlStato, barca: onlSpec, ferito: onlFerito, ...ptRete, steso: nm => { ON.pt.uccisi++; ONG.stesi = (ONG.stesi || 0) + 1; hint("Hai steso " + nm, 3000); if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){} } });
+  const st = document.createElement("style"); st.textContent = `.onT{position:fixed;left:0;top:0;z-index:3;pointer-events:none;font:800 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap;display:none;will-change:transform}.onT u{display:block;height:3px;border-radius:2px;margin-top:3px;background:#30d158;text-decoration:none}
 .onMk{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #000}.onMk span{position:absolute;left:18px;top:-1px;font:800 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}`; document.head.appendChild(st);
-  const h = document.createElement("div"); h.id = "onl"; h.innerHTML = "<i></i><b></b>"; (document.querySelector(".gtvUI") || document.body).appendChild(h); ONG.hud = h; }
-function onlHud(){ const h = ONG.hud; if (!h) return; const n = ON.lista.length, t = !ON.rete ? "Online · senza rete" : ON.pieno ? "Online · tutto pieno, riprovo" : ON.chiuso ? "Online in pausa fino al mese prossimo" : n ? (n === 1 ? "1 altro giocatore" : n + " altri giocatori") : "Online · per ora solo tu"; h.classList.toggle("no", !ON.rete || ON.pieno || ON.chiuso); h.lastChild.textContent = t; }
+}
 function onlNuovo(id){ const keep = DUG, G = { on: id, col: onlCol(id), n: null, rig: null, arms: {}, limb: null, fx: null }; DUG = G; try{ duAvv(); G.n.on = id; G.n.du = false; G.n.kind = "online"; }finally{ DUG = keep; }
   const t = document.createElement("div"); t.className = "onT"; t.innerHTML = "<span></span><u></u>"; (document.querySelector(".gtvUI") || document.body).appendChild(t); G.tag = t; return G; }
 function onlBarca(G, o, now){ const s = o.spec, k = o.specK; if (G.B && G.B.k === k) return G.B; if (!s || now - (ONG.bT || 0) < 900) return G.B || null; ONG.bT = now; onlBarcaVia(G);
@@ -8902,11 +9212,10 @@ function onlBarca(G, o, now){ const s = o.spec, k = o.specK; if (G.B && G.B.k ==
   B.on = o.id; B.placed = true; G.B = B; if (!ONG.boats.includes(B)) ONG.boats.push(B); return B; }
 function onlBarcaVia(G){ const B = G.B; if (!B) return; B.on = null; B.placed = false; B.g.visible = false; B.v = 0; ONG.boats = ONG.boats.filter(b => b !== B); G.B = null; const L = ONG.pool.filter(b => !b.on); if (L.length > 4){ WGRP.remove(L[0].g); L[0].g.traverse(x => { if (x.geometry) x.geometry.dispose(); }); ONG.pool.splice(ONG.pool.indexOf(L[0]), 1); } }
 function onlAuto(G){ if (G.C || !CARS.glb) return G.C; const m = CARS.glb.clone(true), g = new THREE.Group(), i = new THREE.Group(); i.add(m); i.rotation.y = Math.PI / 2; m.scale.setScalar(CAR_K); g.add(i); scene.add(g); return G.C = g; }
-function onlNascondi(G){ if (G.n){ G.n.placed = false; G.n.root.visible = false; } onlBarcaVia(G); if (G.C) G.C.visible = false; if (G.sk) G.sk.visible = false; if (G.tag) G.tag.style.display = "none"; }
+function onlNascondi(G){ if (G.n){ G.n.placed = false; G.n.root.visible = false; } onlBarcaVia(G); if (G.C) G.C.visible = false; if (G.sk) G.sk.visible = false; if (G.bk){ scene.remove(G.bk); G.bk = null; G.bkT = null; } if (G.tag) G.tag.style.display = "none"; }
 function onlVia1(id, G){ onlNascondi(G); if (G.n) scene.remove(G.n.root); if (G.C) scene.remove(G.C); if (G.sk) scene.remove(G.sk); if (G.tag) G.tag.remove(); ONG.P.delete(id); }
-const ONV = new THREE.Vector3(), ONQ = new THREE.Quaternion();
-function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const now = performance.now(), k = gmM(S.lat), dentro = onlVia(); if (ONG.koV && !VITA.ko){ ONG.koV = false; ONG.prot = now + 9000; }   // appena rialzato: qualche secondo in cui non ti si può colpire
-  const L = []; for (const o of ON.P.values()){ const V = dentro ? null : ON.vista(o, now, dt); if (V){ const d = Math.hypot((V.lat - S.lat) * k.y, (V.lng - S.lng) * k.x); if (d < 480) L.push({ o, V, d }); } }
+function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const now = performance.now(), k = gmM(S.lat), dentro = !PTG.out && onlVia(); ptTick(dt, now); if (ONG.koV && !VITA.ko){ ONG.koV = false; ONG.prot = now + 9000; }   // appena rialzato: qualche secondo in cui non ti si può colpire
+  const L = []; for (const o of ON.P.values()){ const V = dentro ? null : ON.vista(o, now, dt); if (V){ if (V.b & 4096){ if (!CRO.D) continue; Object.assign(V, ptNave(V)); } o.vis = { lat: V.lat, lng: V.lng, h: V.h, d: V.d, w: V.w }; const d = Math.hypot((V.lat - S.lat) * k.y, (V.lng - S.lng) * k.x); if (d < 480) L.push({ o, V, d }); } }
   L.sort((a, b) => a.d - b.d); L.length = Math.min(L.length, ONL_N); const vis = new Set(L.map(x => x.o.id));
   for (const [id, G] of ONG.P) if (!vis.has(id)){ if (!ON.P.has(id)) onlVia1(id, G); else onlNascondi(G); }
   for (const { o, V, d } of L){ let G = ONG.P.get(o.id); if (!G){ if (now - (ONG.nT || 0) < 250) continue; ONG.nT = now; try{ G = onlNuovo(o.id); }catch(e){ console.warn("giocatore", e); continue; } ONG.P.set(o.id, G); }
@@ -8915,22 +9224,27 @@ function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const 
         const c = 1 / (1 + Math.abs(V.v) * .6), t = now / 1000; B.g.visible = true; B.g.position.set(e, Math.sin(t * 1.1 + B.ph) * .05 * c + V.bo, -n); B.g.rotation.set(Math.sin(t * .9 + B.ph) * .02 * c + B.roll, (90 - V.d) * Math.PI / 180, Math.sin(t * 1.3 + B.ph) * .025 * c + B.pitch, "YXZ");
         if (B.eng) B.eng.rotation.set(0, V.st * (B.dv.disl ? .7 : .45), B.dv.disl ? 0 : -V.tr * 1.6 * Math.PI / 180, "YZX"); B.g.updateMatrixWorld(true); } } else onlBarcaVia(G);
     if (inC){ const C = onlAuto(G); if (C){ C.visible = true; C.position.set(e, 0, -n); C.rotation.y = (90 - V.d) * Math.PI / 180; } } else if (G.C) G.C.visible = false;
+    const bk = V.b & 1024 ? V.b & 2048 ? 1 : 0 : -1; if (G.bkT !== bk){ if (G.bk) scene.remove(G.bk); G.bk = null; G.bkT = bk; if (bk >= 0){ BICI.mt = BICI.mt || new THREE.MeshLambertMaterial({ vertexColors: true }); G.bk = new THREE.Mesh(biciGeo(THREE, bk).fermo, BICI.mt); G.bk.scale.setScalar(BK); scene.add(G.bk); } } if (G.bk){ G.bk.position.set(e, V.h, -n); G.bk.rotation.y = (90 - V.d) * Math.PI / 180; }
     const skate = !!(V.b & 256); if (skate && !G.sk){ G.sk = new THREE.Mesh(new THREE.BoxGeometry(.2, .03, .78), new THREE.MeshLambertMaterial({ color: G.col })); scene.add(G.sk); } if (G.sk){ G.sk.visible = skate; if (skate){ G.sk.position.set(e, V.h + .1, -n); G.sk.rotation.y = Math.PI - V.d * Math.PI / 180; } }
     N.lat = V.lat; N.lng = V.lng; const keep = DUG; DUG = G;
     if (B){ const H = B.helm, st = !H ? gondPosto(B) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
       X = { pose: H && H.type === "volante" ? "volante" : B.gond ? null : "manetta", metti: q => { ONV.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); B.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(B.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }
-    const Vd = inB || skate ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12;
+    if (bk === 1) X = { pose: "manetta", metti: q => { q.root.position.set(e, V.h + (.97 + .09) * BK - BICI.hip, -n); q.root.rotation.set(0, Math.PI - V.d * Math.PI / 180, 0); } };
+    const Vd = inB || skate || bk >= 0 ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12; if (!bk) Vd.h += .175 * BK;
     try{ duDisegna(Vd, !!(V.b & 128), dt, now, X); }finally{ DUG = keep; }
     if (B){ if (!G.head) G.head = npcBone(N.body, /CC_Base_Head_?\d*$/); if (G.head){ G.head.getWorldPosition(ONV); N.y = ONV.y - FP.NPC_H * MAN_K * .9; } if (B.gond && G.limb) try{ B.ph = B.ph || 0; gondVivo(B, d, now / 1000); gondMani(B, { l: G.limb[0], r: G.limb[1] }, !(V.b & 8)); }catch(x){} if (B.moto && G.limb) try{ motoVivo(B, B.steer); motoPosa(B, { hL: G.limb[0], hR: G.limb[1], fL: G.limb[2], fR: G.limb[3] }, !(V.b & 8)); }catch(x){} if (B.eng && B.eng.userData.grip && X.pose === "manetta" && G.limb) try{ limbIK(G.limb[0], B.eng.localToWorld(B.eng.userData.grip.clone()), new THREE.Vector3(0, -1, 0), 1); }catch(x){} }
     if (inC || (inB && !B)) N.root.visible = false; if (inC){ N.placed = true; N.root.visible = false; }
+    // investire e speronare: a piedi o a nuoto si viene presi da macchine, bici e barche; tra barche affonda lo scafo più leggero
+    { const Me = S.boat || S.car, v = Me ? Math.abs(Me.v) : 0; if (Me && v > 3 && !(V.b & 4096) && ON.pt.guerra() && !ON.pt.compagno(o.id) && now - (G.urT || 0) > 1100){ if (B){ if (S.boat && v > 5 && (boatDistP(S.boat, B) < B.Bw / 2 + .3 || boatDistP(B, gmOff(S.boat, S.boat.h, S.boat.L / 2)) < .35)){ G.urT = now; const a = scafoKg(S.boat), c = scafoKg(B); if (a > c) ON.colpisci(o.id, "veicolo", 200, 2); else if (a < c) onlFerito(200, 2, o); S.boat.v *= .5; } } else if (!inC && V.h < 1.6 && d < Me.L * .5 + .25){ G.urT = now; ON.colpisci(o.id, "veicolo", Math.min(100, v * 9), 0); dmgNum(new THREE.Vector3(e, V.h + 1.6, -n), Math.min(100, v * 9)); } } }
     // nome sopra la testa: solo entro 90 m e se non c'è un muro in mezzo
-    const T = G.tag; let on = d < 90 && !(V.b & 128) && N.root.visible; if (on){ N.vdT = N.vdT || 0; on = rispVede(N, now); } if (on){ ONV.set((N.lng - S.lng) * k.x, N.y + FP.NPC_H * MAN_K * 1.12, -(N.lat - S.lat) * k.y); const w = cam.projectionMatrix.elements, W = w[3] * ONV.x + w[7] * ONV.y + w[11] * ONV.z + w[15]; if (W <= 0) on = false; else { ONV.applyMatrix4(cam.projectionMatrix); on = Math.abs(ONV.x) < 1.05 && Math.abs(ONV.y) < 1.05; if (on) T.style.transform = `translate(${((ONV.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - ONV.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; } }
+    const T = G.tag; let on = d < 90 && !(V.b & 128) && N.root.visible; if (on){ N.vdT = N.vdT || 0; on = rispVede(N, now); } if (on) on = onlScritta(T, N);
     if (on !== G.tOn){ G.tOn = on; T.style.display = on ? "block" : "none"; } if (on){ if (G.nm !== o.nm){ G.nm = o.nm; T.firstChild.textContent = o.nm; } const hp = Math.round(o.hp); if (G.hp !== hp){ G.hp = hp; T.lastChild.style.width = hp + "%"; T.lastChild.style.background = hp > 60 ? "#30d158" : hp > 25 ? "#ffd60a" : "#ff453a"; } }
   } }
 const IMV_Y = new THREE.Vector3(0, 1, 0);
 // dove sono gli altri: posizione viva se vicini, altrimenti quella dell'elenco (ogni 5-12 s)
-const onlDove = () => ON.lista.map(g => { const o = ON.P.get(g.id), q = o && o.dis && performance.now() - o.last < 7000 ? o.dis : g; return { id: g.id, nm: g.nm, lat: q.lat, lng: q.lng }; });
-function onlRadar(s, k, cy, sy){ for (const g of onlDove()){ const e = (g.lng - S.lng) * k.x, n = (g.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const f = rOut(u, v); if (f) [u, v] = rClamp(u, v);
+const onlDove = () => ON.lista.filter(g => ON.pt.compagno(g.id)).map(g => { const o = ON.P.get(g.id), q = o && (o.vis || o.qui) && performance.now() - o.last < 7000 ? o.vis || o.qui : g; return { id: g.id, nm: g.nm, lat: q.lat, lng: q.lng }; });
+function onlRadar(s, k, cy, sy){ ptRadar(s, k, cy, sy); for (const g of onlDove()){ const e = (g.lng - S.lng) * k.x, n = (g.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const f = rOut(u, v); if (f) [u, v] = rClamp(u, v);
     RG.fillStyle = onlCol(g.id); RG.strokeStyle = "#fff"; RG.lineWidth = s / 70; RG.beginPath(); RG.arc((u + 1) / 2 * s, (1 - v) / 2 * s, s / (f ? 34 : 24), 0, 7); RG.fill(); RG.stroke(); } }
-function onlMappa(){ if (!radar) return; const viv = new Set(); for (const g of onlDove()){ viv.add(g.id); let m = ONG.mk.get(g.id); if (!m){ const el = document.createElement("div"); el.className = "onMk"; el.style.background = onlCol(g.id); el.appendChild(document.createElement("span")).textContent = g.nm; m = new maplibregl.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(radar); ONG.mk.set(g.id, m); } else m.setLngLat([g.lng, g.lat]); }
+function onlMappa(){ if (!radar) return; ptMappa(); ptDotMappa(); const viv = new Set(); for (const g of onlDove()){ viv.add(g.id); let m = ONG.mk.get(g.id); if (!m){ const el = document.createElement("div"); el.className = "onMk"; el.style.background = onlCol(g.id); el.appendChild(document.createElement("span")).textContent = g.nm; m = new maplibregl.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(radar); ONG.mk.set(g.id, m); } else m.setLngLat([g.lng, g.lat]); }
   for (const [id, m] of ONG.mk) if (!viv.has(id)){ m.remove(); ONG.mk.delete(id); } }
+if (window.GTV_DBG) Object.assign(GTV_DBG, { perD, ptMacchia, ptStrade, ptFilo, ptFuga, landOk, botOk, ptPunti, ptGente, ptCompare, ptLascia, saltoTick, jump, MIR, MIRINI, mirPrendi, mirGira, mirUpd, aimToggle, fpEsci, tpAimDir, mirPunto, gunTrace, gunScreenRay, TP, curW, wpnSet, wlCell, SK, skSet, polVel, scafoKg, scafoHp, cantTick, cantPunti, scafoDanno, PART, BTZ, muroRiva, boatDrive, boats, NPC, PTG, ptMetti, VITA, ONG, ptPosto, croLocal, croLeave, npcDamage, onlStato });

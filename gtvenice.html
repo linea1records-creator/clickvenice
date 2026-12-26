@@ -1,31 +1,37 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-<script src="scatola.js?v=1"></script>
+<script src="scatola.js?v=2"></script>
+<script src="memoria.js?v=1"></script>
 <script>if(!/(^|[?&])modo=gtv(&|$)/.test(location.search))history.replaceState(null,"",location.pathname+"?modo=gtv"+(location.search?"&"+location.search.slice(1):""));</script>
-<script>/* GTVenice: menu del gioco subito, prima che si veda la mappa (solo /?modo=gtv senza br=1 né duello=) */
-(function(){var q=location.search;if(!window.CV_PAGE&&/(^|[?&])modo=gtv(&|$)/.test(q)){var c=document.documentElement.classList;c.add("gtv");if(!/[?&](br=1(&|$)|duello=)/.test(q))c.add("gtvMenu");}})();</script>
+<script>/* GTVenice: menu del gioco subito, prima che si veda la mappa (solo /?modo=gtv senza br=1 né duello= né squadra=) */
+(function(){var q=location.search;if(!window.CV_PAGE&&/(^|[?&])modo=gtv(&|$)/.test(q)){var c=document.documentElement.classList;c.add("gtv");if(!/[?&](br=1(&|$)|duello=|squadra=)/.test(q))c.add("gtvMenu");}})();</script>
 <style>
+/* Menu del gioco (dall'immagine di Pietro del 25/12/2026): .gmP = colonna coi tasti, .gmArt = le scene. Le usa anche #load di gtvenice.js */
+@font-face{font-family:"Exo 2";font-weight:700;font-style:normal;font-display:swap;src:url(gtvenice/exo2-700.woff2) format("woff2")}
 #gtvMenu{display:none}
-html.gtvMenu,html.gtvMenu body{background:#050706}
-html.gtvMenu #gtvMenu{display:flex;position:fixed;inset:0;z-index:2147483000;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding:24px 24px calc(34px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;font-family:system-ui,-apple-system,sans-serif;
-  background:linear-gradient(to bottom,rgba(26,6,5,0) 38%,rgba(26,6,5,.85) 56%,#1a0605 64%),url(gtvenice/menu-v.webp) top center/100% auto no-repeat,radial-gradient(120% 60% at 50% 100%,#4a1410,#120403 70%);background-color:#120403}
-@media (orientation:landscape){html.gtvMenu #gtvMenu{justify-content:center;align-items:flex-end;padding:24px max(6vw,32px) 24px 24px;
-  background:linear-gradient(to right,rgba(26,6,5,0) 40%,rgba(30,6,5,.8) 58%,#22070a 66%),url(gtvenice/menu-h.webp) left center/auto 100% no-repeat,radial-gradient(90% 120% at 100% 30%,#6a1214,#160404 70%);background-color:#160404}
-  html.gtvMenu #gtvMenu>*{width:min(360px,38vw);align-self:flex-end}}
-#gtvMenu h1{margin:0 0 2px;font:italic 900 clamp(48px,14vw,76px)/1 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:-.01em;color:#fff;-webkit-text-stroke:3px #6b0d0b;paint-order:stroke fill;filter:drop-shadow(0 3px 10px rgba(0,0,0,.55))}
-#gtvMenu h1 b{background:linear-gradient(#ffe08a,#f6b331 70%,#e8932a);-webkit-background-clip:text;background-clip:text;color:transparent}
-#gtvMenu p{margin:0 0 10px;color:#f1e4dc;font-size:17px;font-weight:600;text-shadow:0 1px 3px #000}
-#gtvMenu .gmB{border:0;background:none;color:#f1e4dc;font:800 17px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;padding:10px 18px;cursor:pointer;-webkit-tap-highlight-color:transparent;text-shadow:0 1px 3px #000}
-#gtvMenu .gmB.main{min-width:min(250px,70vw);min-height:58px;border-radius:99px;background:linear-gradient(#ffd866,#f5b93a);color:#5a1d0a;font-size:22px;box-shadow:0 0 26px rgba(255,196,70,.55),0 4px 0 #b7791f;margin-bottom:6px;text-shadow:none}
-#gtvMenu .gmB:active{transform:scale(.97)}
-#gtvMenu .gmX{margin-top:4px;background:none;border:0;color:#bfa79a;font-size:13px;text-decoration:underline;cursor:pointer}
-#gtvMenu .gmC{display:none;max-width:340px;font-size:12px;line-height:1.5;color:#d9c6bb;background:rgba(0,0,0,.45);border-radius:12px;padding:10px 12px}
-#gtvMenu .gmC a{color:#ffd59a}
-#gtvMenu.cred .gmC{display:block}
-#gtvMenu .gmW{display:none;color:#e7d6cc}
-#gtvMenu.wait .gmB,#gtvMenu.wait .gmX,#gtvMenu.wait .gmC{display:none}
-#gtvMenu.wait .gmW{display:block}
+html.gtvMenu,html.gtvMenu body{background:#16293a}
+html.gtvMenu #gtvMenu{display:grid;z-index:2147483000}
+#gtvMenu,#load{position:fixed;inset:0;grid-template:100%/clamp(224px,25vw,350px) 1fr;background:#1b2d3f;color:#fff;font-family:"Exo 2",system-ui,-apple-system,sans-serif;text-align:left;-webkit-user-select:none;user-select:none}
+.gmP{position:relative;z-index:1;display:flex;flex-direction:column;gap:clamp(6px,1.9vh,14px);min-height:0;overflow-y:auto;padding:calc(clamp(8px,4.6vh,40px) + env(safe-area-inset-top,0px)) 10% calc(clamp(8px,2.4vh,20px) + env(safe-area-inset-bottom,0px)) calc(10% + env(safe-area-inset-left,0px));background:linear-gradient(165deg,#31465c,#224257 52%,#1b2d3f);border-right:2px solid #5b7a90;scrollbar-width:none}
+.gmP h1{margin:0 auto clamp(0px,calc(9vh - 32px),30px);width:100%;text-align:center;line-height:0;font-size:0}
+.gmP h1 img{width:min(100%,35vh);height:auto}
+.gmArt{position:relative;display:grid;grid-template-rows:1fr 1fr;gap:6px;min-width:0;min-height:0;background:#0e1c2a}
+.gmArt i{display:block;min-height:0;background:url(gtvenice/menu-aria.webp?v=1) 50% 45%/cover no-repeat}
+.gmArt i+i{background-image:url(gtvenice/menu-terra.webp?v=1);background-position:56% 72%}
+#gmSch{position:absolute;z-index:2;right:calc(14px + env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 9px;border-radius:99px;background:rgba(30,42,54,.86);font-size:13px;letter-spacing:.03em}
+#gmSch b{font-size:19px;color:#ffc93c} #gmSch u{text-decoration:none;padding:5px 11px;border-radius:99px;background:#121d28;color:#ffc93c}
+.gmB{flex:0 1 58px;min-height:36px;width:100%;display:flex;align-items:center;gap:13px;padding:0 16px;border:2px solid #587085;border-radius:9px;background:linear-gradient(#3d5468,#33495c);color:#eef4f8;font:700 clamp(14px,3.1vh,21px)/1 "Exo 2",system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gmB svg{flex:none;width:clamp(19px,4.2vh,29px);height:auto;fill:#c3dceb}
+.gmB.main{border-color:#3fe0f5;background:linear-gradient(#27627a,#1f5268);box-shadow:0 0 16px rgba(63,224,245,.5),inset 0 0 14px rgba(63,224,245,.16)} .gmB.main svg{fill:#45e4f7}
+.gmB:active{transform:scale(.97)} .gmB:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#gtvMenu .gmL{display:contents} #gtvMenu .gmM{display:none} #gtvMenu.modi .gmL{display:none} #gtvMenu.modi .gmM{display:contents}
+.gmF{margin-top:auto;display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;font-size:12px;color:#8ea5b5}
+.gmF button{all:unset;cursor:pointer;padding:5px 0;color:#b9cfdc;text-decoration:underline;text-underline-offset:3px}
+.gmC{display:none;font:500 12px/1.5 system-ui,sans-serif;color:#d3e0e8;background:#182838;border-radius:9px;padding:10px 12px} .gmC a{color:#7fe3f2} #gtvMenu.cred .gmC{display:block}
+.gmW{display:none;font-size:16px;color:#d3e4ee}
+#gtvMenu.wait :is(.gmB,.gmF,.gmC){display:none!important} #gtvMenu.wait .gmW{display:block}
+@media (orientation:portrait){#gtvMenu,#load{grid-template:minmax(0,46%) minmax(0,1fr)/100%} .gmArt{order:-1} .gmP{border-right:0;border-top:2px solid #5b7a90;padding:16px 24px calc(14px + env(safe-area-inset-bottom,0px));gap:9px} .gmP h1{margin-bottom:4px} .gmP h1 img{width:min(46vw,17vh)} .gmB{font-size:17px} .gmB svg{width:24px}}
 </style>
 <meta name='impact-site-verification' value='422e68aa-0651-427d-93e5-90ab6fc761d7'>
 <!-- Travelpayouts (verifica del sito e link affiliati) -->
@@ -80,6 +86,8 @@ html.gtvMenu #gtvMenu{display:flex;position:fixed;inset:0;z-index:2147483000;fle
     if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches)) h.classList.add("ios-pwa"); })();
 </script>
 <title>GTVenice</title>
+<script>/* Beta: solo sull'indirizzo di prova l'app si chiama «ClickVenice Beta» (su clickvenice.com non cambia niente) */
+(function(){if(location.hostname!=="avicollipietro-coder.github.io")return;var m=document.querySelector('link[rel="manifest"][href="manifest.webmanifest"]');if(!m)return;var n=window.CV_NOME="ClickVenice Beta",a=document.querySelector('meta[name="apple-mobile-web-app-title"]');m.href="beta.webmanifest";if(a)a.content=n;document.title=document.title.replace("clickVenice",n);})();</script>
 <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script crossorigin="anonymous" src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if(!window.maplibregl){document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"><\/script>');}</script>
@@ -171,18 +179,17 @@ html.gtvMenu #gtvMenu{display:flex;position:fixed;inset:0;z-index:2147483000;fle
 </style>
 </head>
 <body>
-<div id="gtvMenu" role="dialog" aria-label="GTVenice">
-  <h1>GT<b>Venice</b></h1>
-  <p>Pronto. Benvenuto a Venezia.</p>
-  <button class="gmB main" id="gmStoria">GIOCA</button>
-  <button class="gmB" id="gmOn">ONLINE</button>
-  <button class="gmB" id="gmBR">BATTLE ROYALE</button>
-  <button class="gmB" id="gmDu">DUELLO 1 CONTRO 1</button>
-  <button class="gmB" id="gmCred">CREDITI</button>
-  <div class="gmC">Personaggio 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Passanti «Ultimate Modular Men/Women» di Quaternius (CC0). Animazioni Universal Animation Library di Quaternius (CC0). Pistola «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (CC0). Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Nave LowPoly Ship Pack di Quaternius (CC0). Supercar del Car Kit di Kenney (CC0).; scritte della compagnia tolte, interni fatti per il gioco. Mappa © OpenStreetMap, OpenFreeMap.</div>
-  <button class="gmX" id="gmEsci">Torna a clickVenice</button>
-  <div class="gmW">Carico GTVenice…</div>
-</div>
+<div id="gtvMenu" role="dialog" aria-label="Venice Gran Turismo">
+  <div class="gmP">
+    <h1><img src="gtvenice/menu-logo.webp?v=1" alt="Venice Gran Turismo" width="810" height="594"></h1>
+    <div class="gmL"><button class="gmB main" id="gmGioca"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg>Gioca</button><button class="gmB" id="gmGar"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4.500 10.500L6.300 6A2.500 2.500 0 0 1 8.600 4.500h6.800A2.500 2.500 0 0 1 17.700 6l1.800 4.500A2.500 2.500 0 0 1 22 13v5h-2v2.500h-3V18H7v2.500H4V18H2v-5a2.500 2.500 0 0 1 2.500-2.500zm2.700-.500h9.600l-1.200-3a1 1 0 0 0-.900-.600H9.300a1 1 0 0 0-.9.6zM6 15.500a1.300 1.300 0 1 0 0-2.600 1.300 1.300 0 0 0 0 2.600zm12 0a1.300 1.300 0 1 0 0-2.600 1.300 1.300 0 0 0 0 2.600z"/></svg>Magazzino</button><button class="gmB" id="gmImp"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 2h4l.6 2.700 1.900.800 2.400-1.500 2.800 2.800-1.500 2.400.8 1.900 2.700.600v4l-2.700.600-.8 1.900 1.500 2.400-2.800 2.800-2.400-1.500-1.900.800L14 23h-4l-.6-2.700-1.900-.8-2.400 1.500-2.800-2.800 1.500-2.400-.8-1.900L.3 14v-4L3 9.300l.8-1.900L2.300 5l2.800-2.800 2.400 1.500 1.900-.8zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>Impostazioni</button></div>
+    <div class="gmM"><button class="gmB main" id="gmStoria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg>Storia</button><button class="gmB" id="gmOn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 9 0 0 1 10 9l-9 9.500V22h-2v-1.500L2 11a10 9 0 0 1 10-9zM5 11.500l5 5.500-2-5.500zm5 0l2 6 2-6zm6 0L14 17l5-5.500z"/></svg>Battle Royale</button><button class="gmB" id="gmPos"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.500a8 8 0 0 1 8 8c0 5.500-5.500 9.700-8 13-2.500-3.300-8-7.500-8-13a8 8 0 0 1 8-8zm0 4.700a3.300 3.300 0 1 0 0 6.600 3.300 3.300 0 0 0 0-6.600z"/></svg>La tua posizione</button><button class="gmB" id="gmDu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2l9.500 9.500L22 2v4l-7.500 7.500 3 3 2-1 1 1-2.500 2.500 2.500 2.500-1 1-2.500-2.500-2.500 2.500-1-1 1-2-3-3-3 3 1 2-1 1L6 18l-2.500 2.500-1-1L5 17l-2.500-2.500 1-1 2 1 3-3L1 4V2z"/></svg>Duello</button><button class="gmB" id="gmInd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l3 3-6 6 6 6-3 3-9-9z"/></svg>Indietro</button></div>
+    <div class="gmW">Carico Venezia…</div>
+    <div class="gmC">Personaggio 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Passanti «Ultimate Modular Men/Women» di Quaternius (CC0). Animazioni Universal Animation Library di Quaternius (CC0). Pistola «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (CC0). Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Nave LowPoly Ship Pack di Quaternius (CC0). Supercar del Car Kit di Kenney (CC0).; scritte della compagnia tolte, interni fatti per il gioco. Mappa © OpenStreetMap, OpenFreeMap.</div>
+    <div class="gmF"><button id="gmCred">Crediti</button><button id="gmEsci">clickVenice</button><span id="gmVer"></span></div>
+  </div>
+  <div class="gmArt" aria-hidden="true"><i></i><i></i></div>
+  <div id="gmSch" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.500" fill="#ffc93c" stroke="#a86c10" stroke-width="1.500"/><circle cx="12" cy="12" r="7.500" fill="none" stroke="#a86c10" stroke-width="1.200"/><path d="M14.800 9.200c-.6-1-1.600-1.400-2.800-1.400-1.600 0-2.800.8-2.800 2.100 0 2.900 5.700 1.400 5.700 4.200 0 1.300-1.300 2.100-2.900 2.100-1.300 0-2.400-.5-3-1.500M12 6v12" fill="none" stroke="#a86c10" stroke-width="1.600" stroke-linecap="round"/></svg><b></b>SCHEI<u></u></div>
 </div>
 
 
@@ -826,6 +833,8 @@ html.gtvMenu #gtvMenu{display:flex;position:fixed;inset:0;z-index:2147483000;fle
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 
 <script src="officina.js?v=6.84"></script>
-<script src="app.js?v=8.55"></script>
+<script src="garage.js?v=2"></script>
+<script src="ponti-grandi.js?v=1"></script>
+<script src="app.js?v=8.82"></script>
 </body>
 </html>

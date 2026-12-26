@@ -2,9 +2,15 @@
    Ogni 3 s scrive sul telefono (`ln_scatola`) com'era la situazione; se la pagina si chiude normalmente segna `fine`. Alla riapertura, se `fine` manca,
    manda al registro (`gtv_log`) una riga «chiusura improvvisa» con l'ultima situazione. Manda subito anche gli errori del codice e la scheda grafica persa.
    Il gioco aggiunge i suoi dati con `SCAT.gioco` (posizione del personaggio, mai quella vera della persona) e i passi con `SCAT.passo`. */
+/* Server: la beta (github.io) ha un Supabase suo, «Venice Game beta»; clickvenice.com resta su «LAGUNA NAV». Dipende dall'indirizzo, quindi i file si copiano così come sono.
+   La prima volta sul server nuovo si esce dall'account (lì gli account partono vuoti): barche, soldi e impostazioni restano sul telefono e risalgono da soli registrandosi. */
+window.CV_SB = location.hostname === "avicollipietro-coder.github.io"
+  ? { u: "https://ngeylkeyjaeykwgcfiog.supabase.co", k: "sb_publishable_3uy-rL-wtop_6pyQiWEmcA_yfM-IuQx", beta: 1 }
+  : { u: "https://lzqedhmiwywrgeypivbt.supabase.co", k: "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv" };
+if (window.CV_SB.beta) try{ if (localStorage.getItem("ln_server") !== "beta1"){ var p0 = localStorage.getItem("ln_profile"); if (p0) localStorage.setItem("ln_profile_vecchio", p0); ["ln_profile", "ln_sync_at", "ln_sync_who"].forEach(function(k){ localStorage.removeItem(k); }); localStorage.setItem("ln_server", "beta1"); } }catch(e){}
 (function(){
   if (window.SCAT) return;
-  var K = "ln_scatola", U = "https://lzqedhmiwywrgeypivbt.supabase.co/rest/v1/rpc/gtv_log_add", A = "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
+  var K = "ln_scatola", U = window.CV_SB.u + "/rest/v1/rpc/gtv_log_add", A = window.CV_SB.k;
   var t0 = Date.now(), ua = navigator.userAgent, q = location.search, mod = /[?&]modo=gtv/.test(q) ? (/[?&]br=1/.test(q) ? "battle" : /[?&]duello=/.test(q) ? "duello" : "gioco") : "naviga";
   var tel = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : "computer";
   var os = (/(?:iPhone OS|CPU OS) (\d+[_.\d]*)/.exec(ua) || /Version\/(\d+[.\d]*)/.exec(ua) || /Android (\d+)/.exec(ua) || [])[1] || "";
