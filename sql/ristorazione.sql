@@ -33,7 +33,7 @@ insert into public.smr_voci (nome) select 'Pasti' where not exists (select 1 fro
 
 -- cosa può fare ogni ruolo: una funzione nuova o un ruolo nuovo si aggiungono qui
 create or replace function public.smr_funzioni(p_ruolo text) returns text[] language sql immutable set search_path to 'public' as $$
-  select case p_ruolo when 'admin' then array['quantita','elenchi'] when 'segreteria' then array['quantita','elenchi'] else array[]::text[] end $$;
+  select case p_ruolo when 'admin' then array['giro','quantita','elenchi'] when 'segreteria' then array['quantita','elenchi'] else array[]::text[] end $$;
 
 -- clickname di chi ha la chiave, solo se il suo ruolo ha quella funzione; altrimenti null
 create or replace function public.smr_chi(p_token uuid, p_funzione text) returns text language sql stable security definer set search_path to 'public' as $$
@@ -120,3 +120,16 @@ end $$;
 
 revoke all on function public.smr_chi(uuid, text), public.smr_funzioni(text) from public, anon, authenticated;
 grant execute on function public.smr_io(uuid), public.smr_login(text, text), public.smr_giorno(uuid, date), public.smr_salva(uuid, jsonb), public.smr_elenco_set(uuid, text, bigint, text, boolean) to anon, authenticated;
+
+-- giri dei trasportatori (giro.js): un solo documento col programma in uso. I dati NON stanno nel repo, che è pubblico: si inseriscono a mano nel database.
+create table if not exists public.smr_giri_dati (
+  id int primary key default 1 check (id = 1), d jsonb not null check (d->>'tipo' = 'giri-clickbusiness'), at timestamptz not null default now());
+alter table public.smr_giri_dati enable row level security;
+revoke all on public.smr_giri_dati from anon, authenticated;
+create or replace function public.smr_giri(p_token uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
+begin
+  if smr_chi(p_token, 'giro') is null then return jsonb_build_object('errore', 'non_autorizzato'); end if;
+  return coalesce((select jsonb_build_object('ok', true, 'd', d, 'at', at) from smr_giri_dati where id = 1), jsonb_build_object('errore', 'vuoto'));
+end $$;
+revoke all on function public.smr_giri(uuid) from public;
+grant execute on function public.smr_giri(uuid) to anon, authenticated;

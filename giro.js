@@ -5,7 +5,7 @@
 (function(){
   if ((typeof CV_GTV !== "undefined" && CV_GTV) || /[?&]modo=gtv/.test(location.search)) return;   // nel gioco non serve
   const ARR = 100, VIA = 200, VIA_S = 20, ACC = 60, GPS_S = 20;   // metri per l'arrivo, metri e secondi per dire «sei ripartito», precisione minima, secondi di validità del GPS
-  // luoghi, clienti, giri e orari NON stanno nel codice (il repo è pubblico): li carica l'utente da un file, restano in `ln_giro_dati`
+  // luoghi, clienti, giri e orari NON stanno nel codice (il repo è pubblico): arrivano dal server (`smr_giri`) o da un file, copia in `ln_giro_dati`
   let DT = store.get("ln_giro_dati", null);
   const PL = n => (DT && DT.luoghi[n]) || {};
   function valido(d){ try{ const H = /^\d\d:\d\d$/, N = x => typeof x === "string" && x && x.length < 80; return d.tipo === "giri-clickbusiness" && Array.isArray(d.barche) && d.barche.every(N) && Object.keys(d.giri).length > 0
@@ -121,7 +121,7 @@ body.giro :is(#navBar,#ospBtn){display:none!important} body.giro.nav :is(.speedw
   function apriF(titolo, indietro){ stile(); if (!foglio){ foglio = document.createElement("div"); foglio.id = "giroF"; foglio.setAttribute("role", "dialog"); document.body.appendChild(foglio); } foglio.setAttribute("aria-label", titolo);
     foglio.innerHTML = `<header>${indietro ? `<button data-i aria-label="Indietro">${ic(I.su)}</button>` : ""}<h2 style="${indietro ? "" : "padding-left:8px"}">${titolo}</h2><button data-x aria-label="Chiudi">${ic(I.x)}</button></header><main></main><footer hidden></footer>`;
     foglio.querySelector("[data-x]").onclick = () => { haptic(); chiudiF(); }; if (indietro) foglio.querySelector("[data-i]").onclick = () => { haptic(); indietro(); }; return [foglio.querySelector("main"), foglio.querySelector("footer")]; }
-  function chiudiF(){ if (foglio) foglio.remove(); foglio = null; }
+  function chiudiF(){ nSc++; if (foglio) foglio.remove(); foglio = null; }
   function piede(f, h){ f.hidden = false; f.innerHTML = h; }
 
   function apri(){   // da ClickBusiness → San Marco Ristorazione
@@ -130,8 +130,15 @@ body.giro :is(#navBar,#ospBtn){display:none!important} body.giro.nav :is(.speedw
   function allaMappa(){ chiudiF(); setMode("nautica"); disegna(); setTimeout(() => { misura(); if (cur() && !cur().arr && !NAV) naviga(); }, 250); }
   function carica(h){   // sceglie il file coi giri dal telefono
     const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { let d = null; try{ d = JSON.parse(await i.files[0].text()); }catch(e){} if (!valido(d)) return toast("Questo non è un file di giri valido"); DT = d; store.set("ln_giro_dati", d); haptic(); toast("Giri caricati"); h(); }; i.click(); }
-  function scegli(){
-    if (!DT){ const [m, f] = apriF("Giro di oggi"); m.innerHTML = "<p>Serve il file con giri, tappe e clienti. Si carica una volta sola e resta su questo telefono.</p>"; piede(f, `<button class="go">Carica il file dei giri</button>`); f.querySelector("button").onclick = () => carica(scegli); return; }
+  // i giri stanno sul server (`smr_giri`): si leggono a ogni apertura, sul telefono resta la copia per quando manca la rete
+  let nSc = 0;
+  async function dalServer(){ const a = store.get("ln_smr", null); if (!a || !a.token) return false; let j = null; try{ j = await api("rpc/smr_giri", { method: "POST", ret: true, body: { p_token: a.token } }); }catch(e){ return false; }
+    if (!j || !j.ok || !valido(j.d)) return false; const nuovo = JSON.stringify(j.d) !== JSON.stringify(DT); DT = j.d; store.set("ln_giro_dati", DT); return nuovo; }
+  async function scegli(letto){
+    const n = ++nSc;
+    if (letto !== true){ if (!DT){ const [m] = apriF("Giro di oggi"); m.innerHTML = "<p>Leggo i giri…</p>"; } const p = dalServer(), dopo = nuovo => { if (n === nSc && foglio && (DT ? nuovo : true) && !S) scegli(true); };
+      if (!DT){ dopo(await p); return; } p.then(dopo); }
+    if (!DT){ const [m, f] = apriF("Giro di oggi"); m.innerHTML = "<p>Non trovo i giri: controlla la connessione e riapri. Se hai il file dei giri puoi caricarlo a mano.</p>"; piede(f, `<button class="go">Carica il file dei giri</button>`); f.querySelector("button").onclick = () => carica(() => scegli(true)); return; }
     // «data» = giro di quel giorno (programma mandato); «sett» = giro normale, coi giorni della settimana in cui si fa
     const g0 = giorno(), wd = new Date(g0 + "T12:00:00Z").getUTCDay(), [m] = apriF("Giro di oggi"), K = Object.keys(DT.giri), oggi = K.filter(k => DT.giri[k].data === g0), norm = K.filter(k => !DT.giri[k].data), adatti = norm.filter(k => (DT.giri[k].sett || []).includes(wd));
     const R = DT.periodo, dentro = R && g0 >= R.da && g0 <= R.a, primi = oggi.length || dentro ? oggi : adatti, altri = norm.filter(k => !primi.includes(k)), H = store.get("ln_giri", []);
@@ -141,11 +148,12 @@ body.giro :is(#navBar,#ospBtn){display:none!important} body.giro.nav :is(.speedw
       ${altri.length ? `<h3>${oggi.length || dentro ? "Giri normali" : "Altri giri"}</h3><div class="li">${altri.map(riga).join("")}</div>` : ""}
       <p style="margin-top:14px">Prova: turno e orari restano su questo telefono e non arrivano ancora all'ufficio.</p><button class="se" id="giC">Cambia il file dei giri</button>
       ${H.length ? `<h3>Turni fatti</h3><div class="li">${H.map((r, i) => `<button class="rg" data-h="${i}"><span>${dataBella(r.g)}<small>${esc(r.nome)} · ${ora(r.da)}-${ora(r.a)} · ${durata(r.a - r.da)}</small></span>${ic(I.go)}</button>`).join("")}</div>` : ""}`;
-    m.querySelector("#giC").onclick = () => carica(scegli);
-    m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { haptic(); prepara(b.dataset.g); }); m.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { haptic(); resoconto(H[b.dataset.h], scegli); });
+    m.querySelector("#giC").onclick = () => carica(() => scegli(true));
+    m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { haptic(); prepara(b.dataset.g); }); m.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { haptic(); nSc++; resoconto(H[b.dataset.h], () => scegli()); });
   }
   function prepara(k){
-    const g = DT.giri[k], wd = new Date(giorno() + "T12:00:00Z").getUTCDay(), [m, f] = apriF(esc(g.nome), scegli);
+    nSc++;
+    const g = DT.giri[k], wd = new Date(giorno() + "T12:00:00Z").getUTCDay(), [m, f] = apriF(esc(g.nome), () => scegli());
     const L = g.tappe.map(x => { const o = { ...x, ...((x.giorni || {})[wd] || {}) }; return { t: o.t, n: o.n, nota: String(o.nota || ""), ind: !!o.ind, max: o.max, si: !o.no }; });
     m.innerHTML = `<label class="c">Barca<select>${DT.barche.map(b => `<option${b === g.barca ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></label><h3>Tappe di oggi</h3><p>Togli la spunta a quelle che oggi non fai.</p>
       <div class="li">${L.map((T, i) => `<label class="rg${T.si ? "" : " no"}"><input type="checkbox" data-t="${i}"${T.si ? " checked" : ""}><span>${esc(T.n)}${T.nota || T.max ? `<small>${[esc(T.nota), T.max && "Al massimo " + T.max].filter(Boolean).join(" · ")}</small>` : ""}</span><time>${T.t}</time></label>`).join("")}</div>`;
