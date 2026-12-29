@@ -27,9 +27,9 @@ for slug, modo in VECCHIE.items():
 # in cima mette ?modo=gtv nell'indirizzo, così il menu del gioco parte subito come da ./?modo=gtv
 g = src
 g = g.replace('<link rel="manifest" href="manifest.webmanifest">', '<link rel="manifest" href="gtvenice.webmanifest">', 1)
-g = g.replace('<link rel="apple-touch-icon" href="apple-touch-icon.png">', '<link rel="apple-touch-icon" href="gtvenice-apple.png">', 1)
+g = g.replace('<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">', '<link rel="apple-touch-icon" href="gtvenice-apple.png?v=2">', 1)
 g = g.replace('<meta name="theme-color" content="#ffffff">', '<meta name="theme-color" content="#0b0d10">', 1)
-g = re.sub(r"<title>[^<]*</title>", "<title>GTVenice</title>", g, count=1)
+g = re.sub(r"<title>[^<]*</title>", "<title>The Venice Game</title>", g, count=1)
 g = g.replace("<script>/* GTVenice: menu del gioco subito", '<script>if(!/(^|[?&])modo=gtv(&|$)/.test(location.search))history.replaceState(null,"",location.pathname+"?modo=gtv"+(location.search?"&"+location.search.slice(1):""));</script>\n<script>/* GTVenice: menu del gioco subito', 1)
 assert "gtvenice.webmanifest" in g and "replaceState" in g
 (ROOT / "gtvenice.html").write_text(g)

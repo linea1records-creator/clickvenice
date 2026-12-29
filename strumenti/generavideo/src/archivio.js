@@ -1,0 +1,9 @@
+let ARCH = []; const URLS = {};
+const url = v => URLS[v.id] || (URLS[v.id] = URL.createObjectURL(v.blob));
+async function archivio(){ try{ ARCH = (await dbFa("video", "readonly", s => s.getAll())).sort((a, b) => b.quando - a.quando); }catch(e){ ARCH = []; } const tot = ARCH.reduce((a, v) => a + v.blob.size, 0) / 1048576; $("#arN").textContent = ARCH.length ? `${ARCH.length} video, ${Math.round(tot) || 1} MB sul telefono` : ""; $("#arV").hidden = !!ARCH.length; $("#arT").hidden = ARCH.length < 2;
+  $("#arL").innerHTML = ARCH.map(v => `<li><button type="button" class="ap" data-a="${v.id}"><span class="mv" style="aspect-ratio:${v.w}/${v.h}"><video src="${url(v)}#t=1.6" muted playsinline preload="metadata"></video></span><span><b>${esc(v.titolo)}</b><small>${v.w} × ${v.h}, ${v.dur} s, ${num(v.blob.size / 1048576, 1)} MB</small></span></button><button type="button" class="pic" data-sv="${v.id}">Salva</button></li>`).join(""); }
+function apri(id){ const v = ARCH.find(x => x.id === id); if (!v) return; $("#vdV").src = url(v); $("#vdT").textContent = v.titolo; $("#vd").hidden = false; $("#vd").dataset.id = id; $("#vdV").play().catch(() => {}); }
+function chiudi(){ $("#vdV").pause(); $("#vdV").removeAttribute("src"); $("#vd").hidden = true; }
+const tocco = matchMedia("(pointer: coarse)").matches;
+function scarica(v){ const a = document.createElement("a"); a.href = url(v); a.download = v.nome; document.body.appendChild(a); a.click(); a.remove(); }
+async function salva(V){ const F = V.map(v => new File([v.blob], v.nome, { type: v.tipo })); if (tocco && navigator.canShare && navigator.canShare({ files: F })){ try{ await navigator.share({ files: F }); return; }catch(e){ if (e.name === "AbortError") return; } } for (const v of V){ scarica(v); await dorme(350); } avviso(V.length > 1 ? "Video nei download" : "Video nei download"); }

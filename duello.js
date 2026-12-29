@@ -190,26 +190,26 @@ addEventListener("pagehide", () => { if (!DU.on || !DU.code) return; if (DU.ph =
 const CSS = `
 #du,#duHud,#duFine,#duPz{font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent;box-sizing:border-box}
 #du *,#duHud *,#duFine *{box-sizing:border-box}
-#du{position:fixed;inset:0;z-index:2147483100;display:none;align-items:center;justify-content:center;padding:16px;background:#0b0d10 center/cover;overflow:auto}
+#du{position:fixed;inset:0;z-index:2147483100;display:none;align-items:center;justify-content:center;padding:16px;background:var(--gb) center/cover;color:var(--gt);font-family:"Exo2V","Exo 2",system-ui,sans-serif;overflow:auto}
 #du.on{display:flex}
-#du .b{width:min(440px,100%);margin:auto;background:rgba(10,12,14,.9);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:11px}
-#du h2{margin:0;font:italic 900 25px/1.05 "Arial Black",Impact,system-ui;letter-spacing:-.01em}
-#du p{margin:0;color:#d9cfc6;font-size:14px}
-#du input{width:100%;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font:700 17px/1 system-ui;padding:0 13px;outline:none;user-select:text;-webkit-user-select:text}
-#du input:focus{border-color:#ffd866}
+#du .b{width:min(440px,100%);margin:auto;background:var(--gb);border:1px solid var(--gl);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:11px}
+#du h2{margin:0;font:700 25px/1.05 "Exo2V","Exo 2",system-ui;letter-spacing:-.01em}
+#du p{margin:0;color:var(--gm);font-size:14px}
+#du input{width:100%;height:46px;border-radius:12px;border:1.5px solid var(--gl);background:var(--gc);color:var(--gt);font:700 17px/1 "Exo2V","Exo 2",system-ui;padding:0 13px;outline:none;user-select:text;-webkit-user-select:text}
+#du input:focus{border-color:var(--ga)}
 #duCodI{letter-spacing:.14em;text-transform:uppercase}
-#du button,#duFine button{border:0;border-radius:99px;min-height:46px;padding:0 18px;font:800 15px/1.1 system-ui;letter-spacing:.02em;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
-#du button.k,#duFine button.k{background:linear-gradient(#ffd866,#f5b93a);color:#5a1d0a}
-#du button.w{background:#1fa855}
+#du button,#duFine button{border:1px solid var(--gl);border-radius:14px;min-height:46px;padding:0 18px;font:600 15px/1.1 "Exo2V","Exo 2",system-ui;letter-spacing:.02em;cursor:pointer;background:var(--gc);color:var(--gt)}
+#du button.k,#duFine button.k{background:var(--gp);color:var(--gq);border-color:var(--gp)}
+#du button.w{background:#14a05a;color:#fff}
 #du button:disabled,#duFine button:disabled{opacity:.45}
-#du button.t{background:none;min-height:34px;color:#cbbfb5;font-weight:700;text-decoration:underline}
+#du button.t{background:none;min-height:34px;color:var(--gm);font-weight:700;text-decoration:underline}
 #du .tr{display:flex;flex-direction:column;gap:9px} #du .r{display:flex;gap:9px} #du .r>*{flex:1}
-#duCod{font:900 25px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.13em;background:rgba(255,255,255,.09);border-radius:12px;padding:12px;text-align:center;user-select:text;-webkit-user-select:text}
+#duCod{font:700 25px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.13em;background:var(--gc);border-radius:12px;padding:12px;text-align:center;user-select:text;-webkit-user-select:text}
 @media (orientation:landscape) and (max-height:480px){#du{padding:8px 16px} #du .b{width:min(620px,100%);gap:8px;padding:12px 18px 8px} #du .tr{flex-direction:row} #du .tr>.r{flex:1.25} #du .tr>#duCod{flex:1;font-size:21px;padding:12px 6px}}
 #du .g{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-#du .g div{background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;min-width:0}
+#du .g div{background:var(--gc);border-radius:12px;padding:10px 12px;min-width:0}
 #du .g b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
-#du .g small{color:#cbbfb5} #du .g .ok small{color:#5fe39a}
+#du .g small{color:var(--gm)} #du .g .ok small{color:#14a05a}
 #duHud{position:fixed;inset:0;z-index:7;pointer-events:none;display:none}
 #duHud.on{display:block}
 #duTop{position:absolute;top:calc(9px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:36px;padding:0 13px;border-radius:18px;background:rgba(5,7,6,.68);white-space:nowrap;font-weight:800;font-size:14px}

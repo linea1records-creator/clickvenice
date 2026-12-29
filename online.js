@@ -6,7 +6,7 @@
 // 2. canale della squadra (`gtvsq-<codice>`, sempre) e canali a quadrati di 700 m (`gtvon<partita>-<x>-<y>`), aperti solo con un avversario vero entro 500 m: posizione, colpi e conferme
 //    in un solo messaggio «p». Ogni avversario guidato dal gioco è mosso dal telefono che l'ha fatto comparire (`q` nel messaggio); gli altri lo disegnano e mandano i colpi a lui.
 // Il server conta i messaggi (`gtv_online_uso`): a 1,4 milioni nel mese i canali restano chiusi fino al mese dopo, così amici, tris e duello continuano.
-import { PT, apri } from "./partita.js?v=3";
+import { PT, apri } from "./partita.js?v=4";
 export const W = ["pistola", "pompa", "fucile", "mitra", "cecchino", "razzi", "coltello", "pugno", "veicolo"];   // veicolo = investito o speronato
 const MAXD = [58, 256, 54, 49, 303, 130, 20, 20, 100], MAXB = [200, 200, 200, 200, 200, 300, 0, 0, 200], RATE = [6.75, .7, 5.5, 7, .75, .75, 1, 1, 1], DMAX = [170, 38, 170, 170, 1300, 400, 6, 6, 20];
 export const BIT = { aria: 1, nuoto: 2, muro: 4, mira: 8, pugno: 16, barca: 32, auto: 64, ko: 128, skate: 256, protetto: 512, nave: 4096 };

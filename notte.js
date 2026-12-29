@@ -1,0 +1,32 @@
+/* Pelle blu notte (8.99, richiesta di Pietro del 27/12/2026: «di notte fai tutto blu»).
+   Le pagine nuove hanno i loro colori scuri nel CSS; fogli, ricerca, impostazioni della mappa e pagine vecchie sono nati chiari, spesso coi colori scritti nel contenuto.
+   Qui, solo di notte, ogni elemento dentro ROOT viene letto e i colori chiari diventano blu notte, le scritte scure chiare; i colori forti (tasti, allarmi) restano. Di giorno si rimette tutto com'era.
+   Un foglio nuovo non deve fare niente. Per escludere un pezzo: attributo data-nonotte. */
+(() => {
+  if (window.CV_GTV || document.documentElement.classList.contains("gtv")) return;
+  const ROOT = ["#searchBox", "#setPanel", "#sheetIn", "#depthLegend", "#fabSet", "#fabGps", "#v-shop", "#v-boat", "#v-order", "#v-meet", "#v-rider", "#v-info"], VIA = ".mnS,#v-shop,img,video,canvas,iframe,.avL,.lz,.mzI,.apT i,[data-nonotte]";
+  const OLD = new Map(), rgb = s => { const w = /color\(srgb ([^)]+)\)/.exec(s || ""); if (w){ const q = w[1].split(/[ /]+/).filter(Boolean).map(Number); return [q[0] * 255, q[1] * 255, q[2] * 255, q[3] == null ? 1 : q[3]].map((v, i) => i < 3 ? Math.round(v) : v); } const m = /rgba?\(([^)]+)\)/.exec(s || ""); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p[3] == null ? 1 : p[3]]; };
+  const lum = c => { const f = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return f(c[0]) * .2126 + f(c[1]) * .7152 + f(c[2]) * .0722; }, cr = c => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+  const con = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }, mix = (a, b, k) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * k)), css = (c, a) => a != null && a < 1 ? `rgba(${c[0]},${c[1]},${c[2]},${a})` : `rgb(${c[0]},${c[1]},${c[2]})`;
+  const forte = c => { const M = Math.max(c[0], c[1], c[2]), m = Math.min(c[0], c[1], c[2]); return [0, 1, 2].map(i => Math.round((c[i] - m) / (M - m || 1) * 235)); };
+  const B1 = [15, 32, 48], B2 = [26, 47, 68];
+  const fondo = c => { const l = lum(c), k = cr(c); if (k < 14 && l >= .3 && l < .72) return [58, 84, 107]; if (c[0] === 18 && c[1] === 48 && c[2] === 74) return [31, 111, 124]; if (l < .5 || (k > 88 && l < .86)) return null; return k > 11 ? mix(B1, forte(c), .2) : l > .965 ? B1 : B2; };
+  const bordo = c => { const l = lum(c), k = cr(c); if (l > .45 && k < 88) return k > 14 ? mix(B1, forte(c), .42) : [42, 66, 89]; return l < .035 && k < 60 ? [147, 169, 187] : null; };
+  const testo = (c, b) => { if (con(c, b) >= 4.2) return null; if (lum(b) > .3) return null; if (cr(c) > 70){ let k = .3, r = c; while (k < .9 && con(r = mix(c, [255, 255, 255], k), b) < 4.5) k += .1; return r; } return lum(c) > .09 ? [159, 180, 197] : [234, 242, 247]; };
+  function metti(el, p, v){ const s = el.style, o = OLD.get(el) || {}; if (!(p in o)) o[p] = [s.getPropertyValue(p), s.getPropertyPriority(p), v]; else o[p][2] = v; OLD.set(el, o); s.setProperty(p, v, "important"); o[p][3] = s.getPropertyValue(p); }
+  function togli(r){ OLD.forEach((o, el) => { if (r && !r.contains(el) && el.isConnected) return; for (const p in o) if (el.style.getPropertyValue(p) === o[p][3]){ if (o[p][0]) el.style.setProperty(p, o[p][0], o[p][1]); else el.style.removeProperty(p); } OLD.delete(el); }); }
+  function pelle(r){ const out = [], giro = (el, sotto) => { if (el.matches(VIA)) return; const g = getComputedStyle(el); if (g.display === "none") return;
+      let b = sotto; const c = rgb(g.backgroundColor), im = g.backgroundImage; if (im.includes("gradient")){ const L = (im.match(/(rgba?|color)\([^)]+\)/g) || []).map(rgb).filter(x => x[3] > .5); if (L.length){ const N = L.map(fondo); if (N.every(Boolean)){ out.push([el, "background-image", "none"], [el, "background-color", css(N[0])]); b = N[0]; } else b = L.reduce((a, x) => a.map((v, i) => v + x[i] / L.length), [0, 0, 0]); } }
+      else if (c && c[3] > .06){ const solo = el.childElementCount === 1 && el.firstElementChild.tagName === "IMG" && el.clientWidth < 90, n = solo ? null : fondo(c); if (n) out.push([el, "background-color", css(n, c[3] > .55 ? 1 : c[3])]); if (c[3] > .5) b = n || c; }
+      ["top", "right", "bottom", "left"].forEach(l => { if (parseFloat(g["border-" + l + "-width"]) > 0 && g["border-" + l + "-style"] !== "none"){ const x = rgb(g["border-" + l + "-color"]), n = x && x[3] > .05 && lum(b) < .2 && bordo(x); if (n) out.push([el, "border-" + l + "-color", css(n, x[3])]); } });
+      const svg = el instanceof SVGElement, tx = !svg && ([...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)), ico = svg && el.tagName === "svg";
+      if (tx || ico){ const x = rgb(g.color), n = x && testo(x, b); if (x) out.push([el, "color", css(n || x, n ? 1 : x[3])]); if (tx && g.webkitTextFillColor && g.webkitTextFillColor !== g.color){ const q = rgb(g.webkitTextFillColor), m = q && q[3] > .5 && testo(q, b); if (m) out.push([el, "-webkit-text-fill-color", css(m)]); } }
+      if (svg && !ico){ const S = el.ownerSVGElement; if (S && S.querySelectorAll("*").length < 9 && S.getBoundingClientRect().width < 60) ["stroke", "fill"].forEach(p => { const x = rgb(g[p]), n = x && x[3] > .3 && lum(x) < .06 && testo(x, b); if (n) out.push([el, p, css(n)]); }); }
+      for (const k of el.children) giro(k, b); };
+    giro(r, B1); out.forEach(([e, p, v]) => metti(e, p, v)); }
+  let T = 0; const sporchi = new Set(), oss = new MutationObserver(L => { L.forEach(m => { const r = R.find(x => x.contains(m.target)); if (r) sporchi.add(r); }); if (!T) T = requestAnimationFrame(passa); }), R = ROOT.map(s => document.querySelector(s)).filter(Boolean);
+  const guarda = () => R.forEach(r => oss.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] }));
+  function passa(){ T = 0; const L = [...sporchi]; sporchi.clear(); if (!NIGHT) return; oss.disconnect(); L.forEach(r => { r.classList.add("noTr"); try{ togli(r); if (r.offsetParent !== null || r.id === "sheetIn") pelle(r); }catch(e){ console.warn("notte", e); } r.offsetWidth; r.classList.remove("noTr"); }); guarda(); }
+  window.nottePelle = () => { oss.disconnect(); if (!NIGHT){ R.forEach(r => r.classList.add("noTr")); togli(); R.forEach(r => { r.offsetWidth; r.classList.remove("noTr"); }); return; } R.forEach(r => sporchi.add(r)); passa(); };
+  nottePelle();
+})();

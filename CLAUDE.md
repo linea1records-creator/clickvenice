@@ -743,3 +743,284 @@
 ## Consumi del server durante il gioco (8.82)
 - Radio: `radioLoad` scarta le canzoni che stanno su un server Supabase diverso da `CV_SB` (elenco `ln_gtv_radioL` rimasto dal vecchio), tranne quelle già salvate in `cv-radio-1`. Sulla beta `radio_brani` è vuota: nessuna canzone si scarica.
 - Con `CV_GTV` niente richieste a tempo di Naviga (calendario, zone, lettere, scioperi, segnalazioni, modifiche mappa): solo una volta all'apertura. Una nuova richiesta con `setInterval` deve controllare `CV_GTV`.
+
+## Monete da 2 schei e area dei tasti (8.83; `MON`, `monCell`, `monTick` in gtvenice.js; richieste di Pietro del 27/12/2026)
+- Monete in file lungo i muri delle calli e sui tetti di una casa su tre, posti sempre uguali dalle celle `WL_C`; si prendono passandoci sopra (anche in skate, bici, macchina; non in barca). Un solo InstancedMesh (max 260), rotazione nello shader. Valore `mon_val` 2 (Pietro) e ritorno `mon_min` 10 minuti (scelto da Claude) in Strumenti tropss. Prese salvate in `ln_gtv_mon` per cella (solo su quel telefono). Non in duello (`NOST`) né negli interni.
+- Tasti `button.hud` (Sali/Scendi, Raccogli, Parla, Ruba, radio): `.hud` ha `pointer-events: none` e prendevano il tocco solo icona e scritta (~37% della superficie). Ora `button.hud` è `auto` e un `::after` allarga l'area oltre il bordo. Un nuovo tasto `.hud` va controllato con `elementFromPoint`.
+
+## Affondamenti, monete sparse, Storia più affollata, case attorno ai ponti (8.84; richieste di Pietro del 27/12/2026)
+- `affondaUrto(B, o)`: affondando una barca più leggera si perde velocità secondo il peso (2-28%, `.55 × ko/(kb+ko)`; numeri scelti da Claude) e la visuale trema (`SHK`, `trema`, `tremaCam` dentro `camSet`, 0,55 s). Vale in ogni strada che affonda (`boatCrash`, `gondCrash`, `schianto`, `polUrto`).
+- Monete non più in fila: `monCell` = punti a caso a più di 3,2 m l'uno dall'altro (12 per cella) e 3-5 per tetto; `monMare` = 3 per cella di 80 m in laguna e canali larghi, più grandi, in barca o a nuoto.
+- NPC triplicati solo nella Storia (`window.CV_ON` assente): persone `PER_K` 3 (30; Android 24/18/12), barche 12 → 36 (`npcCopia`: stesse forme, niente memoria; copia leggera oltre 110 m; `x` = giro, `npcGiri` ne mette meno ai livelli Android 2 e 3), gondole 10 → 30. I vigili a piedi restano 5.
+- Case invisibili all'Accademia: `caseExcluded` toglieva la facciata a TUTTI gli edifici nel riquadro di ponti grandi, Casinò, stazione, imbarcaderi e caserme. Ora (`ZPARZ`, `zonaRifa`) solo a quelli rifatti davvero. Una nuova zona che rifà solo alcuni edifici: metterci `casa` oppure aggiungerla a `ZPARZ`.
+- `caseStrato`: pianta e parti sovrapposte dello stesso palazzo stanno a 5 cm l'una dall'altra (prima i muri si mischiavano a macchie).
+
+## Rampe sui tetti, monete rare, retro dello skate (8.85; `RMP`, `rmpDi`, `rmpTick`, `rmpVola`, `rmpLancio`, `skRetro`, `skDir` in gtvenice.js; richieste di Pietro del 27/12/2026)
+- Rampe: `rmpDi(b)` decide dalla casa (sempre uguale, in `b.rmp`) se sull'orlo del tetto c'è una rampa verso un altro tetto (vuoto 1,5-9,5 m, rincorsa ≥ 7 m, atterraggio controllato). Un InstancedMesh, lastre `rmp` in `SLABS` solo entro 32 m; su quelle case niente camino né altana. In skate, dal bordo `rmpLancio` dà la spinta secondo la velocità e aggiusta la corsa per atterrare sul tetto di là. Quantità = soglia .6 in `rmpDi`. Misure scelte da Claude.
+- Monete rare (`r: 1`, `MON.m2`, bicolori col 10, grandi il doppio): dove si atterra da una rampa su tre, una cella su sei, 5% di quelle in laguna. Valore `mon_rara` 10 in Strumenti tropss. Stanno in fondo all'elenco della cella: i numeri salvati in `ln_gtv_mon` non cambiano.
+- Skate: levetta indietro = frena, poi retro senza girarsi (`SK.rev`, 5,5 m/s). `S.v` resta positiva: la direzione vera è `skDir()`, non `S.hdg`.
+
+## «Correggi mappa», solo tropss (8.86; `correzioni.js` = `COR`, `esplora.js`; `corApplica`, `corPonti`, `corStrato`, `actvPont` in app.js; `ESP`, `espTick`, `GTV_COR`, `corTes` in gtvenice.js; richiesta di Pietro del 27/12/2026)
+- Linguetta con la matita `#espB` sul bordo sinistro, in Naviga e nel gioco. Nel gioco si ferma tutto (`step` esce subito, `espTick`), `S` segue il centro della mappa così case, acqua, ponti e zone si costruiscono dove si guarda, e «Fine» rimette ogni cosa; in Online la posizione mandata agli altri resta quella vera. Non durante duello, volo, interni, missione.
+- Righe `COR.L` = { id, t, lat, lng, d }: `ed` (via, pi, st, col, tet, alt, cam, più pianta `r`, area `a`, altezza `h`), `ponte` (via, k, W, hk, dl, db, de, dn), `imb` (f, via, b, de, dn), `rampa`, `neg`, `zona` (z). Tabella `correzioni`, RPC `correzioni_list` / `correzione_set` (solo tropss), per ora SOLO sul server della beta: crearle anche su LAGUNA NAV prima di portarle su clickvenice.com. Copia `ln_correzioni`, riletta all'apertura.
+- Un edificio si riconosce dal punto dentro la pianta e dall'area (±15%): `COR.ed(anello)`. Chi disegna o blocca edifici deve chiederlo: già fatto in `salPieces`, `salHideBase`, `bldScan`, `corTes` (bit «casa» delle tessere, l'archivio sul telefono resta l'originale). Un edificio corretto ma non tolto esce dalle zone 3D e diventa una casa normale.
+- Nuovo tipo di oggetto = voce in `cose()`, `scheda()`, `azione()` di esplora.js + chi lo costruisce legge `COR.a(tipo, lat, lng, metri)` + `corApplica`/`GTV_COR` lo fa rifare. Se cambiano i due file alzare `?v=` (esplora.js è importato sia da app.js sia da gtvenice.js).
+- Edifici sopra gli imbarcaderi (San Marco, San Zaccaria): su OSM le piattaforme attorno alle cabine sono «edifici» fino a 870 m² senza altezza e diventavano case di 4 piani. `actvPont` le riconosce (senza altezza, sotto 1000 m², sull'acqua, entro 90 m da una fermata) e spariscono da mappa, case e collisioni.
+
+## «ROSA», prima persona in barca, trim e lift più alti (8.86; `B.rosa`, `rooColpo`, `bFp`, `bFpCam`, `bFpTesta` in gtvenice.js; richieste di Pietro del 27/12/2026)
+- Trim al massimo da quasi fermi col gas = `B.rosa`: la barca non avanza, colonna d'acqua e banner rosa «ROSA». Finisce abbassando il trim o lasciando il gas.
+- La colonna (anche in corsa) affonda al primo colpo la barca su cui ricade, qualunque peso; mai le proprie ferme. In Online passa da `boatShot` col danno del razzo.
+- `S.bview` 2 = prima persona (solo in barca, in macchina restano due visuali): telecamera negli occhi di chi guida, osso della testa ridotto a zero, corpo e braccio con l'arma si vedono.
+
+## Riprendere da dov'eri dopo una ricarica (8.87; `RIP` in gtvenice.js, `gtvBoot` in app.js; richiesta di Pietro del 27/12/2026)
+- `ln_gtv_ripresa` (solo su quel telefono): ogni 5 s e a pagina chiusa posizione, quota, skate, barca guidata (carburante, trim, scafo) o punto dello yacht col suo viaggio. Al chiuso, in volo, in missione resta l'ultimo punto buono all'aperto. Macchine e bici: si riprende a piedi nello stesso punto.
+- All'apertura: entro 30 minuti si riparte da soli senza menu; dopo (fino a 7 giorni) o uscendo con «Esci» c'è «Continua» in cima al menu. Due chiusure di fila entro 1 minuto dalla ripresa (`n`) = si resta nel menu. Tempi scelti da Claude.
+- Solo Storia: Battle Royale, duello e «La tua posizione» tornano al menu (la posizione vera non si salva mai).
+- Il caricamento resta su finché attorno ci sono tessere, edifici e case rivestite (massimo 16 s).
+- `window.GTV_GIOCA`: mentre si gioca una versione nuova non ricarica più la pagina; entra quando l'app va in sottofondo o si esce.
+- Trim e lift (8.88, richiesta di Pietro): è alto l'indicatore centrale che si riempie (`clamp(56px,18vh,130px)`), i tasti + e − restano da 40 px.
+
+## Genera Video (`generavideo/`, richieste di Pietro del 27/12/2026; versione 2)
+- App a sé (avicollipietro-coder.github.io/clickvenice/generavideo/) che crea video promozionali sul telefono, anche senza rete, con la voce registrata di Pietro (ha scartato le voci sintetiche). Non è collegata da nessun menu.
+- `generavideo/` è GENERATA: mai modificarla a mano. Sorgenti in `strumenti/generavideo/`: `src/` (scene, racconti, suono, montaggio, interfaccia), `build.py` (vuole mp4-muxer, MIT; i percorsi sono quelli del contenitore di Claude), poi copiare l'uscita qui. Il nome della cache in `generavideo/sw.js` cambia da solo.
+- Racconti in `src/dati.js`: n | titolo | mondo (b barca, c città, l lavoro, g gioco) | frase d'inizio | scena | spiegazione | scena | parole chiave; `*` = funzione visibile solo a tropss. Regola di Pietro: ogni scena mostra solo la cosa di cui si parla. Mai promettere funzioni che non esistono. Nuova funzione = nuova riga.
+- Schermate vere dell'app in `generavideo/schermi/`: l'app gira in locale con Playwright (`real/cap.py`, `a3.py`, `a4.py`, `a5.py`), con dati d'esempio per marea, meteo, prezzi e posizione delle bricole, e mappa disegnata da `dati/acqua.json` (senza case: le tessere non si scaricano da qui). `schermi.py` = quale immagine, dove ci si avvicina, cosa si evidenzia (misure 430 × 860). Se cambia l'aspetto di uno strumento rifare la sua foto.
+- La voce resta sul telefono (IndexedDB `generavideo`, chiave `voce:<testo>`): cambiando un testo quella frase va registrata di nuovo.
+- `sw.js` principale: non deve mai rispondere per `/generavideo/` né cancellare le cache `genera-video-`.
+- Dati della mappa © OpenStreetMap, scritto nei video.
+- Temi della prima fase (`src/temi.js`, scelti da Pietro il 27/12/2026): acqua sotto, marea, correnti, battelli in diretta, navigatore, Venezia in 3D, benzinai. Ognuno ha 6 aperture (`A`) e 6 spiegazioni (`S`) che si combinano con 8 finali (`FINI`) = 288 video per tema; ogni apertura deve stare bene con ogni spiegazione, e ogni spiegazione deve reggersi da sola (nei video con più temi l'apertura non si sente). Le combinazioni già generate stanno in `usati` sul telefono. Non cambiare l'ordine delle frasi né i testi già registrati: la voce è legata al testo.
+- Da fare quando esistono davvero: collegamento al motore (oggi solo tropss, pannello MG-, Chrome su Android) e GPS antifurto (nell'app non c'è).
+- Monumenti in 3D nei video: `real/m3.py real/m3.json` fotografa i glb di gtvenice/ (senza le case attorno).
+- Nome nuovo del gioco (Pietro, 27/12/2026): **The Venice Game**, col logo ad ala; già usato in Genera Video, nell'app ci sono ancora GTVenice e Venice Gran Turismo.
+
+## Barra in basso, ClickApps e Previsioni (8.89; richiesta di Pietro del 27/12/2026; vale al posto di quanto scritto in cima su barra, Servizi e meBarca)
+- Barra uguale su tutte le pagine: Previsioni (`meteo`), Mappe (`nautica`, prima Naviga), ClickApps (`ship`, prima Servizi). `tabModes()` le elenca. Barketplace e Food accendono ClickApps.
+- ClickApps (`APPS`, `paintSrv` in app.js): otto tasti quadrati, solo logo e nome sotto: VeniceMaps, VeniceGame, VeniceMarketplace (Barketplace), ClickMeteo (Previsioni), ClickBusiness, ClickFish (`fsOpen`), ClickMove, ClickParty (`openDiscos`). Nuova app = voce in `APPS` + azione in `GO`. Loghi SVG nel codice; `app-game.webp` = simbolo del logo «The Venice Game» di Pietro.
+- ClickMove (`apMove`: mezzi pubblici, taxi, merci, noleggio auto) e ClickBusiness (`apBusiness`: aziende, professionisti) aprono un foglio con `apHub`. «Le tue richieste» si vede solo se ce ne sono. Tolti dalla pagina i «coming soon».
+- meBarca e Venice Card: tasti in cima a meClick (`.pfQ`), anche senza account.
+- Previsioni (`#v-meteo`, `PV`, `pvOpen`, `pvPaint`, `pvMarea`, `wxI` = disegni del tempo): marea con curva di 36 ore da scorrere col dito, tempo ora per ora e 7 giorni, vento, corrente (`corrPeaks`). Copia in `ln_wxf` per quando manca la rete.
+- Marea senza server (sulla beta la funzione `dati` non c'è): `tfcModello` prende massime e minime dal modello Open-Meteo con lo scarto iniziale di `dati` (86 cm, 50 min) e scrive «stima».
+
+## Loghi di Pietro (8.90, 27/12/2026)
+- `strumenti/loghi/loghi.py nome=file.png …` ricava dai suoi png (simbolo + nome, fondo trasparente) `app-*.webp` (ClickApps e barra in basso), `logo*`, `icon-*`, `apple-touch-icon`, `favicon` (campanile + freccia), `gtvenice-*.png` e `gtvenice/menu-logo.webp` (nome bianco e contorno bianco, perché il menu è scuro). Se cambia un'icona alzare il suo `?v=` nei manifest, in index.html, installa.html e pagine.py; il menu-logo anche in app.js (`GTV_ASSETS`) e gtvenice.js.
+- I bordi blu scuro spariscono sui fondi scuri: riquadro bianco o contorno bianco. Il logo di ClickParty è un SVG di Claude nello stesso stile, in attesa del suo.
+- Il gioco si chiama **The Venice Game** nel menu, nei manifest e nel titolo; file, indirizzi e nomi nel codice restano `gtvenice`. L'icona dell'Officina ha ancora il campanile vecchio.
+
+## Colori della mappa e disegni dei mezzi (8.91, richiesta di Pietro del 27/12/2026)
+- `DAY_C` / `NIGHT_C` in app.js nella palette dei loghi: acqua turchese, calli crema, case corallo (`brickCol()`: gialle o arancio alcune, scelte da `render_height`, mai dal numero OSM: cambiava sul bordo tra le tessere), contorni blu notte `#12304a`. Con `CV_GTV` restano i colori di prima. I monumenti 3D tengono i colori veri. Prati in `verdeLayer`.
+- `mezzi/*.webp` (battello, bus, treno, aereo, taxi, auto, barca, camion, taxi-acqueo) da `strumenti/loghi/mezzi.py`; si mettono con `mzImg(nome)`: ClickMove, scelta dei mezzi (`TR_SEL.mz`), trasporti, tasto Taxi, segnaposto di treno, bus e aeroporto. Sono in SHELL.
+
+## Cinque tasti, MeteoVenice a widget, ClickMove, due stili della mappa (8.92, richieste di Pietro del 27/12/2026; vale al posto di quanto scritto nella 8.89 su barra e Previsioni)
+- Barra (`tabModes`, immagini in `TAB_IMG`): myBarca, MeteoVenice (`meteo`), VeniceMaps (`nautica`, al centro), ClickMove (`move`), ClickApps (`ship`). Barketplace e Food accendono ClickApps.
+- MeteoVenice: ogni widget è una voce di `PVW` (nome, colonne `w` 1-2, righe `h` 4-8, colore `c`, disegno `f(D)`; `D` da `pvDati`). Griglia `.pvGr` a incastro (`dense`, 2 colonne, 4 su tablet). «Modifica» (o tenendo premuto): − toglie, maniglia ≡ trascina (anche con le frecce), «Aggiungi» in fondo. Ordine in `ln_pvw`, assente = `PV0`. Trascinando non si toglie mai dalla pagina il widget sotto il dito: si spostano gli altri. Un widget nuovo non deve traboccare a 320 px.
+- MeteoVenice e ClickMove (`.pvP`, `MOVE`, `movePaint`): palette dei loghi, chiari di giorno e blu notte quando la mappa è di notte (`NIGHT`), non seguono il tema di ClickApps.
+- Impostazioni della mappa → «Stile della mappa»: Illustrata (predefinita) o Classica. Colori in `STILI_MAPPA` (al posto di `DAY_C`/`NIGHT_C`), scelta `MSTILE` in `ln_mapstile`, `mapStile(k)`. Nel gioco sempre classica. Nuovo stile = nuova voce lì + tasto `data-stile` in index.html.
+
+## MeteoVenice e ClickMove: stile Minimal e Illustrato (8.93, richiesta di Pietro del 27/12/2026: «più minimal e futuristica, col font e i colori dei loghi»)
+- `pvMin()` / `pvStile(k)`, scelta in `ln_pvstile` (assente = minimal), classe `mn` su ogni `.pvP`. Si sceglie da MeteoVenice → «Modifica» → «Aspetto» e vale anche per ClickMove. Illustrato = la 8.92.
+- Minimal: carattere Exo 2 (`exo2.woff2`, OFL, famiglia `Exo2V`: il più simile a quello dei loghi), riquadri uguali senza colore, colore solo sui dati (turchese acqua, giallo sole, corallo allarmi), disegni a tratto (`wxM`, `MV_I`), ClickMove a elenco. Niente disegni illustrati, tranne il logo in alto.
+- Un widget nuovo va guardato nei due stili, di giorno e di notte.
+
+## inBarca e colori della mappa (8.94, richieste di Pietro del 27/12/2026; vale al posto di quanto scritto su myBarca/meBarca nella barra e sullo stile predefinito della mappa)
+- Mappa: predefinita «Classica», cioè i colori di sempre più saturi e contrastati verso il logo VeniceMaps (`STILI_MAPPA.classica`); «Illustrata» resta a scelta (`ln_stilemappa`). Il gioco ha la sua voce `gioco` coi colori vecchi: non toccarla cambiando gli altri.
+- Il motore dei widget è in comune: `PV_PG` (pagine `meteo` e `barca`: prefisso degli id `pv`/`ib`, widget, ordine iniziale, chiave), `PGC` = pagina aperta, `pq("B")` = suo elemento. Nuova pagina a widget = nuova voce lì, la sua `section` e gli ascoltatori nell'elenco `["pv", "ib"]`.
+- inBarca (`#v-inbarca`, modalità `mybarca`, `IBW`, ordine in `ln_ibw`): Barca, Velocità (adesso e massima di oggi, `ln_vmax`), Scandaglio, Marea adesso, Temperatura, Vento, Umidità, Bricole. `lv` = parte rifatta ogni 0,5 s da `ibTick`: niente tasti lì dentro, il tocco si perderebbe. Con la pagina aperta lo schermo resta acceso.
+- Barca → foglio `ibBarca`: scelta della barca, dati di barca e motore, 3D (`#v-mybarca`, la pagina di prima, con «‹ inBarca»), Officina, tutti gli altri dati (`#v-boat`). Salvando una barca di partenza diventa una barca propria.
+- Bricole (`ibBric`): avviso entro 25 m + 10 secondi di strada (`IB_BR`, scelto da Claude), solo per quelle davanti (120°) e solo in movimento; da fermi niente avviso. Lampeggia e suona sempre più fitto (`ibBeep`), suono spegnibile (`ln_ib_suono`). Funziona solo con inBarca aperta.
+- Scandaglio = calcolo (fondale + marea − pescaggio), mai scriverlo come misura vera.
+- `dati/server-bricole.json`: 7.533 punti da OpenStreetMap (© contributors, ODbL) del 27/12/2026, copia fissa quando il server non risponde. Rifatto con la stessa domanda di `BRIC_Q` via `net.http_get` sul server della beta.
+
+## Barra, barca 3D, stile Colorato e mappa in Barca (8.96, richieste di Pietro del 27/12/2026; vale al posto dei nomi scritti nelle sezioni 8.89-8.94)
+- Nomi dei tasti e delle pagine: Barca, Meteo, Mappe, Trasporti, clickVenice (le app). I riquadri dentro clickVenice tengono i nomi dei loghi.
+- `pvStile`: Minimal, Colorato (`co` insieme a `mn`), Illustrato. Colorato prende il colore dal numero: scale in `PV_SC`, valore in `PV_K`, scritte chiare o scure da `pvInk`. Nuovo strumento da colorare = voce in `PV_K`. Temperatura azzurro → rosso, umidità azzurra se alta, scandaglio verde → rosso secondo l'acqua SOTTO la barca (sotto 20 cm rosso, da 3 m verde), marea = riquadro che si riempie da −50 a +200 cm (`pvAcqua`). Le altre soglie sono di Claude.
+- La tua barca (`IB3`): modelli `mbModel` nel riquadro, si girano col dito, toccando si apre `ibBarca`; un solo disegnatore, che fa anche le foto dell'elenco. Senza WebGL o senza rete resta `bbSvg`.
+- Mappa (`IBM`, `ibMap*`): seconda mappa MapLibre piccola, non interattiva, nord in alto, zoom dalla velocità, canali entro 1,5 km (`G.ways`) con nome e limite, bricole; toccandola si apre Mappe lì. Si butta 30 s dopo l'uscita. Nomi in una sorgente a parte: se mancano i caratteri le linee restano.
+- Segnaposto di San Basilio (`nave-piccola`), Porto Marghera (`nave-grande`) e stadio Penzo (`stadio`): disegni di Pietro in `mezzi/`, collegati in `addStations`.
+
+## Iniziali, logo in cima e menu del gioco minimal (8.97, richieste di Pietro del 27/12/2026; vale al posto di quanto scritto nella 8.58 sui colori del menu)
+- Iniziale degli account = alfabeto disegnato da Pietro: `lettere.webp` (7 × 4, A-Z) da `strumenti/loghi/lettere.py`. Si mette con `iniz(nome)` (`<em class="lz">`: mai `<i>`, in `#mcRound` è il pallino rosso); cerchio bianco col bordo del colore scelto dalla persona (`avL`, `--av`). Accenti tolti, numeri scritti come prima; chi ha scelto un'emoji la tiene. Nuovo posto con l'iniziale = `avatarHtml`, `avPaint` o `iniz`.
+- Pagina clickVenice: in cima logo e nome (`.cvLogo`, `clickvenice-nome.webp`, bianco sul tema scuro).
+- Menu e caricamento del gioco: stile minimal (Exo 2, riquadri chiari, icone a tratto), colori nelle variabili `--g*` in cima a index.html; di sera blu notte (`html.gmN`, da `nightWanted`). Due loghi: `menu-logo-g.webp` coi suoi colori di giorno, `menu-logo.webp` bianco la sera. Le due scene sono le stesse.
+
+## Grandezza dei widget in Barca e Meteo (8.98, richiesta di Pietro del 27/12/2026)
+- Modifica → Aspetto → barra «Grandezza dei widget», 60-160%, una per pagina (`ln_pvz` = { pv, ib }, in `SYNC_KEYS`). `pvGrande`: `zoom` sul contenuto (`.pvI`), righe della griglia in proporzione, 4/2/1 colonne secondo lo spazio vero. Un widget nuovo va guardato anche al 60 e al 160%.
+
+## Di notte tutto blu, niente nero (8.99, richiesta di Pietro del 27/12/2026)
+- Un tema solo per tutta l'app: chiaro di giorno, blu notte la sera (`NIGHT`). `SV5T` lo segue (non è più una scelta a parte: `ln_srv_theme` non si usa); sole e luna = `temaGira()`, che cambia `ln_night` e torna su automatico quando la scelta coincide con l'ora.
+- Il nero non si usa più: testi e tasti scuri `#12304a`; di notte fondo `#081420`, riquadri `#0f2030`, righe `#1c3143`. Fuori restano solo il cruscotto Tullio Abbate e il gioco.
+- `notte.js` (in SHELL; dopo app.js in index.html): di notte rilegge i pezzi nati chiari (`ROOT`: fogli, ricerca, impostazioni della mappa, pagine vecchie) e ne gira i colori; un foglio nuovo non deve fare niente. Escludere un pezzo: `data-nonotte`. Una pagina nuova chiara va aggiunta a `ROOT`.
+
+## Mappa del gioco come VeniceMaps (9.0, richiesta di Pietro del 27/12/2026; vale al posto di quanto scritto prima su aspetto di mappa grande, radar e `RCOL`)
+- Mappa grande (`mappa.js`): stile minimal con le variabili `--g*` di index.html (di sera `html.gmN`), logo e nome VeniceMaps in cima, tasto «Menu» al posto di «Esci» (`?modo=gtv`: torna al menu del gioco, dove c'è «Continua»).
+- Colori da `STILI_MAPPA` con lo stile scelto in Mappe e di notte quelli della notte (`mapPal()` in gtvenice.js). Solo mappa e imbarcaderi ACTV (`fermate()`, stesso simbolo di Mappe `pontileIcon`); toccarne uno lo mette come destinazione. Niente scritte.
+- Radar piccolo: `radBase()` disegna un riquadro di 620 m (512 × 512, nord in alto) dalle tessere delle collisioni, col contorno delle case e i prati, e poi lo gira soltanto; si rifà dopo 45 m, a tessere nuove (`RLAST = null`) o quando cambia la palette.
+- `#rbar` ha `opacity: .995` apposta: del tutto opaca, Chrome lasciava una striscia vuota in fondo alla mappa.
+
+## Carta fissa del gioco e stile minimal di negozi, missione e sale (9.1, richieste di Pietro del 27/12/2026; vale al posto di quanto scritto in «Aspetto dei negozi» su vetro scuro e sfondo sfocato)
+- `gtvenice/carta.json` (imbarcaderi, canali, bricole) e `gtvenice/secca.png` (secca con la marea SEMPRE a 20 cm): dati fissi, mai dal server né aggiornati. Li fa `strumenti/carta/carta.py` dai file in dati/; se si rifanno alzare `?v=` in gtvenice.js (`CARTA`) e in `GTV_ASSETS`. Con `CV_GTV` anche `fromServer` usa solo le copie in dati/.
+- Mappa grande: livelli `mp-secca` (immagine ritagliata con l'acqua vera della mappa da `mappaSecca`, quando la mappa si ferma), `mp-can`, `mp-cann` (nomi dei canali da zoom 14,6), `mp-bri` (bricole da 12,5). Radar: gli stessi dati in `radBase`.
+- Negozi, magazzino, zaino, scheda missione, sala della Battle Royale e del duello: colori `--g*` di index.html (giorno chiaro, sera blu, `html.gmN` aggiornato da `drawRadar_`), carattere `--fo`. Un pannello nuovo del gioco deve usare queste variabili.
+
+## Tinte dei widget sature come Mappe (9.2, richiesta di Pietro del 27/12/2026)
+- `PV_SC` (stile Colorato) usa turchese, corallo, giallo e verde di `STILI_MAPPA.classica`; tra due colori lontani ci vuole sempre una tappa in mezzo, altrimenti la sfumatura diventa grigia. Acqua di marea e scandaglio `#45b2c4` come in Mappe; nel Minimal più vivi solo accenti e curva.
+
+## Radar delle bricole a giro intero (9.3, richiesta di Pietro del 27/12/2026)
+- Widget Bricole: `ibBric` dà `q` (davanti, per l'avviso) e `n` (la più vicina in ogni direzione, entro 5 km); il radar mostra tutte le bricole attorno, la più vicina è rossa col bordo bianco e la linea tratteggiata, N sul bordo. Il raggio (`IB_RG`) si allarga da solo finché la più vicina si vede. In moto la prua è in alto, da fermi il nord.
+
+## Battelli: fermate, corse e linea più veloce (9.4, richiesta di Pietro del 27/12/2026)
+- Trasporti → Battelli = `vpApri()` (un foglio `.vp`, sempre minimal, blu di notte, funziona anche nelle pagine senza mappa): `vpLista` (tutte le fermate A-Z) → `vpFermata` (tutte le corse delle 24 ore, filtro per linea) → «Dove vuoi arrivare?» → `vpViaggio` (la corsa che arriva prima, poi le altre) → `vpLinea` (tutte le fermate della corsa). `VPB.st` = pagine da cui si torna indietro.
+- `VP_NOMI`: nomi per esteso; nomi dell'orario con lo stesso nome per esteso sono una fermata sola (ACTV + Alilaguna + «a richiesta»). `vpNome(n)` va usato ovunque si scriva una fermata o una direzione.
+- `orari.js` v2: `partenze` con `ore` (fino a 24) e `n` fino a 1500; `viaggio` con `ore` e `fra` fino a 1440; dopo mezzanotte contano anche le corse di domani; `fermate` dà anche le linee. In questo non è più uguale alla funzione Supabase `actv`.
+- `#corsaBox` (fermata e corsa sopra la mappa): stessi colori e carattere, con «Dove vuoi arrivare?». Fusina e Sant'Erasmo Forte Massimiliano sono in elenco ma senza orari.
+
+## Tabelloni, ClickFish, VeniceMarketplace e ClickParty minimal (9.5, richiesta di Pietro del 27/12/2026; vale al posto di quanto scritto prima sul loro aspetto)
+- Colori in comune in fondo ad app.css: variabili `--f --b --k --t --m --l --a --ro` su `#board, #fish, #fsRul, #fsCal, #v-shop, #sheetIn.mnS`, giorno e `body.night`. Un foglio nuovo di queste sezioni si apre con `openSheet(html, "light mnS")`. Niente emoji nelle scritte.
+- Tabelloni: un componente solo (`TB`, `openStation`, `tbLoad`, `tbPaint`, `trainStops`) per treni, voli, navi e bus; `openProma` è solo un rimando. `tbNm` scrive i nomi in minuscolo.
+- Bus e tram di Piazzale Roma e Mestre: calcolati sul telefono da `dati/actv-bus.json` (`tabelloneBus` in orari.js, azione `bus`), server solo di riserva. I bus del Lido non hanno corse in quel file.
+- Treni, voli e navi vengono dalle funzioni `stazioni`, `treno`, `voli`, che stanno solo su LAGUNA NAV: sulla beta compare l'avviso col link al sito ufficiale.
+
+## Velox più piccoli e pillola con l'imbarcadero (9.6, richiesta di Pietro del 27/12/2026)
+- I velox ufficiali stanno sugli stessi punti degli imbarcaderi: `vfPaint` (app.js, `VF`) li unisce in una pillola (livello `vxfm`, immagini `vf-<colori>`), con un velox per cella e i pontili A/B/C della stessa fermata quando si toccherebbero a quello zoom. Alle sorgenti `velox` e `fermate` vanno solo quelli rimasti da soli: per l'elenco intero usare `VF.v` / `VF.f`.
+- Niente pillole se uno dei due livelli è spento, in anteprima, scegliendo un punto, e coi comandi di tropss (modifica, nascondi, collegamenti). Tocco (`vfTap`): parte sinistra = fermata, cella a destra = quel velox.
+- Questi livelli stanno sopra `sal3d` (li sposta `vfPaint`), se no i pontili 3D li coprono. Con i 3D in movimento la mappa non arriva a `idle`: accendendo o spegnendo i livelli `vfPaint` parte da `fadeVis`.
+- Grandezze in `VF_ZV` (velox da soli) e `VF_ZF` (imbarcaderi e pillole).
+
+## Benzinai gestiti da tropss e radar bricole a 100 m (9.7, richieste di Pietro del 27/12/2026; il radar vale al posto di quanto scritto nella 9.3)
+- `fuelLista()` (app.js) = elenco unico dei distributori (Ministero + `EXTRA` + `SEG_PUB`) già con le modifiche di tropss (`map_edit`, livello `benzinai`, valore `hk=<chiave>`) e senza quelli eliminati (`map_hidden`, in `FUEL_VIA`): lo usano mappa e gioco (`pumpList`). Mai leggere `FUEL` direttamente per disegnare.
+- Impostazioni della mappa → Modifica mappa → «Benzinai» (`fuelAdm`, solo tropss), o dalla scheda di un distributore: aggiungi, sposta (tocco sulla mappa o su un proprio segnaposto `MYPL`), nome, prezzi, elimina, rimetti.
+- Senza prezzo l'icona è solo il quadratino verde con la pompa (`fuelImg` con testo vuoto).
+- Il Ministero dà il cantiere di San Pietro (id 55458) vicino a Rialto: spostato in `map_edit`; `fuelSP` lo mette una volta sola sul segnaposto di tropss. I segnaposto stanno solo sul telefono.
+- Funzione `carburanti` pubblicata anche sul server della beta (27/12/2026).
+- Radar bricole (`ibBric`, `IB_RAD` 100): solo quelle davanti (mezzo giro) entro 100 m, disegno a semicerchio; da fermi la direzione è bussola o ultima rotta, se manca cerchio intero col nord in alto. L'avviso (120°) può arrivare anche da oltre 100 m se si va forte.
+
+## Polizia «incollata» allo schermo (9.72, segnalazione di Pietro del 27/12/2026)
+- Le posizioni nel gioco sono relative al personaggio: un oggetto visibile che nessuno aggiorna più lo segue ovunque. L'agente che risaliva in barca (`polRisale`) veniva nascosto e poi riacceso più sotto nello stesso giro di `npcTick`. Chi toglie una persona dentro quel giro deve uscire subito (`continue`).
+- `ricTick`: ogni pattuglia di `RIC.pool` che non è in `RIC.cops` si nasconde da sola.
+- Prova: `t180` (l'agente scende, risale, ci si sposta di 30 m: non deve più vedersi).
+- `roundRect` manca su iPadOS 15: app.js lo aggiunge (senza, `fuelImg` si fermava e i benzinai non comparivano).
+
+## Acqua con riflessi (9.8; `ACQ`, `acqOnde`, `acqCase`, `acqTick`, `acqPassi`, `acqHex` in gtvenice.js; richiesta di Pietro del 27/12/2026: grafica più realistica, primo passo)
+- Stesso piano e stesso disegno di prima (`WATER.mat`), cambia lo shader: tre strati di onde, verde guardando in basso e specchio di sbieco, luccichio del sole, case riflesse coi loro colori (`b.rgb`, scritto da `caseGen`), scafi vicini che scuriscono l'acqua, notte scura. Le case si leggono da una tela dall'alto (256 × 256, colore + altezza) seguendo il raggio: nessun secondo disegno della scena. Ponti, barche, bricole e persone NON si riflettono.
+- `acqHex()` = colore dell'acqua della mappa, giorno e notte: oltre ~70-100 m e dall'alto lo shader sfuma lì. Se si cambiano i colori dello shader rimisurarlo all'orizzonte in laguna. `WATER_HEX` vale solo ad acqua spenta.
+- Passi del raggio: 13, modalità leggera 9, Android 8 / 5 / 0. Impostazioni gioco → «Acqua con riflessi» (`IMP.acqua`), `?acqua=0`. Prove: `lavoro/aq.py`, `aq2.py`, `aq3.py`. Peso mai misurato su telefoni veri.
+- Prossimi passi proposti: luce che cambia con l'ora e foschia, materiali (vetro, metallo, pietra bagnata), ombre del sole vicine, rilievo dei muri.
+
+## Luce dell'ora, cielo, foschia e notte (9.9; `CIEL`, `CKO`, `cielInit`, `cielTick`, `lumDisegna`, `lume` in gtvenice.js; richiesta di Pietro del 28/12/2026, secondo passo della grafica)
+- Tutto dall'altezza vera del sole a Venezia (`luceTick` → `LUCE.alt`, `LUCE.az`); colori e forze per ora in `CKO`. Notte o giorno scelti a mano (albergo, impostazioni) = piena notte o pieno giorno. `cielTick` li dà a: luci del gioco (`hemi`, `sun`), 3D di app.js (`SAL.hemi/sun/s2/espo`), cielo, foschia, acqua (`uHo`, `uZe`, `uSo`, `uLu`), case e terreno della mappa (`CIEL.casa`, `CIEL.terra`, messi da `lite()`), arma in prima persona.
+- Al chiuso (`cielDentro`) restano le luci fisse di prima: un nuovo interno va aggiunto a `wlIn`.
+- Cielo = scena a parte disegnata PRIMA del gioco (solo sopra l'orizzonte); foschia = sei cilindri trasparenti disegnati DOPO: velano anche ciò che disegna la mappa, senza toccare i materiali (la nebbia di three.js qui non funziona: la telecamera sta tutta nella matrice di proiezione).
+- Notte: finestre accese ~1 su 3 sempre le stesse (attributo `acc` dei muri; il vetro si riconosce dal colore scuro e bluastro dell'atlante) e lanterne a braccio sui muri delle calli (`LN` in `caseGen`, vetro = colore oltre 1,5 nei vertici). La loro luce sta in una tela dall'alto letta da muri, pavimento e acqua. Palazzi rifatti in 3D da app.js, persone e barche NON ricevono la luce delle lanterne; Piazza San Marco non ha lampioni.
+- Prove: `?alt=<gradi del sole>` (con `&notte=0|1`), `?cielo=0`; `lavoro/ci.py`. Peso nel simulatore: ~10-15% di fotogrammi in meno; mai misurato su telefoni veri.
+
+## Materiali: vernici, metalli, vetri, pietra umida (9.95; `RIFL`, `riflU`, `lucidoMat`, `lucOn`, `LUC.L` in gtvenice.js; richiesta di Pietro del 28/12/2026, terzo passo della grafica)
+- `RIFL` = cosa si vede riflesso in una direzione (cielo dell'ora, profilo di case inventato, acqua): NON è la scena vera, nessun disegno in più. `LUC.cam` si calcola una volta per fotogramma nel livello `gtv-man`.
+- Barche: `boatModel` legge lucido e metallo dai materiali veri di app.js (`roughness`, `clearcoat`, `metalness`) e `bake` li scrive nei vertici (`glo`); vetri trasparenti, gondole vicine, moto d'acqua e macchine usano `lucidoMat` con un valore solo. Sulle vernici il riflesso è meno del vero e prende la tinta del colore: altrimenti il mogano diventava viola.
+- Finestre delle case: il vetro (riconosciuto dal colore dell'atlante) riflette il cielo; quelle accese la sera no. Pavimento: chiazze umide, poche di giorno, di più la sera, con la luce delle lanterne.
+- Senza riflessi: copie lontane, imbarcaderi e palazzi rifatti da app.js, vetrine dei negozi, persone.
+- Impostazioni gioco → «Riflessi su barche e vetri» (`IMP.lucidi`), `?lucidi=0`; spento da solo al livello Android 3. Un materiale nuovo con `lucidoMat` finisce in `LUC.L`, così l'interruttore lo ricompila.
+
+## Ombre del sole (9.96; `OMB`, `ombShader`, `ombCalcola`, `ombTick`, `ombChi`, `ombProietta` in gtvenice.js; richiesta di Pietro del 28/12/2026, quarto passo della grafica)
+- Nessuna shadow map. Case: `ombCalcola` calcola dalle altezze di `BLD` (± 112 m, 512 × 512, 256 in modalità leggera e Android) la quota fino a cui arriva l'ombra in ogni punto; i materiali leggono quel numero. Si rifà ogni 40 m, a case nuove o col sole spostato di mezzo grado. Fanno ombra solo gli edifici: non ponti, alberi, imbarcaderi, tende, altane.
+- Entra in ogni materiale con luci tramite `THREE.Material.prototype.onBeforeCompile` (gioco e 3D di app.js, stesso three.js). Un materiale con un `onBeforeCompile` suo deve chiamare `ombShader(sh, R)`; dopo le luci c'è la variabile `omb` (1 = sole, 0 = ombra). In ombra si toglie solo la luce diretta.
+- Personaggio, passanti, barche e macchine entro 28 m (14 in leggera): stessi modelli schiacciati a terra o sull'acqua, copie leggere nella scena a parte `OMB.sc`. Dalla 9.97 (sull'iPad di Pietro costavano 11 ms: da 57 a 45 fps) MAI `overrideMaterial` né pulizia dello stencil a metà fotogramma; `ombPeso` misura e, sopra 3 ms, riduce le sagome da sola (`omb`, `ombP` nel riassunto del registro). Vanno sul piano, non salgono sui muri. Non in volo, sullo yacht, in prima persona, arrampicandosi.
+- Di giorno la luce sta fino a 20° più alta del sole vero (`el` in `cielTick`): col sole di dicembre calli e campi restavano tutti in ombra. Il disco in cielo è al posto vero.
+- Impostazioni gioco → «Ombre del sole» (`IMP.ombre`), `?ombre=0`; spente al livello Android 3 e al chiuso. Prove: `?alt=21&az=230&notte=0`.
+
+## Tasto «Scendi» rimasto acceso (9.96, segnalazione di Pietro)
+- Per far rifare il tasto a `boardTick` si mette `boardShown = null`, MAI `""`: `""` vuol dire «nessuna barca vicina, già nascosto», quindi scendendo lontano da riva il tasto non spariva più.
+
+## Barche legate alla riva e salire sulla barca di un altro (9.98; `lega*`, `ORM`, `osp*`, `OSP`, `seatPosto` in gtvenice.js; richiesta di Pietro del 28/12/2026)
+- «Lega la barca» (`#bLega`, tasto L): quasi fermi entro 3 m da una riva o da un pontile (`PIERS`). La barca si accosta da sola di fianco se c'è posto, due cime con le bitte a terra. Legata non parte finché non si slega. Le barche proprie legate restano lì anche alla partita dopo (`H.orm`), le altre no.
+- Ospite: `S.pass` = barca (come nel soccorso) e `OSP.B` = questo caso; un controllo su `S.pass` che deve valere solo per il soccorso va scritto `S.pass && !OSP.B`. Posto in `ospPosto`: di fianco al volante, a sinistra alla manetta, sul divano in gondola. Si sale da 3,5 m a terra o a nuoto, da 2,6 m dalla propria barca; non sulle moto d'acqua né sulle pattuglie che inseguono. Il pilota continua il suo giro, si spara come alla guida.
+- «Ruba barca» (`#bRuba`): pilota in acqua (`ospLancia`, `ospVolo`: 11 s a galla) e si passa alla guida, anche in gondola. Rubarla a Polizia o Finanza = ricercato.
+- Battle Royale: gli altri ti vedono sulla barca; si sale anche su quella di un compagno di squadra (bit 8192, senza rubarla). Questa parte non è mai stata provata con due telefoni.
+- Dati OpenStreetMap sul Canal Grande (28/12/2026, entro 60 m): 787 edifici, 164 hanno un nome da palazzo («Palazzo…», «Ca'…», «Fondaco…»): i palazzi si riconoscono dal nome, non dal tipo (nessuno è segnato `palace`).
+
+## Palazzi nobili del Canal Grande (9.99; `PAL`, `palSegna`, `palFronte`, `palTratti`, `palazzo`, `pquad` in gtvenice.js; `strumenti/palazzi/`; dalle 4 foto di Pietro del 28/12/2026)
+- Quattro stili originali, non copie dei palazzi delle foto: 0 `palFiorito` (gotico a intonaco), 1 `palMattoni` (gotico a mattoni), 2 `palMarmo` (coi tondi), 3 `palBianco` (rinascimentale). Disegno in `palazzi.py` (rilievo → colore con ombra del cielo, normali): `gtvenice/palazzi.webp` 2048, `palazzi-s.webp` 1024 (modalità leggera e Android, senza rilievo), `palazzi-n.webp`. Alfa: 1 pietra, 0,75 intonaco da tingere, 0,5 vetro. Se cambiano alzare `?v=` in `palCarica`; ordini e colonne del disegno sono scritti anche in `PAL.Y`/`PAL.C`.
+- `gtvenice/palazzi.json` = 156 punti dai nomi di OpenStreetMap (© contributors, ODbL), fatto da `punti.py`; lo stile per nome l'ha scelto Claude a memoria: può essere sbagliato. Pietro corregge con «Correggi mappa» → Stile (quattro voci «Palazzo…»; uno stile normale toglie il palazzo).
+- `palFronte` riempie ogni fronte sull'acqua (o verso l'acqua entro 17 m): spigoli, finestre, muri ornati, una polifora col portale sotto (due oltre 24 m); gli altri lati `palTratti`. Altezza: quattro ordini ~17 m o tre ~12,6 m se la mappa non dice altro (`palSegna`): quasi mai c'è, quindi è stimata. Tetto a padiglione. In 3D veri solo balconi, cornici e pali a strisce (non solidi).
+- I palazzi già rifatti uno per uno (Ca' Foscari, Casinò, zone 3D) restano quelli di prima. In Naviga i palazzi non si vedono: solo nel gioco, come le facciate delle case.
+- Peso nel simulatore: ~0-5% di fotogrammi in meno in mezzo al Canal Grande; 28 MB di immagini (6 in modalità leggera), tolte dalla scheda grafica quando non ce ne sono vicini. Prove: `lavoro/pz2.py`.
+
+## Mezzi ACTV nel gioco (10.0; `mezzi-actv.js`, `ATV`, `atvTick` in gtvenice.js; `strumenti/mezzi/`; richiesta di Pietro del 28/12/2026)
+- Regola di Pietro: **vaporetti** solo in Canal Grande, bacino di San Marco e canale della Giudecca; **battelli** e **motonavi** solo in laguna. Mai nei rii. 35 mezzi: 13 vaporetti (8 + 5), 13 battelli (Fondamente-Murano-Lido, San Servolo, Sant'Erasmo), 9 motonavi (Fondamente Nove-Burano-Punta Sabbioni, Punta Sabbioni-Lido). Gli Alilaguna (`ALI`) restano e si scansano dai mezzi ACTV.
+- Rotte in `gtvenice/rotte-actv.json`, fatte da `strumenti/mezzi/rotte.py` (acqua di `dati/acqua.json`, fermate di `linee-actv.json`, tracciati di `tratte-battelli.json`): giri chiusi con soste, andata e ritorno su pontili diversi, corsia di destra, inversioni con raggio vero. Lo script controlla che lo scafo non tocchi terra («attenzione») e che i mezzi della stessa rotta non si tocchino; tra rotte diverse restano pochi secondi di contatto ogni ora. Quanti mezzi e quali fermate: `PIANO`. Formato: differenze intere [lat, lng, rotta × 2, tempo × 10], `f` = [ora della sosta, id fermata, lato del pontile (1 = sinistra)], `q` = quanti.
+- Posizione dall'ora vera (`Date.now()`), uguale per tutti anche Online. `atvAccosta`: vicino alla sosta il mezzo scivola fino a 35 cm dal pontone vero della mappa (`ACTV_P`, anche se corretto da tropss) e parallelo.
+- Stanno in `ALI.list` col campo `atv` (motore, onde, traffico che li evita). Urti: sopra 18 km/h di differenza la tua barca affonda, più piano ti spostano. A nuoto fanno male. Non si sale ancora a bordo (nei modelli ci sono già `punto_salita_dx/sx` e `punto_pilota`).
+- Modelli `gtvenice/{vaporetto,battello,motonave}.glb` da `strumenti/mezzi/{vaporetto,battello,motonave}.py` (attrezzi `bk.py`, `mezzi.py`; vogliono trimesh, embreex, shapely, mapbox_earcut): prua +x, dritta +z, y 0 = pelo dell'acqua, metri veri. Nodi: corpo, `interni` (entro 38 m), `cancello_dx/sx`, `radar`, `elica`, `timone`, `<nome>_lontano` (oltre 75 m; 48 in modalità leggera, 32 Android). Se cambiano alzare `VER` in mezzi-actv.js e i `?v=` in `GTV_ASSETS`. Senza logo ACTV (marchio); targhe inventate.
+- La «motonave» è dalle foto di Canaletto e Castello, che per ACTV sono battelli foranei: quella a due piani non c'è.
+
+## Levetta in barca: gas pieno anche di lato (10.1; `gasLevetta`, `LEV` in gtvenice.js; richiesta di Pietro del 28/12/2026; vale al posto di «su = gas, lati = timone»)
+- Gas = quanto è spinta la levetta, in qualunque direzione; la parte di lato gira il motore. Tutta di lato = gas pieno col motore girato. Retro solo oltre 118° dalla prua (torna avanti sotto 104°). Solo levetta e barche del giocatore: tastiera, macchine e bici come prima. Per girare piano senza accelerare si spinge poco.
+
+## Terra e canali visti da lontano (10.2; `landZ`, `riiFar`, `riiCol` in app.js, `terra` e `mp-rii` in mappa.js; richiesta di Pietro del 28/12/2026)
+- Sotto lo zoom 13 tutta la terra (sfondo e zone senza un colore loro) ha il colore delle case (`far`), tra 13 e 14 sfuma ai campi chiari mentre compaiono le case. Prima si coloravano solo le zone `residential` di OpenStreetMap, che a Venezia quasi non ci sono. Barene, parchi e verde restano coi loro colori. Nella mappa grande del gioco sfuma tra 12,5 e 13,5.
+- `rii-far`: canali e rii come linee color acqua fino a zoom 14 (dopo ci sono nelle tessere), dai dati dei canali già scaricati; larghi un po' più del vero perché si vedano. Spenti col satellitare.
+- Prove con zoom bassi: `lavoro/lt.py` (tessere finte da `dati/acqua.json`).
+
+## Mira all'indietro: l'avatar si gira di 180° (10.3; `GMEZ`, `giraMe`, `giraMira`, `guarda` in gtvenice.js; richiesta di Pietro del 28/12/2026)
+- Girando la visuale oltre 95° da dove guarda, il personaggio fa mezzo giro (0,3 s), a piedi da fermo e in skate; oltre 95° dall'altra parte torna. A piedi camminando non serve: si va già dove si guarda.
+- In skate la corsa non cambia: si scambiano `S.hdg` (dove guarda) e `SK.rev`. `SK.mir` = retro nato dalla mira: tirando la levetta verso di sé si tiene la velocità piena (il retro normale resta a 5,5 m/s). Levetta in avanti = si frena e si parte verso la mira.
+- Chi gira il personaggio sparando deve usare `guarda(rotta)`, mai `S.hdg = …`: in skate cambiava strada la tavola. Con un'arma il busto segue il mirino (`mr` in `skTick`).
+
+## ClickNews: le notizie di Venezia (10.4; `newsOpen` in app.js; `supabase/notizie/index.ts`, `sql/notizie.sql`; richiesta di Pietro del 28/12/2026)
+- Voce `news` di `APPS`. La funzione `notizie` legge al massimo ogni 30 minuti (solo se qualcuno apre) i feed di Comune di Venezia, VeneziaToday, Gente Veneta, Venezia Radio TV. ANSA e Il Gazzettino no: i feed dicono «for personal use only».
+- Riscritte in due righe (`t`, `x`, `cat`, `ok`) da Claude Haiku 5.5 se nel progetto Supabase c'è il segreto `ANTHROPIC_API_KEY` (mai provato con una chiave vera); senza, si vede il titolo del giornale. Regole di scrittura in `REGOLE`: parole proprie, solo fatti del testo, niente nomi di persone private nella cronaca. Errori dell'ultimo giro in `notizie_stato.err`.
+- La prima edizione (28/12/2026) l'ha scritta Claude a mano. Fonte e link sempre in piccolo sotto ogni notizia.
+- `ok`: true = si vede, false = scartata, null = ancora da riscrivere (si vede solo se il titolo parla di Venezia).
+- Funzione e tabelle stanno solo sul server della beta: crearle anche su LAGUNA NAV prima di portarle su clickvenice.com. Il logo è provvisorio, in attesa di quello di Pietro.
+
+## Case fuori dallo schermo (frustum culling) (10.5; `BLO`, `BLO_L`, `caseTaglia`, `caseHide` in gtvenice.js; richiesta di Pietro del 28/12/2026)
+- Le case restano 4 geometrie sole (muri, tetti, dettagli, palazzi), ma i vertici sono in ordine di quadrato di 88 m; a ogni fotogramma `caseTaglia` riscrive `geometry.groups` con i soli quadrati in vista (file vicine unite). Per questo il materiale è un array di uno: chi legge `CASE.walls.material` deve usare `[0]`. `CASE.rng` resta per indice di `BLD.list`.
+- `caseHide` non sposta più gli indici: i vertici tolti diventano triangoli di grandezza zero.
+- Prove (`lavoro/blo2.py`): triangoli delle case 295 mila → 95-175 mila, 7-10 disegni invece di 4, nessun vertice visibile saltato; fotogrammi nel simulatore +12-22% a livello iPad, +2-5% al livello Android 2. `?blocchi=0` lo spegne.
+- Provato e scartato per gli alberi (sono 750-1000, nessun guadagno). Occlusion culling non fatto: costa processore.
+
+## Negozi «incollati» al personaggio (10.6, segnalazione di Pietro del 28/12/2026)
+- In `shopTick` i tick dei negozi erano legati con `||` (`negTick() || solTick() || locFuori()`): vicino a un negozio il primo rispondeva e gli altri non aggiornavano più la posizione delle loro facciate, che quindi seguivano il personaggio (stesso difetto della polizia, 9.72). I tick si chiamano SEMPRE tutti, poi si sceglie il risultato. Prova: `lavoro/neg.py`.
+
+## Memoria: modelli e case a un terzo dei byte (10.7; `GTV_STRINGI`, `GTV_SFUSA` in app.js; `Fila`, `caseGen` in gtvenice.js; richiesta di Pietro del 28/12/2026 per le chiusure improvvise)
+- Dal registro (iPadOS 15.5, 28/12): 10 chiusure in gioco, 7 con 434-639 MB stimati, nessuna vicina a una pubblicazione: memoria, non aggiornamenti.
+- `GTV_STRINGI(T, geo)`: unisce i punti identici e accorcia i numeri (normali e colori 16 bit, lucido 8 bit; colori oltre 1 = mezza precisione). La usano `bake`, `lodGeo` e `salBake`. Chi vuole rifondere o rileggere quelle geometrie passa prima da `GTV_SFUSA`; mai leggere `attributes.color.array` direttamente (sono quattro numeri per punto). Un attributo nuovo va aggiunto a tutte e due, altrimenti la geometria resta com'è.
+- Case: quattro punti per rettangolo con l'indice; elenchi `Fila` (prima elenchi JavaScript: ~85 MB per un attimo a ogni ricostruzione, mai contati). Dopo il passaggio alla scheda grafica restano solo gli indici: `CASE.*.geometry.attributes.*.array` è VUOTO. `rng` e `blo` sono in posizioni dell'indice.
+- Modalità leggera: anche la tela dell'atlante delle case si butta dopo il caricamento; se la scheda grafica si perde e torna si rifà tutto (`CASE.ctx`).
+- Simulatore, `?legg=2` con gente e barche: Rialto 443 → 290 MB, Strada Nova 449 → 314, stessa immagine. Prove: `lavoro/mem1.py`, `mem3.py`, `mem5.py`. Sull'iPad vero da confermare con `mem.tot` in `gtv_log`.
+- Ancora da fare: `syncPull` può ricaricare la pagina anche a partita iniziata (rete lenta e dati più nuovi da un altro dispositivo).
+
+## Fondale visibile con la rifrazione (10.8; `FON`, `fonZ`, `fonFai`, `fonOn` in gtvenice.js; `strumenti/fondali/fondali.py`; richiesta di Pietro del 28/12/2026)
+- Tutto nello shader dell'acqua (`WATER.mat`), nessun disegno in più e nessun oggetto sott'acqua: raggio piegato (indice 1,33, con le onde) fino al fondo o al muro della riva; fango, sabbia, alghe e riflessi del sole che ballano. L'acqua torbida assorbe: oltre ~3 m si vede solo il verde, è voluto.
+- Profondità = `gtvenice/fondali.png` (griglia di 75 m dalla mappa del Comune di Venezia, posizioni con errore di 100-200 m) + marea fissa `FON.T` 0,20 m, la stessa di `secca.png`: se si cambia una si cambia l'altra. Mai dal server.
+- Rii sotto i ~14 m di larghezza: nessuna misura attendibile (i pochi punti lì sono del Canal Grande spostati): 1,8 m sotto lo zero, STIMA di Claude. Anche il fondo che risale contro la riva è a occhio.
+- È solo aspetto: le barche non si incagliano sulle secche (da fare solo se Pietro lo chiede).
+- Impostazioni gioco → «Fondale visibile» (`IMP.fondale`), `?fondale=0`; spento con «Acqua con riflessi» spenta e al livello Android 3, senza riflessi del sole ai livelli 1-2. Prove: `lavoro/fo*.py`. Peso nel simulatore: −5% di fotogrammi nei rii, −25% con lo schermo pieno d'acqua bassa; mai misurato su dispositivi veri.
+
+## Memoria nascosta (10.9; richiesta di Pietro del 28/12/2026: con la 10.8 l'iPad si chiudeva ancora a 347-381 MB stimati)
+- Il contatore `#ram` non vede tutto: lavoratori (Worker), immagini della pagina e tele. Ripartizione vera con la traccia `memory-infra` di Chrome: `lavoro/cr5.py`; giro di 10 posti `lavoro/cr11.py`.
+- Con `CV_GTV` non si caricano più le cose di Naviga che nel gioco non si vedono: numeri dei fondali (`loadChart`), linee dei canali (`drawCanali`), orari (`loadPontiliActv`): il lavoratore della mappa passa da 73 a 15 MB. Un nuovo dato di Naviga messo in una sorgente della mappa va escluso con `CV_GTV`.
+- Le due scene del menu si tolgono quando parte il gioco. Modalità leggera (`window.GTV_LEGG`): ponti già fatti ma lontani tenuti pochi (`PONTI.C`, prima fino a 160 × 0,4 MB, cresceva girando), tessere delle collisioni solo quelle che servono + 2, tessere della mappa lasciate indietro al massimo 8, scritte e calandra Yamaha a metà misura.
+- Il contatore ora conta anche ponti conservati e tessere delle collisioni; tetto `MT.max` 400. Nel «riassunto 10 s» c'è `mem`: si vede se sale prima di una chiusura.
+- Da fermi non ci sono perdite: niente ricaricato, oggetti grafici stabili (`lavoro/cr4.py`).
+
+## Slide con lo skate sulle ringhiere dei ponti (10.9; `rgSale`, `rgVa`, `rgVia`, `SK.gr` in gtvenice.js; `window.SAL_RINGH`, `ptRing` in app.js, `PTG.ringhiera` in ponti-grandi.js; richiesta di Pietro del 28/12/2026)
+- Ci si sale SOLO atterrando sulla ringhiera (in discesa, entro 50 cm dal corrimano, più o meno nella sua direzione): altrimenti il ponte si fa normalmente. Si scivola fino in fondo, Salta = giù dalla parte della levetta. Scintille e suono di ferro solo sulle ringhiere di ferro.
+- La ringhiera è alta ~1 m: con un tocco non ci si arriva, serve il salto caricato.
+- Vale per ponticelli, ponti grandi, Accademia, Scalzi e Costituzione. Non per Rialto. Nuovo ponte = sue ringhiere in `SAL_RINGH`: { br, fe, P: [[lat, lng, quota]…] }; se cambia l'altezza di una ringhiera nel modello cambiarla anche lì. Prove: `lavoro/gr2.py`, `gr3.py`.
+
+## Mira a piedi: resta dove la metti, il corpo la segue, i colpi vanno sul mirino (11.0; `STR`, `visPiedi`, `corpoMira` in gtvenice.js; segnalazioni di Pietro del 28/12/2026; vale al posto di quanto scritto su `S.yaw` che torna dietro e, a piedi, su «Mira all'indietro»)
+- Con un'arma in mano la visuale non torna mai da sola. A mani nude resta ferma da fermi e segue il personaggio solo camminando. In skate, barca e macchina come prima.
+- Con un'arma da fuoco `S.hdg` = dove si mira e ci si sposta di lato o all'indietro senza girarsi: la direzione vera del movimento è `skDir()` (`STR.h`), non `S.hdg`. Le gambe seguono il movimento, il busto la mira (`corpoMira`; all'indietro `rig.dir` −1 = passo al contrario). Col tasto Corri ci si gira dove si va, sparando si torna a mirare.
+- `gunTrace`: entro 120 m i muri sono le piante vere (`bldFind`, `bldTop`), non la griglia delle tessere: nelle calli 326 colpi su 720 si fermavano più di 1 m prima del muro che si vede. Oltre resta la griglia.
+- Dispersione a piedi ridotta (0,25° da fermo, fino a 0,75° muovendosi, 0,15° con «Mira»; prima 0,7-1,9°). Numeri scelti da Claude.
+- Online gli altri vedono la rotta del corpo ma non le gambe girate. Prove: `lavoro/mi1.py`, `mi2.py`, `mi3.py`.
+
+## Arrampicata di fronte al muro e mai incastrati (11.1; `muroDavanti`, `fuoriMuro`, `siEsce`, `INC` in gtvenice.js; segnalazioni di Pietro del 28/12/2026)
+- Con `S.cl` la levetta non gira più il personaggio: `S.hdg` è sempre il contrario della normale del muro (`S.cl.o.nb`). Il muro è quello che si ha davanti (`muroDavanti`: raggi nella direzione di marcia), non il più vicino; le coste corte di traverso non contano nemmeno spostandosi di lato.
+- `fuoriMuro` a ogni fotogramma a piedi: dentro un muro si va subito nel posto libero più vicino da cui si può uscire (`siEsce`, almeno 1 m di strada); fermi 0,7 s spingendo la levetta in una fessura senza uscita, uguale. Su un tetto rifatto più alto dalla mappa si torna sulle tegole. `INC.n` conta le volte. Non al chiuso, in Online vale. Prove: `lavoro/mu1.py`, `mu3.py`.
+
+## San Marco Ristorazione in ClickBusiness (11.2; `ristorazione.js` = `SMR`, `sql/ristorazione.sql`; richiesta di Pietro del 29/12/2026)
+- ClickBusiness → «San Marco Ristorazione» → accesso con nome utente e PIN dell'account clickVenice (`smr_login`), separato da quello dell'app (`ln_smr`). Ogni profilo ha un ruolo in `smr_profili` e vede solo le funzioni del ruolo: `smr_funzioni` sul server, `FUNZ` in ristorazione.js. Funzione o ruolo nuovo = aggiungerlo in tutti e due (e in `RUOLI`). tropss è `admin` con le funzioni di segreteria.
+- «Quantità clienti»: una quantità per cliente, voce e giorno (`smr_quantita`), nota del giorno (`smr_note`), totali in basso, «Copia i vuoti» dall'ultimo giorno scritto. Vuoto = non scritto, 0 = zero. La voce iniziale «Pasti» l'ha scelta Claude: clienti e voci si cambiano da «Clienti e voci»; tolti = `attivo` false, i giorni scritti restano.
+- Si salva da solo: prima in `ln_smr_coda` sul telefono, poi `smr_salva`; senza rete riprova. Ogni 20 s legge le modifiche degli altri.
+- Tabelle chiuse, solo RPC `smr_*`. Stanno solo sul server della beta: lanciare `sql/ristorazione.sql` su LAGUNA NAV prima di portarle su clickvenice.com.
+- Se cambia ristorazione.js alzare il suo `?v=` in index.html e rilanciare pagine.py.

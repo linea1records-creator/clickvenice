@@ -2,6 +2,9 @@
 /* =========================================================
    CONFIGURAZIONE — modifica qui
    ========================================================= */
+/* iPadOS 15 non ha roundRect: senza, le icone dei benzinai non si disegnavano */
+if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r){ r = Math.min(+(Array.isArray(r) ? r[0] : r) || 0, w / 2, h / 2);
+  this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this; };
 const NAVY = "#050706", CORAL = "#d95f26";   // blu navy di clickVenice: freccia Naviga, tasto ➤, acqua, icone selezionate
 const CONFIG = {
   // Numero WhatsApp che riceve gli ordini (formato internazionale senza +, es. "393401234567")
@@ -183,12 +186,12 @@ function introThenOpen(){
   const logo = document.querySelector("#ob-brand .logoCV"), reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!logo || reduce){ openApp(); return; }
   const c = document.createElement("div"); c.id = "obCursor";
-  c.innerHTML = '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M3 2 L3 24 L8.6 18.6 L12.4 27.4 L16.2 25.8 L12.4 17.2 L20 17.2 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  c.innerHTML = '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M3 2 L3 24 L8.6 18.6 L12.4 27.4 L16.2 25.8 L12.4 17.2 L20 17.2 Z" fill="#fff" stroke="#12304a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   const r = logo.getBoundingClientRect(), tx = r.left + r.width * 0.62, ty = r.top + r.height * 0.55;
   c.style.transition = "none"; c.style.transform = `translate(${innerWidth * 0.82}px, ${innerHeight + 20}px)`;   // parte da sotto, fuori schermo
   document.body.appendChild(c); void c.offsetWidth; c.style.transition = "";
   // la mappa intanto si prepara sotto
-  $("#app").classList.remove("hidden"); if (!window._mapReady) initMap();
+  $("#app").classList.remove("hidden"); if (!window._mapReady) try{ initMap(); }catch(e){ console.warn("mappa", e); }
   requestAnimationFrame(() => { c.style.opacity = 1; requestAnimationFrame(() => { c.style.transform = `translate(${tx}px, ${ty}px)`; }); });
   setTimeout(() => {                       // clic
     c.classList.add("press"); logo.classList.add("pressed"); try{ haptic(); }catch(e){}
@@ -202,7 +205,7 @@ function openApp(){
   if (CV_PAGE === "naviga" && !CV_GTV) try{ askCompass(); if (watchId === null) startGps(); }catch(e){}   // appena aperta: la visuale è già sulla tua posizione
   $("#splash").classList.add("hidden");
   $("#app").classList.remove("hidden");
-  if (!window._mapReady) initMap();
+  if (!window._mapReady) try{ initMap(); }catch(e){ console.warn("mappa", e); }
   renderProfile();
   enablePush();
 }
@@ -314,10 +317,11 @@ async function enablePush(){
 let instEvt = null;
 if ("serviceWorker" in navigator) window.addEventListener("load", () => {
   const had = !!navigator.serviceWorker.controller; let done = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !done){ done = true; location.reload(); } });
+  // mentre si gioca non si ricarica: la versione nuova entra appena si lascia il gioco o l'app va in sottofondo (poi la partita riprende da dov'era)
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || done) return; done = true; const via = () => location.reload(); if (!window.GTV_GIOCA) return via(); toast("Versione nuova pronta: entra quando esci dal gioco"); document.addEventListener("visibilitychange", () => { if (document.hidden) via(); }); });
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { r.update(); document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update(); });
     setInterval(() => { if (!document.hidden) r.update().catch(() => {}); }, 5 * 60000);   // anche con l'app aperta a lungo (es. in GTVenice) ogni 5 minuti guarda se c'è una versione nuova
-    r.addEventListener("updatefound", () => { const w = r.installing; if (w && had) w.addEventListener("statechange", () => { if (w.state === "installed") try{ toast("Aggiorno clickVenice…"); }catch(e){} }); });
+    r.addEventListener("updatefound", () => { const w = r.installing; if (w && had) w.addEventListener("statechange", () => { if (w.state === "installed" && !window.GTV_GIOCA) try{ toast("Aggiorno clickVenice…"); }catch(e){} }); });
   }).catch(() => {});
 });
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEvt = e; });
@@ -337,7 +341,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- un solo tasto centrale a scorrimento per cambiare modalità ---------- */
-const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship", "food", "mybarca"];
+const VIEWS = ["map", "boat", "order", "rider", "info", "meet", "profile", "shop", "ship", "food", "mybarca", "inbarca", "meteo", "move"];
 function showView(v){
   VIEWS.forEach(x => $("#v-" + x).classList.toggle("hidden", x !== v));
   if (v === "map" && map) setTimeout(() => map.resize(), 50);
@@ -350,14 +354,20 @@ function showView(v){
   if (v === "shop") renderShop();
   if (v === "mybarca") renderMyBarca(); else mbStop();
   if (v === "ship") renderShip();
+  if (v !== "meteo" && v !== "inbarca") clearInterval(PV.t); PV.ed = false; ibClose();
+  if (v === "meteo") pvOpen(); if (v === "inbarca") ibOpen();
+  if (v === "move") movePaint();
+  if (v === "boat"){ const k = $("#v-boat .backbar"); if (k) k.textContent = MODES[modeIdx].k === "mybarca" ? "‹ Barca" : "‹ meClick"; }
   if (v === "boat") setTimeout(() => { renderBoat(); paintEngChips(); }, 0);
 }
 const MODES = [
   { k: "shop", ic: "🛥️", n: "Barketplace", v: "shop" },   // pagina a sé: clickvenice.com/barketplace
-  { k: "mybarca", ic: "🛥️", n: "meBarca", v: "mybarca" },
+  { k: "mybarca", ic: "🛥️", n: "Barca", v: "inbarca" },
+  { k: "meteo", ic: "🌤️", n: "Meteo", v: "meteo" },
+  { k: "move", ic: "🧭", n: "Trasporti", v: "move" },
   { k: "market", ic: "🍟", n: "Food", v: "map", am: "market" },
-  { k: "nautica", ic: "⚓", n: "Naviga", v: "map", am: "nautica" },
-  { k: "ship", ic: "🧰", n: "Servizi", v: "ship" },
+  { k: "nautica", ic: "⚓", n: "Mappe", v: "map", am: "nautica" },
+  { k: "ship", ic: "🧰", n: "clickVenice", v: "ship" },
   { k: "sport", ic: "🎲", n: "Gioca", v: "map", am: "sport", hidden: true },   // Gioca ora si apre da meClick
   { k: "my", ic: "👤", n: "meClick", v: "profile" }
 ];
@@ -370,7 +380,8 @@ function haptic(){
   try{ let l = document.getElementById("hapL"); if (!l){ l = document.createElement("label"); l.id = "hapL"; l.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden";
     l.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(l); } l.click(); }catch(e){}
 }
-const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezionata, .c resta come dettaglio
+const TAB_IC = {
+  meteo: '<circle cx="8.2" cy="8.2" r="3.4" fill="#ffb020" stroke="none"/><path d="M8.2 1.8v1.4M1.8 8.2h1.4M3.7 3.7l1 1M12.7 3.7l-1 1M3.7 12.7l1-1" fill="none" stroke="#ffb020" stroke-width="1.7" stroke-linecap="round"/><path d="M10 15.6h8.2a3.3 3.3 0 0 0 .3-6.6 4.7 4.7 0 0 0-8.9 1.2 2.8 2.8 0 0 0 .4 5.4z" fill="#dff1fb" stroke="#1d4e89" stroke-width="1.3" stroke-linejoin="round"/><path d="M3 19.2c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" fill="none" stroke="#2b9cc9" stroke-width="1.9" stroke-linecap="round"/>',   // linea sottile · .s si riempie quando la scheda è selezionata, .c resta come dettaglio
   nautica: '<path class="s" d="M3 14.5h18l-2.6 5H5.6z"/><path d="M12 3.5v11"/><path class="s" d="M12 4.5l6 8h-6z"/>',
   market: '<path class="s" d="M2.5 13.5h16l-2 5H5.3z"/><path d="M8.5 13.5l1.7-3.6h4.2l1.3 3.6"/><path class="s" d="M18.8 9.6h2.6v4.6h-2.6z"/><path d="M20.1 14.2v3.6"/>',   // barchino a motore
   shop: `<g class="bkBoat"><path d="M7.2 15.6l1.6-3.2 9.5-1.2 4.6 1.5-.8 1.6-3.6 2.4H8.4z" fill="#1d4e89" stroke="#0b2545" stroke-width=".9" stroke-linejoin="round"/><path d="M8.6 13.4l9.3-1.2 4.3 1.3" fill="none" stroke="#5bc0eb" stroke-width="1.1"/>
@@ -384,12 +395,12 @@ const TAB_IC = {   // linea sottile · .s si riempie quando la scheda è selezio
 // in Naviga la barra ha solo Barketplace, Naviga e meClick; nelle altre app tutte le voci
 // barra in basso: Barketplace, Naviga, meClick su tutte le pagine; Food e Servizi compaiono solo sulla loro pagina
 // Barketplace ha la sua pagina: lì il tasto è Barketplace, nelle altre app al suo posto c'è meBarca
-function tabModes(){ const home = { servizi: "ship", food: "market", barketplace: "shop" }[window.CV_PAGE || "naviga"];
-  return MODES.filter(x => !x.hidden && x.k !== "my" && !((x.k === "market" || x.k === "shop") && x.k !== home) && !(x.k === "mybarca" && home === "shop")); }   // meClick ora è il tasto tondo in alto a destra
+function tabModes(){ return ["mybarca", "meteo", "nautica", "move", "ship"].map(k => MODES.find(x => x.k === k)); }   // cinque tasti su tutte le pagine (richiesta di Pietro, 8.92)
+const TAB_IMG = { mybarca: "mezzi/barca", meteo: "app-meteo", move: "app-move", ship: "logo-mark" };
 function buildDial(){
   $("#tabs").innerHTML = tabModes().map(x => x.k === "nautica"
-    ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="logo-tab.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
-    : x.k === "ship" ? `<button role="tab" data-pm="ship"><i class="srvIc" aria-hidden="true"><img class="srvPh" src="srv-phone.png" alt="" draggable="false"><b class="srvRip"></b><svg class="srvHand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 8.5l10 4.3-4.4 1.3-1.3 4.4z" fill="#ff6a00" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4l1 2.1M3.3 7.6l2.2.8M10 3l-.2 2.3M4.3 12l1.9-1.1" stroke="#ff6a00" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></i><span>${x.n}</span></button>`
+    ? `<button role="tab" data-pm="${x.k}" class="mid"><i class="ring"><img class="logoTab" src="app-maps.webp" alt="" draggable="false"></i><span>${x.n}</span></button>`
+    : TAB_IMG[x.k] ? `<button role="tab" data-pm="${x.k}"><i class="apTab" aria-hidden="true"><img src="${TAB_IMG[x.k]}.webp" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : x.k === "market" ? `<button role="tab" data-pm="market"><i class="foodIc" aria-hidden="true"><img class="foodTab" src="food-tab.png" alt="" draggable="false"><img class="foodSmoke" src="food-smoke.png" alt="" draggable="false"><img class="foodSmoke s2" src="food-smoke.png" alt="" draggable="false"></i><span>${x.n}</span></button>`
     : `<button role="tab" data-pm="${x.k}"><svg viewBox="${x.k === "shop" || x.k === "mybarca" ? "3 7.5 21 16" : "0 0 24 24"}" aria-hidden="true">${x.k === "mybarca" ? TAB_IC.shop : TAB_IC[x.k] || ""}</svg><span>${x.n}</span></button>`).join("");
 }
@@ -427,7 +438,7 @@ addEventListener("resize", () => { tabPillX = null; tabFx(); });
 const APP_VER = (() => { try{ const s = [...document.scripts].map(x => x.src).find(u => /app\.js\?v=/.test(u)); return s ? s.split("v=")[1] : ""; }catch(e){ return ""; } })();   // versione = quella di app.js?v= in index.html
 function paintDial(){
   const vm = $("#verMark"); if (vm){ const me = PROFILE && /^tropss$/i.test(PROFILE.clickname || ""); vm.classList.toggle("hidden", !me); vm.textContent = "v" + APP_VER; }
-  const tabK = MODES[modeIdx].hidden ? "my" : MODES[modeIdx].k;   // in Gioca resta acceso meClick
+  const tabK = { shop: "ship", market: "ship" }[MODES[modeIdx].k] || (MODES[modeIdx].hidden ? "my" : MODES[modeIdx].k);   // in Gioca resta acceso meClick
   document.querySelectorAll("#tabs [data-pm]").forEach(b => { const on = b.dataset.pm === tabK; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   requestAnimationFrame(tabFx);
   MODES.forEach((x, i) => document.body.classList.toggle("m-" + x.k, i === modeIdx));
@@ -473,7 +484,7 @@ buildDial(); paintDial();
 // dal profilo si entra in Barca, Rider e Info; "‹ Profilo" torna indietro
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-go]"); if (g){ showView(g.dataset.go); return; }
-  const bk = e.target.closest("[data-back]"); if (bk){ if (bk.dataset.back === "market"){ setMode("market"); return; } showView("profile"); }
+  const bk = e.target.closest("[data-back]"); if (bk){ if (bk.dataset.back === "market"){ setMode("market"); return; } showView(MODES[modeIdx].k === "mybarca" ? "inbarca" : "profile"); }
 });
 /* =========================================================
    SERVIZI · catalogo (barra in basso e meClick) + prenotazione rapida: prezzo del professionista + costo del servizio (commissione, in anticipo).
@@ -651,9 +662,10 @@ function sxSuMisura(){
     store.set("ln_ship_contatto", Object.assign({}, last, { nome, tel })); haptic(); closeSheet(); toast("Richiesta " + r.codice + " inviata ✓ · ti rispondiamo presto"); loadShipMine(); };
 }
 // tema della pagina Servizi: scuro di partenza; la barra in basso diventa nera solo mentre sei qui
-let SV5T = store.get("ln_srv_theme", "dark");
-function sv5Theme(){ const k = MODES[modeIdx] && MODES[modeIdx].k; ["#v-ship", "#v-profile", "#v-food"].forEach(id => { const v = $(id); if (v) v.dataset.theme = SV5T; });
-  document.body.classList.toggle("srvDark", SV5T === "dark" && (k === "ship" || k === "my" || (k === "market" && CV_PAGE === "food"))); document.body.classList.toggle("mcOn", k === "my"); document.body.classList.toggle("pgNew", CV_PAGE !== "naviga" || k === "my" || k === "ship"); }
+let SV5T = "light";   // 8.99: un tema solo per tutta l'app, chiaro di giorno e blu notte la sera (NIGHT); sole e luna girano la stessa scelta della mappa (ln_night)
+function temaGira(){ haptic(); const want = !NIGHT; store.set("ln_night", want === sunAlt(new Date()) < -6 ? "auto" : want ? "on" : "off"); applyNight(true); }
+function sv5Theme(){ SV5T = NIGHT ? "dark" : "light"; const k = MODES[modeIdx] && MODES[modeIdx].k; ["#v-ship", "#v-profile", "#v-food"].forEach(id => { const v = $(id); if (v) v.dataset.theme = SV5T; }); ["#v-meteo", "#v-move", "#v-inbarca"].forEach(id => $(id).dataset.theme = NIGHT ? "dark" : "light");   // MeteoVenice e ClickMove: chiari di giorno, blu notte la sera, come la mappa
+  document.body.classList.toggle("srvDark", NIGHT); document.body.classList.toggle("mcOn", k === "my"); document.body.classList.toggle("pgNew", CV_PAGE !== "naviga" || k === "my" || k === "ship" || k === "meteo" || k === "move" || k === "mybarca"); }
 // meClick: card del profilo con i numeri veri (amici, lettere da leggere, eventi in arrivo, schei)
 function mcHero(){
   const h = $("#mcHero"); if (!h) return;
@@ -662,58 +674,50 @@ function mcHero(){
   const am = num($("#frCount") && $("#frCount").textContent), let_ = $("#pfLetBadge") && !$("#pfLetBadge").classList.contains("hidden") ? num($("#pfLetBadge").textContent) : "0";
   let ev = 0; try{ ev = (CAL || []).filter(e => Date.parse(e.inizio) > Date.now()).length; }catch(e){}
   let sc = "–"; try{ if (SCHEI && SCHEI.saldo != null) sc = Math.round(SCHEI.saldo); }catch(e){}
-  let av = ""; try{ av = avatarHtml(PROFILE); }catch(e){ av = `<span class="av">${esc((PROFILE.clickname || "?")[0].toUpperCase())}</span>`; }
+  let av = ""; try{ av = avatarHtml(PROFILE); }catch(e){ av = `<span class="av">${iniz(PROFILE.clickname)}</span>`; }
   h.innerHTML = `<div class="mhMe">${av}<div><h3>Ciao, ${esc(PROFILE.clickname || "")}</h3><p>@${esc(PROFILE.clickname || "")}</p></div><span class="mhGear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z"/></svg></span></div>
     <div class="mhStats"><div data-mh="friends"><b>${am}</b><small>Amici</small></div><div data-mh="let"><b>${let_}</b><small>Lettere</small></div><div data-mh="cal"><b>${ev}</b><small>Eventi</small></div><div data-mh="schei"><b>${sc}</b><small>Schei</small></div></div>`;
 }
 const sv5 = (id, st) => `<svg class="ic"${st ? ` style="${st}"` : ""}><use href="#sv5-${id}"/></svg>`;
 let SV5_F = "all";
-function paintSrv(){
-  const MERCI = ["barca", "facchino", "fattorino"], A = srvAtt(), nPro = Object.keys(SRV).filter(k => !MERCI.includes(k) && A[k]).length;
-  const GO = {
-    taxi: () => taxiStart(),
-    mezzi: () => trSel(),
-    auto: carRent,
-    merci: () => merciPick(),
-    delivery: () => toast("Delivery Express arriva presto"),
-    card: sxConv,
-    feste: () => openDiscos(),
-    pesca: () => fsOpen(),
-    gtv: () => { location.href = "./?modo=gtv"; },
-    pro: () => sxScegli("Professionisti a Venezia", Object.keys(SRV).filter(k => !MERCI.includes(k))),
-    restauri: () => toast("L'assistente restauri arriva presto"),
-    aziende: aziendeOpen };
-  const go = `<span class="go">${sv5("arrow")}</span>`, soon = `<span class="tag soon">COMING SOON</span>`;
-  const tall = (cat, k, ic, t, d, extra) => `<button class="card tall rise c-${k}" data-cat="${cat}" data-s="${k}"><div class="ico">${sv5(ic)}</div>${go}<div><div class="c-t">${t}</div><div class="c-d">${d}</div></div>${extra || ""}</button>`;
-  const band = (cat, k, ic, t, d, tags, cls) => `<button class="card band span2 rise c-${k}${cls ? " " + cls : ""}" data-cat="${cat}" data-s="${k}"><div class="ico${cls === "brandc" ? " brand" : ""}">${sv5(ic)}</div>
-      <div class="body">${tags ? `<div class="row">${tags}</div>` : ""}<div class="c-t">${t}</div><div class="c-d">${d}</div></div><span class="arrow-pill">${sv5("right")}</span></button>`;
-  const sec = (cat, t) => `<h3 class="svSec span2" data-cat="${cat}">${t}</h3>`;
-  $("#shipTypes").innerHTML = `
-    <header class="top rise"><div class="brand">click<span>Venice</span></div>
-      <div class="top-r"><button class="icon-btn" id="sv5Bell" aria-label="Le tue richieste">${sv5("bell")}</button>
-        <button class="icon-btn theme" id="sv5Theme" aria-label="${SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}">${sv5("moon").replace('class="ic"', 'class="ic moon"')}${sv5("sun").replace('class="ic"', 'class="ic sun"')}</button>
-        <button class="mcRoundS" id="sv5Me" aria-label="MyClick"><small>My</small>Click</button></div></header>
-    <div class="title-row rise" style="animation-delay:.04s"><div><h1>Servizi</h1><p class="sub">Venezia, laguna e terraferma</p></div></div>
-    <section id="sv5Bento" class="svWrap" aria-label="Servizi disponibili">
-      ${[["Mobilità &amp; Logistica", [["mezzi", "bus", "Mezzi pubblici", "Orari live &amp; fermate"], ["auto", "key", "Noleggio auto", "P.le Roma &amp; Aeroporto"], ["merci", "box", "Trasporto merci / Traslochi", "Logistica in laguna"], ["delivery", "bolt", "Delivery Express", "Consegne rapide in laguna", 1]]],
-         ["Vivi la Città", [["card", "card", "Venice Card", "Sconti &amp; vantaggi"], ["feste", "party", "Feste e discoteche", "Nightlife &amp; eventi"], ["pesca", "fish", "Assistente pesca", "Maree &amp; regolamenti"], ["gtv", "game", "GTVenice", "Il gioco di Venezia"]]],
-         ["Casa &amp; Esperti", [["restauri", "brush", "Assistente restauri", "Supporto lavori e pratiche", 1]]],
-         ["Business", [["aziende", "brief", "ClickVenice per aziende", "Soluzioni B2B &amp; flotte"]]]].map(([t, L]) =>
-        `<h3 class="svSec">${t}</h3><div class="svGrid">${L.map(([k, ic, n, d, so]) => `<button class="svT c-${k}${so ? " isSoon" : ""}" data-s="${k}"><i class="svI">${sv5(ic)}</i><b>${n}</b><small>${d}</small>${so ? `<em class="svSoon">COMING SOON</em>` : ""}</button>`).join("")}</div>`).join("")}
-      ${proSecHtml(MERCI)}
-    </section>
-    <div class="section-h rise" style="animation-delay:.34s"><h3>Le tue richieste</h3></div>`;
-  $("#sv5Me").onclick = () => { haptic(); setMode("my"); };
-  B_delay();
-  const B = $("#sv5Bento");
-  B.onclick = e => {
-    const pm = e.target.closest("[data-pmac]"); if (pm){ haptic(); return proMacro(pm.dataset.pmac); }
-    const pr = e.target.closest("[data-pro]"); if (pr){ haptic(); return srvPros(pr.dataset.pro); }   // professionisti della categoria, con i loro profili e i lavori
-    const c = e.target.closest("[data-s]"); if (c && GO[c.dataset.s]){ haptic(); GO[c.dataset.s](); } };
-  $("#sv5Theme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); $("#sv5Theme").setAttribute("aria-label", SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"); };
-  $("#sv5Bell").onclick = () => { const r = $("#shipAdmin .req") || $("#shipMine"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); const q = $("#shipAdmin .req"); if (q && q.dataset.open !== "true") $("#sv5ReqBtn").click(); };
-  sv5Theme();
+/* ---------- ClickApps (8.89, richiesta di Pietro): nove tasti quadrati, solo logo e nome sotto ----------
+   Nuova app = voce in APPS (logo SVG 64×64 o immagine) + azione in GO. ClickMove e ClickBusiness aprono un foglio con le loro voci (`apHub`). */
+const APPS = [
+  ["maps", "VeniceMaps", "#fff,#fff", `<img src="app-maps.webp" alt="">`],
+  ["game", "VeniceGame", "#fff,#fff", `<img src="app-game.webp" alt="">`],
+  ["market", "VeniceMarketplace", "#fff,#fff", `<img src="app-market.webp" alt="">`],
+  ["meteo", "ClickMeteo", "#fff,#fff", `<img src="app-meteo.webp" alt="">`],
+  ["business", "ClickBusiness", "#fff,#fff", `<img src="app-business.webp" alt="">`],
+  ["fish", "ClickFish", "#fff,#fff", `<img src="app-fish.webp" alt="">`],
+  ["move", "ClickMove", "#fff,#fff", `<img src="app-move.webp" alt="">`],
+  ["news", "ClickNews", "#fff,#fff", `<svg viewBox="0 0 64 64" style="width:84%;height:84%"><g stroke="#102a43" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M50 22h7v27a5 5 0 0 1-10 0" fill="#ffc42e"/><path d="M8 11h42v38a5 5 0 0 0 5 5H14a6 6 0 0 1-6-6z" fill="#fff"/><path d="M14 17h30v8H14z" fill="#ff5a5f"/><path d="M14 31h13v13H14z" fill="#22959c"/><path d="M33 32h11M33 38h11M33 44h11M14 49h30" fill="none"/></g></svg>`],   // logo provvisorio: arriva quello di Pietro
+  ["party", "ClickParty", "#fff,#fff", `<svg viewBox="0 0 1024 1024" style="width:92%;height:92%"><g stroke="#102a43" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"><path d="M430 60v110" fill="none"/><clipPath id="apPb"><circle cx="430" cy="500" r="330"/></clipPath><g clip-path="url(#apPb)" stroke="none"><path d="M100 170h660v660H100z" fill="#ff5a5f"/><path d="M100 170h330v220H100zM430 610h330v220H430z" fill="#ffc42e"/><path d="M430 170h330v220H430zM100 610h330v220H100zM290 390h140v220H290z" fill="#22959c"/></g><g fill="none"><path d="M118 390h624M118 610h624"/><ellipse cx="430" cy="500" rx="140" ry="330"/><circle cx="430" cy="500" r="330"/><path d="M850 130v110M795 185h110M900 350v70M865 385h70"/></g><path d="M480 470l410 160-138 48 138 128-88 84-124-130-58 118z" fill="#ff5a5f"/><path d="M480 470l410 160-138 48 138 128-44 42z" fill="#ffc42e" stroke="none"/><path d="M480 470l410 160-138 48 138 128-88 84-124-130-58 118z" fill="none"/></g></svg>`]];
+function apHub(titolo, L){
+  openSheet(`<h3>${titolo}</h3>${L.map(([k, ic, n, d]) => `<button class="sxRow" data-ah="${k}" style="border-radius:0"><i class="ic ${ic.startsWith("mz:") ? "mzI" : "apIc"}">${ic.startsWith("mz:") ? mzImg(ic.slice(3)) : sv5(ic)}</i><span><b>${n}</b><small>${d}</small></span></button>`).join("")}
+    <button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Chiudi</button>`, "light");
+  document.querySelectorAll("[data-ah]").forEach(b => b.onclick = () => { const f = L.find(x => x[0] === b.dataset.ah)[4]; haptic(); closeSheet(); setTimeout(f, 120); });
 }
+function apBusiness(){ const NO = ["barca", "facchino", "fattorino"]; apHub("ClickBusiness", [
+  ["az", "brief", "ClickVenice per aziende", "Flotte, consegne e personale", aziendeOpen],
+  ["smr", "brief", "San Marco Ristorazione", "Accesso riservato al personale", () => SMR.apri()],
+  ["pro", "tools", "Professionisti di Venezia", "Chiedi un preventivo", () => sxScegli("Professionisti di Venezia", Object.keys(SRV).filter(k => !NO.includes(k)))]]); }
+function paintSrv(){
+  const GO = { maps: () => setMode("nautica"), game: () => { location.href = "./?modo=gtv"; }, market: () => setMode("shop"), meteo: () => setMode("meteo"),
+    business: apBusiness, fish: () => fsOpen(), move: () => setMode("move"), party: () => openDiscos(), news: () => newsOpen() };
+  const box = $("#shipTypes"); if (box.dataset.t === SV5T && box.firstElementChild) return apRich(); box.dataset.t = SV5T;
+  box.innerHTML = `
+    <header class="top rise"><h1 class="cvLogo"><img src="logo-mark.webp" alt=""><img class="nm" src="clickvenice-nome.webp" alt="clickVenice"></h1>
+      <div class="top-r"><button class="icon-btn theme" id="sv5Theme" aria-label="${SV5T === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}">${sv5("moon").replace('class="ic"', 'class="ic moon"')}${sv5("sun").replace('class="ic"', 'class="ic sun"')}</button>
+        <button class="mcRoundS" id="sv5Me" aria-label="MyClick"><small>My</small>Click</button></div></header>
+    <section id="sv5Bento" class="apGrid" aria-label="Le app di clickVenice">${APPS.map(([k, n, c, l]) => `<button class="apT rise" data-ap="${k}"><i style="background:linear-gradient(160deg,${c})">${l}</i><b>${n}</b></button>`).join("")}</section>`;
+  $("#sv5Me").onclick = () => { haptic(); setMode("my"); }; try{ mcRoundPaint(); }catch(e){}
+  B_delay();
+  $("#sv5Bento").onclick = e => { const b = e.target.closest("[data-ap]"); if (b){ haptic(); GO[b.dataset.ap](); } };
+  $("#sv5Theme").onclick = () => { temaGira(); box.dataset.t = SV5T; };
+  sv5Theme(); apRich();
+}
+// «Le tue richieste» si vede solo quando ce n'è almeno una
+function apRich(){ const on = !!(shipMineCache && shipMineCache.length); $("#shipMine").classList.toggle("hidden", !on); const h = $("#v-ship .svH2"); if (h) h.classList.toggle("hidden", !on); }
 // VeniceCard: la carta oro personale (codice e QR), poi le attività convenzionate
 let VCARD = null;
 function vcCardHtml(c){
@@ -1075,6 +1079,7 @@ function renderShipMine(){
       <small>${esc(r.codice)} · ${esc(shDay(r.giorno, { day: "numeric", month: "short" }))} · ${esc(SH_FASCE[r.fascia] || "")}${r.pro && r.stato !== "nuova" ? " · " + esc(r.pro) : ""}</small></span><em class="st-${esc(r.stato)}">${esc(SH_STATI[r.stato] || r.stato)}</em></button>`).join("")
     : `<p class="muted">Nessuna richiesta per ora.</p>`;
   box.querySelectorAll("[data-shc]").forEach(b => b.onclick = () => { const r = L.find(x => x.codice === b.dataset.shc); if (r) shipDone(r, true); });
+  apRich();
 }
 
 // pannello operativo delle prenotazioni: solo tropss
@@ -1358,7 +1363,7 @@ const RADIO_FN = body => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/radio", { m
 async function radioList(){ try{ const L = await api("radio_brani?select=id,stazione,titolo,artista,url,durata_s&order=stazione.asc,id.asc"); return Array.isArray(L) ? L : []; }catch(e){ return null; } }
 async function radioAdmin(){
   if (!isTropss()) return;
-  openSheet(`<h3>📻 Radio di GTVenice</h3>
+  openSheet(`<h3>📻 Radio di The Venice Game</h3>
     <p class="muted" style="margin-top:-4px;line-height:1.45">Le canzoni che carichi qui si ascoltano nel gioco a bordo delle barche, stazione per stazione, come le radio di GTA. File audio fino a 40 MB (mp3, m4a, wav, ogg). Carica solo brani che hai il diritto di usare.</p>
     <div class="card" style="margin:0 0 10px">
       <div class="field"><input id="raS" maxlength="40" list="raSL" placeholder="Stazione, es. Radio Laguna"><datalist id="raSL"></datalist></div>
@@ -1514,14 +1519,18 @@ $("#pfGameBtn").onclick = () => { haptic(); setMode("sport"); };
 /* ---------- meClick: profilo personalizzato e amici ---------- */
 let MY = store.get("ln_my", null);
 const MY_COLORS = ["#050706", "#c8102e", "#0a8f4e", "#d6336c", "#6d28d9", "#f59e0b", "#0891b2", "#334155"];
-function avatarHtml(p, big){ const c = (p && p.colore) || "#050706", t = (p && p.emoji) || ((p && p.nome) || "?")[0].toUpperCase();
-  return `<span class="av${big ? " big" : ""}" data-noico style="background:${c}">${esc(t)}</span>`; }
+// iniziale di un account con l'alfabeto disegnato da Pietro (lettere.webp, 7 x 4, A-Z); numeri e altri segni restano scritti
+function iniz(nome){ const c = (String(nome || "?").trim()[0] || "?").normalize("NFD")[0].toUpperCase(), n = c.charCodeAt(0) - 65;
+  return n >= 0 && n < 26 && c.length === 1 ? `<em class="lz" role="img" aria-label="${c}" style="background-position:${(n % 7 * 100 / 6).toFixed(3)}% ${(Math.floor(n / 7) * 100 / 3).toFixed(3)}%"></em>` : esc(c); }
+function avPaint(el, me, nome){ if (!el) return; const e = me && me.emoji, h = e ? esc(e) : iniz(nome), L = !e && h[0] === "<"; if (el._h !== h){ el._h = h; el.innerHTML = h; } el.classList.toggle("avL", L); el.style.setProperty("--av", (me && me.colore) || "#12304a"); el.style.background = L ? "" : (me && me.colore) || "#12304a"; }
+function avatarHtml(p, big){ const c = (p && p.colore) || "#12304a", e = p && p.emoji, h = e ? esc(e) : iniz(p && (p.nome || p.clickname)), L = !e && h[0] === "<";
+  return `<span class="av${big ? " big" : ""}${L ? " avL" : ""}" data-noico style="--av:${c}${L ? "" : ";background:" + c}">${h}</span>`; }
 function paintMe(){
   if (!PROFILE) return; const me = (MY && MY.io) || { nome: PROFILE.clickname };
-  const a = $("#pfAvatar"); a.textContent = me.emoji || PROFILE.clickname[0].toUpperCase(); a.style.background = me.colore || "";
+  avPaint($("#pfAvatar"), me, PROFILE.clickname);
   $("#pfName").textContent = "@" + PROFILE.clickname;
   $("#pfSub").textContent = me.bio || "clickVenice";
-  ["#pfMini", "#cmAv"].forEach(s => { const el = $(s); el.textContent = me.emoji || PROFILE.clickname[0].toUpperCase(); el.style.background = me.colore || "#050706"; });
+  ["#pfMini", "#cmAv"].forEach(s => { avPaint($(s), me, PROFILE.clickname); });
   $("#cmText").placeholder = "A cosa stai pensando, @" + PROFILE.clickname + "?";
 }
 async function loadFriends(){
@@ -1619,7 +1628,7 @@ async function loadPfStati(){
   const fr = new Set(((MY && MY.amici) || []).map(a => a.nome));
   L = L.filter(x => x.mio || fr.has(x.nome)); STATI = STATI.length ? STATI : L;
   box.classList.toggle("hidden", !L.length);
-  box.innerHTML = L.map((x, i) => `<button data-st="${i}"><i style="${x.foto ? `background-image:url('${x.foto}')` : ""}">${x.foto ? "" : esc(x.nome[0].toUpperCase())}</i><span>${x.mio ? "Tu" : "@" + esc(x.nome)}</span><b data-noico>${(MEET_KINDS[x.tipo] || [""])[0]}</b></button>`).join("");
+  box.innerHTML = L.map((x, i) => `<button data-st="${i}"><i style="${x.foto ? `background-image:url('${x.foto}')` : ""}">${x.foto ? "" : iniz(x.nome)}</i><span>${x.mio ? "Tu" : "@" + esc(x.nome)}</span><b data-noico>${(MEET_KINDS[x.tipo] || [""])[0]}</b></button>`).join("");
   box.querySelectorAll("[data-st]").forEach(b => b.onclick = () => openStato(L[+b.dataset.st]));
 }
 
@@ -1656,7 +1665,7 @@ $("#feedMore").onclick = () => loadFeed(true);
 $("#mcHero").addEventListener("click", e => { haptic(); const d = e.target.closest("[data-mh]");
   if (!d) return setPfTab("me");
   if (d.dataset.mh === "friends") setPfTab("friends"); else if (d.dataset.mh === "let") $("#pfLetBtn").click(); else if (d.dataset.mh === "cal") setPfTab("cal"); else if (d.dataset.mh === "schei"){ try{ scheiSheet(); }catch(_){ setPfTab("me"); } } });
-$("#mcThemeBtn").addEventListener("click", () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); });
+$("#mcThemeBtn").addEventListener("click", temaGira);
 setInterval(() => { if (!document.hidden && MODES[modeIdx] && MODES[modeIdx].k === "my") mcHero(); }, 20000);
 
 $("#cmFile").onchange = async e => { const f = e.target.files[0]; if (!f) return;
@@ -2074,13 +2083,13 @@ function bkSvg(t){
   if (t === "elica") return `<svg viewBox="0 0 100 100" style="width:84px;height:84px"><g fill="#2b7bba" stroke="#0b2545" stroke-width="2.5" stroke-linejoin="round"><path d="M50 50C44 30 46 12 58 8c10 6 4 26-8 42z"/><path d="M50 50c20-3 36 5 37 18-8 8-26-2-37-18z"/><path d="M50 50c-12 16-30 26-38 18 1-13 18-21 38-18z"/></g><circle cx="50" cy="50" r="9" fill="#0b2545"/><circle cx="50" cy="50" r="3.5" fill="#5bc0eb"/></svg>`;
   if (t === "acc") return `<svg viewBox="0 0 100 100" style="width:80px;height:80px"><path d="M30 78l30-30" stroke="#0b2545" stroke-width="9" stroke-linecap="round"/><path d="M58 22a16 16 0 0 0 20 20l-8 8-20-20z" fill="#2b7bba" stroke="#0b2545" stroke-width="2.5" stroke-linejoin="round"/><circle cx="30" cy="78" r="4" fill="#5bc0eb"/><path d="M20 30h22M31 19v22" stroke="#f2b738" stroke-width="5" stroke-linecap="round"/></svg>`;
   if (t === "motore") return `<svg viewBox="0 0 100 100" style="width:80px;height:80px"><rect x="33" y="14" width="34" height="32" rx="8" fill="#0b2545" stroke="#18a0db" stroke-width="2.5"/><path d="M40 24h20M40 31h14" stroke="#f2b738" stroke-width="2.2" stroke-linecap="round"/><path d="M42 46h16l-3 32H45z" fill="#27272a"/><path d="M35 76h28l4 6H31z" fill="#18a0db"/></svg>`;
-  if (t === "pilotina") return `<svg viewBox="0 0 180 90"><path d="M18 58h138l12-14H55l-8-14H24z" fill="#fff" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><rect x="30" y="35" width="14" height="8" rx="2" fill="#18a0db"/><path d="M10 66c15-3 30-3 45 0s30 3 45 0 30-3 45 0 20 2 25 0" stroke="#2b7bba" stroke-opacity=".45" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
-  return `<svg viewBox="0 0 180 90"><path d="M16 54c35 6 105 6 144-6l-8 14c-35 8-98 8-128 0z" fill="#18a0db" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M88 52V37h12l4 15" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M12 69c18-3 36-3 54 0s36 3 54 0 36-3 50 0" stroke="#2b7bba" stroke-opacity=".45" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+  if (t === "pilotina") return `<svg viewBox="0 0 180 90"><path d="M18 58h138l12-14H55l-8-14H24z" fill="#fff" stroke="#12304a" stroke-width="2.5" stroke-linejoin="round"/><rect x="30" y="35" width="14" height="8" rx="2" fill="#18a0db"/><path d="M10 66c15-3 30-3 45 0s30 3 45 0 30-3 45 0 20 2 25 0" stroke="#2b7bba" stroke-opacity=".45" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+  return `<svg viewBox="0 0 180 90"><path d="M16 54c35 6 105 6 144-6l-8 14c-35 8-98 8-128 0z" fill="#18a0db" stroke="#12304a" stroke-width="2.5" stroke-linejoin="round"/><path d="M88 52V37h12l4 15" stroke="#12304a" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M12 69c18-3 36-3 54 0s36 3 54 0 36-3 50 0" stroke="#2b7bba" stroke-opacity=".45" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
 }
 function bkPh(x, big){
   return `<div class="bkph${big ? " big" : ""}">${x.foto ? `<img loading="lazy" src="${esc(x.foto)}" alt="">` : bkSvg(x.categoria === "elica" ? "elica" : x.categoria === "accessorio" ? "acc" : x.tipo)}
-    <span class="pin"><i>B</i>${esc(x.codice)}</span><span class="who${x.stato === "venduta" ? " sold" : ""}">${x.modo === "rii" ? "👀 " : ""}@${esc(x.autore || "")} · ${esc(agoShort(x.quando))}</span>
-    ${x.modo === "rii" ? `<span class="tg">🔒 Targa e ormeggio nascosti</span>` : ""}${x.posto ? `<span class="posto">⚓ POSTO BARCA</span>` : ""}</div>`;
+    <span class="pin"><i>B</i>${esc(x.codice)}</span><span class="who${x.stato === "venduta" ? " sold" : ""}">${x.modo === "rii" ? "" : ""}@${esc(x.autore || "")} · ${esc(agoShort(x.quando))}</span>
+    ${x.modo === "rii" ? `<span class="tg">Targa e ormeggio nascosti</span>` : ""}${x.posto ? `<span class="posto">POSTO BARCA</span>` : ""}</div>`;
 }
 function bkStato(x){
   if (x.stato === "venduta") return `<span class="bkst sold">Venduta</span>`;
@@ -2100,12 +2109,12 @@ function mpSeg(seg){
   if (seg === "barche") bkLoad(); else loadMp();
 }
 function bkSeg(){ const m = BK.modo, e = n => n != null ? ` <em>${n}</em>` : "";
-  return `<div class="bkseg three"><button data-bm="vendita" class="${m === "vendita" ? "on" : ""}">⚓ In vendita${e(BK.n.vendita)}</button><button data-bm="rii" class="${m === "rii" ? "on" : ""}">👀 Nei rii${e(BK.n.rii)}</button><button data-bm="aste" class="${m === "aste" ? "on" : ""}">🔨 Aste${e(BK.n.aste)}</button></div>`; }
+  return `<div class="bkseg three"><button data-bm="vendita" class="${m === "vendita" ? "on" : ""}">In vendita${e(BK.n.vendita)}</button><button data-bm="rii" class="${m === "rii" ? "on" : ""}">Nei rii${e(BK.n.rii)}</button><button data-bm="aste" class="${m === "aste" ? "on" : ""}">Aste${e(BK.n.aste)}</button></div>`; }
 async function bkLoad(){
   if (BK.modo === "aste") return asteLoad();
   const box = $("#bkBox"); if (!BK.list.length) box.innerHTML = `<p class="muted">Carico le barche…</p>`;
   let r; try{ r = await rpc("bk_lista", { p_modo: BK.modo }); }catch(e){ r = null; }
-  if (!r || !Array.isArray(r.lista)){ box.innerHTML = `<p class="muted">Barketplace non raggiungibile: controlla la connessione.</p>`; return; }
+  if (!r || !Array.isArray(r.lista)){ box.innerHTML = `<p class="muted">Annunci non raggiungibili: controlla la connessione.</p>`; return; }
   BK.list = r.lista; BK.admin = !!r.admin; BK.reclami = r.reclami || 0; BK.n[BK.modo] = r.lista.filter(x => x.stato !== "nascosta").length;
   const altro = BK.modo === "rii" ? "vendita" : "rii";
   if (BK.n[altro] == null) rpc("bk_lista", { p_modo: altro }).then(z => { if (z && z.lista){ BK.n[altro] = z.lista.filter(x => x.stato !== "nascosta").length; bkPaint(); } }).catch(() => {});
@@ -2123,14 +2132,14 @@ function bkPaint(){
   const kf = document.activeElement && document.activeElement.id === "bkQ";
   box.innerHTML = `${bkSeg()}
     <button class="bkSell" id="bkSell"><b>+ Vendi o segnala</b><small>${rii ? "Hai visto una barca ferma nei rii? Segnalala e fai un'offerta anonima" : "Barca, motore, elica o accessorio: pubblica in un minuto"}</small></button>
-    <button class="bkOpt" id="bkOpt"><i>✨</i><span><b>Rendi la tua barca full optional</b><small>Accessori, elettronica e comfort scelti per la laguna</small></span><em>›</em></button>
+    <button class="bkOpt" id="bkOpt"><i></i><span><b>Rendi la tua barca full optional</b><small>Accessori, elettronica e comfort scelti per la laguna</small></span><em>›</em></button>
     ${BK.admin && BK.reclami ? `<button class="btn small" id="bkRec" style="margin:0 0 10px">Reclami da verificare · ${BK.reclami}</button>` : ""}
-    <div class="bkpills">${(rii ? [["tutte", "Tutte"], ["posto", "Posto barca"], ["vendute", "Vendute"]] : [["tutte", "Tutto"], ["barca", "Barche"], ["motore", "Motori"], ["elica", "Eliche"], ["accessorio", "Accessori"], ["posto", "Posto barca"], ["vendute", "Vendute"]]).map(([k, n]) => `<button data-bf="${k}" class="${BK.f === k ? "on" : ""}">${n}</button>`).join("")}<button data-bf="__f" class="${Object.keys(BK.flt || {}).length ? "on" : ""}">⚙︎ Filtri${Object.keys(BK.flt || {}).length ? " · " + Object.keys(BK.flt).length : ""}</button></div>
+    <div class="bkpills">${(rii ? [["tutte", "Tutte"], ["posto", "Posto barca"], ["vendute", "Vendute"]] : [["tutte", "Tutto"], ["barca", "Barche"], ["motore", "Motori"], ["elica", "Eliche"], ["accessorio", "Accessori"], ["posto", "Posto barca"], ["vendute", "Vendute"]]).map(([k, n]) => `<button data-bf="${k}" class="${BK.f === k ? "on" : ""}">${n}</button>`).join("")}<button data-bf="__f" class="${Object.keys(BK.flt || {}).length ? "on" : ""}">Filtri${Object.keys(BK.flt || {}).length ? " · " + Object.keys(BK.flt).length : ""}</button></div>
     <div class="field" style="margin:0 0 10px"><input id="bkQ" type="search" placeholder="Cerca barca, motore, rio…" value="${esc(BK.q)}"></div>
     <div class="bkgrid">${F.length ? F.map(x => `<button class="bkc${x.stato === "venduta" ? " sold" : ""}" data-bk="${x.id}">${bkPh(x)}
-      <div class="bd"><div class="z"><span>📍 ${esc(x.zona || "Venezia")}</span>${bkStato(x)}</div><h4>${esc(x.titolo)}</h4><p class="sp">${esc(bkSpecs(x))}</p></div>
+      <div class="bd"><div class="z"><span>${esc(x.zona || "Venezia")}</span>${bkStato(x)}</div><h4>${esc(x.titolo)}</h4><p class="sp">${esc(bkSpecs(x))}</p></div>
       <div class="bkstrip"><div><small>${x.stato === "venduta" ? "Chiusa a" : x.modo === "vendita" && !x.top ? "Prezzo" : "Offerta top"}</small><b>${bkEur(x.stato === "venduta" ? x.finale : x.top || x.prezzo)}</b></div>
-        <span>${x.n} off.<em style="${x.stato === "venduta" ? "background:#1d4e89" : ""}">${x.stato === "venduta" ? "Vedi" : "Offri"}</em></span></div></button>`).join("")
+        <span>${x.n} off.<em style="${x.stato === "venduta" ? "background:none" : ""}">${x.stato === "venduta" ? "Vedi" : "Offri"}</em></span></div></button>`).join("")
       : `<div class="card soonbox" style="text-align:center"><h3 style="margin:4px 0">Nessuna barca qui</h3><p class="muted">${rii ? "Segnala tu la prima barca ferma in un rio: tocca «+ Vendi o segnala»." : "Vendi la tua barca o il tuo motore: tocca «+ Vendi o segnala»."}</p></div>`}</div>`;
   box.querySelectorAll("[data-bm]").forEach(b => b.onclick = () => { if (BK.modo === b.dataset.bm) return; BK.modo = b.dataset.bm; BK.list = []; BK.f = "tutte"; BK.flt = {}; bkLoad(); });
   box.querySelectorAll("[data-bf]").forEach(b => b.onclick = () => { if (b.dataset.bf === "__f") return bkFiltri(); if (BK.f !== b.dataset.bf) BK.flt = {}; BK.f = b.dataset.bf; bkPaint(); });
@@ -2148,12 +2157,12 @@ async function bkOptional(){
   const paint = () => { const adm = isTropss();
     openSheet(`<h3>Rendi la tua barca full optional</h3><p class="muted" style="margin-top:-4px;line-height:1.4">Accessori, elettronica e comfort scelti per chi va in laguna. Tocca un prodotto per comprarlo.</p>
       ${adm ? `<button class="btn" id="boAdd" style="margin-bottom:10px">＋ Aggiungi un prodotto</button>` : ""}
-      <div class="boGrid">${BKOPT.length ? BKOPT.slice().sort((a, b) => boNum(a.prezzo) - boNum(b.prezzo)).map(x => `<div class="boC"><button class="boGo" data-bo="${x.id}">${x.foto ? `<img loading="lazy" src="${esc(x.foto)}" alt="">` : `<i class="boNo">⚓</i>`}
+      <div class="boGrid">${BKOPT.length ? BKOPT.slice().sort((a, b) => boNum(a.prezzo) - boNum(b.prezzo)).map(x => `<div class="boC"><button class="boGo" data-bo="${x.id}">${x.foto ? `<img loading="lazy" src="${esc(x.foto)}" alt="">` : `<i class="boNo"></i>`}
           <b>${esc(x.titolo)}</b>${x.prezzo ? `<small>${esc(x.prezzo)}${x.auto ? ' <i class="boLive">live</i>' : ""}</small>` : ""}<em>Acquista ›</em></button>
-          ${adm ? `<div class="boAdm"><button data-boe="${x.id}" aria-label="Modifica">✏️</button><button data-bod="${x.id}" aria-label="Togli">🗑</button></div>` : ""}</div>`).join("")
+          ${adm ? `<div class="boAdm"><button data-boe="${x.id}">Modifica</button><button data-bod="${x.id}">Togli</button></div>` : ""}</div>`).join("")
         : `<p class="muted" style="grid-column:1/-1;text-align:center">${adm ? "Nessun prodotto: aggiungi il primo." : "I prodotti arrivano a breve."}</p>`}</div>
       <p class="muted" style="font-size:11.5px;margin:10px 0 0">Link di affiliazione: comprando da qui sostieni clickVenice, senza costi in più per te.</p>
-      <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
+      <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light mnS");
     document.querySelectorAll("[data-bo]").forEach(b => b.onclick = () => { const x = BKOPT.find(y => y.id === +b.dataset.bo); if (x) extOpen(x.link, x.titolo); });
     if ($("#boAdd")) $("#boAdd").onclick = () => bkOptForm({});
     document.querySelectorAll("[data-boe]").forEach(b => b.onclick = () => bkOptForm(BKOPT.find(y => y.id === +b.dataset.boe) || {}));
@@ -2170,21 +2179,21 @@ async function bkOptional(){
 function bkOptForm(x){
   let foto = x.foto || "";
   openSheet(`<h3>${x.id ? "Modifica prodotto" : "Nuovo prodotto"}</h3>
-    <label class="boPh" id="boPh" style="${foto ? `background-image:url('${esc(foto)}')` : ""}">${foto ? "" : "📷 Foto del prodotto"}<input type="file" accept="image/*" id="boF" hidden></label>
+    <label class="boPh" id="boPh" style="${foto ? `background-image:url('${esc(foto)}')` : ""}">${foto ? "" : "Foto del prodotto"}<input type="file" accept="image/*" id="boF" hidden></label>
     <div class="field"><label>Titolo</label><input id="boT" maxlength="120" value="${esc(x.titolo || "")}" placeholder="es. Ecoscandaglio Garmin Striker 4"></div>
     <div class="field"><label>Link referral per l'acquisto</label><input id="boL" inputmode="url" value="${esc(x.link || "")}" placeholder="Incolla il link: titolo, foto, prezzo e categoria si compilano da soli"></div>
-    <button class="btn small ghost" id="boAuto" style="margin:-2px 0 10px">⚡ Prendi i dati dal link</button>
+    <button class="btn small ghost" id="boAuto" style="margin:-2px 0 10px">Prendi i dati dal link</button>
     <label class="check" style="margin:0 0 10px"><input type="checkbox" id="boLive" ${x.id ? (x.auto ? "checked" : "") : "checked"}><span>Prezzo live: si aggiorna da solo dal sito</span></label>
     <div class="row" style="gap:8px"><div class="field" style="flex:1"><label>Prezzo (facoltativo)</label><input id="boP" maxlength="40" value="${esc(x.prezzo || "")}" placeholder="es. 129 €"></div>
       <div class="field" style="flex:1"><label>Categoria (facoltativa)</label><input id="boK" maxlength="40" value="${esc(x.categoria || "")}" placeholder="es. Elettronica"></div></div>
-    <button class="btn" id="boS">Salva</button><button class="btn ghost" style="margin-top:8px" id="boX">Annulla</button>`, "light");
+    <button class="btn" id="boS">Salva</button><button class="btn ghost" style="margin-top:8px" id="boX">Annulla</button>`, "light mnS");
   $("#boF").onchange = async e => { const f = e.target.files[0]; if (!f) return; try{ foto = await shrinkPhoto(f); const ph = $("#boPh"); ph.style.backgroundImage = `url('${foto}')`; ph.firstChild.nodeType === 3 && (ph.firstChild.textContent = ""); }catch(er){ toast("Questa foto non si apre."); } };
   $("#boX").onclick = () => bkOptional();
   // dal link: titolo, foto, prezzo e categoria letti dalla pagina del prodotto
   const auto = async () => { const l = $("#boL").value.trim(); if (!/^https?:\/\//i.test(l)) return toast("Incolla prima il link completo (https://…).");
     const b = $("#boAuto"); b.disabled = true; b.textContent = "Leggo la pagina…"; let o = null;
     try{ o = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/prodotto", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ p_token: TOKEN, url: l }) }, 25000).then(r => r.json()); }catch(e){}
-    b.disabled = false; b.textContent = "⚡ Prendi i dati dal link";
+    b.disabled = false; b.textContent = "Prendi i dati dal link";
     const buono = o && !o.errore && !o.bloccato && o.titolo && !/just a moment|error page|impossibile trovare|robot check|access denied/i.test(o.titolo);
     if (!buono) return toast("Questo sito non si lascia leggere in automatico: compila tu titolo, foto e prezzo.");
     $("#boT").value = o.titolo; if (o.prezzo) $("#boP").value = o.prezzo; if (o.categoria) $("#boK").value = o.categoria;
@@ -2206,9 +2215,9 @@ async function bkOpen(id, flash){
   const canBid = x.stato === "attiva" && !(x.mia || (x.modo === "vendita" && x.mio_autore));
   const link = location.origin + location.pathname + "#barca=" + x.id;
   openSheet(`${bkPh(x, true)}
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b style="font-size:12.5px;color:#1d4e89">📍 ${esc(x.zona || "Venezia")}</b>${bkStato(x)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b style="font-size:14px;font-weight:500;color:var(--m)">${esc(x.zona || "Venezia")}</b>${bkStato(x)}</div>
     <h3 style="margin:4px 0 2px">${esc(x.titolo)}</h3><p class="muted" style="margin:0;font-size:13px">${esc(x.sottocat || (x.categoria && x.categoria !== "barca" ? BK_CATS[x.categoria] : BK_TIPI[x.tipo]) || "")}${x.dettagli ? " · " + esc(x.dettagli) : ""}</p>
-    ${(x.categoria || "barca") === "barca" ? `<div class="bkspec"><div><small>Lunghezza</small><b>${esc(x.lunghezza || "—")}</b></div><div><small>Motore</small><b style="color:#f2b738">${esc(x.motore || "—")}</b></div><div><small>Posto barca</small><b style="color:#18a0db">${x.posto ? "Incluso" : "No"}</b></div></div>` : ""}
+    ${(x.categoria || "barca") === "barca" ? `<div class="bkspec"><div><small>Lunghezza</small><b>${esc(x.lunghezza || "—")}</b></div><div><small>Motore</small><b>${esc(x.motore || "—")}</b></div><div><small>Posto barca</small><b>${x.posto ? "Incluso" : "No"}</b></div></div>` : ""}
     ${Object.keys(x.specs || {}).length ? `<div class="shsum" style="margin:10px 0">${Object.entries(x.specs).filter(([k]) => BK_SPEC_N[k]).map(([k, v]) => `<div class="shrow"><span>${BK_SPEC_N[k]}</span><b>${esc(k === "lung" ? String(v).replace(".", ",") + " m" : v)}</b></div>`).join("")}</div>` : ""}
     <div class="bkoff" id="bkOff"><div class="r"><small>${sold ? "Prezzo finale" : "Offerta top"}</small><em>${x.n} ${+x.n === 1 ? "offerta" : "offerte"}</em></div>
       <div class="big">${bkEur(sold ? x.finale : x.top)}</div><div class="sub">${x.modo === "vendita" ? "Prezzo richiesto " + bkEur(x.prezzo) : "Offerte anonime e non vincolanti"}${x.mia_offerta ? " · la tua: " + bkEur(x.mia_offerta) : ""}</div></div>
@@ -2216,18 +2225,18 @@ async function bkOpen(id, flash){
       <div class="q">${[100, 250, 500].map(n => `<button data-bq="${n}">+ € ${n}</button>`).join("")}</div>
       <div class="bkin"><input id="bkIn" inputmode="numeric" value="${base ? Math.ceil((base + 100) / 50) * 50 : ""}" placeholder="€"><button id="bkGo">Offri</button></div></div>` : ""}
     ${sold ? `<div class="card" style="text-align:center;padding:12px"><b>Questa barca è già stata venduta.</b></div>` : ""}
-    <h4 style="margin:12px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6f7a74">Ultime offerte</h4>
+    <h4 style="margin:18px 0 6px">Ultime offerte</h4>
     <div>${(x.offerte || []).length ? x.offerte.map((o, i) => `<div class="bkrow${i === 0 ? " top" : ""}"><span>${o.mia ? "<b>Tu</b>" : esc(o.chi)} <small>· ${esc(agoShort(o.quando))} fa</small></span><b>${bkEur(o.importo)}</b></div>`).join("") : `<p class="muted">Ancora nessuna offerta: fai tu la prima.</p>`}</div>
-    ${x.modo === "rii" && !x.verificata && !sold ? `<div style="border-top:1px solid #eceeed;margin-top:12px;padding-top:12px"><b style="font-size:13px">È la tua barca?</b>
+    ${x.modo === "rii" && !x.verificata && !sold ? `<div style="border-top:1px solid var(--l);margin-top:12px;padding-top:12px"><b style="font-size:13px">È la tua barca?</b>
       <div class="row" style="gap:8px;margin-top:8px">${x.reclamo_mio ? `<button class="btn small ghost" disabled style="flex:1">Richiesta inviata</button>` : `<button class="btn small" id="bkClaim" style="flex:1">✓ Reclama barca</button>`}
-      <button class="btn small ghost" id="bkQr" style="flex:1">🏷️ Bigliettino QR</button></div></div>` : ""}
+      <button class="btn small ghost" id="bkQr" style="flex:1">Bigliettino QR</button></div></div>` : ""}
     ${x.admin && x.reclamo ? `<div class="card" style="margin-top:10px;padding:12px"><b>Reclamo di @${esc(x.reclamo)}</b><p class="muted" style="margin:4px 0 8px">${esc(x.reclamo_nota || "")}</p>
       <div class="row" style="gap:8px"><button class="btn small" data-ba="approva_reclamo" style="flex:1">Approva</button><button class="btn small ghost" data-ba="rifiuta_reclamo" style="flex:1">Rifiuta</button></div></div>` : ""}
     ${resp || x.mio_autore ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:12px">
       ${resp && x.stato === "attiva" ? `<button class="btn small" data-ba="venduta" style="flex:1">Segna venduta</button><button class="btn small ghost" data-ba="nascondi" style="flex:1">Nascondi</button>` : ""}
       ${resp && x.stato !== "attiva" ? `<button class="btn small ghost" data-ba="riattiva" style="flex:1">${sold ? "Rimetti attiva" : "Mostra di nuovo"}</button>` : ""}
-      ${x.admin || (x.mio_autore && !x.verificata) || (x.modo === "vendita" && x.mio_autore) ? `<button class="btn small ghost" data-ba="elimina" style="flex:1">🗑️ Elimina</button>` : ""}</div>` : ""}
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="bkShare" style="flex:1">Condividi</button><button class="btn ghost" onclick="closeSheet()" style="flex:1">Chiudi</button></div>`, "light");
+      ${x.admin || (x.mio_autore && !x.verificata) || (x.modo === "vendita" && x.mio_autore) ? `<button class="btn small ghost" data-ba="elimina" style="flex:1">Elimina</button>` : ""}</div>` : ""}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="bkShare" style="flex:1">Condividi</button><button class="btn ghost" onclick="closeSheet()" style="flex:1">Chiudi</button></div>`, "light mnS");
   if (flash) $("#bkOff").classList.add("flash");
   document.querySelectorAll("[data-bq]").forEach(b => b.onclick = () => { $("#bkIn").value = base + +b.dataset.bq; });
   if ($("#bkGo")) $("#bkGo").onclick = async () => {
@@ -2252,7 +2261,7 @@ function bkClaim(x){
   if (!TOKEN) return toast("Per reclamare la barca serve l'account.");
   openSheet(`<h3>Reclama ${esc(x.codice)}</h3><p class="muted" style="line-height:1.45">Scrivi un dettaglio che solo il proprietario conosce: la targa, il colore del telo, dove è ormeggiata. tropss controlla e ti assegna la scheda: poi vedi chi offre e puoi segnarla venduta o nasconderla.</p>
     <div class="field"><textarea id="bkCl" rows="3" maxlength="300" placeholder="es. targa LV 12345, telo blu, palo davanti al civico 2100"></textarea></div>
-    <button class="btn" id="bkClGo">Invia richiesta</button><button class="btn ghost" id="bkClX" style="margin-top:8px">Annulla</button>`, "light");
+    <button class="btn" id="bkClGo">Invia richiesta</button><button class="btn ghost" id="bkClX" style="margin-top:8px">Annulla</button>`, "light mnS");
   $("#bkClX").onclick = () => bkOpen(x.id);
   $("#bkClGo").onclick = async () => { let r; try{ r = await rpc("bk_reclama", { p_id: x.id, p_nota: $("#bkCl").value }); }catch(e){ r = null; }
     if (!r || r.errore) return toast(r && r.errore === "nota" ? "Scrivi qualche dettaglio." : "Non inviata, riprova."); haptic(); toast("Richiesta inviata: tropss la controlla"); bkOpen(x.id); };
@@ -2263,7 +2272,7 @@ function bkFlyer(x, link){
   const card = `<div class="bkqr"><div style="flex:1"><em>Avviso per il proprietario</em><h4>${x.top ? `Qualcuno offre <span style="color:#18a0db">${bkEur(x.top)}</span> per questa barca!` : "Qualcuno è interessato a questa barca!"}</h4>
     <p>Inquadra il QR: vedi le offerte anonime, tratti o nascondi la scheda. clickVenice · Barketplace</p><p style="margin-top:6px;font-size:10px;color:#8a948f">SCHEDA #${esc(x.codice)} · TARGA OSCURATA</p></div><img src="${qr}" alt="QR"></div>`;
   openSheet(`<h3>Bigliettino QR</h3><p class="muted" style="margin-top:-4px;line-height:1.45">Stampalo e lascialo a bordo in una bustina trasparente, oppure manda il link al proprietario se lo conosci.</p>${card}
-    <button class="btn" id="bkPrint" style="margin-top:12px">Stampa</button><button class="btn ghost" id="bkFlS" style="margin-top:8px">Condividi il link</button><button class="btn ghost" id="bkFlX" style="margin-top:8px">Indietro</button>`, "light");
+    <button class="btn" id="bkPrint" style="margin-top:12px">Stampa</button><button class="btn ghost" id="bkFlS" style="margin-top:8px">Condividi il link</button><button class="btn ghost" id="bkFlX" style="margin-top:8px">Indietro</button>`, "light mnS");
   $("#bkFlX").onclick = () => bkOpen(x.id);
   $("#bkFlS").onclick = async () => { try{ if (navigator.share) await navigator.share({ title: "La tua barca su clickVenice", url: link }); else { await navigator.clipboard.writeText(link); toast("Link copiato ✓"); } }catch(e){} };
   $("#bkPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Consenti le finestre per stampare.");
@@ -2274,7 +2283,7 @@ async function bkReclami(){
   let r; try{ r = await rpc("bk_reclami", {}); }catch(e){ r = null; }
   const L = (r && r.lista) || [];
   openSheet(`<h3>Reclami da verificare</h3>${L.length ? L.map(x => `<button class="card shmine" data-rc="${x.id}" style="width:100%;text-align:left"><span><b>${esc(x.codice)} · ${esc(x.titolo)}</b><small>@${esc(x.reclamo || "")}: ${esc(x.reclamo_nota || "")}</small></span></button>`).join("") : `<p class="muted">Nessun reclamo in attesa.</p>`}
-    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light mnS");
   document.querySelectorAll("[data-rc]").forEach(b => b.onclick = () => bkOpen(+b.dataset.rc));
 }
 // catalogo di Barketplace: barche per categoria e cantiere, motori, eliche e accessori (catalogo-barche.json)
@@ -2296,15 +2305,15 @@ function bkNew(){
   if (!TOKEN) return toast("Per segnalare o vendere serve l'account.");
   const A = { foto: null };
   openSheet(`<h3>Vendi o segnala</h3><p class="muted">Cosa vuoi fare?</p>
-    <button class="card shmine" id="bkNv" style="width:100%;text-align:left"><span><b>⚓ Vendo</b><small>Barca, motore, elica o accessorio: ricevi le offerte</small></span></button>
-    <button class="card shmine" id="bkNr" style="width:100%;text-align:left;margin-top:8px"><span><b>👀 Ho visto una barca nei rii</b><small>Sembra ferma da tempo o in vendita: la segnali e fai un'offerta</small></span></button>
-    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`, "light");
+    <button class="card shmine" id="bkNv" style="width:100%;text-align:left"><span><b>Vendo</b><small>Barca, motore, elica o accessorio: ricevi le offerte</small></span></button>
+    <button class="card shmine" id="bkNr" style="width:100%;text-align:left;margin-top:8px"><span><b>Ho visto una barca nei rii</b><small>Sembra ferma da tempo o in vendita: la segnali e fai un'offerta</small></span></button>
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`, "light mnS");
   const foto = () => { openSheet(`<h3>${A.modo === "rii" ? "Barca nei rii" : "Vendo"} · foto</h3><p class="muted" style="line-height:1.45">${A.modo === "rii" ? "Fotografa la barca senza inquadrare la targa e senza persone." : "Una bella foto aiuta a vendere."}</p>
-      <label class="btn" style="display:block;text-align:center">Scatta o scegli una foto<input type="file" accept="image/*" id="bkF" hidden></label><button class="btn ghost" id="bkNoF" style="margin-top:10px">Senza foto</button>`, "light");
+      <label class="btn" style="display:block;text-align:center">Scatta o scegli una foto<input type="file" accept="image/*" id="bkF" hidden></label><button class="btn ghost" id="bkNoF" style="margin-top:10px">Senza foto</button>`, "light mnS");
     $("#bkF").onchange = async e => { const f = e.target.files[0]; if (!f) return; try{ A.foto = await shrinkPhoto(f); domande(); }catch(_){ toast("Foto non valida, provane un'altra."); } };
     $("#bkNoF").onclick = domande; };
   const cosa = () => { openSheet(`<h3>Cosa vendi?</h3>${Object.entries(BK_CATS).map(([k, n]) => `<button class="card shmine" data-bkc="${k}" style="width:100%;text-align:left;margin-top:8px"><span><b>${{ barca: "Barca", motore: "Motore", elica: "Elica", accessorio: "Accessorio" }[k]}</b><small>${{ barca: "Cofani, toppe, pilotine, open, gommoni, tipiche veneziane, da lavoro, kayak e vela", motore: "Fuoribordo, entrobordo ed elettrici", elica: "Di serie, inox o lavorate da elicaio", accessorio: "Lift, timoneria, elettronica, teli, ormeggio e sicurezza" }[k]}</small></span></button>`).join("")}
-      <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`, "light");
+      <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`, "light mnS");
     document.querySelectorAll("[data-bkc]").forEach(b => b.onclick = () => { A.categoria = b.dataset.bkc; foto(); }); };
   const domande = async () => { closeSheet(); const C = await bkCat(), S = C.spec || {}, rii = A.modo === "rii", cat = A.categoria;
     const zona = { k: "zona", q: rii ? "Dove l'hai vista?" : "Dove si trova?", hint: "Solo la zona: l'ormeggio esatto resta nascosto", type: "text", max: 80, chips: BK_ZONE, ph: "es. Cannaregio, rio della Sensa" };
@@ -2390,15 +2399,15 @@ function bkRiep(v){
     <div class="shsum">${row("Cosa", esc(BK_CATS[v.categoria]) + (P.sottocat ? " · " + esc(P.sottocat) : ""))}${row("Titolo", esc(P.titolo))}${row("Zona", esc(P.zona || "—"))}
       ${Object.entries(P.specs).map(([k, x]) => row(BK_SPEC_N[k], esc(k === "lung" ? String(x).replace(".", ",") + " m" : x))).join("")}
       ${P.posto ? row("Posto barca", "Incluso") : ""}${row(v.modo === "rii" ? "La tua offerta" : "Prezzo", P.prezzo ? bkEur(+P.prezzo) : "—")}</div>
-    <div class="bkhud" style="margin-top:8px"><p>🛡️ Targa e ormeggio esatto non vengono mai mostrati.${v.modo === "rii" ? " Le offerte sono anonime e non vincolanti." : ""}</p></div>
-    <button class="btn" id="bkPub" style="margin-top:6px">Pubblica su Barketplace</button><button class="btn ghost" id="bkEd" style="margin-top:8px">Annulla</button>`, "light");
+    <div class="bkhud" style="margin-top:8px"><p>Targa e ormeggio esatto non vengono mai mostrati.${v.modo === "rii" ? " Le offerte sono anonime e non vincolanti." : ""}</p></div>
+    <button class="btn" id="bkPub" style="margin-top:6px">Pubblica l'annuncio</button><button class="btn ghost" id="bkEd" style="margin-top:8px">Annulla</button>`, "light mnS");
   $("#bkEd").onclick = () => closeSheet();
   $("#bkPub").onclick = async () => { if (v.modo === "vendita" && !(+P.prezzo >= 1)) return toast("Manca il prezzo: tocca Annulla e rifai l'annuncio.");
     const b = $("#bkPub"); b.disabled = true; b.textContent = "Pubblico…";
     try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/barca", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ token: TOKEN }, P)) }, 30000), j = await r.json();
-      if (!j.ok){ b.disabled = false; b.textContent = "Pubblica su Barketplace"; return toast(j.errore === "troppi" ? "Hai pubblicato tanto nell'ultima ora: riprova più tardi." : j.errore === "prezzo" ? "Controlla il prezzo." : "Non pubblicata, riprova."); }
+      if (!j.ok){ b.disabled = false; b.textContent = "Pubblica l'annuncio"; return toast(j.errore === "troppi" ? "Hai pubblicato tanto nell'ultima ora: riprova più tardi." : j.errore === "prezzo" ? "Controlla il prezzo." : "Non pubblicata, riprova."); }
       haptic(); toast(v.modo === "rii" ? "Barca segnalata ✓" : "Annuncio pubblicato ✓"); BK.modo = v.modo; BK.list = []; BK.f = "tutte"; BK.flt = {}; BK.n = {}; bkLoad(); bkOpen(j.id);
-    }catch(e){ b.disabled = false; b.textContent = "Pubblica su Barketplace"; toast("Non pubblicata: controlla la connessione."); } };
+    }catch(e){ b.disabled = false; b.textContent = "Pubblica l'annuncio"; toast("Non pubblicata: controlla la connessione."); } };
 }
 // filtri del catalogo: categoria, fasce di lunghezza, passaggio sotto i ponti, materiale, guida, immatricolazione, marca motore, potenza, gambo, righe dell'elica…
 const BK_FLT = {
@@ -2415,7 +2424,7 @@ function bkFiltri(){
   const cat = ["barca", "motore", "elica", "accessorio"].includes(BK.f) ? BK.f : "barca", defs = BK_FLT[cat], L = BK.list.filter(x => (x.categoria || "barca") === cat);
   openSheet(`<h3>Filtri · ${BK_CATS[cat]}</h3>${defs.map(([k, n, g]) => { const vals = [...new Set(L.map(g).filter(Boolean))].sort();
       return `<div class="field"><label>${n}</label><select data-bkf="${k}"><option value="">Tutti</option>${vals.map(v => `<option${(BK.flt || {})[k] === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></div>`; }).join("")}
-    <button class="btn" id="bkFOk">Mostra risultati</button><button class="btn ghost" id="bkFX" style="margin-top:8px">Togli i filtri</button>`, "light");
+    <button class="btn" id="bkFOk">Mostra risultati</button><button class="btn ghost" id="bkFX" style="margin-top:8px">Togli i filtri</button>`, "light mnS");
   $("#bkFOk").onclick = () => { BK.flt = {}; document.querySelectorAll("[data-bkf]").forEach(s => { if (s.value) BK.flt[s.dataset.bkf] = s.value; }); BK.f = cat; closeSheet(); bkPaint(); };
   $("#bkFX").onclick = () => { BK.flt = {}; closeSheet(); bkPaint(); };
 }
@@ -2521,6 +2530,7 @@ function initMap(){
   map.on("zoomend", e => { if (!view3d || !e.originalEvent) return; const z = map.getZoom();
     if (z < 14.5) setFirstPerson(false); else { fpZoom = Math.min(21, z); store.set("ln_fpzoom", fpZoom); try{ fpZoomPaint(); }catch(er){} } });   // la distanza scelta col pizzico resta
   map.on("click", e => {
+    if (window.ESP_ON) return;   // tropss sta correggendo la mappa (esplora.js)
     if (typeof DRAW !== "undefined" && DRAW) return;
     if (LIMED){ if (!($("#sheet") && !$("#sheet").classList.contains("hidden"))) (LIMCUT ? limCutTap(e) : limTap(e)); return; }   // tropss sta correggendo i limiti   // mentre tropss ridisegna un tratto i tocchi servono solo alla matita
     if (addMode === "pick2"){ if (window._pk2Click) window._pk2Click(e.lngLat); return; }   // scelta di ritiro e consegna di un servizio
@@ -2537,6 +2547,7 @@ function initMap(){
     if (GM){ const fr = map.queryRenderedFeatures([[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]], { layers: ["frman", "frdot"].filter(l => map.getLayer(l)) })[0];
       if (fr && fr.properties.n) friendMenu(fr.properties.n); return; }
     if (addMode === "luogoadd"){ addMode = null; $("#modeHint").classList.add("hidden"); return extraForm(e.lngLat); }
+    if (addMode === "fuel"){ addMode = null; $("#modeHint").classList.add("hidden"); return fuelPunto(e.lngLat); }
     if (addMode === "gmpark"){ addMode = null; $("#modeHint").classList.add("hidden"); return gmParkSet(e.lngLat); }
     if (addMode === "segpick"){ addMode = null; $("#modeHint").classList.add("hidden"); return segForm(e.lngLat.lat, e.lngLat.lng); }
     if (appMode === "market" && DLVSEL && map.getLayer("partners")){ const pf = map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ["partners"] })[0];
@@ -2565,11 +2576,11 @@ function initMap(){
         return;
       }
     }
-    const f = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["aero", "partners", "battelli", "battelli3d", "fermate", "cantieri", "benzinai", "velox", "ponti", "poi", "depths"].filter(l => map.getLayer(l)) })[0];
+    const f = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["aero", "partners", "vxfm", "battelli", "battelli3d", "fermate", "cantieri", "benzinai", "velox", "ponti", "poi", "depths"].filter(l => map.getLayer(l)) })[0];
     if (f) popupFor(f, e.lngLat);
   });
   loadShared(); if (!CV_GTV) setInterval(loadShared, 60000);
-  map.on("idle", () => { try{ layerVis(); }catch(e){} });
+  map.on("idle", () => { try{ layerVis(); vfPaint(); }catch(e){} }); map.on("zoom", () => { try{ vfPaint(); }catch(e){} });
   map.once("idle", () => setTimeout(() => window.__appReady && window.__appReady(), 1200));   // mappa disegnata: ora il resto   // se un cambio è arrivato mentre la mappa caricava, lo rimette a posto
   loadGraph(); loadPOI(); loadVelox(); loadChart(); loadPontili(); loadBricole(); loadBridges(); loadCantieri(); addAeroLayer(); addDiscos(); drawRive(); drawMyPlaces(); hookLongPress();
   map.on("moveend", () => { if (map.getZoom() >= 15.3) drawBric3d(); });
@@ -2963,7 +2974,7 @@ function addLayers(){
   addVeloxIcons();
   map.addLayer({ id: "velox", type: "symbol", source: "velox", layout: { visibility: LY.velox ? "visible" : "none",
     "icon-image": ["match", ["get", "c"], "r", "vx-r", "g", "vx-g", "vx-o"],
-    "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 15, 0.75, 18, 1],
+    "icon-size": vfSize(VF_ZV),
     "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport", "icon-rotation-alignment": "viewport" } });
   map.addSource("ponti", { type: "geojson", data: empty });
   map.addLayer({ id: "ponti", type: "circle", source: "ponti", minzoom: 14.5, layout: { visibility: "none" }, paint: {
@@ -2981,7 +2992,7 @@ function addLayers(){
   if (map.getStyle().glyphs) map.addLayer({ id: "canali-lbl", type: "symbol", source: "canali", minzoom: 12.5, layout: { visibility: LY.canali ? "visible" : "none",
     "symbol-placement": "line", "text-field": ["get", "n"], "text-size": 11, "text-font": ["Noto Sans Regular"], "symbol-spacing": 350, "text-max-angle": 30 },
     paint: { "text-color": "#1b365d", "text-halo-color": "#f4f1ea", "text-halo-width": 1.6 } });
-  loadCanals().then(drawCanali);
+  loadCanals().then(p => { drawCanali(p); riiFar(p); });
   // bricole: puntini da lontano, 3D da vicino
   map.addSource("bricole", { type: "geojson", data: empty });
   map.addLayer({ id: "bricole", type: "circle", source: "bricole", paint: {
@@ -3173,7 +3184,7 @@ function hookLongPress(){
   const cancel = () => { clearTimeout(t); t = null; };
   cv.addEventListener("pointerdown", e => { if (e.isPrimary === false || (typeof DRAW !== "undefined" && DRAW) || addMode || GM) return cancel();
     fired = false; p0 = [e.clientX, e.clientY]; cancel();
-    t = setTimeout(() => { t = null; fired = true; const r = map.getCanvas().getBoundingClientRect(); placeCard(map.unproject([p0[0] - r.left, p0[1] - r.top])); }, 500); });   // mezzo secondo: scheda e vibrazione insieme
+    t = setTimeout(() => { t = null; if (window.ESP_ON) return; fired = true; const r = map.getCanvas().getBoundingClientRect(); placeCard(map.unproject([p0[0] - r.left, p0[1] - r.top])); }, 500); });   // mezzo secondo: scheda e vibrazione insieme
   cv.addEventListener("pointermove", e => { if (t && p0 && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 10) cancel(); });
   ["pointerup", "pointercancel", "pointerleave"].forEach(ev => cv.addEventListener(ev, cancel));
   cv.addEventListener("touchstart", e => { if (e.touches.length > 1) cancel(); }, { passive: true });
@@ -3183,6 +3194,7 @@ function hookLongPress(){
 function popupFor(f, ll){
   let html;
   if (f.layer.id === "aero"){ openAero(); return; }
+  if (f.layer.id === "vxfm") return vfTap(f, ll);
   if (f.layer.id === "partners"){ const p = PARTNERS.find(x => x.id === f.properties.id); if (p) openPartner(p); return; }
   if (f.layer.id === "cantieri"){ const c = CANT[f.properties.i]; if (c) openCantiere(c); return; }
   if (f.layer.id === "benzinai"){ const b = FUEL_ALL[f.properties.i]; if (b) openFuel(b); return; }
@@ -4078,9 +4090,10 @@ function gNear(la, lo, maxM, skip){
 function fetchT(u, opt = {}, ms = 25000){ const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   return fetch(u, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); }
 async function fromServer(tipo){
-  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=" + tipo, {}, tipo === "canali" ? 20000 : 12000); if (r.ok){ const j = await r.json(); if (j && !j.error) return j; } }catch(e){}
+  if (!CV_GTV) try{   // nel gioco canali, fondali e bricole sono sempre quelli fissi (richiesta di Pietro)
+    const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=" + tipo, {}, tipo === "canali" ? 20000 : 12000); if (r.ok){ const j = await r.json(); if (j && !j.error) return j; } }catch(e){}
   // server fermo: copia fissa su GitHub Pages (la data nuova evita di riprovare a ogni apertura)
-  if (tipo === "canali" || tipo === "fondali" || tipo === "fondogrid") try{ const r = await fetchT("dati/server-" + tipo + ".json?v=1", {}, 25000); if (r.ok) return Object.assign(await r.json(), { t: Date.now() }); }catch(e){}
+  if (["canali", "fondali", "fondogrid", "bricole"].includes(tipo)) try{ const r = await fetchT("dati/server-" + tipo + ".json?v=1", {}, 25000); if (r.ok) return Object.assign(await r.json(), { t: Date.now() }); }catch(e){}
   return null;
 }
 async function loadCanals(){
@@ -5817,7 +5830,7 @@ function paintTravel(fit){
     if (!acqua) { PLAN.mode = "auto"; PLAN.sub.auto = "taxi"; }
     else if (!auto) { PLAN.mode = "barca"; PLAN.sub.barca = "taxi"; }
     else if (PLAN.mode === "auto") PLAN.sub.auto = "taxi"; else { PLAN.mode = "barca"; PLAN.sub.barca = "taxi"; }
-    const opt = [acqua && ["barca", "🚤 Taxi acqueo", PLAN.tx ? PLAN.tx.lo + "–" + PLAN.tx.hi + " €" : "…"], auto && ["auto", "🚕 Taxi in auto", "da " + kwSconto(kw.price) + " €"]].filter(Boolean);
+    const opt = [acqua && ["barca", mzImg("taxi-acqueo") + "Taxi acqueo", PLAN.tx ? PLAN.tx.lo + "–" + PLAN.tx.hi + " €" : "…"], auto && ["auto", mzImg("taxi") + "Taxi in auto", "da " + kwSconto(kw.price) + " €"]].filter(Boolean);
     const tb = $("#rbTaxi"); tb.innerHTML = opt.map(([k, n, p]) => `<button data-tx="${k}" class="${PLAN.mode === k ? "on" : ""}${opt.length === 1 ? " solo" : ""}">${n}<small>${p}</small></button>`).join("");
     tb.querySelectorAll("[data-tx]").forEach(b => b.onclick = () => { if (PLAN.mode === b.dataset.tx) return; haptic(); PLAN.mode = b.dataset.tx; paintTravel(true); if (PLAN.mode === "barca") planBoat(planSeq); });
   }
@@ -6089,6 +6102,7 @@ function fondaleAt(la, lo){
 /* ---------- fondali dalla mappa del Comune ---------- */
 let CHART = [], CHART_G = new Map();
 async function loadChart(){
+  if (CV_GTV) return;   // nel gioco questi numeri non si vedono: tenevano ~25 MB nel lavoratore della mappa
   let c = store.get("ln_fondali_v1", null);
   if (!(c && c.p)){ const s = await fromServer("fondali"); if (s && s.p && s.p.length > 100){ c = { t: Date.now(), p: s.p }; store.set("ln_fondali_v1", c); } }
   if (!(c && c.p)) return;
@@ -6556,14 +6570,14 @@ document.addEventListener("click", async e => {
 // i rossi lampeggiano piano
 setInterval(() => { if (!map || !map.getLayer("velox") || document.hidden) return; vxBlink.on = !vxBlink.on;
   if (!vxBlink.t){ vxBlink.t = 1; try{ map.setPaintProperty("velox", "icon-opacity-transition", { duration: 800, delay: 0 }); }catch(e){} }
-  try{ map.setPaintProperty("velox", "icon-opacity", ["case", ["==", ["get", "c"], "r"], vxBlink.on ? 1 : .45, 1]); }catch(e){} }, 900);
+  try{ map.setPaintProperty("velox", "icon-opacity", ["case", ["==", ["get", "c"], "r"], vxBlink.on ? 1 : .45, 1]); if (map.getLayer("vxfm")) map.setPaintProperty("vxfm", "icon-opacity", ["case", ["get", "r"], vxBlink.on ? 1 : .55, 1]); }catch(e){} }, 900);
 function vxBlink(){}
 function veloxIcon(col){
   const S = 72, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
-  g.beginPath(); g.arc(36, 36, 31, 0, Math.PI * 2); g.fillStyle = "#111"; g.fill(); g.lineWidth = 8; g.strokeStyle = col; g.stroke();
+  g.beginPath(); g.arc(36, 36, 31, 0, Math.PI * 2); g.fillStyle = "#12304a"; g.fill(); g.lineWidth = 8; g.strokeStyle = col; g.stroke();
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   g.fillStyle = "#fff"; rr(28, 21, 16, 8, 2); g.fill(); rr(17, 26, 38, 25, 5); g.fill();
-  g.beginPath(); g.arc(36, 39, 8.5, 0, Math.PI * 2); g.fillStyle = "#111"; g.fill();
+  g.beginPath(); g.arc(36, 39, 8.5, 0, Math.PI * 2); g.fillStyle = "#12304a"; g.fill();
   g.beginPath(); g.arc(36, 39, 4.5, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
   g.fillStyle = col; rr(46, 29, 6, 4, 1.5); g.fill();
   return g.getImageData(0, 0, S, S);
@@ -6571,9 +6585,58 @@ function veloxIcon(col){
 function addVeloxIcons(){ if (!map) return; Object.entries(VX_COL).forEach(([k, col]) => { if (!map.hasImage("vx-" + k)) map.addImage("vx-" + k, veloxIcon(col), { pixelRatio: 2 }); }); }
 function drawVelox(){
   if (!map || !map.getSource("velox")) return;
-  map.getSource("velox").setData({ type: "FeatureCollection", features: VELOX.list.map(v => ({ type: "Feature",
-    properties: { id: v.id, s: v.state, n: v.name, c: v.col || "g" }, geometry: { type: "Point", coordinates: [v.lng, v.lat] } })) });
+  VF.v = VELOX.list.map(v => ({ type: "Feature", properties: { id: v.id, s: v.state, n: v.name, c: v.col || "g" }, geometry: { type: "Point", coordinates: [v.lng, v.lat] } })); vfPaint(true);
   map.getSource("velox-tratte").setData({ type: "FeatureCollection", features: [] });   // i tratti tra un velox e l'altro non si disegnano più
+}
+/* ---------- velox e imbarcaderi in una pillola sola (9.6, richiesta di Pietro) ----------
+   I velox stanno sugli imbarcaderi: quando i due simboli si toccherebbero sullo schermo diventano una pillola (imbarcadero a sinistra, un velox per cella a destra).
+   VF.v / VF.f = elementi interi; alle sorgenti «velox» e «fermate» vanno solo quelli rimasti da soli. Si rifà cambiando zoom o cosa si vede. */
+const VF = { v: [], f: [], k: "", g: [] }, VF_FC = L => ({ type: "FeatureCollection", features: L });
+const vfK = (z, P) => { for (let i = 1; i < P.length; i++) if (z <= P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * Math.max(0, z - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return P[P.length - 1][1]; };
+const VF_ZF = [[11, .45], [14, .75], [17, 1]], VF_ZV = [[12, .34], [15, .5], [18, .68]], vfSize = P => ["interpolate", ["linear"], ["zoom"], ...P.flat()];
+function vfIcon(cols){
+  const n = cols.length, W = 52 + 40 * n, c = document.createElement("canvas"); c.width = W; c.height = 48; const g = c.getContext("2d");
+  const pil = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const da = (im, S) => { const q = document.createElement("canvas"); q.width = q.height = S; q.getContext("2d").putImageData(im, 0, 0); return q; };
+  pil(1, 1, W - 2, 46, 23); g.fillStyle = "#12304a"; g.fill(); g.save(); pil(5, 5, W - 10, 38, 19); g.clip(); g.fillStyle = "#f2b738"; g.fillRect(0, 0, 47, 48);
+  g.drawImage(da(pontileIcon(), 48), 9, 10, 30, 30, 11, 9, 30, 30); g.restore();
+  cols.forEach((k, i) => g.drawImage(da(veloxIcon(VX_COL[k]), 72), 48 + 40 * i, 6, 36, 36));
+  return g.getImageData(0, 0, W, 48);
+}
+const vfOff = (l, P) => { const S = HIDDEN.get(l); return !!S && ["id", "n", "k"].some(k => P[k] !== undefined && S.has(k + "=" + P[k])); };
+function vfGruppi(z, pitch){
+  const kf = vfK(z, VF_ZF), kv = vfK(z, VF_ZV), m = 78271.517 * Math.cos(45.44 * Math.PI / 180) / Math.pow(2, z) / Math.cos(Math.min(60, pitch) * Math.PI / 180);   // metri per punto dello schermo (con la mappa inclinata i simboli si avvicinano)
+  const p = f => f.geometry.coordinates, d = (a, b) => hav(p(a)[1], p(a)[0], p(b)[1], p(b)[0]) / m, F = editsOn("fermate", VF_FC(VF.f)).features.map((f, i) => ({ f, i })).filter(x => !vfOff("fermate", x.f.properties)), V = editsOn("velox", VF_FC(VF.v)).features.map((f, i) => ({ f, i })).filter(x => !vfOff("velox", x.f.properties)), G = [];
+  V.forEach(v => { let b = null, bd = 17 * kv + 12 * kf; F.forEach(s => { const q = d(v.f, s.f); if (q < bd){ bd = q; b = s; } }); if (!b) return; const g = G.find(g => g.F.includes(b)); g ? g.V.push(v) : G.push({ F: [b], V: [v] }); });
+  // pontili della stessa fermata (A, B, C…) che finirebbero sotto la pillola: tutti insieme
+  for (let mosso = true; mosso;){ mosso = false;
+    for (const g of G){ const r = (13 + 10 * g.V.length + 12) * kf, n = g.F[0].f.properties.n, vic = s => g.F.some(q => d(q.f, s.f) < r);
+      const h = G.find(h => h !== g && h.F[0].f.properties.n === n && h.F.some(vic)); if (h){ g.F.push(...h.F); g.V.push(...h.V); G.splice(G.indexOf(h), 1); mosso = true; break; }
+      const s = F.find(s => s.f.properties.n === n && !G.some(q => q.F.includes(s)) && vic(s)); if (s){ g.F.push(s); mosso = true; break; } } }
+  G.forEach(g => g.V.sort((a, b) => p(a.f)[0] - p(b.f)[0]));
+  return G;
+}
+function vfPaint(forza){
+  if (!map || CV_GTV) return; const sv = map.getSource("velox"), sf = map.getSource("fermate"); if (!sv) return;
+  const vis = id => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none";
+  const on = sf && VF.v.length && VF.f.length && vis("velox") && vis("fermate") && !EDITMODE && !HIDEMODE && !VXED && !document.body.classList.contains("picking") && !document.body.classList.contains("anteprima");
+  const z = Math.round(map.getZoom() * 4) / 4, pt = Math.round(map.getPitch() / 10) * 10, k = on ? z + "/" + pt : "no"; if (k === VF.k && !forza && (!on || map.getSource("vxfm"))) return; VF.k = k;
+  const G = VF.g = on ? vfGruppi(z, pt) : [], uv = new Set(), uf = new Set(); G.forEach(g => { g.V.forEach(v => uv.add(v.i)); g.F.forEach(f => uf.add(f.i)); });
+  sv.setData(VF_FC(VF.v.filter((_, i) => !uv.has(i)))); if (sf) sf.setData(VF_FC(VF.f.filter((_, i) => !uf.has(i))));
+  if (!map.getSource("vxfm")){ if (!G.length) return; const su = map.getLayer("fermate-lbl") ? "fermate-lbl" : undefined;
+    map.addSource("vxfm", { type: "geojson", data: VF_FC([]) });
+    map.addLayer({ id: "vxfm", type: "symbol", source: "vxfm", layout: { "icon-image": ["get", "im"], "icon-size": vfSize(VF_ZF), "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport", "icon-rotation-alignment": "viewport" } }, su);
+    if (su) map.addLayer({ id: "vxfm-lbl", type: "symbol", source: "vxfm", minzoom: 14, layout: { "text-field": ["get", "t"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#050706", "text-halo-color": "#fff", "text-halo-width": 1.5 } }); }
+  // sopra i pontili in 3D, altrimenti da vicino il modello copre i simboli
+  try{ const O = map.getLayersOrder(), t = O.indexOf("sal3d"); if (t >= 0) ["velox", "fermate", "vxfm", "vxfm-lbl"].forEach(id => { const q = O.indexOf(id); if (q >= 0 && q < t) map.moveLayer(id, O[t + 1]); }); }catch(e){}
+  map.getSource("vxfm").setData(VF_FC(G.map((g, i) => { const c = g.V.map(v => VX_COL[v.f.properties.c] ? v.f.properties.c : "o").join(""), im = "vf-" + c, P = g.F.map(f => f.f.geometry.coordinates), s = g.F[0].f.properties; if (!map.hasImage(im)) map.addImage(im, vfIcon([...c]), { pixelRatio: 2 });
+    return { type: "Feature", properties: { i, im, r: c.includes("r"), t: s.n + (g.F.length === 1 && s.l ? " · " + s.l : "") }, geometry: { type: "Point", coordinates: [0, 1].map(j => P.reduce((a, q) => a + q[j], 0) / P.length) } }; })));
+}
+// tocco sulla pillola: a sinistra la fermata, a destra il velox di quella cella
+function vfTap(f, ll){
+  const g = VF.g[f.properties.i]; if (!g) return; const c = map.project(f.geometry.coordinates), x = (map.project(ll).x - c.x) / vfK(map.getZoom(), VF_ZF) + 13 + 10 * g.V.length;
+  if (x < 24){ const s = g.F[0].f, q = s.geometry.coordinates; return openFermata(s.properties.n, q[1], q[0]); }
+  popupFor({ layer: { id: "velox" }, properties: { id: g.V[Math.max(0, Math.min(g.V.length - 1, Math.floor((x - 24) / 20)))].f.properties.id } }, ll);
 }
 // tratte che partono da questo velox: l'altra estremità è dove finisce la misura
 function trattesFrom(id){
@@ -6846,8 +6909,16 @@ let TFC = store.get("ln_tfc", null);
 async function loadForecast(){
   if (TFC && Date.now() - TFC.t < 25 * 60000) return;
   try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/dati?tipo=previsione", {}, 12000); const j = await r.json();
-    if (Array.isArray(j.pts) && j.pts.length){ TFC = { t: Date.now(), stima: !!j.stimata, pts: j.pts.map(p => ({ ts: Date.parse(p.when.replace(" ", "T")), cm: p.cm, tipo: p.tipo })) }; store.set("ln_tfc", TFC); } }catch(e){}
+    if (Array.isArray(j.pts) && j.pts.length){ TFC = { t: Date.now(), stima: !!j.stimata, pts: j.pts.map(p => ({ ts: Date.parse(p.when.replace(" ", "T")), cm: p.cm, tipo: p.tipo })) }; store.set("ln_tfc", TFC); } else throw 0; }catch(e){ if (!TFC || !TFC.pts.some(p => p.ts > Date.now() + 6 * 3600e3)) await tfcModello(); }
   drawTideCurve();
+}
+// server fermo: massime e minime dal modello del mare (Open-Meteo), con lo stesso scarto e ritardo iniziali della funzione «dati» (86 cm, 50 minuti)
+async function tfcModello(){
+  try{ const j = await fetchT("https://marine-api.open-meteo.com/v1/marine?latitude=45.42&longitude=12.43&hourly=sea_level_height_msl&past_days=1&forecast_days=4&timezone=UTC", {}, 12000).then(r => r.json());
+    const T = j.hourly.time, V = j.hourly.sea_level_height_msl, P = [];
+    for (let i = 1; i < T.length - 1; i++){ const a = V[i - 1], b = V[i], c = V[i + 1]; if (a == null || b == null || c == null) continue; const mx = b >= a && b > c, mn = b <= a && b < c; if (!mx && !mn) continue;
+      const d = a - 2 * b + c, x = d ? .5 * (a - c) / d : 0; P.push({ ts: Date.parse(T[i] + "Z") + x * 3600e3 + 50 * 60000, cm: Math.round((b - .25 * (a - c) * x) * 100 + 86), tipo: mx ? "max" : "min" }); }
+    if (P.length > 2){ TFC = { t: Date.now(), stima: true, pts: P }; store.set("ln_tfc", TFC); } }catch(e){}
 }
 // curva tra i picchi (andamento a coseno tra un massimo e un minimo)
 function tideAt(ts){
@@ -7058,7 +7129,7 @@ async function renderDocs(){
   const now = Date.now();
   box.innerHTML = all.length ? all.sort((x, y) => (x.exp || "9") < (y.exp || "9") ? -1 : 1).map(d => {
     const days = d.exp ? Math.ceil((Date.parse(d.exp) - now) / 864e5) : null;
-    const st = days === null ? "" : days < 0 ? `<b style="color:#d95f26"> · scaduto</b>` : days <= 30 ? `<b style="color:#f2b738"> · scade tra ${days} giorni</b>` : ` · scade il ${new Date(d.exp).toLocaleDateString("it-IT")}`;
+    const st = days === null ? "" : days < 0 ? `<b style="color:#d95f26"> · scaduto</b>` : days <= 30 ? `<b> · scade tra ${days} giorni</b>` : ` · scade il ${new Date(d.exp).toLocaleDateString("it-IT")}`;
     return `<div class="list-row"><div><b>${esc(d.type)}</b>${st}<div class="muted">${esc(d.name)}</div></div>
       <div style="text-align:right;white-space:nowrap"><a href="#" data-docopen="${d.id}" style="color:#5bc0eb">Apri</a> · <a href="#" class="x" data-docdel="${d.id}">elimina</a></div></div>`;
   }).join("") : "Nessun documento.";
@@ -7113,27 +7184,50 @@ function keepSimple(l){
   return false;
 }
 // colore dell'acqua della mappa (scelto da tropss, uguale per tutti)
-let WATER_DEFAULT = "#8ec5e5";   // canali principali e laguna (i rii interni più chiari: WATER_RII); tropss può cambiarla per tutti
-let WATER_RII = "#a3d2ec";
+let WATER_DEFAULT = CV_GTV ? "#8ec5e5" : "#45b2c4";   // canali principali e laguna (i rii interni più chiari: WATER_RII); tropss può cambiarla per tutti
+let WATER_RII = CV_GTV ? "#a3d2ec" : "#62c0cd";
 let WATER_COL = store.get("ln_water_col", null), WATER_ORIG = null;
 // terra bianca (fondamenta, campi, pavimenti) e case color mattone
-const DAY_C = { land: "#f4f1ea", far: "#c97a63", brick: "#c97a63", brickLine: "#b3634d", canal: "#1b365d", water: "#8ec5e5", rii: "#a3d2ec", barena: "#a8946b" };   // barene: marrone fango, non mattone
-const NIGHT_C = { land: "#232a36", far: "#4a3a3c", brick: "#5b3f38", brickLine: "#3a2622", canal: "#cfe0f2", water: "#0f2b46", rii: "#173a5c", barena: "#4f4532" };   // notte: calli blu ardesia, case mattone scuro, acqua blu notte
+// colori dei loghi di Pietro (8.91): acqua turchese, calli crema, case corallo con qualche giallo e arancio, bordi blu notte. Nel gioco restano i colori di prima
+// Stile scelto da ognuno in Impostazioni della mappa (MSTILE): illustrata o classica
+const STILI_MAPPA = {
+  // 8.94: i colori di sempre (case mattone, acqua azzurra) più saturi e contrastati, verso il logo VeniceMaps: corallo, turchese, blu notte
+  classica: { day: { land: "#fcf7ec", far: "#e0745e", brick: "#df6e58", brickLine: "#9a3a31", canal: "#0c2a42", water: "#45b2c4", rii: "#62c0cd", barena: "#d3a644" },
+    night: { land: "#142232", far: "#6d3535", brick: "#84403c", brickLine: "#371a1f", canal: "#cdeef0", water: "#0b4454", rii: "#125766", barena: "#66522b" },
+    prato: ["#7cba5c", "#5fa045", "#9bd077", 260], bosco: ["#4c9150", "#377a3f", "#66a95f", 320], campo: ["#c3c763", "#a7ac4e", "#dadd86", 200] },
+  // colori del gioco: quelli di prima, non si scelgono
+  gioco: { day: { land: "#f4f1ea", far: "#c97a63", brick: "#c97a63", brickLine: "#b3634d", canal: "#1b365d", water: "#8ec5e5", rii: "#a3d2ec", barena: "#a8946b" },
+    night: { land: "#232a36", far: "#4a3a3c", brick: "#5b3f38", brickLine: "#3a2622", canal: "#cfe0f2", water: "#0f2b46", rii: "#173a5c", barena: "#4f4532" },
+    prato: ["#78a955", "#5f8f40", "#93c26b", 260], bosco: ["#4f8540", "#3c6e31", "#649a50", 320], campo: ["#a9b86d", "#909f58", "#c2cf86", 200] },
+  illustrata: { day: { land: "#fff3d6", far: "#fb877c", brick: "#fb877c", brick2: "#ffc94a", brick3: "#f79a5b", brickLine: "#12304a", canal: "#12304a", water: "#5fbfc0", rii: "#7fcfcd", barena: "#d9b45f" },
+    night: { land: "#1d2f45", far: "#7a4350", brick: "#8a4552", brick2: "#957138", brick3: "#8a5641", brickLine: "#0a1b2b", canal: "#d6f0ee", water: "#0f4a55", rii: "#175c66", barena: "#5c5132" },
+    prato: ["#8ccf9b", "#6dbb88", "#a9dfae", 170], bosco: ["#4fae8d", "#37937a", "#6cc3a0", 210], campo: ["#dcd57f", "#c4bd62", "#ebe6a0", 130] } };
+let MSTILE = CV_GTV ? "gioco" : store.get("ln_stilemappa", "") === "illustrata" ? "illustrata" : "classica";
+function mapStile(k){ if (CV_GTV || !STILI_MAPPA[k]) return; MSTILE = k; store.set("ln_stilemappa", k); paintStile(); applyNight(true);
+  ["prato", "bosco", "campo"].forEach(n => { try{ if (map && map.hasImage("vd-" + n)) map.updateImage("vd-" + n, verdeImg(...STILI_MAPPA[k][n])); }catch(e){} });
+  try{ if (map.getLayer("cor-ed")) map.setPaintProperty("cor-ed", "fill-extrusion-color", BRICK); }catch(e){} }
+function paintStile(){ document.querySelectorAll("#setPanel [data-stile]").forEach(b => { const on = b.dataset.stile === MSTILE; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
+document.querySelectorAll("#setPanel [data-stile]").forEach(b => b.onclick = () => { haptic(); mapStile(b.dataset.stile); }); paintStile();
 let NIGHT = false;
-const MC = () => NIGHT ? NIGHT_C : DAY_C;
-let LAND_COL = DAY_C.land, LAND_FAR = DAY_C.far, BRICK = DAY_C.brick, BRICK_LINE = DAY_C.brickLine, CANAL_LBL = DAY_C.canal;   // calli e campi avorio caldo, case terracotta desaturata
+const MC = () => STILI_MAPPA[MSTILE][NIGHT ? "night" : "day"];
+let LAND_COL, LAND_FAR, BRICK, BRICK_LINE, CANAL_LBL; { const C = MC(); LAND_COL = C.land; LAND_FAR = C.far; BRICK = C.brick; BRICK_LINE = C.brickLine; CANAL_LBL = C.canal; }   // calli e campi avorio caldo, case terracotta desaturata
+// corallo le case senza altezza nota (quasi tutte), giallo e arancio alcune delle altre, scelte dall'altezza: così il colore non cambia mai sul bordo tra due tessere (col numero OpenStreetMap cambiava)
+function brickCol(){ const C = MC(); return C.brick2 ? ["match", ["round", ["to-number", ["get", "render_height"], 5]], [4, 8, 11, 14, 17, 21], C.brick2, [3, 7, 10, 13, 16, 19], C.brick3, BRICK] : BRICK; }
+// terra da lontano (10.2, richiesta di Pietro): color case finché le case non si vedono, poi (zoom 13-14) calli e campi chiari. I rii li disegna `rii-far`
+const landZ = () => CV_GTV ? LAND_COL : ["interpolate", ["linear"], ["zoom"], 13, LAND_FAR, 14, LAND_COL];
+const riiCol = () => WATER_COL && !NIGHT ? WATER_COL : ["interpolate", ["linear"], ["zoom"], 12.7, WATER_DEFAULT, 13.2, WATER_RII];   // da vicino il colore dei canali della mappa
 function applyLandColors(){
   if (!map || !BASE_LAYERS.length) return; const base = new Set(BASE_LAYERS.map(l => l.id));
   BASE_LAYERS.forEach(l => { const id = l.id, water = /water|river|canal|ocean|sea|lake/i.test(id); if (!map.getLayer(id)) return;
     try{
-      if (l.type === "background") map.setPaintProperty(id, "background-color", LAND_COL);
-      else if (l.type === "fill-extrusion" && /building/i.test(id)) map.setPaintProperty(id, "fill-extrusion-color", BRICK);
-      else if (l.type === "fill" && /building/i.test(id)){ map.setPaintProperty(id, "fill-color", BRICK); try{ map.setPaintProperty(id, "fill-outline-color", BRICK_LINE); }catch(e){}
+      if (l.type === "background") map.setPaintProperty(id, "background-color", landZ());
+      else if (l.type === "fill-extrusion" && /building/i.test(id)) map.setPaintProperty(id, "fill-extrusion-color", brickCol());
+      else if (l.type === "fill" && /building/i.test(id)){ map.setPaintProperty(id, "fill-color", brickCol()); try{ map.setPaintProperty(id, "fill-outline-color", BRICK_LINE); }catch(e){}
         try{ map.setLayerZoomRange(id, 13, 24); }catch(e){} }   // case piatte a ogni zoom: restano mattone anche col 3D nascosto (2D o Secca)
-      else if (l.type === "fill" && /landuse_residential/i.test(id)){ map.setPaintProperty(id, "fill-color", LAND_FAR); try{ map.setPaintProperty(id, "fill-opacity", 1); map.setLayerZoomRange(id, 0, 13.6); }catch(e){} }   // da lontano: zone abitate mattone chiaro
+      else if (l.type === "fill" && /landuse_residential/i.test(id)){ map.setPaintProperty(id, "fill-color", landZ()); try{ map.setPaintProperty(id, "fill-opacity", 1); map.setLayerZoomRange(id, 0, CV_GTV ? 13.6 : 14); }catch(e){} }
       else if (l.type === "fill" && /wetland|marsh/i.test(id)){ try{ map.setPaintProperty(id, "fill-pattern", null); }catch(e){}   // barene: tinta unita marrone, senza il disegno dell'erba
         map.setPaintProperty(id, "fill-color", MC().barena); map.setPaintProperty(id, "fill-opacity", 1); }
-      else if (l.type === "fill" && !water) map.setPaintProperty(id, "fill-color", LAND_COL);
+      else if (l.type === "fill" && !water) map.setPaintProperty(id, "fill-color", landZ());
       else if (l.type === "symbol" && /water|waterway|marine|ocean|lake|river/i.test(id)){ map.setPaintProperty(id, "text-color", CANAL_LBL); map.setPaintProperty(id, "text-halo-color", LAND_COL); map.setPaintProperty(id, "text-halo-width", 1.6); }
     }catch(e){} });
 }
@@ -7144,6 +7238,7 @@ function applyWaterColor(){
   // senza un colore scelto da tropss: canali principali e laguna #8EC5E5, rii interni (canali stretti e corsi d'acqua) #A3D2EC
   L.forEach(l => { try{ map.setPaintProperty(l.id, l.type + "-color", WATER_COL && !NIGHT ? WATER_COL : l.type === "line" ? WATER_RII
     : ["match", ["coalesce", ["get", "class"], ""], ["river", "canal", "stream", "ditch", "drain"], WATER_RII, WATER_DEFAULT]); }catch(e){} });
+  try{ if (map.getLayer("rii-far")) map.setPaintProperty("rii-far", "line-color", riiCol()); }catch(e){}
   const inp = $("#waterCol"); if (inp) inp.value = WATER_COL || WATER_DEFAULT;
 }
 /* ---------- Modalità notte: finito il crepuscolo (sole 6° sotto l'orizzonte a Venezia) la mappa diventa scura ---------- */
@@ -7164,7 +7259,7 @@ function nightWanted(){
 function applyNight(force){
   const want = nightWanted(); if (want === NIGHT && !force) return; NIGHT = want;
   const C = MC(); LAND_COL = C.land; LAND_FAR = C.far; BRICK = C.brick; BRICK_LINE = C.brickLine; CANAL_LBL = C.canal; WATER_DEFAULT = C.water; WATER_RII = C.rii;
-  document.body.classList.toggle("night", NIGHT);
+  { const m = document.querySelector("#tcMeta"); if (m && !CV_GTV) m.content = NIGHT ? "#0f2030" : "#ffffff"; } document.body.classList.toggle("night", NIGHT); try{ sv5Theme(); }catch(e){} try{ window.nottePelle && nottePelle(); }catch(e){}
   if (!map || !BASE_LAYERS.length) return;
   applyLandColors(); applyWaterColor();
   // scritte e strade della base: chiare su scuro di notte, originali di giorno
@@ -7286,11 +7381,11 @@ const CANT_L = { legno: "🪵 Legno", vetroresina: "🧪 Vetroresina", gondole: 
   soccorso: "🆘 Soccorso", noleggio: "🔑 Noleggio", vendita: "🏷️ Vendita", carburante: "⛽ Carburante" };
 function cantIcon(){
   const S = 64, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
-  g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fillStyle = "#111"; g.fill(); g.lineWidth = 5; g.strokeStyle = "#c9ccd1"; g.stroke();
+  g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fillStyle = "#12304a"; g.fill(); g.lineWidth = 5; g.strokeStyle = "#c9ccd1"; g.stroke();
   g.save(); g.translate(32, 32); g.rotate(-Math.PI / 4); g.fillStyle = "#fff";
   g.fillRect(-3.5, -4, 7, 22);                                     // manico della chiave
   g.beginPath(); g.arc(0, -10, 9.5, 0, Math.PI * 2); g.fill();      // testa
-  g.fillStyle = "#111"; g.fillRect(-3.5, -22, 7, 12);              // bocca
+  g.fillStyle = "#12304a"; g.fillRect(-3.5, -22, 7, 12);              // bocca
   g.restore();
   return g.getImageData(0, 0, S, S);
 }
@@ -7327,7 +7422,17 @@ async function loadCantieri(){
   drawCantieri();
 }
 // dalla rete dei canali tengo solo quelli lagunari: vie d'acqua segnate (fairway) e i "Canale ..." fuori dal centro storico
+function riiFar(pack){   // canali e rii in mezzo alla terra anche da lontano: le tessere della mappa sotto lo zoom 13 non hanno quelli stretti
+  if (CV_GTV || !map || map.getSource("rii-far") || !pack || !pack.w) return; const f = [];
+  pack.w.forEach(w => { if (w[1]) return; const c = []; for (let i = 0; i < w[2].length; i += 2) c.push([w[2][i + 1] / 1e6, w[2][i] / 1e6]); if (c.length > 1) f.push({ type: "Feature", properties: { g: /^canal/i.test(pack.n[w[0]] || "") ? 1 : 0 }, geometry: { type: "LineString", coordinates: c } }); });
+  // sopra gli isolati piatti (tra zoom 13 e 14 sono fusi e coprono i rii), sotto i 3D
+  const S = map.getStyle().layers, i = S.findIndex(l => l.type === "fill" && l["source-layer"] === "building"), before = ((i >= 0 ? S[i + 1] : S.find(l => /^(transportation|aeroway)$/.test(l["source-layer"] || ""))) || {}).id;
+  try{ map.addSource("rii-far", { type: "geojson", data: { type: "FeatureCollection", features: f }, tolerance: .2 });
+    map.addLayer({ id: "rii-far", type: "line", source: "rii-far", maxzoom: 14.2, layout: { "line-cap": "round", "line-join": "round", visibility: mapMode === "sat" ? "none" : "visible" }, paint: { "line-color": riiCol(),
+      "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, 0, 11, ["case", ["==", ["get", "g"], 1], 1.1, .5], 12.5, ["case", ["==", ["get", "g"], 1], 2, 1.2], 14, 2.2], "line-opacity": ["interpolate", ["linear"], ["zoom"], 13.9, 1, 14.15, 0] } }, before); }catch(e){ console.warn("rii", e); }
+}
 function drawCanali(pack){
+  if (CV_GTV) return;
   if (!map || !map.getSource("canali") || !pack || !pack.w) return;
   const inCity = (la, lo) => la > 45.426 && la < 45.448 && lo > 12.306 && lo < 12.366;
   const f = [];
@@ -7352,29 +7457,85 @@ const fuelOvr = s => { const o = (FUEL_OVR || []).find(x => x.hk === s._hk); ret
 function fuelPrice(s, k){ const o = fuelOvr(s); if (o && o[k] != null) return +o[k]; const p = s.p || {}; return p[k] || p[k + "s"] || p[k + "2"] || p[k + "2s"] || null; }
 function fuelImg(txt, k, terra){
   const id = "fz-" + k + txt + (terra ? "t" : ""); if (map.hasImage(id)) return id;
-  const R = 2, w = 74, h = terra ? 52 : 40, c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R);
-  const col = k === "d" ? "#f2b738" : "#2e9e4f";
-  g.fillStyle = "#111"; g.beginPath(); g.roundRect(2, 2, w - 4, 28, 9); g.fill();
+  const R = 2, w = txt ? 74 : terra ? 62 : 30, x0 = txt ? 0 : (w - 30) / 2, h = terra ? 52 : 40, c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R);
+  const col = txt && k === "d" ? "#f2b738" : "#2e9e4f";
+  g.fillStyle = "#12304a"; g.beginPath(); g.roundRect(x0 + 2, 2, w - 2 * x0 - 4, 28, 9); g.fill();
   g.beginPath(); g.moveTo(w / 2 - 7, 29); g.lineTo(w / 2, 38); g.lineTo(w / 2 + 7, 29); g.fill();
-  g.fillStyle = col; g.beginPath(); g.roundRect(6, 7, 18, 18, 5); g.fill();
-  g.fillStyle = "#111"; g.font = "bold 12px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(k === "d" ? "D" : "B", 15, 16.5);
+  g.fillStyle = col; g.beginPath(); g.roundRect(x0 + 6, 7, 18, 18, 5); g.fill();
+  g.fillStyle = "#12304a"; g.font = "bold 12px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; if (txt) g.fillText(k === "d" ? "D" : "B", 15, 16.5);
+  else { g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x0 + 9.5, 9.5, 7.5, 13, 1.5); g.fill(); g.fillStyle = col; g.fillRect(x0 + 11, 11.5, 4.5, 3.5); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0 + 17, 15.5); g.lineTo(x0 + 19, 15.5); g.lineTo(x0 + 19, 20.5); g.arcTo(x0 + 21.5, 23, x0 + 21.5, 19, 1.2); g.lineTo(x0 + 21.5, 13.5); g.lineTo(x0 + 19.5, 11); g.stroke(); }
   g.fillStyle = "#fff"; g.font = "bold 14px system-ui,sans-serif"; g.fillText(txt, 48, 16.5);
-  if (terra){ g.font = "bold 10px system-ui,sans-serif"; g.lineWidth = 3; g.strokeStyle = "#fff"; g.strokeText("🚶 a terra", w / 2, 45); g.fillStyle = "#111"; g.fillText("🚶 a terra", w / 2, 45); }
+  if (terra){ g.font = "bold 10px system-ui,sans-serif"; g.lineWidth = 3; g.strokeStyle = "#fff"; g.strokeText("🚶 a terra", w / 2, 45); g.fillStyle = "#12304a"; g.fillText("🚶 a terra", w / 2, 45); }
   map.addImage(id, g.getImageData(0, 0, w * R, h * R), { pixelRatio: R }); return id;
 }
-let FUEL_ALL = [];
+let FUEL_ALL = [], FUEL_VIA = [];
+// elenco unico dei distributori: Ministero + aggiunti da tropss + segnalati, già con nome e posto cambiati da tropss; quelli eliminati finiscono in FUEL_VIA. Lo usa anche il gioco
+function fuelLista(){
+  const via = [], ok = L => L.map(s => { if (!s._hk) s._hk = s.id ? "i" + s.id : s.extra ? "x" + s.extra : s.seg ? "s" + s.seg : (+s.lat).toFixed(5) + "," + (+s.lng).toFixed(5);
+      const E = EDITS.get("benzinai|hk=" + s._hk); return E ? Object.assign({}, s, { mod: 1 }, E.n ? { nome: E.n } : {}, E.lat != null ? { lat: E.lat, lng: E.lng } : {}) : s; })
+    .filter(s => { const v = isHidden("benzinai", "hk=" + s._hk); if (v) via.push(s); return !v; });
+  const lontano = L => x => !L.some(s => dist(s, x) < 60);
+  const F = ok(FUEL), ex = ok((EXTRA || []).filter(x => x.t === "benzinaio" || x.t === "benzinaio_terra").map(x => ({ nome: x.n, lat: x.lat, lng: x.lng, p: {}, terra: x.t === "benzinaio_terra", extra: x.id }))).filter(lontano(F));
+  const sg = ok((SEG_PUB || []).filter(x => x.tipo === "benzinaio").map(x => ({ nome: (x.nota || "Benzinaio").split(" · ")[0], lat: x.lat, lng: x.lng, p: {}, terra: / · a terra/.test(x.nota || ""), seg: x.id }))).filter(lontano(F.concat(ex)));
+  FUEL_VIA = via; return F.concat(ex, sg);
+}
 function drawFuel(){ if (CV_GTV) return; /* in GTVenice non serve */
   if (!map || !map.getSource("benzinai")) return; const k = fuelKind();
-  // quelli aggiunti da tropss (senza prezzo del Ministero), se non c'è già un distributore a meno di 60 m
-  const ex = (typeof EXTRA !== "undefined" ? EXTRA : []).filter(x => x.t === "benzinaio" || x.t === "benzinaio_terra")
-    .filter(x => !FUEL.some(s => dist(s, x) < 60)).map(x => ({ nome: x.n, lat: x.lat, lng: x.lng, p: {}, terra: x.t === "benzinaio_terra", extra: x.id }));
-  const exs = (typeof SEG_PUB !== "undefined" ? SEG_PUB : []).filter(x => x.tipo === "benzinaio").filter(x => !FUEL.some(s => dist(s, x) < 60) && !ex.some(s => dist(s, x) < 60))
-    .map(x => ({ nome: (x.nota || "Benzinaio").split(" · ")[0], lat: x.lat, lng: x.lng, p: {}, terra: / · a terra/.test(x.nota || ""), seg: x.id }));
-  FUEL_ALL = FUEL.concat(ex, exs);
-  FUEL_ALL.forEach(s => { if (!s._hk) s._hk = s.id ? "i" + s.id : s.extra ? "x" + s.extra : s.seg ? "s" + s.seg : (+s.lat).toFixed(5) + "," + (+s.lng).toFixed(5); });   // chiave fissa per le modifiche di tropss
+  FUEL_ALL = fuelLista();
   map.getSource("benzinai").setData({ type: "FeatureCollection", features: FUEL_ALL.map((s, i) => { const pr = fuelPrice(s, k);
-    return { type: "Feature", properties: { i, hk: s._hk, nome: s.nome || s.marca || "Distributore", img: fuelImg(pr ? pr.toFixed(3).replace(".", ",") : "—", k, s.terra) }, geometry: { type: "Point", coordinates: [s.lng, s.lat] } }; }) });
+    return { type: "Feature", properties: { i, hk: s._hk, nome: s.nome || s.marca || "Distributore", img: fuelImg(pr ? pr.toFixed(3).replace(".", ",") : "", k, s.terra) }, geometry: { type: "Point", coordinates: [+s.lng, +s.lat] } }; }) });
+  fuelSP();
 }
+/* ---------- gestione dei benzinai, solo tropss (9.7): elenco, aggiungi, sposta, nome, prezzi, elimina, rimetti ---------- */
+const fuelNome = s => s.nome || s.marca || "Distributore", FUEL_M = { s: null };
+function fuelAdm(){
+  if (!isTropss()) return; try{ drawFuel(); }catch(e){}
+  const L = (FUEL_ALL.length ? FUEL_ALL : fuelLista()).slice().sort((a, b) => !!a.terra - !!b.terra || fuelNome(a).localeCompare(fuelNome(b), "it")), V = FUEL_VIA.slice();
+  const pz = s => { const b = fuelPrice(s, "b"), d = fuelPrice(s, "d"), f = v => (+v).toFixed(3).replace(".", ","); return [b ? "benzina " + f(b) : "", d ? "gasolio " + f(d) : ""].filter(Boolean).join(", ") || "senza prezzo"; };
+  openSheet(`<h3>Benzinai</h3><button class="btn" id="fuNew">Aggiungi un benzinaio</button><div class="fuL">${L.map((s, i) => `<button data-fu="${i}"><b>${esc(fuelNome(s))}</b><small>${s.terra ? "a terra, " : ""}${pz(s)}${s.mod ? ", modificato" : ""}</small></button>`).join("")}</div>
+    ${V.length ? `<h4 class="fuH">Eliminati</h4><div class="fuL">${V.map((s, i) => `<button data-fuv="${i}"><b>${esc(fuelNome(s))}</b><small>Rimetti sulla mappa</small></button>`).join("")}</div>` : ""}<button class="btn ghost" onclick="closeSheet()">Chiudi</button>`, "light mnS");
+  $("#fuNew").onclick = () => fuelTocca(null);
+  document.querySelectorAll("[data-fu]").forEach(b => b.onclick = () => fuelAdm1(L[+b.dataset.fu]));
+  document.querySelectorAll("[data-fuv]").forEach(b => b.onclick = async () => { const s = V[+b.dataset.fuv], j = await rpc("map_hide", { p_layer: "benzinai", p_val: "hk=" + s._hk, p_label: fuelNome(s), p_hide: false }).catch(() => null);
+    if (!j || !j.ok) return toast("Non riuscito, riprova."); const H = HIDDEN.get("benzinai"); if (H) H.delete("hk=" + s._hk); hideApply(); drawFuel(); toast("Di nuovo sulla mappa"); fuelAdm(); });
+}
+const fuelF = s => ({ layer: "benzinai", val: "hk=" + s._hk });
+function fuelAdm1(s){
+  if (!isTropss()) return; const PN = MYPL.map(x => x).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 3);
+  openSheet(`<h3>${esc(fuelNome(s))}</h3><p class="muted" style="margin:-4px 0 12px">${esc([s.marca, s.ind].filter(Boolean).join(", ") || (s.terra ? "a terra" : "sull'acqua"))}</p>
+    <button class="btn" id="fuMv">Sposta: tocca la mappa</button>${PN.map((x, i) => `<button class="btn ghost" data-fup="${i}">Metti sul segnaposto «${esc(x.n)}»</button>`).join("")}
+    <button class="btn ghost" id="fuSee">Vedi sulla mappa</button><button class="btn ghost" id="fuPz">Prezzi</button>
+    <div class="field" style="margin-top:12px"><label for="fuNm">Nome</label><div class="row" style="gap:6px"><input id="fuNm" maxlength="80" value="${esc(fuelNome(s))}" style="flex:1"><button class="btn small" id="fuNmOk">Salva</button></div></div>
+    ${s.mod ? `<button class="btn ghost" id="fuRe">Torna com'era</button>` : ""}<button class="btn danger" id="fuDel">Elimina</button><button class="btn ghost" id="fuBk">Tutti i benzinai</button>`, "light mnS");
+  $("#fuMv").onclick = () => fuelTocca(s); $("#fuBk").onclick = fuelAdm; $("#fuPz").onclick = () => fuelFix(s);
+  document.querySelectorAll("[data-fup]").forEach(b => b.onclick = () => fuelSposta(s, PN[+b.dataset.fup]));
+  $("#fuSee").onclick = () => { closeSheet(); try{ setMode("nautica"); }catch(e){} follow = false; map.flyTo({ center: [+s.lng, +s.lat], zoom: 16.5 }); };
+  $("#fuNmOk").onclick = () => { const v = $("#fuNm").value.trim(); if (v.length < 2) return toast("Scrivi il nome"); admSave(fuelF(s), { nome: v }, "Nome cambiato ✓"); };
+  if ($("#fuRe")) $("#fuRe").onclick = () => admSave(fuelF(s), { reset: true }, "Tornato com'era ✓");
+  $("#fuDel").onclick = async () => { if (!confirm(`Eliminare «${fuelNome(s)}» dalla mappa per tutti?`)) return;
+    const v = "hk=" + s._hk, j = await (s.extra ? rpc("luogo_del", { p_id: s.extra }) : rpc("map_hide", { p_layer: "benzinai", p_val: v, p_label: fuelNome(s).slice(0, 80), p_hide: true })).catch(() => null);
+    if (!j || !j.ok) return toast("Non eliminato, riprova.");
+    if (s.extra){ EXTRA = EXTRA.filter(x => x.id !== s.extra); store.set("ln_extra", EXTRA); } else { if (!HIDDEN.has("benzinai")) HIDDEN.set("benzinai", new Set()); HIDDEN.get("benzinai").add(v); hideApply(); }
+    drawFuel(); haptic(); toast("Eliminato"); fuelAdm(); };
+}
+const fuelSposta = (s, p) => { if (s._hk === "i55458") store.set("ln_fuel_sp", 1); return admSave(fuelF(s), { lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6) }, "Benzinaio spostato ✓"); };
+function fuelTocca(s){ closeSheet(); try{ setMode("nautica"); }catch(e){} if (LY.benzinai === false){ LY.benzinai = true; store.set("ln_layers", LY); layerVis(); try{ paintSet(); }catch(e){} }
+  if (s){ follow = false; map.flyTo({ center: [+s.lng, +s.lat], zoom: Math.max(15.5, map.getZoom()) }); } FUEL_M.s = s; addMode = "fuel"; const h = $("#modeHint"); h.textContent = s ? "Tocca il punto nuovo del benzinaio" : "Tocca la mappa dove si trova il benzinaio"; h.classList.remove("hidden"); }
+function fuelPunto(ll){ const s = FUEL_M.s; FUEL_M.s = null; if (s) return fuelSposta(s, ll); let terra = false;
+  const gia = FUEL_ALL.find(x => dist(x, ll) < 60); if (gia){ toast("Qui c'è già «" + fuelNome(gia) + "»"); return fuelAdm1(gia); }
+  openSheet(`<h3>Nuovo benzinaio</h3><div class="field"><label for="fuNn">Nome</label><input id="fuNn" maxlength="60" placeholder="es. Distributore Sacca Fisola"></div><div class="mnSeg" id="fuTp"><button class="on" data-t="">Sull'acqua</button><button data-t="1">A terra</button></div>
+    <button class="btn" id="fuOk" style="margin-top:14px">Aggiungi</button><button class="btn ghost" onclick="closeSheet()">Annulla</button>`, "light mnS");
+  document.querySelectorAll("#fuTp button").forEach(b => b.onclick = () => { terra = !!b.dataset.t; document.querySelectorAll("#fuTp button").forEach(x => x.classList.toggle("on", x === b)); });
+  $("#fuOk").onclick = async () => { const n = $("#fuNn").value.trim(); if (n.length < 2) return toast("Scrivi il nome"); $("#fuOk").disabled = true; const t = terra ? "benzinaio_terra" : "benzinaio";
+    const j = await rpc("luogo_add", { p_nome: n, p_tipo: t, p_lat: ll.lat, p_lng: ll.lng }).catch(() => null); if (!j || !j.ok){ if ($("#fuOk")) $("#fuOk").disabled = false; return toast(j && j.errore === "fuori_zona" ? "Il punto è fuori dalla zona" : "Non aggiunto, riprova."); }
+    EXTRA = EXTRA.concat({ id: j.id, n, t, lat: ll.lat, lng: ll.lng }); store.set("ln_extra", EXTRA); drawFuel(); closeSheet(); haptic(); toast("Benzinaio aggiunto per tutti ✓"); };
+}
+/* una volta sola, sul telefono di tropss: il distributore del cantiere di San Pietro (il Ministero lo dà a Rialto) va sul segnaposto che Pietro ha messo lì prima della 9.7; i segnaposto stanno solo sul telefono */
+let FUEL_SP = false;
+function fuelSP(){ if (FUEL_SP || !isTropss() || !editsLoad.L || store.get("ln_fuel_sp", 0)) return; const s = FUEL_ALL.find(x => x._hk === "i55458"); if (!s) return;
+  const p = MYPL.filter(x => (x.t || 0) < Date.UTC(2026, 11, 27, 23) && dist(x, { lat: 45.4346, lng: 12.3594 }) < 450).sort((a, b) => (b.t || 0) - (a.t || 0))[0]; if (!p) return;
+  FUEL_SP = true; rpc("map_edit_set", { p_layer: "benzinai", p_val: "hk=i55458", p_data: { lat: p.lat, lng: p.lng } }).then(j => { if (!j || !j.ok){ setTimeout(() => FUEL_SP = false, 60000); return; }
+    store.set("ln_fuel_sp", 1); EDITS.set("benzinai|hk=i55458", Object.assign({ l: "benzinai", v: "hk=i55458" }, EDITS.get("benzinai|hk=i55458"), { lat: p.lat, lng: p.lng })); editsApply(); toast("Benzinaio di San Pietro messo sul tuo segnaposto ✓"); }).catch(() => { setTimeout(() => FUEL_SP = false, 60000); }); }
 async function loadFuel(force){
   if (!CV_GTV || force) try{ const o = await api("rpc/fuel_overrides", { method: "POST", body: {} }); if (Array.isArray(o)){ FUEL_OVR = o; store.set("ln_fuel_ovr", o); } }catch(e){}
   // nel gioco i prezzi bastano una volta al mese (si aggiornano insieme alla mappa); in Naviga ogni ora
@@ -7394,17 +7555,14 @@ function openFuel(s){
   const riga = (n, key, on) => `<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;margin:6px 0;background:${on ? "#111" : "#eceef1"};color:${on ? "#fff" : "#111"}"><b>${n}</b><span>${eur(fuelPrice(s, key))}${!ov && s.p[key + "s"] && s.p[key] && s.p[key + "s"] !== s.p[key] ? ` <small style="opacity:.7">(self ${eur(s.p[key + "s"])})</small>` : ""}</span></div>`;
   openSheet(`<h3>⛽ ${esc(s.nome || s.marca || "Distributore")}</h3>
     <p class="muted" style="margin:-6px 0 10px">${esc([s.marca, s.ind].filter(Boolean).join(" · "))}</p>
-    ${riga("Benzina", "b", k === "b")}${riga("Gasolio", "d", k === "d")}
+    ${fuelPrice(s, "b") ? riga("Benzina", "b", k === "b") : ""}${fuelPrice(s, "d") ? riga("Gasolio", "d", k === "d") : ""}
     ${s.terra ? `<p style="margin:8px 0;padding:9px 12px;border-radius:12px;background:#fff4d6;color:#5a4300;font-size:13px">🚶 Distributore a terra: ormeggia vicino e scendi con la tanica, la pompa non è sulla riva.</p>` : `<p style="margin:8px 0;font-size:13px">⚓ Pompa sulla riva: ci arrivi direttamente in barca.</p>`}
     ${vecchio ? `<p style="margin:8px 0;padding:9px 12px;border-radius:12px;background:#fff4d6;color:#5a4300;font-size:13px">Il distributore non comunica un prezzo nuovo dal ${esc(String(s.dt).slice(0, 10))}: alla pompa potrebbe essere diverso.</p>` : ""}
-    <p class="muted" style="font-size:12px;margin:8px 0">${!Object.keys(s.p).length && !ov ? "Prezzi non disponibili (aggiunto a mano) · " : ""}${b.fuel ? "La tua barca va a " + esc(b.fuel.toLowerCase()) : "Nessuna barca registrata: mostro la benzina"} · ${ov ? "prezzo aggiornato da @" + esc(ov.by) + " il " + esc(new Date(ov.at).toLocaleDateString("it-IT")) : "prezzi comunicati al Ministero" + (s.dt ? " il " + esc(String(s.dt).slice(0, 10)) : "")}</p>
-    ${isTropss() ? `<button class="btn ghost" style="margin-top:4px" id="fuelFix">Correggi i prezzi</button>` : ""}
-    <div class="row" style="margin-top:12px"><button class="btn" id="fuelGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" onclick="closeSheet()">Chiudi</button></div>
-    ${s.extra && isTropss() ? `<button class="btn ghost" style="margin-top:10px;color:#d32f2f" id="fuelDel">Togli questo distributore</button>` : ""}`);
-  const fd = $("#fuelDel"); if (fd) fd.onclick = async () => { const j = await rpc("luogo_del", { p_id: s.extra }).catch(() => null);
-    if (j && j.ok){ EXTRA = EXTRA.filter(x => x.id !== s.extra); store.set("ln_extra", EXTRA); closeSheet(); drawFuel(); toast("Tolto"); } else toast("Non riuscito"); };
+    <p class="muted" style="font-size:12px;margin:8px 0">${!fuelPrice(s, "b") && !fuelPrice(s, "d") ? "Prezzi non disponibili" : `${b.fuel ? "La tua barca va a " + esc(b.fuel.toLowerCase()) : "Nessuna barca registrata: mostro la benzina"} · ${ov ? "prezzo aggiornato da @" + esc(ov.by) + " il " + esc(new Date(ov.at).toLocaleDateString("it-IT")) : "prezzi comunicati al Ministero" + (s.dt ? " il " + esc(String(s.dt).slice(0, 10)) : "")}`}</p>
+    ${isTropss() ? `<button class="btn ghost" style="margin-top:4px" id="fuelFix">Sposta, prezzi, elimina</button>` : ""}
+    <div class="row" style="margin-top:12px"><button class="btn" id="fuelGo"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button><button class="btn ghost" onclick="closeSheet()">Chiudi</button></div>`);
   $("#fuelGo").onclick = () => { closeSheet(); PLAN = null; openPlan({ name: s.nome || "Distributore", lat: s.lat, lng: s.lng }); };
-  const ff = $("#fuelFix"); if (ff) ff.onclick = () => fuelFix(s);
+  const ff = $("#fuelFix"); if (ff) ff.onclick = () => fuelAdm1(s);
 }
 // tropss: prezzo visto alla pompa, vale per tutti finché il Ministero non ha un dato più nuovo
 function fuelFix(s){
@@ -7423,7 +7581,7 @@ function fuelFix(s){
   const fd = $("#ffDel"); if (fd) fd.onclick = () => send(null, null);
 }
 function openCantiere(c){
-  const chips = (c.lavori || []).map(k => `<span class="pill" style="background:#eceef1;color:#111">${CANT_L[k] || esc(k)}</span>`).join(" ");
+  const chips = (c.lavori || []).map(k => `<span class="pill" style="background:#eceef1;color:#12304a">${CANT_L[k] || esc(k)}</span>`).join(" ");
   const brands = (c.marchi || []).length ? `<p style="margin:10px 0 4px"><b>Motori e marchi:</b> ${c.marchi.map(esc).join(", ")}</p>` : "";
   const ph = c.tel ? c.tel.replace(/[^+\d]/g, "") : "";
   openSheet(`<h3>🔧 ${esc(c.n)}</h3>
@@ -7645,7 +7803,7 @@ async function loadFermate(){
 }
 function drawFermate(){
   if (!map || !map.getSource("fermate")){ if (map && map.isStyleLoaded()) addFermateLayer(); else return; }
-  map.getSource("fermate").setData({ type: "FeatureCollection", features: FERMATE.map(f => ({ type: "Feature", properties: { n: f.n.replace(/\s*"[A-Z]"\s*$/, ""), l: (f.n.match(/"([A-Z])"\s*$/) || [])[1] || "" }, geometry: { type: "Point", coordinates: [f.lng, f.lat] } })) });
+  VF.f = FERMATE.map(f => ({ type: "Feature", properties: { n: f.n.replace(/\s*"[A-Z]"\s*$/, ""), l: (f.n.match(/"([A-Z])"\s*$/) || [])[1] || "" }, geometry: { type: "Point", coordinates: [f.lng, f.lat] } })); if (map.getSource("velox")) vfPaint(true); else map.getSource("fermate").setData(VF_FC(VF.f));
 }
 function addFermateLayer(){
   if (map.getSource("fermate")) return;
@@ -7669,7 +7827,7 @@ let ORW = null, orN = 0; const ORQ = new Map();
 function orari(f, q){
   return new Promise((ok, ko) => {
     if (ORW === false) return ko("orari");
-    if (!ORW) try{ ORW = new Worker("orari-worker.js?v=1", { type: "module" });
+    if (!ORW) try{ ORW = new Worker("orari-worker.js?v=3", { type: "module" });
       ORW.onmessage = e => { const p = ORQ.get(e.data.id); if (!p) return; ORQ.delete(e.data.id); e.data.err ? p.ko(e.data.err) : p.ok(e.data.r); };
       ORW.onerror = () => { ORW = false; ORQ.forEach(p => p.ko("orari")); ORQ.clear(); };
     }catch(e){ ORW = false; return ko(e); }
@@ -7754,7 +7912,7 @@ document.querySelectorAll("#aeroBox [data-vt]").forEach(b => b.onclick = () => {
 function aeroIcon(){
   const S = 46, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
   g.beginPath(); g.arc(S/2, S/2, 20, 0, 7); g.fillStyle = "#ffffff"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#050706"; g.stroke();
-  g.save(); g.translate(S/2, S/2); g.rotate(-0.35); g.fillStyle = "#050706";
+  g.save(); g.translate(S/2, S/2); g.rotate(-0.35); g.fillStyle = "#12304a";
   g.beginPath(); g.moveTo(0, -13); g.quadraticCurveTo(2.2, -11, 2.2, -4); g.lineTo(13, 3); g.lineTo(13, 6); g.lineTo(2.2, 2);
   g.lineTo(2.2, 9); g.lineTo(5.5, 12); g.lineTo(5.5, 14); g.lineTo(0, 12.5); g.lineTo(-5.5, 14); g.lineTo(-5.5, 12); g.lineTo(-2.2, 9);
   g.lineTo(-2.2, 2); g.lineTo(-13, 6); g.lineTo(-13, 3); g.lineTo(-2.2, -4); g.quadraticCurveTo(-2.2, -11, 0, -13); g.closePath(); g.fill(); g.restore();
@@ -7772,6 +7930,7 @@ function addAeroLayer(){   // aeroporto Marco Polo: tasto nero sempre visibile c
 }
 let PONTILI_ACTV = store.get("ln_actv_pontili", null), trStop = null, trPlan = null;
 async function loadPontiliActv(){
+  if (CV_GTV) return;   // accendeva il lavoratore degli orari
   if (PONTILI_ACTV && Date.now() - PONTILI_ACTV.t < 7 * 864e5) return;
   try{ const j = await ACTV("azione=fermate"); if (j.pontili){ PONTILI_ACTV = { t: Date.now(), p: j.pontili }; store.set("ln_actv_pontili", PONTILI_ACTV); } }catch(e){}
 }
@@ -7927,11 +8086,11 @@ function addBoatsLayer(){
 function pontileIcon(){
   const S = 48, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  rr(3, 3, 42, 42, 9); g.fillStyle = "#f2b738"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#111"; g.stroke();
-  g.fillStyle = "#111";
+  rr(3, 3, 42, 42, 9); g.fillStyle = "#f2b738"; g.fill(); g.lineWidth = 4; g.strokeStyle = "#12304a"; g.stroke();
+  g.fillStyle = "#12304a";
   g.beginPath(); g.moveTo(11, 20); g.lineTo(24, 11); g.lineTo(37, 20); g.closePath(); g.fill();   // tettoia
   g.fillRect(14, 20, 3.5, 10); g.fillRect(30.5, 20, 3.5, 10); g.fillRect(10, 29, 28, 4);          // pali e pontile
-  g.lineWidth = 2.6; g.strokeStyle = "#111"; g.lineCap = "round"; g.beginPath();                    // onda
+  g.lineWidth = 2.6; g.strokeStyle = "#12304a"; g.lineCap = "round"; g.beginPath();                    // onda
   for (let x = 11; x <= 37; x += 1){ const y = 38 + Math.sin((x - 11) / 26 * Math.PI * 3) * 1.8; x === 11 ? g.moveTo(x, y) : g.lineTo(x, y); }
   g.stroke();
   return g.getImageData(0, 0, S, S);
@@ -7942,7 +8101,7 @@ function battelloIcon(){
   g.beginPath(); g.moveTo(20, 3); g.bezierCurveTo(33, 14, 35, 26, 35, 36); g.lineTo(35, 62); g.quadraticCurveTo(35, 69, 28, 69);
   g.lineTo(12, 69); g.quadraticCurveTo(5, 69, 5, 62); g.lineTo(5, 36); g.bezierCurveTo(5, 26, 7, 14, 20, 3); g.closePath();
   g.fillStyle = "#ffffff"; g.fill(); g.lineWidth = 3.5; g.strokeStyle = "#111"; g.stroke();
-  g.fillStyle = "#111"; g.beginPath(); g.moveTo(20, 10); g.lineTo(26, 18); g.lineTo(14, 18); g.closePath(); g.fill();   // prua
+  g.fillStyle = "#12304a"; g.beginPath(); g.moveTo(20, 10); g.lineTo(26, 18); g.lineTo(14, 18); g.closePath(); g.fill();   // prua
   g.fillRect(12, 59, 16, 3);                                                                                        // poppa
   return g.getImageData(0, 0, W, H);
 }
@@ -8140,7 +8299,7 @@ const isTropss = () => !!(PROFILE && String(PROFILE.clickname || "").toLowerCase
 function corsaList(){
   const st = CORSA_ST; if (!st) return; const F = st.F, o = st.o;
   $("#cbList").innerHTML = F.map((f, i) => `<div class="cbRow${i === 0 ? " first" : ""}${i === F.length - 1 ? " last" : ""}"><span class="cbT">${esc(f.arr)}</span><span class="cbDot"></span>
-    <span class="cbN">${esc(f.n)}${i === 0 ? `<small>${o.boat ? "prossima fermata" : "partenza"}</small>` : i === F.length - 1 ? "<small>capolinea</small>" : ""}</span>
+    <span class="cbN">${esc(vpNome(f.n))}${i === 0 ? `<small>${o.boat ? "prossima fermata" : "partenza"}</small>` : i === F.length - 1 ? "<small>capolinea</small>" : ""}</span>
     ${st.edit && i < F.length - 1 ? `<button class="cbFix" data-seg="${i}">\u270f\ufe0f fino a ${esc(F[i + 1].n)}${VP_MANUAL.has(vpKey(f.lat, f.lng, F[i + 1].lat, F[i + 1].lng)) ? " \u00b7 a mano" : ""}</button>` : ""}</div>`).join("")
     + (st.edit ? `<div class="cbMsg">Tocca \u270f\ufe0f su un tratto: il percorso tra le due fermate si cancella e lo ridisegni col dito sulla mappa.</div>` : "");
   document.querySelectorAll("#cbList .cbFix").forEach(b => b.onclick = () => drawStart(+b.dataset.seg));
@@ -8380,7 +8539,7 @@ async function openFermata(nm, lat, lng){
   try{ closePopups(); trkStop(); }catch(e){} drawStop(true); corsaSeq++; CORSA_ST = null;
   if (map && map.getSource("corsa")) map.getSource("corsa").setData({ type: "FeatureCollection", features: [] });
   const seq = corsaSeq, box = $("#corsaBox"); box.classList.remove("hidden"); box.style.setProperty("--lc", "#9aa0a8"); box.style.setProperty("--ld", "#111");
-  $("#cbHead").innerHTML = `<span class="cbDir">${esc(nm)}</span><button id="cbPin" aria-label="Naviga" title="Naviga">${PIN_IC}</button><button id="cbClose" aria-label="Chiudi">\u00d7</button>`;
+  $("#cbHead").innerHTML = `<span class="cbDir">${esc(vpNome(nm))}</span><button id="cbPin" aria-label="Naviga" title="Naviga">${PIN_IC}</button><button id="cbClose" aria-label="Chiudi">\u00d7</button>`;
   $("#cbClose").onclick = () => { clearInterval(fmTimer); closeCorsa(); };
   $("#cbPin").onclick = () => { clearInterval(fmTimer); closeCorsa(); openPlan({ name: nm, lat, lng }); };
   { const st = strikesSoon(1)[0]; $("#cbNote").textContent = st ? `\u26a0\ufe0e ${strikeName(st)} ${strikeDay(st.giorno)}: corse a rischio fuori dalle fasce garantite` : "Orari ufficiali ACTV e Alilaguna, senza ritardi"; }
@@ -8390,7 +8549,7 @@ async function openFermata(nm, lat, lng){
     if (seq !== corsaSeq) return clearInterval(fmTimer);
     const L = (j && j.partenze) || [];
     if (!j){ $("#cbList").innerHTML = `<div class="cbMsg">Orari non disponibili: controlla la connessione.</div>`; return; }
-    if (j.pontile) $("#cbHead .cbDir").textContent = j.pontile;
+    if (j.pontile) $("#cbHead .cbDir").textContent = vpNome(j.pontile);
     // gli imbarcaderi del pontile (A, B, C…) con le linee di ognuno
     const IMB = (j.imbarcaderi || []).filter(o => o.l && o.l !== "·");
     const imbHtml = IMB.length > 1 ? `<div class="imbList">${IMB.map(o => `<span><b class="imbL">${esc(o.l)}</b>${o.linee.map(l => lineBadge(l)).join("")}</span>`).join("")}</div>` : "";
@@ -8398,9 +8557,10 @@ async function openFermata(nm, lat, lng){
     L.forEach(p => { const dl = stopDelay(p.linea, p.ora, lat, lng); p.rit = dl !== null && Math.abs(dl) >= 2 ? Math.round(dl) : null; if (p.rit !== null) anyLate = true;
       if (p.rit !== null){ const hm = String(p.ora).split(":"), x = (+hm[0] * 60 + +hm[1] + p.rit + 1440) % 1440; p.oraVera = String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); p.tra_min = Math.max(0, p.tra_min + p.rit); } });
     if (anyLate) $("#cbNote").textContent = "Ritardi calcolati dal GPS dei battelli ACTV";
-    $("#cbList").innerHTML = imbHtml + (L.length ? L.map((p, k) => `<div class="dep fmRow" data-k="${k}">${lineBadge(p.linea, p.colore)}<span class="dd">${esc(cleanDir(p.direzione))}${p.prossima && norm(p.prossima) !== norm(cleanDir(p.direzione)) ? `<small style="display:block;opacity:.7;font-size:11px">via ${esc(p.prossima)}</small>` : ""}</span>
+    $("#cbList").innerHTML = `<button class="cbDv" id="cbAr">Dove vuoi arrivare?</button>` + imbHtml + (L.length ? L.map((p, k) => `<div class="dep fmRow" data-k="${k}">${lineBadge(p.linea, p.colore)}<span class="dd">${esc(vpNome(p.direzione))}${p.prossima && norm(vpNome(p.prossima)) !== norm(vpNome(p.direzione)) ? `<small style="display:block;opacity:.7;font-size:11px">via ${esc(vpNome(p.prossima))}</small>` : ""}</span>
       ${p.banchina ? `<span class="imbB" title="Imbarcadero ${esc(p.banchina)}"><small>imb.</small><b>${esc(p.banchina)}</b></span>` : ""}<span class="dt"><b>${p.tra_min <= 0 ? "ora" : p.tra_min < 60 ? p.tra_min + " min" : (p.oraVera || p.ora)}</b>${p.rit != null ? `<small class="${p.rit > 0 ? "late" : "early"}">${p.rit > 0 ? "+" + p.rit : p.rit} min · ${p.oraVera}</small><small style="text-decoration:line-through">${p.ora}</small>` : `<small>${p.ora}</small>`}</span></div>`).join("")
       : `<div class="cbMsg">Nessuna partenza nelle prossime 4 ore.</div>`);
+    $("#cbAr").onclick = () => { haptic(); vpApri(j.pontile || nm, lat, lng, true); };
     document.querySelectorAll("#cbList .fmRow").forEach(el => el.onclick = () => { const p = L[+el.dataset.k], hm = String(p.ora || "").split(":"); clearInterval(fmTimer);
       openCorsa({ linea: p.linea, dir: p.direzione, la: lat, lng, t: +hm[0] * 60 + +hm[1], tol: 400, az: p.azienda, nx: p.prossima }); });
   };
@@ -8411,7 +8571,7 @@ async function openCorsa(o){
   const col = lineColor(o.linea, ali ? "Alilaguna" : "ACTV"), light = hexLight(col);
   try{ closePopups(); }catch(e){}
   box.classList.remove("hidden"); box.style.setProperty("--lc", light ? "#9aa0a8" : col); box.style.setProperty("--ld", light ? "#111" : col);
-  $("#cbHead").innerHTML = `${lineBadge(o.linea)}<span class="cbDir">\u2192 ${esc(cleanDir(o.dir))}</span>${o.k ? TRK_BTN : ""}${isTropss() ? `<button id="cbEdit" aria-label="Correggi i percorsi" title="Correggi i percorsi">\u270f\ufe0f</button>` : ""}<button id="cbClose" aria-label="Chiudi">\u00d7</button>`;
+  $("#cbHead").innerHTML = `${lineBadge(o.linea)}<span class="cbDir">${esc(vpNome(o.dir))}</span>${o.k ? TRK_BTN : ""}${isTropss() ? `<button id="cbEdit" aria-label="Correggi i percorsi" title="Correggi i percorsi">\u270f\ufe0f</button>` : ""}<button id="cbClose" aria-label="Chiudi">\u00d7</button>`;
   $("#cbClose").onclick = closeCorsa; $("#cbNote").textContent = ""; CORSA_ST = null; drawStop(true); paintTrkBtn();
   if ($("#cbEdit")) $("#cbEdit").onclick = () => { if (!CORSA_ST) return; CORSA_ST.edit = !CORSA_ST.edit; $("#cbEdit").classList.toggle("on", CORSA_ST.edit); corsaList(); };
   $("#cbList").innerHTML = `<div class="cbMsg">Carico le fermate\u2026</div>`;
@@ -8602,7 +8762,7 @@ function taxiAsk(pre){
           return `<div class="txsum"><div>📍 <b>${esc(v.da.name)}</b></div><div class="txarr">↓</div><div>🏁 <b>${esc(v.a.name)}</b></div>
             <p>${v.pax} ${v.pax === 1 ? "persona" : "persone"}${v.note ? " · " + esc(v.note) : ""}</p>
             <div class="txprice">${est.lo}–${est.hi} €</div><p class="wzh">Prezzo indicativo · circa ${est.min} min · ${String(est.km).replace(".", ",")} km. Il prezzo vero lo conferma il tassista.</p></div>
-            <div class="wzopts"><button class="wzo" id="wzTxGo" style="background:#050706;border-color:#050706;color:#fff;text-align:center;font-size:18px">🚕 Chiama i tassisti</button></div>`; },
+            <div class="wzopts"><button class="wzo" id="wzTxGo" style="background:#12304a;border-color:#12304a;color:#fff;text-align:center;font-size:18px">🚕 Chiama i tassisti</button></div>`; },
         bind: v => { $("#wzTxGo").onclick = async () => { $("#wzTxGo").disabled = true; const est = WZ.v._est;
           try{ const r = await rpc("taxi_call", { p_from: v.da.name, p_flat: v.da.lat, p_flng: v.da.lng, p_to: v.a.name, p_tlat: v.a.lat, p_tlng: v.a.lng, p_pax: v.pax, p_note: v.note || "", p_phone: "", p_price: est.p, p_km: est.km });
             if (r && r.errore){ $("#wzTxGo").disabled = false; return toast(r.errore === "troppe" ? "Hai fatto troppe richieste nell'ultima ora." : "Esci e rientra con il tuo account per chiamare un taxi."); }
@@ -8615,28 +8775,28 @@ function renderTaxi(){
   const box = $("#trBody"); loadPontiliActv();
   if (txRide) return renderTaxiWait();
   box.innerHTML = `<h4 style="color:#b45309">🚕 Taxi acqueo</h4><p class="trnote" style="margin-top:0">La richiesta arriva a tutti i tassisti convenzionati: il primo che accetta prende la corsa. Prima di mandarla vedi il prezzo indicativo.</p>
-    <button class="btn small" id="txStart" style="width:100%;background:#050706;color:#fff">🚕 Chiama un taxi</button><div id="txDrv"></div>`;
+    <button class="btn small" id="txStart" style="width:100%;background:#12304a;color:#fff">🚕 Chiama un taxi</button><div id="txDrv"></div>`;
   $("#txStart").onclick = () => taxiAsk();
   renderDriverBox();
 }
 function renderTaxiWait(){
   const box = $("#trBody"), r = txRide; if (!box || trTab !== "taxi") return;
   if (r.stato === "taken"){
-    box.innerHTML = `<h4 style="color:#050706">🚕 Taxi in arrivo!</h4><p style="margin:4px 0;font-size:15px"><b>@${esc(r.tassista || "tassista")}</b>${r.barca ? " · " + esc(r.barca) : ""} ha preso la tua corsa.</p>
+    box.innerHTML = `<h4 style="color:#12304a">🚕 Taxi in arrivo!</h4><p style="margin:4px 0;font-size:15px"><b>@${esc(r.tassista || "tassista")}</b>${r.barca ? " · " + esc(r.barca) : ""} ha preso la tua corsa.</p>
       <p class="trnote">${esc(r.da)} → ${esc(r.a)} · indicativo ${r.prezzo} €</p>
-      ${r.telefono ? `<a class="btn small" style="display:block;text-align:center;text-decoration:none;background:#050706;color:#fff" href="tel:${esc(r.telefono.replace(/[^+\d]/g, ""))}">📞 Chiama il tassista</a>` : ""}
-      <button class="btn small ghost" id="txEnd" style="width:100%;margin-top:8px;color:#111;background:#eee;border:0">Fatto, chiudi</button>`;
+      ${r.telefono ? `<a class="btn small" style="display:block;text-align:center;text-decoration:none;background:#12304a;color:#fff" href="tel:${esc(r.telefono.replace(/[^+\d]/g, ""))}">📞 Chiama il tassista</a>` : ""}
+      <button class="btn small ghost" id="txEnd" style="width:100%;margin-top:8px;color:#12304a;background:#eee;border:0">Fatto, chiudi</button>`;
     $("#txEnd").onclick = () => { txRide = null; store.set("ln_taxi_ride", null); txPollStop(); renderTaxi(); }; return;
   }
   if (r.stato === "scaduta"){
-    box.innerHTML = `<h4>🚕 Nessun taxi disponibile</h4><p class="trnote">Nessun tassista convenzionato ha accettato in 15 minuti.</p><button class="btn small" id="txAgain" style="width:100%;background:#f2992e;color:#111">Riprova</button>`;
+    box.innerHTML = `<h4>🚕 Nessun taxi disponibile</h4><p class="trnote">Nessun tassista convenzionato ha accettato in 15 minuti.</p><button class="btn small" id="txAgain" style="width:100%;background:#f2992e;color:#12304a">Riprova</button>`;
     $("#txAgain").onclick = () => { txRide = null; store.set("ln_taxi_ride", null); renderTaxi(); }; return;
   }
   const m = Math.floor((Date.now() - r.t) / 60000);
   box.innerHTML = `<h4 style="color:#b45309">🚕 Cerco un taxi…</h4><div class="txwait"><i></i><i></i><i></i></div>
     <p class="trnote">Richiesta mandata a tutti i tassisti convenzionati ${m ? "da " + m + " min" : "adesso"}. Il primo che accetta prende la corsa.</p>
     <p class="trnote">${esc(r.da)} → ${esc(r.a)} · indicativo ${r.prezzo} €</p>
-    <button class="btn small ghost" id="txStop" style="width:100%;color:#111;background:#eee;border:0">Annulla la richiesta</button>`;
+    <button class="btn small ghost" id="txStop" style="width:100%;color:#12304a;background:#eee;border:0">Annulla la richiesta</button>`;
   $("#txStop").onclick = async () => { try{ await rpc("taxi_cancel", {}); }catch(e){} txRide = null; store.set("ln_taxi_ride", null); txPollStop(); renderTaxi(); };
 }
 async function txPoll(){ if (CV_GTV) return; /* in GTVenice niente aggiornamenti in sottofondo */
@@ -8681,9 +8841,9 @@ function renderDriverBox(){
   const ap = txBoard.aperte || [], mie = txBoard.mie || [];
   box.innerHTML = `<div class="txdh"><b>🧑‍✈️ Sei tassista</b><label class="txsw"><input type="checkbox" id="txOnSw" ${txOn ? "checked" : ""}> ricevo corse</label></div>` +
     mie.map(r => `<div class="txr mine"><b>In corso:</b> ${esc(r.da)} → ${esc(r.a)} · ${r.persone} pers. · ~${r.prezzo} €<br><span class="trnote">@${esc(r.cliente)}${r.nota ? " · " + esc(r.nota) : ""}</span>
-      <div class="txb">${r.telefono ? `<a class="btn small" href="tel:${esc(r.telefono)}" style="text-decoration:none">📞</a>` : ""}<button class="btn small" data-txgo="${r.id}">⚓ Portami</button><button class="btn small ghost" data-txdone="${r.id}" style="color:#111;background:#eee;border:0">Fatta ✓</button></div></div>`).join("") +
+      <div class="txb">${r.telefono ? `<a class="btn small" href="tel:${esc(r.telefono)}" style="text-decoration:none">📞</a>` : ""}<button class="btn small" data-txgo="${r.id}">⚓ Portami</button><button class="btn small ghost" data-txdone="${r.id}" style="color:#12304a;background:#eee;border:0">Fatta ✓</button></div></div>`).join("") +
     (txOn ? (ap.length ? ap.map(r => `<div class="txr"><b>${esc(r.da)} → ${esc(r.a)}</b><br><span class="trnote">${r.persone} pers. · ${String(r.km || "").replace(".", ",")} km · ~${r.prezzo} € · ${r.min ? r.min + " min fa" : "adesso"}${r.nota ? " · " + esc(r.nota) : ""}</span>
-      <div class="txb"><button class="btn small" data-txok="${r.id}" style="background:#050706;color:#fff">✓ Accetta la corsa</button></div></div>`).join("") : `<p class="trnote">Nessuna richiesta aperta in questo momento.</p>`) : `<p class="trnote">Non ricevi corse.</p>`);
+      <div class="txb"><button class="btn small" data-txok="${r.id}" style="background:#12304a;color:#fff">✓ Accetta la corsa</button></div></div>`).join("") : `<p class="trnote">Nessuna richiesta aperta in questo momento.</p>`) : `<p class="trnote">Non ricevi corse.</p>`);
   $("#txOnSw").onchange = e => { txOn = e.target.checked; store.set("ln_taxi_on", txOn); renderDriverBox(); };
   box.querySelectorAll("[data-txok]").forEach(b => b.onclick = async () => { b.disabled = true;
     try{ const j = await rpc("taxi_accept", { p_id: +b.dataset.txok }); toast(j && j.ok ? "Corsa tua ✓ il cliente è avvisato" : "Troppo tardi: l'ha già presa un altro tassista."); haptic(); }catch(e){ toast("Controlla la connessione."); }
@@ -9344,19 +9504,20 @@ async function addDiscos(){
 }
 function discoCard(d){
   const ev = discoEvents(d), g = DISCO_GEO[d.k];
-  return `<div class="dcard" id="dc-${d.k}"><h4>🪩 ${esc(d.n)}</h4><div class="dad">${esc(d.ad)}${d.note ? " · " + esc(d.note) : ""}</div>` +
+  return `<div class="dcard" id="dc-${d.k}"><h4>${esc(d.n)}</h4><div class="dad">${esc(d.ad)}${d.note ? " · " + esc(d.note) : ""}</div>` +
     (ev.length ? ev.map(evBanner).join("")
       : `<div class="dnone">Nessuna serata annunciata per i prossimi 7 giorni.</div>`) +
     `<div class="evb">${g ? `<button class="btn ghost" data-dgo="${d.k}"><svg class="navIc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.8L20.5 3.5l-7.3 17-2.1-7.6z"/></svg>Naviga</button>` : ""}<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none">Programma ↗</a></div></div>`;
 }
 async function openDiscos(focus){
-  openSheet(`<h3>🪩 Discoteche</h3><p class="muted">Carico le serate…</p>`, "party");
+  const PARTY_H = `<header class="mnH"><i>${APPS.find(x => x[0] === "party")[3]}</i><h2>ClickParty</h2><button onclick="closeSheet()" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>`;
+  openSheet(`${PARTY_H}<p class="mnM">Carico le serate…</p>`, "light mnS party2");
   await loadEvents();
   const nx = d => { const e = discoEvents(d)[0]; return e ? e.day_from + (e.hour || "") : "9999"; };
   const byProg = DISCO.slice().sort((a, b) => nx(a).localeCompare(nx(b)));   // prima chi ha il programma, dalla serata più vicina
   const list = focus ? byProg.filter(d => d.k === focus).concat(byProg.filter(d => d.k !== focus)) : byProg;
-  $("#sheetIn").innerHTML = `<div class="ptHead"><span class="ptBall">🪩</span><h3>Feste &amp; discoteche</h3><p>Dove si balla questa settimana a Venezia 🔥</p><div class="ptEq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>` +
-    (isTropss() ? `<button class="btn" id="evAddIg" style="margin:8px 0;background:linear-gradient(90deg,#ff2fb3,#7c4dff);color:#fff">📸 Aggiungi serata da Instagram</button>` : "") + list.map(discoCard).join("") +
+  $("#sheetIn").innerHTML = `${PARTY_H}<p class="mnM">Dove si balla questa settimana a Venezia e a Mestre</p>` +
+    (isTropss() ? `<button class="btn" id="evAddIg">Aggiungi serata da Instagram</button>` : "") + list.map(discoCard).join("") +
     `<p class="muted" style="font-size:12px;line-height:1.4;margin-top:10px">Le serate vengono dalle pagine dei locali e dai siti di eventi. Controlla sempre orari e ingresso sul programma del locale.</p>
     <button class="btn ghost" style="margin-top:6px" onclick="closeSheet()">Chiudi</button>`;
   const ea = $("#evAddIg"); if (ea) ea.onclick = () => evIgForm(focus);
@@ -9366,6 +9527,24 @@ async function openDiscos(focus){
     closeSheet(); setMode("nautica"); openPlan({ name: d.n, lat: g.lat, lng: g.lng }); });
 }
 $("#discoBanner").onclick = () => openDiscos();
+
+/* ---------- ClickNews (10.4, richiesta di Pietro): le notizie di Venezia in due righe ----------
+   Le prepara la funzione Supabase `notizie` (supabase/notizie/index.ts); qui si mostrano e si tiene l'ultima copia (`ln_news`) per quando manca la rete. */
+let NEWS_AT = 0;
+async function newsOpen(){
+  const X = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+  openSheet(`<header class="mnH"><i>${APPS.find(x => x[0] === "news")[3]}</i><h2>ClickNews</h2><button onclick="closeSheet()" aria-label="Chiudi">${X}</button></header><div id="nwB"></div>`, "light mnS news");
+  const giorno = t => { const k = d => d.toLocaleDateString("it-IT", { timeZone: "Europe/Rome" }), d = new Date(t); return k(d) === k(new Date()) ? "Oggi" : k(d) === k(new Date(Date.now() - 864e5)) ? "Ieri" : d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome" }); };
+  const paint = (J, nota) => { const b = $("#nwB"); if (!b) return; let g = "";
+    b.innerHTML = (nota ? `<p class="mnM">${nota}</p>` : "") + J.n.map(n => { const d = giorno(n.at), h = d !== g ? `<h4>${d}</h4>` : ""; g = d;
+      return `${h}<article><b>${esc(n.t)}</b>${n.x ? `<p>${esc(n.x)}</p>` : ""}<a href="${esc(/^https:\/\//.test(n.l) ? n.l : "#")}" target="_blank" rel="noopener"><span>${[n.c, new Date(n.at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })].filter(Boolean).map(esc).join(" · ")}</span><span>${esc(n.f)} ↗</span></a></article>`; }).join(""); };
+  const C = store.get("ln_news", null), buona = C && C.n && C.n.length;
+  if (buona) paint(C); else $("#nwB").innerHTML = `<p class="mnM">Cerco le notizie…</p>`;
+  if (buona && Date.now() - NEWS_AT < 10 * 60e3) return;
+  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/notizie", {}, 60000), J = r.ok ? await r.json() : null; if (!J || !J.n) throw 0;
+    NEWS_AT = Date.now(); if (J.n.length){ store.set("ln_news", J); paint(J); } else if (!buona) $("#nwB").innerHTML = `<p class="mnM">Nessuna notizia nuova in questi giorni.</p>`;
+  }catch(e){ if (buona) paint(C, "Notizie salvate: ora non riesco ad aggiornarle."); else if ($("#nwB")){ $("#nwB").innerHTML = `<p class="mnM">Non riesco a leggere le notizie: controlla la connessione.</p><button class="btn" id="nwR">Riprova</button>`; $("#nwR").onclick = newsOpen; } }
+}
 
 /* =========================================================
    INCONTRA: stati sulla mappa (solo la zona), match reciproco, chat
@@ -9402,6 +9581,9 @@ const REG_DEF = [{ t: "Polizia: limite di velocità in barca", s: "Più ti avvic
   { t: "Tesori e armeria", s: "Schei nei forzieri per strada (ognuno varia un po') e prezzi dell'armeria dell'Arsenale.", r: [
     { k: "tes_base", n: "Forziere nei posti comuni", u: "schei", d: 20, min: 0, max: 500, p: 5 },
     { k: "tes_spec", n: "Forziere nei posti speciali", u: "schei", d: 120, min: 0, max: 5000, p: 10 },
+    { k: "mon_val", n: "Moneta nelle calli e sui tetti", u: "schei", d: 2, min: 1, max: 50, p: 1 },
+    { k: "mon_rara", n: "Moneta rara grande", u: "schei", d: 10, min: 1, max: 500, p: 1 },
+    { k: "mon_min", n: "Le monete tornano dopo", u: "min", d: 10, min: 1, max: 1440, p: 5 },
     { k: "armi_prezzi", n: "Prezzi dell'armeria", u: "%", d: 100, min: 10, max: 1000, p: 10 }] },
   { t: "Banche e gioiellerie", s: "Bottino di una rapina (varia del 20%, una volta al giorno per posto) e prezzi delle collane.", r: [
     { k: "rap_banca", n: "Bottino della banca", u: "schei", d: 500, min: 0, max: 50000, p: 50 },
@@ -9444,17 +9626,17 @@ async function chiusure(E){ E.innerHTML = "<p>Carico…</p>"; let d = null; try{
     ((d.righe || []).map(r => { const i = r.info || {}, g = i.g || {}, m = g.mem || {}; return `<details class="strR" style="display:block"><summary style="font-weight:700;font-size:14px;padding:4px 0">${esc(ora(r.at))} · ${esc(r.fn === "chiusura improvvisa" ? "Chiusa " + (i.tipo || "") : r.fn === "errore" ? "Errore" : "Scheda grafica persa")}<br><span style="font-weight:500;color:#5b6570">${esc([i.tel, i.os, i.mod, "versione " + (i.ver || "?")].filter(Boolean).join(" · "))}, dopo ${esc(dur(+i.t || 0))}</span></summary>
       <p style="margin:6px 0;overflow-wrap:anywhere">${[i.msg && "Errore: " + i.msg, i.dove, g.dove && "Dov'eri: " + g.dove + (g.lat ? ` (${g.lat}, ${g.lng})` : ""), g.fps != null && "Fotogrammi al secondo: " + g.fps, m.mod != null && `Memoria stimata: ${m.mod} MB di modelli, ${m.img} MB di immagini`, g.legg && "Modalità leggera: livello " + g.legg, g.zone != null && `Zone 3D: ${g.zone}, liberate ${g.libere}`, (i.err || []).length && "Errori prima: " + i.err.join(" | "), (i.passi || []).length && "Ultimi passi: " + i.passi.join(" › ")].filter(Boolean).map(x => esc(String(x))).join("<br>")}</p></details>`; }).join("") || "<p>Nessuna chiusura registrata finora.</p>"); }
 function strOpen(){ if (!isTropss()) return; let P = $("#strP"); if (P) P.remove(); P = document.createElement("div"); P.id = "strP";
-  P.innerHTML = `<style>#strP{position:fixed;inset:0;z-index:2147483000;background:#f3f5f7;color:#111;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:500 15px/1.35 "Plus Jakarta Sans",system-ui;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}#strP *{box-sizing:border-box}#strP .strW{max-width:620px;margin:0 auto}
-    #strP .strH{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:#f3f5f7;padding:4px 0 8px;z-index:1}#strP h2{margin:0;font-size:21px;font-weight:800}#strMsg{font-size:12.5px;color:#12A361;font-weight:700;min-height:17px}#strP .strX{width:42px;height:42px;border:0;border-radius:50%;background:#111;color:#fff;font-size:17px;flex:none}
+  P.innerHTML = `<style>#strP{position:fixed;inset:0;z-index:2147483000;background:#f3f5f7;color:#12304a;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:500 15px/1.35 "Plus Jakarta Sans",system-ui;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px))}#strP *{box-sizing:border-box}#strP .strW{max-width:620px;margin:0 auto}
+    #strP .strH{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:#f3f5f7;padding:4px 0 8px;z-index:1}#strP h2{margin:0;font-size:21px;font-weight:800}#strMsg{font-size:12.5px;color:#12A361;font-weight:700;min-height:17px}#strP .strX{width:42px;height:42px;border:0;border-radius:50%;background:#12304a;color:#fff;font-size:17px;flex:none}
     #strP section{background:#fff;border-radius:18px;padding:14px 14px 6px;margin:8px 0 12px}#strP h3{margin:0 0 3px;font-size:16px;font-weight:800}#strP p{margin:0 0 8px;font-size:13px;color:#5b6570}#strP .strR{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eceff2}#strP .strR>span{flex:1;font-weight:600;font-size:14px}
-    #strP .strR b{min-width:86px;text-align:center;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}#strP .strR button{width:44px;height:44px;border:0;border-radius:14px;background:#111;color:#fff;font-size:23px;line-height:1;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}#strP .strR button:disabled{opacity:.25}
+    #strP .strR b{min-width:86px;text-align:center;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}#strP .strR button{width:44px;height:44px;border:0;border-radius:14px;background:#12304a;color:#fff;font-size:23px;line-height:1;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}#strP .strR button:disabled{opacity:.25}
     #strP .strS{display:flex;justify-content:space-between;margin:2px 0 10px}#strP .strS span{display:grid;justify-items:center;gap:4px}#strP .strS b{width:44px;height:44px;border-radius:50%;border:5px solid #d5121b;display:grid;place-items:center;font-size:14px;font-weight:800;background:#fff}#strP .strS small{font-size:11.5px;color:#5b6570}
     #strP .strD{border:0;background:none;color:#5b6570;font:600 13px/1 inherit;padding:12px 0;text-decoration:underline}</style>
     <div class="strW"><div class="strH"><div><h2>Strumenti tropss</h2><div id="strMsg"></div></div><button class="strX" aria-label="Chiudi">✕</button></div>` +
-    `<section><h3>Segnalazioni di bug</h3><p>Quelle che hai mandato dal gioco, con la schermata.</p><button id="strBg" style="border:0;font:700 15px/1 inherit;background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri le segnalazioni</button><div id="strBgL"></div></section>` +
-    `<section><h3>Chiusure improvvise</h3><p>Quando il gioco o l'app si chiudono da soli, e com'era la situazione.</p><button id="strCh" style="border:0;font:700 15px/1 inherit;background:#111;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri il registro</button><div id="strChL"></div></section>` +
+    `<section><h3>Segnalazioni di bug</h3><p>Quelle che hai mandato dal gioco, con la schermata.</p><button id="strBg" style="border:0;font:700 15px/1 inherit;background:#12304a;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri le segnalazioni</button><div id="strBgL"></div></section>` +
+    `<section><h3>Chiusure improvvise</h3><p>Quando il gioco o l'app si chiudono da soli, e com'era la situazione.</p><button id="strCh" style="border:0;font:700 15px/1 inherit;background:#12304a;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 10px">Apri il registro</button><div id="strChL"></div></section>` +
     `<section><h3>Barche caricate da te</h3><p>Carica un modello 3D (file .glb), scrivi quanto pesa e la barca compare nel gioco per tutti, alla Darsena della Misericordia. Usa solo modelli che hai il diritto di usare.</p><div id="strB3"></div></section>` +
-    REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + (g.chiuso ? `<details><summary style="font-weight:700;font-size:14px;padding:10px 0">Mostra le ${g.r.length} barche</summary>` : "") + g.r.map(r => r.kg ? `<label class="strR" data-reg="${r.k}"><span>${esc(r.n)}</span><input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" style="width:104px;height:44px;border:1.5px solid #d9dee3;border-radius:12px;text-align:right;padding:0 10px;font:800 16px/1 inherit;color:#111;background:#fff;user-select:text;-webkit-user-select:text">kg</label>` : `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `${g.chiuso ? "</details>" : ""}<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
+    REG_DEF.map((g, i) => `<section><h3>${g.t}</h3>${g.s ? `<p>${g.s}</p>` : ""}${g.scala ? `<div class="strS"></div>` : ""}` + (g.chiuso ? `<details><summary style="font-weight:700;font-size:14px;padding:10px 0">Mostra le ${g.r.length} barche</summary>` : "") + g.r.map(r => r.kg ? `<label class="strR" data-reg="${r.k}"><span>${esc(r.n)}</span><input type="number" inputmode="numeric" min="${r.min}" max="${r.max}" style="width:104px;height:44px;border:1.5px solid #d9dee3;border-radius:12px;text-align:right;padding:0 10px;font:800 16px/1 inherit;color:#12304a;background:#fff;user-select:text;-webkit-user-select:text">kg</label>` : `<div class="strR" data-reg="${r.k}"><span>${r.n}</span><button data-m aria-label="Meno">−</button><b></b><button data-p aria-label="Più">+</button></div>`).join("") + `${g.chiuso ? "</details>" : ""}<button class="strD" data-g="${i}">Rimetti i valori iniziali</button></section>`).join("") + `</div>`;
   document.body.appendChild(P); ["pointerdown", "pointermove", "touchstart", "touchmove", "wheel", "keydown"].forEach(e => P.addEventListener(e, x => x.stopPropagation(), { passive: true }));
   P.querySelector("#strBg").onclick = () => { const E = P.querySelector("#strBgL"); import("./bug.js?v=1").then(m => m.bugLista(E, rpc)).catch(() => { E.textContent = "Non si carica: controlla la connessione."; }); };
   P.querySelector("#strCh").onclick = () => chiusure(P.querySelector("#strChL"));
@@ -9494,7 +9676,7 @@ function drawStati(){
   if (!map || appMode !== "incontra") return;
   STATI.filter(s => !meetFilter || s.tipo === meetFilter).forEach(s => {
     const el = document.createElement("div"); el.className = "stm" + (s.mio ? " mine" : "") + (s.match ? " match" : "");
-    el.innerHTML = `<div class="ph" style="${s.foto ? `background-image:url('${s.foto}')` : ""}">${s.foto ? "" : esc(s.nome[0].toUpperCase())}</div><span>${MEET_KINDS[s.tipo][0]}</span>`;
+    el.innerHTML = `<div class="ph" style="${s.foto ? `background-image:url('${s.foto}')` : ""}">${s.foto ? "" : iniz(s.nome)}</div><span>${MEET_KINDS[s.tipo][0]}</span>`;
     el.onclick = ev => { ev.stopPropagation(); openStato(s); };
     meetMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(map));
   });
@@ -9560,7 +9742,7 @@ function placeSuggest(){
 function openStato(s){
   const k = MEET_KINDS[s.tipo];
   openSheet(`<div class="stcard">
-    <div class="stphoto" style="${s.foto ? `background-image:url('${s.foto}')` : ""}">${s.foto ? "" : esc(s.nome[0].toUpperCase())}</div>
+    <div class="stphoto" style="${s.foto ? `background-image:url('${s.foto}')` : ""}">${s.foto ? "" : iniz(s.nome)}</div>
     <h3 style="margin:12px 0 2px">@${esc(s.nome)}</h3>
     <div class="pill" style="font-size:13px">${k[0]} ${k[1]}</div>
     ${s.testo ? `<p style="font-size:16px;line-height:1.4;margin:10px 0">${esc(s.testo)}</p>` : ""}
@@ -9678,156 +9860,79 @@ setInterval(() => { if (!map || typeof STZ_MK === "undefined") return;
 function addStations(){
   if (STZ_MK.length || !map) return;
   STZ.forEach(st => { const el = document.createElement("div"); el.className = "stz stz-" + st.k;
-    el.innerHTML = `<i><svg viewBox="0 0 24 24">${st.ic}</svg></i><span>${st.n}</span>`;
+    const mz = { treni: "treno", bus: "bus", aereo: "aereo", porto: "nave-piccola", marghera: "nave-grande", stadio: "stadio" }[st.k];
+    el.innerHTML = `<i${mz ? ' class="mzI"' : ""}>${mz ? mzImg(mz) : `<svg viewBox="0 0 24 24">${st.ic}</svg>`}</i><span>${st.n}</span>`;
     el.onclick = ev => { ev.stopPropagation(); if (st.k === "marghera") return placeCard({ lat: st.lat, lng: st.lng }, st); if (st.k === "stadio") openStadium(st); else if (st.k === "bus" && (st.luogo === "proma" || st.luogo === "mestre")) openProma(st); else if (st.k === "treni" || st.k === "bus") openStation(st, "partenze"); else placeCard({ lat: st.lat, lng: st.lng }, st); };
     STZ_MK.push(new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([st.lng, st.lat]).addTo(map)); });
 }
-// tabellone come quello vero della stazione: fondo nero, scritte giallo ambra, colonne fisse
-async function openStation(st, verso){
-  const tren = st.k === "treni", B = $("#board");
-  B.classList.remove("hidden"); B.dataset.k = st.k + (st.luogo || "");
-  $("#bdClock").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-  $("#bdTitle").textContent = verso === "arrivi" ? "Arrivi" : "Partenze"; $("#bdTitleEn").textContent = verso === "arrivi" ? "Arrivals" : "Departures";
-  $("#bdSt").textContent = st.full; $("#bdSt2").textContent = st.full;
-  document.querySelectorAll("#board [data-bv]").forEach(b => { b.classList.toggle("on", b.dataset.bv === verso); b.onclick = () => openStation(st, b.dataset.bv); });
-  $("#bdHead").innerHTML = tren ? `<span class="c-tr">treno<i>train</i></span><span class="c-to">${verso === "arrivi" ? "provenienza<i>from</i>" : "destinazione<i>destination</i>"}</span><span class="c-h">orario<i>time</i></span><span class="c-d">ritardo<i>delay</i></span><span class="c-b">bin.<i>plat.</i></span><span class="c-i">informazioni<i>information</i></span>`
-    : `<span class="c-tr">linea<i>line</i></span><span class="c-to">${verso === "arrivi" ? "provenienza<i>from</i>" : "destinazione<i>destination</i>"}</span><span class="c-h">orario<i>time</i></span><span class="c-d">tra<i>in</i></span><span class="c-i">informazioni<i>information</i></span>`;
-  if (st.k === "porto") $("#bdHead").innerHTML = `<span class="c-tr">nave<i>ship</i></span><span class="c-to">${verso === "arrivi" ? "provenienza<i>from</i>" : "destinazione<i>destination</i>"}</span><span class="c-h">orario<i>time</i></span><span class="c-d">giorno<i>day</i></span><span class="c-i">agenzia<i>agency</i></span>`;
-  if (st.k === "aereo") $("#bdHead").innerHTML = `<span class="c-tr">volo<i>flight</i></span><span class="c-to">${verso === "arrivi" ? "provenienza<i>from</i>" : "destinazione<i>destination</i>"}</span><span class="c-h">orario<i>time</i></span><span class="c-d">stato<i>status</i></span><span class="c-i">compagnia<i>airline</i></span>`;
-  $("#bdHead").classList.toggle("bus", !tren && st.k !== "aereo"); $("#bdHead").classList.toggle("porto", st.k === "porto"); $("#bdHead").classList.toggle("aereo", st.k === "aereo");
-  $("#bdGo").onclick = () => { closeBoard(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
-  if (B.dataset.v !== verso || !$("#bdRows").children.length) $("#bdRows").innerHTML = `<div class="bdmsg">CARICAMENTO…</div>`;
-  B.dataset.v = verso;
-  clearInterval(stzTimer); stzTimer = setInterval(() => { if (B.classList.contains("hidden")){ clearInterval(stzTimer); return; } openStation(st, verso); }, 30000);
-  if (st.k === "aereo"){   // voli del Marco Polo nello stesso tabellone delle stazioni
-    let v; try{ v = await VOLI(); }catch(e){ v = { error: 1 }; }
-    if (B.classList.contains("hidden") || B.dataset.k !== "aereo" || B.dataset.v !== verso) return;
-    const bx = $("#bdRows"), list = v && !v.error ? (verso === "arrivi" ? v.arr : v.dep) : null, U = t => esc(String(t || "").toUpperCase());
-    if (!list){ bx.innerHTML = `<div class="bdmsg">TABELLONE NON DISPONIBILE · CONTROLLA LA CONNESSIONE</div>`; return; }
-    if (!list.length){ bx.innerHTML = `<div class="bdmsg">NESSUN VOLO NELLE PROSSIME ORE</div>`; return; }
-    const altOf = c => list.filter(x => x !== c && x.time === c.time && x.place === c.place).map(x => x.flight).join(","), oraOf = c => ((String(c.status || "").match(/(\d{1,2}:\d\d)/) || [])[1]) || c.time;
-    bx.innerHTML = list.map(c => `<div class="bdr aereo${/cancel/i.test(c.status) ? " sop" : ""}" data-fl="${esc(c.flight)}" data-pl="${esc(c.place)}" data-vv="${verso}" data-alt="${esc(altOf(c))}" data-t="${esc(oraOf(c))}"><span class="c-tr">${U(c.flight)}</span><span class="c-to">${U(c.place)}</span><span class="c-h">${esc(c.time)}</span><span class="c-d">${U(statusIt(c.status))}</span><span class="c-i">${U(c.airline)}</span></div>`).join("");
-    bx.querySelectorAll("[data-fl]").forEach(el => el.onclick = () => planeTrack(el.dataset.fl, el.dataset.pl, el.dataset.vv, el.dataset.alt, el.dataset.t));
-    $("#bdNote").textContent = "Voli del Marco Polo · fonte non ufficiale · tocca un volo per vedere l'aereo in tempo reale"; return;
-  }
-  let j;
-  try{ const r = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=" + st.k + (st.luogo ? "&luogo=" + st.luogo : "") + "&verso=" + verso, {}, 25000); j = await r.json(); }
-  catch(e){ j = { errore: "rete" }; }
-  if (B.classList.contains("hidden") || B.dataset.k !== st.k + (st.luogo || "") || B.dataset.v !== verso) return;
-  const box = $("#bdRows");
-  if (!j || j.errore || !Array.isArray(j.corse)){ box.innerHTML = `<div class="bdmsg">TABELLONE NON DISPONIBILE · CONTROLLA LA CONNESSIONE</div>`; return; }
-  if (!j.corse.length){ box.innerHTML = `<div class="bdmsg">${st.k === "porto" ? "NESSUNA NAVE DA CROCIERA PREVISTA AL TERMINAL" : `NESSUN ${tren ? "TRENO" : "BUS"} NELLE PROSSIME ORE`}</div>`; return; }
-  const up = t => esc(String(t || "").toUpperCase());
-  // categoria e gestore come sui tabelloni (Frecciarossa = AV, Regionale = R, ...)
-  const CAT = { FR: ["Frecciarossa", "AV"], FA: ["Frecciargento", "AV"], FB: ["Frecciabianca", "AV"], ITA: ["italo", "AV"], REG: ["Trenitalia", "R"], RV: ["Trenitalia", "RV"], IC: ["Intercity", "IC"], ICN: ["Intercity", "ICN"], EC: ["Trenitalia", "EC"], EN: ["Trenitalia", "EN"], NJ: ["ÖBB", "NJ"] };
-  const trn = t => { const m = String(t || "").match(/^([A-Z]+)\s*(\d+)/); if (!m) return `<em></em><b>${up(t)}</b>`; const c = CAT[m[1]] || ["", m[1]]; return `<em>${esc(c[0])}</em><b>${esc(c[1])}</b><b class="n">${m[2]}</b>`; };
-  const info = c => c.soppresso ? "TRENO SOPPRESSO" : c.cambio_binario ? "ATTENZIONE: CAMBIO BINARIO, PARTE DAL BINARIO " + up(c.binario) : c.in_stazione ? "IN STAZIONE" : c.ritardo > 0 ? "RITARDO " + c.ritardo + " MINUTI" : "";
-  if (st.k === "porto"){
-    box.innerHTML = j.corse.map(c => `<div class="bdr bus porto"><span class="c-tr">${up(c.nave)}</span><span class="c-to">${up(c.luogo)}</span><span class="c-h">${esc(c.ora)}</span><span class="c-d">${c.giorno === "oggi" ? "OGGI" : esc(c.giorno)}</span><span class="c-i">${up(c.agenzia)}</span></div>`).join("");
-    $("#bdNote").textContent = "Autorità di Sistema Portuale · solo navi da crociera e passeggeri (niente merci di Marghera) · si aggiorna ogni 30 secondi"; return;
-  }
-  box.innerHTML = tren
-    ? j.corse.map(c => `<div class="bdr${c.soppresso ? " sop" : ""}" data-n="${esc((String(c.treno || "").match(/(\d+)\s*$/) || [])[1] || "")}" data-cat="${esc(String(c.treno || "").split(" ")[0])}" data-o="${verso === "arrivi" ? esc(c.luogo || "") : "VENEZIA"}" data-ita="${c.italo ? 1 : ""}"><span class="c-tr">${trn(c.treno)}</span><span class="c-to">${up(c.luogo)}</span><span class="c-h">${esc(c.ora || "")}</span>
-        <span class="c-d">${c.ritardo > 0 && !c.soppresso ? c.ritardo + "'" : ""}</span><span class="c-b${c.cambio_binario ? " chg" : ""}${c.in_stazione ? " blink" : ""}">${up(c.binario)}</span><span class="c-i">${info(c) ? `<b>${info(c)}</b>` : ""}</span></div>`).join("")
-    : j.corse.filter(c => !(st.luogo === "mestre" && verso !== "arrivi" && /^mestre\s*centro/i.test(c.luogo || ""))).map(c => { const lg = verso === "arrivi" ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !/venezia|roma|elisabetta|s\.?m\.?e/i.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "");
-        return `<div class="bdr bus"><span class="c-tr">${up(c.linea)}</span><span class="c-to">${up(lg)}</span><span class="c-h">${esc(c.ora)}</span><span class="c-d">${c.tra_min <= 0 ? "ORA" : c.tra_min + "'"}</span><span class="c-i">${c.tram ? "<b>TRAM</b> " : ""}${st.luogo === "mestre" && c.fermata ? "FERMATA " + up(/^mestre\s*centro\s+/i.test(c.fermata) ? c.fermata.replace(/^mestre\s*centro\s+/i, "") : c.fermata) : ""}</span></div>`; }).join("");
-  if (tren){
-    box.querySelectorAll(".bdr[data-n]").forEach(el => { if (el.dataset.n) el.onclick = () => trainStops(el.dataset); });
-    $("#bdNote").innerHTML = `Dati RFI · ViaggiaTreno e Italo · tocca un treno per le fermate · <a href="${TR_BUY.tn}" target="_blank" rel="noopener">🎟️ Trenitalia</a><a href="${TR_BUY.it}" target="_blank" rel="noopener">🎟️ Italo</a>`;
-  } else $("#bdNote").textContent = st.luogo === "mestre" ? "Bus e tram ACTV a Mestre Centro (via e piazzale Cialdini) · orari programmati · si aggiorna ogni 30 secondi" : "Orari programmati ACTV · si aggiorna ogni 30 secondi";
-}
-/* fermate di un treno, nello stile del tabellone, con il link per il biglietto */
+/* ---------- Tabelloni minimal (9.5, richiesta di Pietro): stazione, aeroporto, bus di Piazzale Roma / Mestre / Lido, navi. Un componente solo: TB = quello aperto ---------- */
+const TB = { st: null, v: "partenze", f: "tutti", j: null, seq: 0 };
 const TR_BUY = { tn: "https://www.trenitalia.com/", it: "https://www.italotreno.com/" };
+const PR_COL = ["#c8323a", "#b35c00", "#8a6a00", "#1c7f4c", "#0b7ea8", "#2f5bca", "#7a429c", "#b8326f", "#087f94", "#5a7d10"];
+const prCol = l => { if (/^T\d/i.test(l)) return "#c8323a"; if (/^N/i.test(l)) return "#25408d"; let h = 0; for (const c of String(l)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PR_COL[h % PR_COL.length]; };
+const prCat = c => /^PM/i.test(c.linea) ? "pm" : c.tram || /^T\d/i.test(c.linea) ? "tram" : /^N/i.test(c.linea) ? "notte" : /aeroporto|marco polo/i.test(c.luogo) ? "aereo" : "bus";
+const tbNm = n => String(n || "").trim().replace(/[\p{L}]+/gu, (w, i, t) => w === w.toUpperCase() && (w.length > 3 || t === t.toUpperCase()) && !/^(FS|ITA|ATVO|ACTV|II|III|IV|XXV)$/.test(w) ? (i && /^(DEL|DELLA|DI|DA|DE|E|IN)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()) : w).replace(/^(\S+) \1\b/, "$1").replace(/'S\b/g, "'s");
+const TB_CAT = { FR: "Frecciarossa", FA: "Frecciargento", FB: "Frecciabianca", ITA: "Italo", REG: "Regionale", RV: "Regionale Veloce", IC: "Intercity", ICN: "Intercity Notte", EC: "Eurocity", EN: "Euronight", NJ: "Nightjet" };
+const TB_NO = { treni: ["Gli orari dei treni non sono raggiungibili adesso.", "Apri ViaggiaTreno", "https://www.viaggiatreno.it/"], aereo: ["Gli orari dei voli non sono raggiungibili adesso.", "Apri il sito dell'aeroporto", "https://www.veneziaairport.it/"], bus: ["Orari non disponibili adesso. Controlla la connessione.", "Apri il sito ACTV", "https://actv.avmspa.it/"], porto: ["Elenco delle navi non raggiungibile adesso.", "", ""] };
+const openProma = st => openStation(st, "partenze"), closeProma = () => closeBoard();
+function openStation(st, verso){
+  const B = $("#board"), nuovo = TB.st !== st || B.classList.contains("hidden"); TB.st = st; TB.v = verso || "partenze"; TB.j = null; if (nuovo) TB.f = "tutti";
+  const nm = st.luogo === "mestre" ? "Mestre Centro" : st.luogo === "lido" ? "Lido, bus" : st.full, sub = { treni: "Treni", aereo: "Voli", porto: "Navi da crociera", bus: st.luogo === "mestre" ? "Bus e tram, fermate Cialdini" : st.luogo === "lido" ? "Santa Maria Elisabetta" : "Bus e tram" }[st.k];
+  B.innerHTML = `<header class="tbH"><div><h2>${esc(nm)}</h2><small>${sub}</small></div><time id="bdClock"></time><button id="bdX" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="mnSeg">${["partenze", "arrivi"].map(v => `<button data-bv="${v}" class="${v === TB.v ? "on" : ""}" aria-pressed="${v === TB.v}">${v === "arrivi" ? "Arrivi" : "Partenze"}</button>`).join("")}</div><div class="tbC" id="bdF"></div>
+    <div class="tbR" id="bdRows"><p class="tbM">Carico gli orari…</p></div><footer class="tbF"><button id="bdGo">Portami qui</button><p id="bdNote"></p></footer>`;
+  B.classList.remove("hidden"); tbOra(); $("#bdX").onclick = () => { haptic(); closeBoard(); }; $("#bdGo").onclick = () => { closeBoard(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
+  B.querySelectorAll("[data-bv]").forEach(b => b.onclick = () => { haptic(); openStation(st, b.dataset.bv); });
+  clearInterval(stzTimer); stzTimer = setInterval(() => { if (B.classList.contains("hidden")) return clearInterval(stzTimer); if (!document.hidden && !$("#bdStops")) tbLoad(); }, 30000); tbLoad();
+}
+const tbOra = () => { const c = $("#bdClock"); if (c) c.textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); };
+async function tbLoad(){
+  const s = ++TB.seq, st = TB.st, v = TB.v; let j = null;
+  try{ if (st.k === "aereo"){ const x = await VOLI(); j = x && !x.error ? { corse: (v === "arrivi" ? x.arr : x.dep) || [] } : null; }
+    else { const srv = () => fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=" + st.k + (st.luogo ? "&luogo=" + st.luogo : "") + "&verso=" + v, {}, 25000).then(r => r.json()); j = st.k === "bus" ? await orari("actv", "azione=bus&luogo=" + st.luogo + "&verso=" + v).catch(srv) : await srv(); } }catch(e){ j = null; }
+  if (s !== TB.seq || $("#board").classList.contains("hidden")) return; if (!j || j.errore || !Array.isArray(j.corse)){ if (!TB.j) TB.j = 0; } else TB.j = j; tbPaint();
+}
+function tbPaint(){
+  const st = TB.st, k = st.k, arr = TB.v === "arrivi", box = $("#bdRows"), nota = $("#bdNote"); if (!box) return;
+  if (!TB.j){ const [t, l, u] = st.luogo === "lido" ? ["Gli orari dei bus del Lido non sono ancora nell'app.", TB_NO.bus[1], TB_NO.bus[2]] : TB_NO[k]; box.innerHTML = `<div class="tbM"><p>${t}</p>${u ? `<a href="${u}" target="_blank" rel="noopener">${l}</a>` : ""}</div>`; nota.textContent = ""; return; }
+  let L = TB.j.corse; const me = st.luogo === "mestre", here = me ? /mestre\s*centro|cialdini/i : /venezia|roma|elisabetta|s\.?m\.?e/i;
+  if (k === "bus"){ L = L.filter(c => !(me && !arr && /^mestre\s*centro/i.test(c.luogo || ""))).map(c => ({ ...c, cat: prCat(c), dove: arr ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !here.test(x)).join(" - ") || c.luogo || "") : c.luogo || "" }));
+    const cc = [["bus", "Bus"], ["tram", "Tram"], ["aereo", "Aeroporto"], ["pm", "People Mover"], ["notte", "Notturni"]].filter(([c]) => L.some(x => x.cat === c)), F = $("#bdF"); if (TB.f !== "tutti" && !cc.some(c => c[0] === TB.f)) TB.f = "tutti";
+    F.innerHTML = cc.length > 1 ? [["tutti", "Tutti"], ...cc].map(([c, n]) => `<button data-pf="${c}" class="${TB.f === c ? "on" : ""}" aria-pressed="${TB.f === c}">${n}</button>`).join("") : ""; F.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { haptic(); TB.f = b.dataset.pf; tbPaint(); });
+    L = L.filter(c => TB.f === "tutti" || c.cat === TB.f); }
+  if (!L.length){ box.innerHTML = `<p class="tbM">${{ treni: "Nessun treno", aereo: "Nessun volo", bus: "Nessuna corsa", porto: "Nessuna nave da crociera" }[k]} nelle prossime ore.</p>`; }
+  else box.innerHTML = L.map((c, i) => {
+    if (k === "bus") return `<div class="tbW"><span class="tbL" style="background:${prCol(c.linea)}">${esc(c.linea)}</span><span class="tbD"><b>${esc(tbNm(c.dove))}</b><small>${esc([c.ora, c.fermata && (me ? "fermata " + tbNm(c.fermata).replace(/^mestre\s*centro\s+/i, "") : tbNm(c.fermata).replace(/^(venezia|piazzale roma)\s*/i, "")), c.cat === "aereo" && "per l'aeroporto"].filter(Boolean).join(" · "))}</small></span><span class="tbT"><b>${c.tra_min <= 0 ? "ora" : c.tra_min < 60 ? c.tra_min + " min" : esc(c.ora)}</b></span></div>`;
+    if (k === "aereo"){ const s = statusIt(c.status), no = /cancel/i.test(c.status), rit = /delay|ritard/i.test(c.status); return `<button class="tbW" data-i="${i}"><time>${esc(c.time)}</time><span class="tbD${no ? " no" : ""}"><b>${esc(tbNm(c.place))}</b><small>${esc(c.flight)}${c.airline ? " · " + esc(tbNm(c.airline)) : ""}</small></span><span class="tbS${no || rit ? " ri" : ""}">${esc(tbNm(s))}</span></button>`; }
+    if (k === "porto") return `<div class="tbW"><time>${esc(c.ora)}</time><span class="tbD"><b>${esc(tbNm(c.nave))}</b><small>${esc([c.luogo && (arr ? "da " : "per ") + tbNm(c.luogo), tbNm(c.agenzia)].filter(Boolean).join(" · "))}</small></span><span class="tbS">${esc(c.giorno || "")}</span></div>`;
+    const m = String(c.treno || "").match(/^([A-Z]+)\s*(\d+)/), inf = c.soppresso ? "soppresso" : c.cambio_binario ? "cambio binario" : c.in_stazione ? "in stazione" : c.ritardo > 0 ? "ritardo " + c.ritardo + " min" : "";
+    return `<button class="tbW" data-i="${i}"><time>${esc(c.ora || "")}</time><span class="tbD${c.soppresso ? " no" : ""}"><b>${esc(tbNm(c.luogo))}</b><small>${esc(m ? (TB_CAT[m[1]] || m[1]) + " " + m[2] : c.treno || "")}${inf ? ` · <em class="${c.soppresso || c.ritardo > 0 || c.cambio_binario ? "ri" : "ok"}">${inf}</em>` : ""}</small></span>${c.binario ? `<span class="tbB${c.cambio_binario ? " ri" : ""}"><small>bin.</small><b>${esc(c.binario)}</b></span>` : ""}</button>`; }).join("");
+  box.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { const c = L[+b.dataset.i]; haptic();
+    if (k === "aereo") return planeTrack(c.flight, c.place, TB.v, L.filter(x => x !== c && x.time === c.time && x.place === c.place).map(x => x.flight).join(","), ((String(c.status || "").match(/(\d{1,2}:\d\d)/) || [])[1]) || c.time);
+    const t = String(c.treno || ""), n = (t.match(/(\d+)\s*$/) || [])[1]; if (n) trainStops({ n, cat: t.split(" ")[0], o: arr ? c.luogo || "" : "VENEZIA", ita: c.italo ? 1 : "" }); });
+  const od = TB.j.orario_del;
+  nota.innerHTML = k === "treni" ? `Tocca un treno per vedere le fermate. Dati RFI ViaggiaTreno e Italo. Biglietti: <a href="${TR_BUY.tn}" target="_blank" rel="noopener">Trenitalia</a>, <a href="${TR_BUY.it}" target="_blank" rel="noopener">Italo</a>` : k === "aereo" ? "Tocca un volo per vedere l'aereo in tempo reale. Fonte non ufficiale." : k === "porto" ? "Autorità di Sistema Portuale, solo navi da crociera e passeggeri." : `Orari programmati ACTV${od ? " di " + new Date(od.slice(0, 4) + "-" + od.slice(4, 6) + "-" + od.slice(6)).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + ": quello di oggi non è ancora nell'app" : ""}. <a href="https://actv.avmspa.it/" target="_blank" rel="noopener">Biglietti ACTV</a>, <a href="https://www.atvo.it/" target="_blank" rel="noopener">ATVO aeroporto</a>`;
+}
+// fermate di un treno, col link per il biglietto
 async function trainStops(d){
   let P = $("#bdStops"); if (!P){ P = document.createElement("div"); P.id = "bdStops"; $("#board").appendChild(P); }
-  const ita = !!d.ita, buy = ita ? TR_BUY.it : TR_BUY.tn, cat = (d.cat || "").toUpperCase();
-  P.innerHTML = `<div class="bdsTop"><button id="bdsX">‹ Tabellone</button><div><b>${esc(cat)} ${esc(d.n)}</b><small id="bdsRoute">fermate del treno</small></div></div>
-    <div class="bdsInfo" id="bdsInfo">CARICAMENTO…</div><div class="bdsHead"><span></span><span>stazione<br>station</span><span>arrivo<br>arr.</span><span>partenza<br>dep.</span><span>bin.<br>pl.</span></div>
-    <div class="bdsList" id="bdsList"></div>
-    <div class="bdsFoot"><a class="bdsBuy" href="${buy}" target="_blank" rel="noopener">🎟️ Compra il biglietto ${ita ? "Italo" : "Trenitalia"}</a><span>${ita ? "Italo" : "Dati RFI · ViaggiaTreno"}</span></div>`;
-  P.classList.remove("hidden");
-  $("#bdsX").onclick = () => P.remove();
-  if (ita){ $("#bdsInfo").innerHTML = `LE FERMATE DEI TRENI ITALO NON SONO NEI DATI PUBBLICI RFI · <a class="bdsBuy" href="https://italoinviaggio.italotreno.com/" target="_blank" rel="noopener">Italo in viaggio</a>`; return; }
-  let j; try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/treno?n=" + encodeURIComponent(d.n) + "&o=" + encodeURIComponent(d.o || ""), {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
-  if (!$("#bdsList") || P !== $("#bdStops")) return;
-  if (!j || j.errore || !Array.isArray(j.fermate)){ $("#bdsInfo").textContent = "FERMATE NON DISPONIBILI · RIPROVA TRA POCO"; return; }
-  const up = t => esc(String(t || "").toUpperCase());
-  $("#bdsRoute").textContent = (j.origine || "") + " → " + (j.destinazione || "");
-  $("#bdsInfo").innerHTML = (j.soppresso ? `<span class="late">TRENO SOPPRESSO</span>` : j.ritardo > 0 ? `<span class="late">RITARDO ${j.ritardo} MIN</span>` : j.ritardo < 0 ? `<span class="ok">IN ANTICIPO ${-j.ritardo} MIN</span>` : `<span class="ok">IN ORARIO</span>`)
-    + (j.ultimo ? `<span>ULTIMO RILEVAMENTO: ${up(j.ultimo.st)}${j.ultimo.ora ? " " + esc(j.ultimo.ora) : ""}</span>` : `<span>${j.fermate.length} FERMATE</span>`);
-  const L = j.fermate.length;
-  $("#bdsList").innerHTML = j.fermate.map((f, k) => `<div class="bdsRow${f.fatta ? " done" : ""}${f.venezia ? " ve" : ""}${f.soppressa ? " sop" : ""}"><i></i><span class="n">${up(f.nome)}</span>
-      <span>${k ? esc(f.arrEff || f.arr) : ""}</span><span>${k < L - 1 ? esc(f.parEff || f.par) : ""}</span><span>${up(f.bin)}</span></div>`).join("");
-  const here = $("#bdsList .ve"); if (here && here.offsetTop > 200) $("#bdsList").scrollTop = here.offsetTop - 120;
+  const ita = !!d.ita, cat = TB_CAT[(d.cat || "").toUpperCase()] || d.cat || "";
+  P.innerHTML = `<header class="tbH"><button id="bdsX" aria-label="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2>${esc(cat)} ${esc(d.n)}</h2><small id="bdsRoute">Fermate del treno</small></div></header><p class="tbI" id="bdsInfo">Carico le fermate…</p><div class="tbR" id="bdsList"></div><footer class="tbF"><a class="tbBu" href="${ita ? TR_BUY.it : TR_BUY.tn}" target="_blank" rel="noopener">Compra il biglietto ${ita ? "Italo" : "Trenitalia"}</a></footer>`;
+  $("#bdsX").onclick = () => { haptic(); P.remove(); };
+  if (ita){ $("#bdsInfo").innerHTML = `Le fermate dei treni Italo non sono nei dati pubblici RFI. <a href="https://italoinviaggio.italotreno.com/" target="_blank" rel="noopener">Italo in viaggio</a>`; return; }
+  let j; try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/treno?n=" + encodeURIComponent(d.n) + "&o=" + encodeURIComponent(d.o || ""), {}, 25000).then(r => r.json()); }catch(e){ j = null; }
+  if (P !== $("#bdStops")) return; if (!j || j.errore || !Array.isArray(j.fermate)){ $("#bdsInfo").textContent = "Fermate non disponibili. Riprova tra poco."; return; }
+  $("#bdsRoute").textContent = [j.origine, j.destinazione].filter(Boolean).map(tbNm).join(" → ");
+  $("#bdsInfo").innerHTML = (j.soppresso ? `<b class="ri">Treno soppresso</b>` : j.ritardo > 0 ? `<b class="ri">Ritardo ${j.ritardo} min</b>` : j.ritardo < 0 ? `<b class="ok">In anticipo di ${-j.ritardo} min</b>` : `<b class="ok">In orario</b>`) + (j.ultimo ? ` · visto a ${esc(tbNm(j.ultimo.st))}${j.ultimo.ora ? " alle " + esc(j.ultimo.ora) : ""}` : ` · ${j.fermate.length} fermate`);
+  const N = j.fermate.length;
+  $("#bdsList").innerHTML = `<ol class="vpT" style="--lc:var(--a)">${j.fermate.map((f, i) => `<li class="${f.fatta ? "no" : ""}${f.venezia ? " qui" : ""}"><time>${esc((i < N - 1 ? f.parEff || f.par : f.arrEff || f.arr) || f.arrEff || f.arr || "")}</time><span><b${f.soppressa ? ' class="so"' : ""}>${esc(tbNm(f.nome))}</b>${f.bin || f.soppressa ? `<small>${f.soppressa ? "fermata soppressa" : "binario " + esc(f.bin)}</small>` : ""}</span></li>`).join("")}</ol>`;
+  const h = $("#bdsList .qui"); if (h && h.offsetTop > 260) $("#bdsList").scrollTop = h.offsetTop - 120;
 }
-function closeBoard(){ $("#board").classList.add("hidden"); clearInterval(stzTimer); const p = $("#bdStops"); if (p) p.remove(); }
-setInterval(() => { const c = $("#bdClock"); if (c && !$("#board").classList.contains("hidden")) c.textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }, 1000);
-/* ---------- Piazzale Roma: autostazione vivace, bus e tram ACTV con il conto alla rovescia ---------- */
-const PR_COL = ["#e4002b", "#ff7a00", "#f5b800", "#00a650", "#00a3e0", "#2f5bea", "#8e44ad", "#e83e8c", "#00b3a4", "#7cb800"];
-const prCol = l => { if (/^PM/i.test(l)) return "#111"; if (/^T\d/i.test(l)) return "#e4002b"; if (/^N/i.test(l)) return "#1b2a6b"; if (/^5$/.test(l)) return "#2f5bea";
-  let h = 0; for (const c of String(l)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PR_COL[h % PR_COL.length]; };
-const prCat = c => /^PM/i.test(c.linea) ? "pm" : c.tram || /^T\d/i.test(c.linea) ? "tram" : /^N/i.test(c.linea) ? "notte" : /aeroporto|marco polo/i.test(c.luogo) ? "aereo" : "bus";
-const PR_IC = {
-  bus: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v2.5M17 18v2.5M8 6.5h8"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/></svg>',
-  tram: '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="3"/><path d="M8 3h8M12 3v3M5 12h14M8 18l-2 3M16 18l2 3"/><circle cx="9" cy="15" r=".9"/><circle cx="15" cy="15" r=".9"/></svg>',
-  pm: '<svg viewBox="0 0 24 24"><path d="M2 7h20"/><rect x="5" y="9" width="14" height="9" rx="2"/><path d="M12 7v2M8 12h3M13 12h3"/><path d="M3 21h18"/></svg>',
-  aereo: '<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.4.7 1.4 1.5v5.6l7.6 4.6v2l-7.6-2.3v4.7l2.2 1.6v1.5L12 20.8l-3.6.9v-1.5l2.2-1.6v-4.7L3 16.2v-2l7.6-4.6V4c0-.8.6-1.5 1.4-1.5z"/></svg>',
-  notte: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>' };
-const PR = { verso: "partenze", f: "tutti", timer: null, j: null };
-// la stessa pagina vivace vale per Piazzale Roma e per Mestre Centro · Cialdini (bus e tram)
-function openProma(st){
-  const me = st.luogo === "mestre"; if ((PR.luogo || "proma") !== (st.luogo || "proma")){ PR.j = null; PR.f = "tutti"; } PR.luogo = st.luogo || "proma";
-  let P = $("#prPg"); if (!P){ P = document.createElement("div"); P.id = "prPg"; document.body.appendChild(P); }
-  P.innerHTML = `<div class="prHero"><div class="prSky"><i></i><i></i><i></i></div><div class="prRoad"><span class="prBus">${PR_BUS}</span><span class="prBus b2">${PR_BUS}</span></div>
-      <button class="prX" id="prX" aria-label="Chiudi">✕</button><div class="prTit"><small>${me ? "Fermata bus e tram · ACTV" : "Autostazione · ACTV"}</small><b>${me ? "Mestre Centro" : "Piazzale Roma"}</b>${me ? `<em class="prSub">Cialdini</em>` : ""}<span id="prClk">--:--</span></div></div>
-    <div class="prTabs"><button data-pv="partenze">Partenze</button><button data-pv="arrivi">Arrivi</button></div>
-    <div class="prChips" id="prChips">${[["tutti", "Tutti"], ["bus", "Bus"], ["tram", "Tram"], ["aereo", "Aeroporto"], ["pm", "People Mover"], ["notte", "Notturni"]].filter(([k]) => !(me && k === "pm")).map(([k, n]) => `<button data-pf="${k}">${k !== "tutti" ? PR_IC[k] : ""}${n}</button>`).join("")}</div>
-    <div class="prList" id="prList"><div class="prMsg"><span class="prSpin">${PR_IC.bus}</span>Carico gli orari…</div></div>
-    <div class="prFoot"><a class="prBuy" href="https://actv.avmspa.it/" target="_blank" rel="noopener">🎟️ Biglietti ACTV</a><a class="prBuy alt" href="https://www.atvo.it/" target="_blank" rel="noopener">🛫 ATVO aeroporto</a><button class="prNav" id="prGo">Naviga</button>
-      <p>${me ? "Orari programmati ACTV (bus e tram) alle fermate Mestre Centro A e B, in via e piazzale Cialdini" : "Orari programmati ACTV (bus, tram e People Mover)"} · si aggiorna ogni 30 secondi</p></div>`;
-  P.classList.remove("hidden"); document.body.classList.add("prOpen");
-  $("#prX").onclick = closeProma;
-  $("#prGo").onclick = () => { closeProma(); PLAN = null; openPlan({ name: st.full, lat: st.lat, lng: st.lng }); };
-  P.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => { PR.verso = b.dataset.pv; prLoad(); });
-  P.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { PR.f = b.dataset.pf; prPaint(); });
-  prLoad(); clearInterval(PR.timer); PR.timer = setInterval(() => { if (!$("#prPg") || $("#prPg").classList.contains("hidden")) return clearInterval(PR.timer); prLoad(); }, 30000);
-}
-const PR_BUS = '<svg viewBox="0 0 64 30"><rect x="2" y="3" width="58" height="20" rx="5" fill="#e4002b"/><rect x="2" y="15" width="58" height="3" fill="#fff" opacity=".9"/><g fill="#bfe6ff"><rect x="7" y="6" width="9" height="7" rx="1.5"/><rect x="19" y="6" width="9" height="7" rx="1.5"/><rect x="31" y="6" width="9" height="7" rx="1.5"/><rect x="43" y="6" width="7" height="7" rx="1.5"/><rect x="53" y="6" width="6" height="10" rx="1.5"/></g><circle cx="15" cy="24" r="4.5" fill="#222"/><circle cx="15" cy="24" r="1.8" fill="#aaa"/><circle cx="48" cy="24" r="4.5" fill="#222"/><circle cx="48" cy="24" r="1.8" fill="#aaa"/><rect x="58" y="18" width="3" height="3" rx="1" fill="#ffd54a"/></svg>';
-function closeProma(){ const P = $("#prPg"); if (P) P.classList.add("hidden"); document.body.classList.remove("prOpen"); clearInterval(PR.timer); }
-async function prLoad(){
-  const P = $("#prPg"); if (!P) return;
-  P.querySelectorAll("[data-pv]").forEach(b => b.classList.toggle("on", b.dataset.pv === PR.verso));
-  $("#prClk").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-  const v = PR.verso; let j;
-  const lu = PR.luogo || "proma";
-  try{ j = await fetchT(CONFIG.SUPABASE_URL + "/functions/v1/stazioni?tipo=bus&luogo=" + lu + "&verso=" + v, {}, 25000).then(r => r.json()); }catch(e){ j = { errore: "rete" }; }
-  if (PR.verso !== v || (PR.luogo || "proma") !== lu || !$("#prList")) return;
-  PR.j = j; prPaint();
-}
-function prPaint(){
-  const P = $("#prPg"), j = PR.j; if (!P || !$("#prList")) return;
-  P.querySelectorAll("[data-pf]").forEach(b => b.classList.toggle("on", b.dataset.pf === PR.f));
-  const box = $("#prList");
-  if (!j){ return; }
-  if (j.errore || !Array.isArray(j.corse)){ box.innerHTML = `<div class="prMsg">Orari non disponibili adesso: controlla la connessione.</div>`; return; }
-  const arr = PR.verso === "arrivi";
-  const me = PR.luogo === "mestre", here = me ? /mestre\s*centro|cialdini/i : /venezia|roma/i;
-  const L = j.corse.filter(c => !(me && !arr && /^mestre\s*centro/i.test(c.luogo || "")))   // le corse che finiscono qui non sono partenze
-    .map(c => ({ ...c, cat: prCat(c), dove: arr ? ((c.luogo || "").split(/\s+-\s+/).filter(x => !here.test(x)).join(" - ") || c.luogo || "") : (c.luogo || "") }))
-    .filter(c => PR.f === "tutti" || c.cat === PR.f);
-  const ferm = c => me && c.fermata ? " · fermata " + esc(c.fermata.replace(/^mestre\s*centro\s+/i, "")) : "";
-  if (!L.length){ box.innerHTML = `<div class="prMsg">Nessuna corsa ${PR.f === "tutti" ? "" : "di questo tipo "}nelle prossime 3 ore.</div>`; return; }
-  const tra = m => m <= 0 ? `<b class="now">${arr ? "arriva" : "parte"}</b>` : m < 60 ? `<b>${m}</b><small>min</small>` : `<b>${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}</b>`;
-  const card = (c, big) => `<div class="prRow${big ? " big" : ""}${c.tra_min <= 0 ? " go" : ""}" style="--lc:${prCol(c.linea)}">
-      <span class="prLine">${PR_IC[c.cat]}<b>${esc(c.linea)}</b></span>
-      <span class="prDest"><b>${esc(c.dove)}</b><small>${arr ? "arrivo" : "partenza"} ${esc(c.ora)}${ferm(c)}${c.cat === "aereo" ? " · per l'aeroporto" : c.cat === "pm" ? " · navetta per Tronchetto" : ""}</small></span>
-      <span class="prMin">${tra(c.tra_min)}</span></div>`;
-  box.innerHTML = `<div class="prSec">${arr ? "In arrivo" : "Prossime partenze"}</div>` + L.slice(0, 3).map(c => card(c, true)).join("")
-    + (L.length > 3 ? `<div class="prSec">Più tardi</div>` + L.slice(3).map(c => card(c)).join("") : "");
-}
+function closeBoard(){ TB.seq++; $("#board").classList.add("hidden"); clearInterval(stzTimer); const p = $("#bdStops"); if (p) p.remove(); }
+setInterval(() => { if (!$("#board").classList.contains("hidden")) tbOra(); }, 1000);
 /* ---------- stadio Penzo: prossime 5 partite del Venezia in casa, a tema arancioneroverde, con biglietti ---------- */
 let STADIO = null, STADIO_BIG = null;
-const SD_BALL = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#111" stroke-width="2.5"/><path d="M32 20l11 8-4 13H25l-4-13z" fill="#111"/><path d="M32 20V6M43 28l13-5M39 41l8 12M25 41l-8 12M21 28L8 23" stroke="#111" stroke-width="2.5" fill="none"/><path d="M24 4.5l8 1.5 8-1.5M58 19l-2 4 3.5 8M52 52l-5 1-4.5 7M12 52l5 1 4.5 7M6 19l2 4-3.5 8" stroke="#111" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>`;
+const SD_BALL = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#12304a" stroke-width="2.5"/><path d="M32 20l11 8-4 13H25l-4-13z" fill="#12304a"/><path d="M32 20V6M43 28l13-5M39 41l8 12M25 41l-8 12M21 28L8 23" stroke="#12304a" stroke-width="2.5" fill="none"/><path d="M24 4.5l8 1.5 8-1.5M58 19l-2 4 3.5 8M52 52l-5 1-4.5 7M12 52l5 1 4.5 7M6 19l2 4-3.5 8" stroke="#12304a" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>`;
 const SD_STATO = { vendita: ["In vendita", "ok"], quasi: ["Quasi esauriti", "warn"], esaurito: ["Esauriti", "ko"], annunciata: ["Prevendita annunciata", "info"], presto: ["Non ancora in vendita", "off"], nd: ["Stato non disponibile", "off"] };
 async function openStadium(st){
   openSheet(`<div class="sdHero"><div class="sdBalls" aria-hidden="true">${SD_BALL}${SD_BALL}${SD_BALL}</div>
@@ -9879,12 +9984,12 @@ function fadeVis(id, show){
   if (FADE_T[id]) clearTimeout(FADE_T[id].t);
   props.forEach(pr => { try{ map.setPaintProperty(id, pr + "-transition", { duration: 500, delay: 0 }); }catch(e){} });
   if (show){
-    if (!vis){ props.forEach(pr => { try{ map.setPaintProperty(id, pr, 0); }catch(e){} }); map.setLayoutProperty(id, "visibility", "visible"); }
+    if (!vis){ props.forEach(pr => { try{ map.setPaintProperty(id, pr, 0); }catch(e){} }); map.setLayoutProperty(id, "visibility", "visible"); if (id === "velox" || id === "fermate") vfPaint(); }
     FADE_T[id] = { w: "in", t: setTimeout(() => { props.forEach(pr => { try{ map.setPaintProperty(id, pr, FADE_O[id][pr]); }catch(e){} }); FADE_T[id] = { w: "in", t: 0 }; }, 30) };
   } else {
     if (!vis){ FADE_T[id] = { w: "out", t: 0 }; return; }
     props.forEach(pr => { try{ map.setPaintProperty(id, pr, 0); }catch(e){} });
-    FADE_T[id] = { w: "out", t: setTimeout(() => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); }, 520) };
+    FADE_T[id] = { w: "out", t: setTimeout(() => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); if (id === "velox" || id === "fermate") vfPaint(); }, 520) };
   }
 }
 function fadeEl(el, show){
@@ -9926,29 +10031,29 @@ function pk2MezzoCalc(A, B){
 // carrello portapacchi arancione con le stelle a 3 ruote per i gradini dei ponti, inclinato verso l'omino che lo spinge
 const CARR = box => `<g transform="translate(31 31.5) rotate(-34)">
     <path d="M-3 -3.2L-.5 -12" stroke="#f2b738" stroke-width="1.5" stroke-linecap="round"/>
-    ${box ? `<rect x="1.2" y="-8.4" width="9.6" height="7.4" rx="1" fill="#c8915a" stroke="#111" stroke-width="1.2"/><path d="M1.2 -5.8h9.6M6 -8.4v2.6" stroke="#7a5230" stroke-width=".9"/>
-      <rect x="1.6" y="-15.4" width="7.6" height="6.6" rx="1" fill="#d9a46b" stroke="#111" stroke-width="1.2"/><path d="M1.6 -13h7.6M5.4 -15.4v2.4" stroke="#7a5230" stroke-width=".9"/>
-      <rect x="2" y="-20.4" width="5.4" height="4.6" rx=".8" fill="#e0b27a" stroke="#111" stroke-width="1.1"/>` : ""}
-    <path d="M0 0V-23.5" stroke="#f2b738" stroke-width="2.6" stroke-linecap="round"/><path d="M0 -23.5l-2.4 -1.6" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+    ${box ? `<rect x="1.2" y="-8.4" width="9.6" height="7.4" rx="1" fill="#c8915a" stroke="#12304a" stroke-width="1.2"/><path d="M1.2 -5.8h9.6M6 -8.4v2.6" stroke="#7a5230" stroke-width=".9"/>
+      <rect x="1.6" y="-15.4" width="7.6" height="6.6" rx="1" fill="#d9a46b" stroke="#12304a" stroke-width="1.2"/><path d="M1.6 -13h7.6M5.4 -15.4v2.4" stroke="#7a5230" stroke-width=".9"/>
+      <rect x="2" y="-20.4" width="5.4" height="4.6" rx=".8" fill="#e0b27a" stroke="#12304a" stroke-width="1.1"/>` : ""}
+    <path d="M0 0V-23.5" stroke="#f2b738" stroke-width="2.6" stroke-linecap="round"/><path d="M0 -23.5l-2.4 -1.6" stroke="#12304a" stroke-width="3" stroke-linecap="round"/>
     <path d="M0 -.6H10" stroke="#f2b738" stroke-width="2.2" stroke-linecap="round"/><path d="M0 -6H1.6M0 -12H1.6M0 -18H1.6" stroke="#f2b738" stroke-width="1.4"/>
     <g transform="translate(-3 -3.2)"><path d="M0 -3.6L3.1 1.8L-3.1 1.8Z" fill="#c9ced3" stroke="#8c949b" stroke-width=".9" stroke-linejoin="round"/>
       <circle cx="0" cy="-3.6" r="2.3" fill="#222"/><circle cx="3.1" cy="1.8" r="2.3" fill="#222"/><circle cx="-3.1" cy="1.8" r="2.3" fill="#222"/>
       <circle cx="0" cy="-3.6" r=".9" fill="#7a8a80"/><circle cx="3.1" cy="1.8" r=".9" fill="#7a8a80"/><circle cx="-3.1" cy="1.8" r=".9" fill="#7a8a80"/><circle r="1" fill="#9aa3a0"/></g></g>`;
-const OMINO_SVG = `<svg viewBox="0 0 46 38"><g fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5" r="3.2" fill="#111"/><path d="M8 9l1 10M9 19l-4 9M9 19l4 9M8.5 12l7.5 3.2"/></g>${CARR(false)}</svg>`;
+const OMINO_SVG = `<svg viewBox="0 0 46 38"><g fill="none" stroke="#12304a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5" r="3.2" fill="#12304a"/><path d="M8 9l1 10M9 19l-4 9M9 19l4 9M8.5 12l7.5 3.2"/></g>${CARR(false)}</svg>`;
 const OMINO_PACCO = OMINO_SVG.replace(CARR(false), CARR(true));
 const OMINO_BARCA = `<svg viewBox="0 0 46 38"><path d="M2 35c4-2 7-2 11 0s7 2 11 0 7-2 11 0 7 2 9 0" fill="none" stroke="#2b7bba" stroke-opacity=".6" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M3 25h40l-4 7.5H8.5z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 28.5h36" stroke="#3dc991" stroke-width="2"/>
-  <rect x="18" y="17" width="8" height="8" rx="1" fill="#c8915a" stroke="#111" stroke-width="1.3"/><rect x="27" y="19" width="7" height="6" rx="1" fill="#d9a46b" stroke="#111" stroke-width="1.3"/><rect x="21" y="12.5" width="6" height="4.5" rx="1" fill="#e0b27a" stroke="#111" stroke-width="1.2"/>
-  <g fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8" fill="#111"/><path d="M9 9.5v8.5M9 18l-2.5 7M9 18l2.5 7M9 12l5 3"/><path d="M14 15v-3"/></g>
-  <path d="M40 25l3-6" stroke="#111" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  <path d="M3 25h40l-4 7.5H8.5z" fill="#fff" stroke="#12304a" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 28.5h36" stroke="#3dc991" stroke-width="2"/>
+  <rect x="18" y="17" width="8" height="8" rx="1" fill="#c8915a" stroke="#12304a" stroke-width="1.3"/><rect x="27" y="19" width="7" height="6" rx="1" fill="#d9a46b" stroke="#12304a" stroke-width="1.3"/><rect x="21" y="12.5" width="6" height="4.5" rx="1" fill="#e0b27a" stroke="#12304a" stroke-width="1.2"/>
+  <g fill="none" stroke="#12304a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8" fill="#12304a"/><path d="M9 9.5v8.5M9 18l-2.5 7M9 18l2.5 7M9 12l5 3"/><path d="M14 15v-3"/></g>
+  <path d="M40 25l3-6" stroke="#12304a" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 const OMINO_TAXI = `<svg viewBox="0 0 46 38"><path d="M2 35c4-2 7-2 11 0s7 2 11 0 7-2 11 0 7 2 9 0" fill="none" stroke="#2b7bba" stroke-opacity=".6" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M3 25h40l-4 7H8z" fill="#8a4b22" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/><path d="M5 27.5h36" stroke="#c98a4b" stroke-width="1.1"/>
-  <path d="M14 25l2-7h15l4 7z" fill="#f4f1ea" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/><path d="M18 19.5h4v4h-4zM24 19.5h5l2 4h-7z" fill="#8ec5e5" stroke="#111" stroke-width=".9"/>
-  <rect x="19.5" y="12.5" width="9" height="4.6" rx="1" fill="#f2b738" stroke="#111" stroke-width="1"/><text x="24" y="16.2" font-size="3.6" font-weight="900" text-anchor="middle" fill="#111" font-family="sans-serif">TAXI</text></svg>`;
+  <path d="M3 25h40l-4 7H8z" fill="#8a4b22" stroke="#12304a" stroke-width="1.3" stroke-linejoin="round"/><path d="M5 27.5h36" stroke="#c98a4b" stroke-width="1.1"/>
+  <path d="M14 25l2-7h15l4 7z" fill="#f4f1ea" stroke="#12304a" stroke-width="1.3" stroke-linejoin="round"/><path d="M18 19.5h4v4h-4zM24 19.5h5l2 4h-7z" fill="#8ec5e5" stroke="#12304a" stroke-width=".9"/>
+  <rect x="19.5" y="12.5" width="9" height="4.6" rx="1" fill="#f2b738" stroke="#12304a" stroke-width="1"/><text x="24" y="16.2" font-size="3.6" font-weight="900" text-anchor="middle" fill="#12304a" font-family="sans-serif">TAXI</text></svg>`;
 const OMINO_AUTO = `<svg viewBox="0 0 46 38"><path d="M4 33h38" stroke="#9aa0a8" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="4 3"/>
-  <path d="M6 28v-5l4-7h22l6 7 3 1v4z" fill="#f2b738" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 17.5h8v5h-11zM22 17.5h9l4.5 5H22z" fill="#cfe6f5" stroke="#111" stroke-width=".9"/>
-  <circle cx="13" cy="29" r="3.4" fill="#222" stroke="#111"/><circle cx="33" cy="29" r="3.4" fill="#222" stroke="#111"/><circle cx="13" cy="29" r="1.2" fill="#bbb"/><circle cx="33" cy="29" r="1.2" fill="#bbb"/>
-  <rect x="17" y="11.5" width="9" height="4.2" rx="1" fill="#fff" stroke="#111" stroke-width=".9"/><text x="21.5" y="14.8" font-size="3.4" font-weight="900" text-anchor="middle" fill="#111" font-family="sans-serif">TAXI</text></svg>`;
+  <path d="M6 28v-5l4-7h22l6 7 3 1v4z" fill="#f2b738" stroke="#12304a" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 17.5h8v5h-11zM22 17.5h9l4.5 5H22z" fill="#cfe6f5" stroke="#12304a" stroke-width=".9"/>
+  <circle cx="13" cy="29" r="3.4" fill="#222" stroke="#12304a"/><circle cx="33" cy="29" r="3.4" fill="#222" stroke="#12304a"/><circle cx="13" cy="29" r="1.2" fill="#bbb"/><circle cx="33" cy="29" r="1.2" fill="#bbb"/>
+  <rect x="17" y="11.5" width="9" height="4.2" rx="1" fill="#fff" stroke="#12304a" stroke-width=".9"/><text x="21.5" y="14.8" font-size="3.4" font-weight="900" text-anchor="middle" fill="#12304a" font-family="sans-serif">TAXI</text></svg>`;
 const OMINI = { carrello: OMINO_SVG, pacco: OMINO_PACCO, barca: OMINO_BARCA, taxi: OMINO_TAXI, auto: OMINO_AUTO };
 const DRONE = { on: false, id: 0, dir: 1, tm: null, t0: 0, ours: false };
 function droneStop(){ if (!DRONE.on) return; DRONE.on = false; DRONE.id++; clearTimeout(DRONE.tm); if (DRONE.ours){ DRONE.ours = false; try{ map.stop(); }catch(e){} } }
@@ -11109,10 +11214,11 @@ function hideApply(){
     const conds = Object.entries(per[id] || {}).map(([p, vals]) => ["!", ["in", ["to-string", ["get", p]], ["literal", vals]]]);
     const base = ORIGF[id], f = conds.length ? (base ? ["all", base].concat(conds) : (conds.length === 1 ? conds[0] : ["all"].concat(conds))) : base;
     try{ map.setFilter(id, f); }catch(e){} });
+  try{ vfPaint(true); }catch(e){} try{ drawFuel(); }catch(e){}
   try{ drawFriends(); }catch(e){} try{ gondDraw(); }catch(e){} try{ npcDraw(); }catch(e){}
 }
 function hideToggle(){
-  HIDEMODE = !HIDEMODE; document.body.classList.toggle("hidemode", HIDEMODE); $("#hudHide").classList.toggle("on", HIDEMODE);
+  HIDEMODE = !HIDEMODE; document.body.classList.toggle("hidemode", HIDEMODE); $("#hudHide").classList.toggle("on", HIDEMODE); try{ vfPaint(); }catch(e){}
   toast(HIDEMODE ? "🙈 Modalità nascondi: tocca una cosa sulla mappa per nasconderla a tutti" : "Modalità nascondi spenta");
 }
 async function hideAsk(layer, val, label){
@@ -11151,14 +11257,15 @@ function editsOn(srcId, d){
     return f; }) });
 }
 function editsApply(){
-  if (!map) return;
+  if (!map) return; try{ drawFuel(); }catch(e){}
   EDIT_LAYERS.forEach(l => { const ly = map.getLayer(l); if (!ly) return; const src = map.getSource(ly.source); if (src && src._cvRaw) try{ src.setData(src._cvRaw); }catch(e){} });
+  try{ vfPaint(true); }catch(e){}
   // anche le schede dei convenzionati usano nome e posizione nuovi
   (typeof PARTNERS !== "undefined" ? PARTNERS : []).forEach(p => { const e = EDITS.get("partners|id=" + p.id); if (!e) return; if (e.n) p.name = e.n; if (e.lat != null){ p.lat = e.lat; p.lng = e.lng; } });
 }
 function admEditToggle(on){
   EDITMODE = on == null ? !EDITMODE : on; MOVE_F = null; const b = $("#admEdit"); if (b) b.classList.toggle("on", EDITMODE);
-  document.body.classList.toggle("editmode", EDITMODE);
+  document.body.classList.toggle("editmode", EDITMODE); try{ vfPaint(); }catch(e){}
   if (EDITMODE){ $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); toast("✏️ Tocca il luogo da modificare sulla mappa", false, true); }
 }
 function admEditAt(e){
@@ -11199,6 +11306,7 @@ async function admEditList(){
   if ($("#admList")) $("#admList").onclick = () => { $("#setPanel").classList.add("hidden"); admEditList(); };
   if ($("#admTes")) $("#admTes").onclick = () => { haptic(); $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); tesAddPick(); };
   if ($("#admBle")) $("#admBle").onclick = () => { haptic(); if (!isTropss()) return; window.open("strumenti-ble.html", "_blank"); };
+  if ($("#admFuel")) $("#admFuel").onclick = () => { haptic(); $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); fuelAdm(); };
   if ($("#admLim")) $("#admLim").onclick = () => limEdOpen();
   if ($("#admAcqua")) $("#admAcqua").onclick = () => { haptic(); if (!isTropss()) return; $("#setPanel").classList.add("hidden"); $("#fabSet").classList.remove("on"); aqeOpen(); };
   if ($("#admHid")) $("#admHid").onclick = () => { $("#setPanel").classList.add("hidden"); hiddenSheet(); }; })();
@@ -11334,7 +11442,7 @@ const STAZI = [   // sui pontili veri delle gondole (OpenStreetMap), gli stessi 
   ["Bacino Orseolo", 45.43432, 12.33703], ["Molo · Palazzo Ducale", 45.43315, 12.33994], ["Danieli · Riva degli Schiavoni", 45.43350, 12.34136], ["Santa Maria del Giglio", 45.43162, 12.33300], ["San Moisè · Vallaresso", 45.43262, 12.33576], ["San Tomà", 45.43549, 12.32827], ["Santa Sofia", 45.44044, 12.33454], ["Rialto · Riva del Carbon", 45.43706, 12.33501], ["Accademia", 45.43173, 12.32953], ["Ferrovia", 45.44120, 12.32230], ["Piazzale Roma", 45.43860, 12.31946], ["San Simeon Piccolo", 45.44032, 12.32197]
 ];
 let GON_MK = [];
-const GON_SVG = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2.5 18.5c7 4.6 20.5 4.6 27-3.2l-1.3-.7c-6.6 6-18.5 5.6-25 2.4z" fill="#111"/><path d="M27.6 15.2 29.4 8.6l1 .3-1.6 6.8z" fill="#111"/><path d="M29 10.2l2-.5M28.7 11.6l2-.5M28.4 13l2-.5" stroke="#111" stroke-width=".9"/><path d="M3.6 18.4 2.4 14.8" stroke="#111" stroke-width="1.3"/><circle cx="8.5" cy="11.2" r="1.4" fill="#111"/><path d="M8.5 12.6v4.6M8.5 14l5.5 6.3" stroke="#111" stroke-width="1.3" stroke-linecap="round"/><path d="M6.6 10h3.8" stroke="#f2b738" stroke-width="1.2"/></svg>`;
+const GON_SVG = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2.5 18.5c7 4.6 20.5 4.6 27-3.2l-1.3-.7c-6.6 6-18.5 5.6-25 2.4z" fill="#12304a"/><path d="M27.6 15.2 29.4 8.6l1 .3-1.6 6.8z" fill="#12304a"/><path d="M29 10.2l2-.5M28.7 11.6l2-.5M28.4 13l2-.5" stroke="#12304a" stroke-width=".9"/><path d="M3.6 18.4 2.4 14.8" stroke="#12304a" stroke-width="1.3"/><circle cx="8.5" cy="11.2" r="1.4" fill="#12304a"/><path d="M8.5 12.6v4.6M8.5 14l5.5 6.3" stroke="#12304a" stroke-width="1.3" stroke-linecap="round"/><path d="M6.6 10h3.8" stroke="#f2b738" stroke-width="1.2"/></svg>`;
 function gondDraw(){
   if (!map || !map.getStyle()) return setTimeout(gondDraw, 3000);
   if (!map.getSource("traghetti")){
@@ -12236,7 +12344,7 @@ function cmSelfieIntro(){
   $("#cmMine").textContent = "";
   $("#cmBody").innerHTML = `<div class="cmempty"><div class="big">🤳</div><h3 style="color:#fff">Fatti un selfie</h3>
     <p style="line-height:1.45">In Click Match si entra solo con un selfie scattato adesso, niente foto dalla galleria. Il selfie vale <b>48 ore</b>: poi ne fai uno nuovo.</p>
-    <button class="btn" id="cmCam" style="max-width:260px;background:#111;color:#fff">📸 Scatta il selfie</button></div>`;
+    <button class="btn" id="cmCam" style="max-width:260px;background:#12304a;color:#fff">📸 Scatta il selfie</button></div>`;
   $("#cmCam").onclick = cmCamera;
 }
 async function cmCamera(){
@@ -12275,7 +12383,7 @@ async function cmVote(like){
     if (r && r.match){
       buzz([100, 60, 100, 60, 200]);
       $("#cmBody").innerHTML = `<div class="cmcard" style="background-image:url('${esc(p.foto)}')"><div class="cmmatch"><div style="font-size:54px">💥</div><h2>È un Click!</h2><p>Tu e @${esc(p.nome)} vi siete cliccati a vicenda.</p>
-        <button class="btn" id="cmChat" style="background:#fff;color:#111;border:1px solid #111">💬 Scrivi a @${esc(p.nome)}</button><button class="btn ghost" id="cmGoOn" style="margin-top:10px">Continua</button></div></div>`;
+        <button class="btn" id="cmChat" style="background:#fff;color:#12304a;border:1px solid #111">💬 Scrivi a @${esc(p.nome)}</button><button class="btn ghost" id="cmGoOn" style="margin-top:10px">Continua</button></div></div>`;
       $("#cmChat").onclick = () => { meetMode("map"); openChat(p.nome); }; $("#cmGoOn").onclick = cmCard;
     } else cmCard();
   }, 280);
@@ -13410,6 +13518,285 @@ async function taMeteoOpen(){
     <p class="tpSrc">Previsioni Open-Meteo per il punto in cui sei</p>`;
   wxChart("wxC", H.temperature_2m.slice(i0, i0 + 25), getComputedStyle($("#swp")).getPropertyValue("--tc").trim() || "#ff2a1f", v => Math.round(v) + "°");
 }
+/* ---------- MeteoVenice (8.92): widget che si incastrano; «Modifica» = togli, aggiungi, trascina ----------
+   Marea = TFC/tideNow, tempo = loadWxf (copia in ln_wxf per quando manca la rete), corrente = corr*. Widget = voce di PVW: nome, larghezza (1 o 2 colonne), altezza (4 o 8 righe), colore, disegno(D).
+   Ordine e presenza in ln_pvw (nei SYNC_KEYS). Nuovo widget = nuova voce in PVW: compare da solo tra quelli da aggiungere. */
+const PV = { t: 0 };
+// aspetto di MeteoVenice e ClickMove: «minimal» (predefinito, carattere Exo 2 come nei loghi) o «illustrato» (8.93)
+const PV_STILI = { minimal: "Minimal", colorato: "Colorato", illustrato: "Illustrato" };   // colorato = minimal con gli strumenti colorati dal loro numero (PV_K)
+const pvCol = () => store.get("ln_pvstile", "minimal") === "colorato";
+const pvMin = () => store.get("ln_pvstile", "minimal") !== "illustrato";
+function pvStile(k){ if (k) store.set("ln_pvstile", k); const m = pvMin(); document.querySelectorAll(".pvP").forEach(v => { v.classList.toggle("mn", m); v.classList.toggle("co", pvCol()); }); }
+function wxM(c, notte){   // disegni a tratto dello stile minimal
+  const nub = (y, k = 1) => `<path class="nu" transform="translate(${18 - 16 * k} ${y}) scale(${k})" d="M9 21h16a6.500 6.500 0 0 0 .5-13A9.500 9.500 0 0 0 7.300 10.700 5.200 5.200 0 0 0 9 21z"/>`, G = (n, y = 27) => `<path class="go" d="${[11, 18, 25].slice(0, n).map(x => `M${x + (n < 3 ? 3 : 0)} ${y}l-1.500 5`).join("")}"/>`;
+  const sole = (x, y, r) => notte ? `<path class="so" d="M${x + r} ${y + r * .3}A${r} ${r} 0 1 1 ${x - r * .3} ${y - r}a${r * .8} ${r * .8} 0 0 0 ${r * 1.3} ${r * 1.300}z"/>` : `<circle class="so" cx="${x}" cy="${y}" r="${r}"/><path class="so" d="${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const q = a * Math.PI / 180, s = Math.sin(q), o = Math.cos(q); return `M${(x + s * (r + 3)).toFixed(1)} ${(y + o * (r + 3)).toFixed(1)}L${(x + s * (r + 5)).toFixed(1)} ${(y + o * (r + 5)).toFixed(1)}`; }).join("")}"/>`;
+  return `<svg class="wi" viewBox="0 0 36 36" aria-hidden="true">${c === 0 ? sole(18, 18, 7) : c <= 2 ? sole(24, 11, 4.5) + nub(9, .86) : c === 3 ? nub(6) : c <= 48 ? nub(1) + '<path class="nu" d="M8 27h20M12 32h12"/>' : c <= 57 ? nub(1) + G(2) : c <= 67 || (c >= 80 && c <= 82) ? nub(1) + G(3) : c <= 86 ? nub(1) + '<path class="go" d="M11 28h.01M18 31h.01M25 28h.01" style="stroke-width:3.400"/>' : nub(1) + '<path class="so" d="M19 24l-4 5h5l-3 5"/>'}</svg>`; }
+function wxI(c, notte){ if (pvMin()) return wxM(c, notte);   // disegni nello stile dei loghi: bordo blu notte, giallo, turchese, corallo
+  const S = 'stroke="var(--pn)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"', nub = (x, y, k, f) => `<path transform="translate(${x} ${y}) scale(${k})" d="M8 22h17a7 7 0 0 0 .5-14 10 10 0 0 0-19.2 2.7A5.7 5.7 0 0 0 8 22z" fill="${f}" stroke="var(--pn)" stroke-width="${(2.2 / k).toFixed(2)}" stroke-linejoin="round"/>`, G = "#2ba3a8", g2 = "#ff6b66";
+  const sole = (x, y, r) => notte ? `<path d="M${x + r * .9} ${y + r * .35}A${r} ${r} 0 1 1 ${x - r * .25} ${y - r}a${r * .8} ${r * .8} 0 0 0 ${r * 1.15} ${r * 1.35}z" fill="#ffc42e" ${S}/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffc42e" ${S}/><g ${S}>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const q = a * Math.PI / 180, s = Math.sin(q), o = Math.cos(q); return `<path d="M${(x + s * (r + 3.6)).toFixed(1)} ${(y + o * (r + 3.6)).toFixed(1)}L${(x + s * (r + 5.6)).toFixed(1)} ${(y + o * (r + 5.6)).toFixed(1)}"/>`; }).join("")}</g>`;
+  const gocce = n => `<g stroke="var(--pn)" stroke-width="2.6" stroke-linecap="round">${[11, 18, 25].slice(0, n).map(x => `<path d="M${x} 28l-1.6 5"/>`).join("")}</g>`;
+  const b = c === 0 ? sole(18, 18, 8) : c <= 2 ? sole(13, 13, 6) + nub(5, 8, .92, G) : c === 3 ? nub(9, 0, .75, g2) + nub(2, 7, .95, G) : c <= 48 ? nub(3, 0, .95, G) + `<g ${S}><path d="M7 27h22M11 32h16"/></g>`
+    : c <= 57 ? nub(3, 1, .98, G) + gocce(2) : c <= 67 || (c >= 80 && c <= 82) ? nub(3, 1, .98, G) + gocce(3) : c <= 77 || c <= 86 ? nub(3, 1, .98, G) + `<g fill="#fff" stroke="var(--pn)" stroke-width="1.6"><circle cx="11" cy="29" r="2.2"/><circle cx="18" cy="32" r="2.2"/><circle cx="25" cy="29" r="2.2"/></g>` : nub(3, 1, .98, G) + `<path d="M19 20l-6 8h4l-2 7 8-10h-4l2-5z" fill="#ffc42e" stroke="var(--pn)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  return `<svg class="wi" viewBox="0 0 36 36" aria-hidden="true">${b}</svg>`; }
+const pvHm = t => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }), pvFr = d => `<svg class="pvFr" viewBox="0 0 20 20" style="transform:rotate(${Math.round((d || 0) + 180)}deg)" aria-hidden="true"><path d="M10 2l5.5 15L10 13.5 4.5 17z" fill="currentColor"/></svg>`;
+const pvNo = `<p class="pvM">Dato non arrivato: riprovo da solo.</p>`, pvN = (v, u) => `<div class="pvBig">${v}<small>${u}</small></div>`;
+function pvMarea(){
+  const now = Date.now(), t0 = now - 3600e3, t1 = now + 35 * 3600e3, W = 360, H = 150, V = []; for (let t = t0; t <= t1; t += 1200e3){ const v = tideAt(t); if (v != null) V.push([t, v]); }
+  const td = tideNow(), pk = TFC ? TFC.pts.filter(p => p.ts > now && p.ts < t1) : [], a = tideAt(now), b = tideAt(now + 1800e3), tr = a == null || b == null ? 0 : b - a >= 1 ? 1 : b - a <= -1 ? -1 : 0, nx = pk[0], alta = pk.find(p => p.cm >= 80);
+  if (V.length < 2) return `<h3>Marea</h3>${td != null ? pvN(taTideCm(td), "cm") : ""}<p class="pvM">La previsione non è arrivata: riprovo da solo.</p>`;
+  const lo = Math.min(-20, ...V.map(v => v[1])) - 26, hi = Math.max(95, ...V.map(v => v[1])) + 26, X = t => (t - t0) / (t1 - t0) * W, Y = v => 128 - (v - lo) / (hi - lo) * 122, L = V.map((v, i) => (i ? "L" : "M") + X(v[0]).toFixed(1) + " " + Y(v[1]).toFixed(1)).join("");
+  let ore = ""; const h = new Date(t0); h.setMinutes(0, 0, 0); for (let t = h.getTime() + 3600e3; t < t1; t += 3600e3){ const o = new Date(t).getHours(); if (o % 6) continue; ore += `<path d="M${X(t).toFixed(1)} 4V128" class="gr"/><text x="${Math.min(W - 14, Math.max(14, X(t))).toFixed(1)}" y="143">${o ? String(o).padStart(2, "0") + ":00" : new Date(t).toLocaleDateString("it-IT", { weekday: "short", day: "numeric" })}</text>`; }
+  return `<h3>Marea${TFC.stima ? " <em>stima</em>" : ""}</h3>
+    <div class="pvTop">${pvN(td == null ? "–" : taTideCm(td), "cm")}<p><b>${tr > 0 ? "Sta salendo" : tr < 0 ? "Sta calando" : "Ferma"}</b>${nx ? `<br>${nx.tipo === "max" ? "massima" : "minima"} ${taTideCm(nx.cm)} cm alle ${pvHm(nx.ts)}` : ""}</p></div>
+    ${alta ? `<p class="pvAl${alta.cm >= 110 ? " r" : ""}">${alta.cm >= 110 ? "Acqua alta" : "Marea sostenuta"}: ${taTideCm(alta.cm)} cm ${new Date(alta.ts).toLocaleDateString("it-IT", { weekday: "long" })} alle ${pvHm(alta.ts)}</p>` : ""}
+    <svg class="pvCv" id="pvCv" viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento della marea">${ore}<path d="${L}L${X(V[V.length - 1][0]).toFixed(1)} 128L${X(V[0][0]).toFixed(1)} 128Z" class="ar"/>${hi > 112 ? `<path d="M0 ${Y(110).toFixed(1)}H${W}" class="al"/>` : ""}<path d="${L}" class="lb"/><path d="${L}" class="li"/>
+      ${pk.map(p => `<circle cx="${X(p.ts).toFixed(1)}" cy="${Y(p.cm).toFixed(1)}" r="3.6" class="pt"/><text class="vl" x="${Math.min(W - 16, Math.max(16, X(p.ts))).toFixed(1)}" y="${(p.tipo === "max" ? Y(p.cm) - 9 : Math.min(126, Y(p.cm) + 17)).toFixed(1)}">${taTideCm(p.cm)}</text>`).join("")}
+      <g id="pvCu"><path d="M${X(now).toFixed(1)} 4V128" class="cu"/><circle cx="${X(now).toFixed(1)}" cy="${Y(td ?? a ?? 0).toFixed(1)}" r="5" class="ad"/></g></svg>
+    <div class="pvDt" id="pvDt">Scorri il dito sulla curva per le altre ore</div>`; }
+const PVW = {
+  marea: { n: "Marea", w: 2, h: 8, c: "tu", f: pvMarea },
+  tempo: { n: "Tempo adesso", w: 2, h: 4, c: "gc", f: D => `<h3>Tempo adesso</h3>${D.J ? `<div class="pvTop">${wxI(D.cc, D.nt(D.i0))}<div class="pvBig">${Math.round(D.t)}°</div><p><b>${esc(WMO(D.cc)[1][0].toUpperCase() + WMO(D.cc)[1].slice(1))}</b>${D.vivo && D.cu.apparent_temperature != null ? `<br>percepita ${Math.round(D.cu.apparent_temperature)}°` : ""}</p></div><p class="pvM">${esc(D.av)}.</p>` : `<p class="pvM">${PV.err ? "Previsioni non disponibili: controlla la connessione." : "Carico le previsioni…"}</p>`}` },
+  vento: { n: "Vento", w: 1, h: 4, c: "co", f: D => `<h3>Vento</h3>${D.J ? `<div class="pvRiga">${pvN(Math.round(D.w), "km/h")}<span class="pvRo">${pvFr(D.wd)}</span></div><p class="pvM"><b>${esc(ventoNome(D.wd))}</b>${D.vivo && D.cu.wind_gusts_10m ? `<br>raffiche ${Math.round(D.cu.wind_gusts_10m)}` : ""}<br>${D.vmx === D.i0 ? "non aumenta" : `max ${Math.round(D.H.wind_speed_10m[D.vmx])} ${D.oh(D.vmx).replace("verso ", "")}`}</p>` : pvNo}` },
+  pioggia: { n: "Pioggia", w: 1, h: 4, c: "az", f: D => { if (!D.J) return `<h3>Pioggia</h3>${pvNo}`; let m = D.i0; for (let k = D.i0; k < D.fine; k++) if (D.H.precipitation_probability[k] > D.H.precipitation_probability[m]) m = k; const p = D.H.precipitation_probability[m]; return `<h3>Pioggia</h3><div class="pvRiga">${pvN(p, "%")}${wxI(p >= 10 ? 63 : 1)}</div><p class="pvM">${p < 10 ? "Niente pioggia nelle prossime 24 ore" : `Più probabile <b>${D.oh(m)}</b>`}</p>`; } },
+  ore: { n: "Ora per ora", w: 2, h: 4, c: "bi", f: D => `<h3>Ora per ora</h3>${D.J ? `<div class="pvH">${Array.from({ length: D.fine - D.i0 }, (_, n) => D.i0 + n).map(k => `<div><small>${k === D.i0 ? "ora" : D.H.time[k].slice(11, 13)}</small>${wxI(D.H.weather_code[k], D.nt(k))}<b${pvCol() ? ` class="tk" style="background:rgb(${pvHex("temp", D.H.temperature_2m[k])});color:${pvInk(pvHex("temp", D.H.temperature_2m[k]))}"` : ""}>${Math.round(D.H.temperature_2m[k])}°</b><small class="pg">${D.H.precipitation_probability[k] >= 10 ? D.H.precipitation_probability[k] + "%" : "&nbsp;"}</small></div>`).join("")}</div>` : pvNo}` },
+  corrente: { n: "Corrente", w: 1, h: 4, c: "tu", f: D => { const p = D.co.find(x => x.tipo !== "stanca"), s = D.co.find(x => x.tipo === "stanca"); return `<h3>Corrente</h3>${p ? `<div class="pvBig m">${pvHm(p.t)}</div><p class="pvM">${p.tipo === "entra" ? "entra forte" : "esce forte"}${s ? `<br>ferma alle ${pvHm(s.t)}` : ""}</p><button class="pvBt" data-pvco>Sulla mappa</button>` : pvNo}`; } },
+  sole: { n: "Sole", w: 1, h: 4, c: "gi", f: D => { const s = sunTimes(new Date(), D.P.lat, D.P.lng), n = Date.now(), f = Math.min(1, Math.max(0, (n - s.alba) / (s.tramonto - s.alba))), a = Math.PI * (1 - f), su = n > s.alba && n < s.tramonto; return `<h3>Sole</h3><svg class="pvAr" viewBox="0 0 120 56" aria-hidden="true"><path d="M10 50A50 44 0 0 1 110 50" fill="none" stroke="var(--pn)" stroke-width="2.6" stroke-dasharray="1 6" stroke-linecap="round"/><path d="M2 50H118" stroke="var(--pn)" stroke-width="2.6" stroke-linecap="round"/>${su ? `<circle cx="${(60 + 50 * Math.cos(a)).toFixed(1)}" cy="${(50 - 44 * Math.sin(a)).toFixed(1)}" r="7" fill="#ff5a5f" stroke="var(--pn)" stroke-width="2.6"/>` : ""}</svg><div class="pvDue"><p>alba<b>${pvHm(s.alba)}</b></p><p>tramonto<b>${pvHm(s.tramonto)}</b></p></div>`; } },
+  giorni: { n: "7 giorni", w: 2, h: 8, c: "bi", f: D => { if (!D.J) return `<h3>7 giorni</h3>${pvNo}`; const Y = D.J.daily, mn = Math.min(...Y.temperature_2m_min), mx = Math.max(...Y.temperature_2m_max), q = v => (v - mn) / Math.max(1, mx - mn) * 100, oggi = romeYmd();
+    return `<h3>7 giorni</h3><div class="pvG">${Y.time.map((x, k) => x < oggi ? "" : `<div><b>${esc(wxDay(x))}</b>${wxI(Y.weather_code[k])}<small class="pg">${Y.precipitation_probability_max[k] >= 10 ? Y.precipitation_probability_max[k] + "%" : ""}</small><span>${Math.round(Y.temperature_2m_min[k])}°</span><i><u style="left:${q(Y.temperature_2m_min[k]).toFixed(0)}%;right:${(100 - q(Y.temperature_2m_max[k])).toFixed(0)}%${pvBar(Y.temperature_2m_min[k], Y.temperature_2m_max[k])}"></u></i><span>${Math.round(Y.temperature_2m_max[k])}°</span></div>`).join("")}</div>`; } },
+  umidita: { n: "Umidità e nebbia", w: 1, h: 4, c: "bi", f: D => `<h3>Umidità</h3>${D.J ? `${pvN(Math.round(D.vivo ? D.cu.relative_humidity_2m : D.H.relative_humidity_2m[D.i0]), "%")}<p class="pvM">${D.neb < 0 ? "Niente nebbia nelle prossime 24 ore" : `<b>Possibile nebbia</b> ${D.oh(D.neb)}`}</p>` : pvNo}` },
+  pressione: { n: "Pressione", w: 1, h: 4, c: "ar", f: D => { const p = D.vivo ? D.cu.pressure_msl : null; return `<h3>Pressione</h3>${p ? `<div class="pvBig m">${Math.round(p)}<small>hPa</small></div><p class="pvM">${p >= 1020 ? "Alta: di solito tempo stabile" : p >= 1008 ? "Nella norma" : "Bassa: di solito tempo mosso"}</p>` : pvNo}`; } },
+  prossima: { n: "Prossima marea", w: 1, h: 4, c: "az", f: () => { const p = TFC && TFC.pts.find(x => x.ts > Date.now()); return `<h3>Prossima marea</h3>${p ? `${pvN(taTideCm(p.cm), "cm")}<p class="pvM"><b>${p.tipo === "max" ? "Massima" : "Minima"}</b> alle ${pvHm(p.ts)}${TFC.stima ? "<br>stima" : ""}</p>` : pvNo}`; } },
+  ventoOre: { n: "Vento ora per ora", w: 2, h: 4, c: "co", f: D => `<h3>Vento ora per ora, km/h</h3>${D.J ? `<div class="pvH">${Array.from({ length: 9 }, (_, n) => D.i0 + n * 3).filter(k => k < D.H.time.length).map(k => `<div><small>${k === D.i0 ? "ora" : D.H.time[k].slice(11, 13)}</small>${pvFr(D.H.wind_direction_10m[k])}<b>${Math.round(D.H.wind_speed_10m[k])}</b></div>`).join("")}</div>` : pvNo}` },
+  luna: { n: "Luna", w: 1, h: 4, c: "nt", f: () => { const f = (((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588853) % 1 + 1) % 1, i = Math.round(f * 8) % 8, r = 20, k = Math.cos(2 * Math.PI * f), ce = f < .5; return `<h3>Luna</h3><svg class="pvLu" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${r}" fill="#24506f" stroke="#fff3d6" stroke-width="2.4"/><path d="M24 4A${r} ${r} 0 0 ${ce ? 1 : 0} 24 44A${(Math.abs(k) * r).toFixed(1)} ${r} 0 0 ${(k > 0) === ce ? 0 : 1} 24 4Z" fill="#ffc42e"/></svg><p class="pvM"><b>${["Luna nuova", "Crescente", "Primo quarto", "Gibbosa crescente", "Luna piena", "Gibbosa calante", "Ultimo quarto", "Calante"][i]}</b></p>`; } }
+};
+// stile Colorato: ogni strumento prende il colore dal suo numero. Scale = [valore, colore]; "" = colore del riquadro
+const PV_SC = {   // 9.2: tinte sature come quelle di Mappe (turchese dell'acqua, corallo delle case, giallo, verde dei prati)
+  temp: [[-2, "#2f8fd0"], [5, "#38afc6"], [8, "#3cb996"], [11, "#86c452"], [16, "#ffc42e"], [25, "#f5842f"], [33, "#d6333a"]], umid: [[50, ""], [75, "#5fc3d4"], [100, "#1f93bb"]], acqua: [[.2, "#cc2830"], [.6, "#ea5a30"], [1.100, "#ffb52a"], [2, "#90c544"], [3, "#2fa86c"]],
+  vel: [[0, "#2fa86c"], [11, "#86c452"], [20, "#ffc42e"], [40, "#f5782f"], [65, "#d12c33"]], vento: [[0, "#6ccabf"], [14, "#3fb189"], [21, "#a3c544"], [28, "#ffc42e"], [50, "#f5782f"], [75, "#cc2830"]],
+  pioggia: [[10, ""], [50, "#69a7ec"], [100, "#2463c0"]], press: [[985, "#4f7fc4"], [1005, "#3fafd0"], [1018, "#4fbf95"], [1026, "#b4c840"], [1035, "#ffc42e"]], bric: [[1, "#f5782f"], [1.600, "#ffc42e"], [3, "#2fa86c"]] };
+function pvHex(s, v){ const S = PV_SC[s], h = x => { x = x || (NIGHT ? "#0f2030" : "#ffffff"); return [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); }; let i = 0; while (i < S.length - 2 && v > S[i + 1][0]) i++; const f = Math.min(1, Math.max(0, (v - S[i][0]) / (S[i + 1][0] - S[i][0]))), a = h(S[i][1]), b = h(S[i + 1][1]); return a.map((x, k) => Math.round(x + (b[k] - x) * f)); }
+const pvLum = c => { const l = c.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return l[0] * .2126 + l[1] * .7152 + l[2] * .0722; };
+const pvInk = c => { const l = pvLum(c); return (l + .05) / .0595 > 1.05 / (l + .05) ? "#0a1f33" : "#ffffff"; };   // scritte scure o bianche: vince il contrasto più alto
+const PV_K = { tempo: D => D.J && ["temp", D.t], temperatura: D => D.J && ["temp", D.t], umidita: D => D.J && ["umid", D.vivo ? D.cu.relative_humidity_2m : D.H.relative_humidity_2m[D.i0]], vento: D => D.J && ["vento", D.w], pressione: D => D.vivo && D.cu.pressure_msl && ["press", D.cu.pressure_msl],
+  pioggia: D => D.J && ["pioggia", Math.max(...D.H.precipitation_probability.slice(D.i0, D.fine))], velocita: () => ibGps() && ["vel", ibKmh()], scandaglio: () => { const s = ibAcqua(); return s && ["acqua", s.u / 100]; }, bricole: () => { if (!ibGps() || !BRIC.length) return null; const B = ibBric(); return B.c != null && ["bric", B.q ? B.q.d / B.D : 3]; } };
+function pvTingi(w, D){ let k = null; if (pvCol() && PV_K[w.dataset.w]) try{ k = PV_K[w.dataset.w](D); }catch(e){} w.classList.toggle("ck", !!k); if (!k) return; const c = pvHex(k[0], k[1]); w.style.setProperty("--kb", `rgb(${c})`); w.style.setProperty("--ki", pvInk(c)); }
+// marea: il riquadro si riempie d'acqua, vuoto a −50 cm e pieno a +200
+function pvAcqua(k){ if (!pvCol()) return ""; const v = k === "prossima" ? ((TFC && TFC.pts.find(x => x.ts > Date.now())) || {}).cm : k === "marea" && PGC.p === "ib" ? tideNow() : null; if (v == null) return ""; const h = Math.min(100, Math.max(0, (v + 50) / 2.5)); return `<div class="pvAq" aria-hidden="true"><div style="height:${h.toFixed(1)}%"><svg viewBox="0 0 240 12" preserveAspectRatio="none"><path d="M0 7Q15 1 30 7T60 7T90 7T120 7T150 7T180 7T210 7T240 7V12H0z"/></svg></div></div>`; }
+const pvBar = (a, b) => pvCol() ? `;background:linear-gradient(90deg,rgb(${pvHex("temp", a)}),rgb(${pvHex("temp", b)}))` : "";
+const PV0 = ["marea", "tempo", "vento", "pioggia", "ore", "corrente", "sole", "giorni", "umidita", "pressione"];
+const pvLista = () => { const L = store.get(PGC.k, null); return Array.isArray(L) ? L.filter((k, i) => PGC.W[k] && L.indexOf(k) === i) : PGC.L.slice(); };
+let PGC = null;   // pagina a widget aperta: MeteoVenice o inBarca (PV_PG)
+const pq = x => $("#" + PGC.p + x);
+function pvOpen(k){ PGC = PV_PG[k || "meteo"]; const io = PGC; pvPaint(); const via = () => { if (PGC === io && !pq("S").parentNode.classList.contains("hidden")) pvPaint(); };
+  Promise.resolve(loadForecast()).then(via).catch(() => {}); loadTide().then(via).catch(() => {}); loadWxf().then(J => { if (J) store.set("ln_wxf", { t: wxfAt, J }); via(); }).catch(() => { PV.err = 1; via(); });
+  clearInterval(PV.t); PV.t = setInterval(() => { if (!document.hidden) via(); }, 60000); }
+function pvDati(){
+  const K = store.get("ln_wxf", null), J = WXF || (K && Date.now() - K.t < 2 * 864e5 ? K.J : null), P = lastPos || { lat: 45.4371, lng: 12.3326 }, D = { J, P, K, vivo: !!WXF, co: [] };
+  try{ D.co = corrPeaks(); }catch(e){}
+  if (!J) return D;
+  const cu = D.cu = J.current || {}, H = D.H = J.hourly, i0 = D.i0 = wxIdx(J), fine = D.fine = Math.min(i0 + 25, H.time.length), v = D.vivo;
+  D.cc = v ? cu.weather_code ?? H.weather_code[i0] : H.weather_code[i0]; D.t = v ? cu.temperature_2m : H.temperature_2m[i0]; D.w = v ? cu.wind_speed_10m : H.wind_speed_10m[i0]; D.wd = v ? cu.wind_direction_10m : H.wind_direction_10m[i0];
+  D.nt = k => { const d = new Date(Date.parse(H.time[k])); try{ const s = sunTimes(d, P.lat, P.lng); return d < s.alba || d > s.tramonto; }catch(e){ return false; } };
+  let pio = -1; D.neb = -1; D.vmx = i0; for (let k = i0; k < fine; k++){ if (pio < 0 && H.precipitation_probability[k] >= 50) pio = k; if (D.neb < 0 && H.temperature_2m[k] - H.dew_point_2m[k] < 1.5 && H.relative_humidity_2m[k] >= 94) D.neb = k; if (H.wind_speed_10m[k] > H.wind_speed_10m[D.vmx]) D.vmx = k; }
+  D.oh = k => k === i0 ? "adesso" : "verso le " + H.time[k].slice(11, 13);
+  const a = [pio >= 0 ? "pioggia probabile " + D.oh(pio) : "niente pioggia nelle prossime 24 ore", D.neb >= 0 ? "possibile nebbia " + D.oh(D.neb) : ""].filter(Boolean).join(", "); D.av = a[0].toUpperCase() + a.slice(1);
+  return D;
+}
+function pvPaint(){
+  const B = pq("B"); if (!B || PV.dito || PV.tr) return; const PVW = PGC.W, L = pvLista(), D = pvDati(), y = {}; B.querySelectorAll(".pvW").forEach(w => { const h = w.querySelector(".pvH"); if (h) y[w.dataset.w] = h.scrollLeft; });
+  B.classList.toggle("ed", !!PV.ed); pq("E").textContent = PV.ed ? "Fatto" : "Modifica"; pq("E").classList.toggle("on", !!PV.ed);
+  B.innerHTML = L.map(k => { const W = PVW[k]; let h; try{ h = W.f(D) + (W.lv ? `<div class="lv">${W.lv()}</div>` : ""); }catch(e){ console.warn("widget", k, e); h = `<h3>${W.n}</h3>${pvNo}`; }
+    return `<section class="pvW c-${W.c} w${W.w} h${W.h}" data-w="${k}" aria-label="${W.n}">${pvAcqua(k)}<div class="pvI"${PV.ed ? " inert" : ""}>${h}</div>${PV.ed ? `<button class="pvX" data-via="${k}" aria-label="Togli ${W.n}"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button><button class="pvM2" data-mv="${k}" aria-label="Sposta ${W.n}: trascina, oppure usa le frecce"><svg viewBox="0 0 20 20"><path d="M4 6.500h12M4 10h12M4 13.500h12"/></svg></button>` : ""}</section>`; }).join("") || `<p class="pvVu">Nessun widget: aggiungine uno qui sotto.</p>`;
+  B.querySelectorAll(".pvW").forEach(w => { pvTingi(w, D); const h = w.querySelector(".pvH"); if (h && y[w.dataset.w]) h.scrollLeft = y[w.dataset.w]; }); if (PGC.p === "ib"){ ib3Metti(); ibMapMetti(); }
+  const F = Object.keys(PVW).filter(k => !L.includes(k)), A = pq("A"); A.classList.toggle("hidden", !PV.ed);
+  A.innerHTML = PV.ed ? `<h3>Aggiungi</h3>${F.length ? `<div class="pvAg">${F.map(k => `<button class="c-${PVW[k].c}" data-ag="${k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>${PVW[k].n}</button>`).join("")}</div>` : `<p>Li hai già messi tutti.</p>`}<button class="pvRi" id="pvRi">Rimetti come all'inizio</button>` : "";
+  const St = pq("St"); St.classList.toggle("hidden", !PV.ed); St.innerHTML = PV.ed ? `<span>Aspetto</span>${Object.keys(PV_STILI).map(k => `<button data-pvst="${k}" aria-pressed="${k === store.get("ln_pvstile", "minimal")}">${PV_STILI[k]}</button>`).join("")}<label class="pvZl" for="${PGC.p}Z">Grandezza dei widget</label><div class="pvZr"><i>A</i><input type="range" id="${PGC.p}Z" min="${PVZ_MIN}" max="${PVZ_MAX}" step="5" value="${pvZ(PGC.p)}"><i>A</i><button data-pvz100 aria-label="Rimetti la grandezza normale">${pvZ(PGC.p)}%</button></div>` : ""; pvGrande(PGC.p);
+  pq("F").innerHTML = PGC.p === "ib" ? "Lo scandaglio è un calcolo (carta dei fondali più marea), non una misura. Le bricole vengono da OpenStreetMap e possono mancarne. Il GPS sbaglia di qualche metro: guarda sempre fuori." : `${TFC && TFC.stima ? "La marea qui è una stima dal modello del mare Open-Meteo: per decidere guarda il bollettino del Comune." : TFC ? "Marea: previsione del Comune di Venezia, Punta della Salute." : ""} Tempo: Open-Meteo${D.J && !D.vivo ? `, salvato alle ${pvHm(D.K.t)}: ora manca la rete` : ""}.`;
+  B.querySelectorAll("[data-pvco]").forEach(c => c.onclick = () => { haptic(); if (CV_PAGE !== "naviga") return setMode("nautica"); if (!CORR.f && !CORR.busy) corrBuild(); setMode("nautica"); corrShow(); });
+  const S = $("#pvCv"); if (!S || PV.ed) return;   // dito sulla curva
+  const muovi = e => { const r = S.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), t = Date.now() - 3600e3 + f * 36 * 3600e3, v = tideAt(t); if (v == null) return;
+    $("#pvCu").querySelector("path").setAttribute("d", `M${f * 360} 4V128`); $("#pvCu").querySelector("circle").style.display = "none"; $("#pvDt").innerHTML = `<b>${new Date(t).toLocaleDateString("it-IT", { weekday: "short" })} ${pvHm(t)}</b> ${taTideCm(v)} cm`; };
+  S.onpointerdown = e => { PV.dito = true; try{ S.setPointerCapture(e.pointerId); }catch(x){} muovi(e); }; S.onpointermove = e => { if (PV.dito) muovi(e); }; S.onpointerup = S.onpointercancel = () => { PV.dito = false; };
+}
+// grandezza dei widget (8.98), una per pagina: si ingrandisce il contenuto (`zoom` su .pvI), non la griglia, così trascinamento e dito sulla curva non cambiano. Colonne: 4, 2 o 1 secondo quanto spazio vero resta a ognuna
+const PVZ_MIN = 60, PVZ_MAX = 160, pvZ = p => { const v = +(store.get("ln_pvz", {}) || {})[p] || 100; return Math.min(PVZ_MAX, Math.max(PVZ_MIN, v)); };
+function pvGrande(p, v){ const B = $("#" + p + "B"); if (!B) return; const W = B.clientWidth || Math.min(760, innerWidth - 28), z = Math.min((v || pvZ(p)) / 100, W / (pvMin() ? 215 : 245)), m = innerWidth <= 350 ? 136 : 146, c = [4, 2].find(n => (W / z - 10 * (n - 1)) / n >= m) || 1; B.style.setProperty("--z", z); B.style.setProperty("--cn", c); B.style.setProperty("--c2", Math.min(2, c)); if (p === "ib" && IB3.ok) ib3Fai(); }
+addEventListener("resize", () => ["pv", "ib"].forEach(p => pvGrande(p)));
+// gli altri widget scivolano al posto nuovo
+function pvFlip(fa, tranne){ const W = [...pq("B").querySelectorAll(".pvW")].filter(w => w !== tranne), R = W.map(w => w.getBoundingClientRect()); fa(); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  W.forEach((w, i) => { if (!w.isConnected || !w.animate) return; const r = w.getBoundingClientRect(), x = R[i].left - r.left, y = R[i].top - r.top; if (Math.abs(x) + Math.abs(y) > 1) w.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.3,1)" }); }); }
+const pvSalva = () => store.set(PGC.k, [...pq("B").querySelectorAll(".pvW")].map(w => w.dataset.w));
+function pvModo(on){ PV.ed = on; haptic(); pvPaint(); }
+pvStile();
+["pv", "ib"].forEach(p => {
+$("#" + p + "E").onclick = () => pvModo(!PV.ed);
+let pvZset;
+$("#" + p + "St").onclick = e => { const b = e.target.closest("[data-pvst]"); if (b){ haptic(); pvStile(b.dataset.pvst); pvPaint(); } if (e.target.closest("[data-pvz100]")){ haptic(); pvZset(100); pvPaint(); } };
+{ const St = $("#" + p + "St"); pvZset = v => { const o = store.get("ln_pvz", {}) || {}; o[p] = v; store.set("ln_pvz", o); };
+  St.addEventListener("input", e => { if (e.target.type !== "range") return; const v = +e.target.value; PV.dito = true; St.querySelector("[data-pvz100]").textContent = v + "%"; pvGrande(p, v); });
+  St.addEventListener("change", e => { if (e.target.type !== "range") return; PV.dito = false; pvZset(+e.target.value); haptic(); }); }
+$("#" + p + "A").onclick = e => { const b = e.target.closest("[data-ag]"); if (b){ haptic(); store.set(PGC.k, pvLista().concat(b.dataset.ag)); pvPaint(); const w = pq("B").querySelector(`[data-w="${b.dataset.ag}"]`); if (w) w.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  if (e.target.closest("#pvRi")){ haptic(); store.set(PGC.k, null); pvPaint(); } };
+$("#" + p + "B").addEventListener("click", e => { const b = e.target.closest("[data-via]"); if (!b) return; haptic(); const w = b.closest(".pvW"); pvFlip(() => w.remove(), w); pvSalva(); pvPaint(); });
+$("#" + p + "B").addEventListener("keydown", e => { const b = e.target.closest("[data-mv]"), d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!b || !d) return; e.preventDefault(); const w = b.closest(".pvW"), o = d < 0 ? w.previousElementSibling : w.nextElementSibling; if (!o) return; pvFlip(() => d < 0 ? o.before(w) : o.after(w)); pvSalva(); b.focus(); });
+$("#" + p + "B").addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-mv]");
+  if (!b){ if (PV.ed || e.target.closest(".pvCv,.pvH,.ib3,button")) return; const x = e.clientX, y = e.clientY, B = pq("B");   // tenendo premuto un widget si entra in Modifica
+    const t = setTimeout(() => { fine(); pvModo(true); }, 600), mv = v => { if (Math.hypot(v.clientX - x, v.clientY - y) > 9) fine(); }, fine = () => { clearTimeout(t); B.removeEventListener("pointermove", mv); ["pointerup", "pointercancel"].forEach(k => removeEventListener(k, fine)); }; B.addEventListener("pointermove", mv); ["pointerup", "pointercancel"].forEach(k => addEventListener(k, fine)); return; }
+  e.preventDefault(); haptic(); const w = b.closest(".pvW"), G = pq("B"), S = pq("S"), r = w.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top; let x = e.clientX, y = e.clientY, last = 0, raf = 0; PV.tr = true; w.classList.add("tr"); try{ G.setPointerCapture(e.pointerId); }catch(q){}
+  const posa = () => { const g = G.getBoundingClientRect(); w.style.transform = `translate(${x - ox - g.left - w.offsetLeft}px,${y - oy - g.top - w.offsetTop}px) scale(1.03)`; };
+  const passo = () => { raf = requestAnimationFrame(passo); const s = S.getBoundingClientRect(), k = y < s.top + 70 ? -9 : y > s.bottom - 70 ? 9 : 0; if (k) S.scrollTop += k; posa();
+    if (performance.now() - last < 240) return; const cx = x - ox + r.width / 2, cy = y - oy + r.height / 2, T = [...G.querySelectorAll(".pvW:not(.tr)")].find(o => { const q = o.getBoundingClientRect(); return cx > q.left && cx < q.right && cy > q.top && cy < q.bottom; }) || [...G.querySelectorAll(".pvW:not(.tr)")].find(o => { const q = o.getBoundingClientRect(); return x > q.left && x < q.right && y > q.top && y < q.bottom; });
+    if (T){ last = performance.now(); const dopo = w.compareDocumentPosition(T) & 4; pvFlip(() => { if (dopo){ while (w.nextElementSibling && w.previousElementSibling !== T) w.before(w.nextElementSibling); } else while (w.previousElementSibling && w.nextElementSibling !== T) w.after(w.previousElementSibling); }, w);   // si spostano gli altri: togliendo dalla pagina quello sotto il dito si perderebbe il dito
+      posa(); } };
+  const muovi = v => { x = v.clientX; y = v.clientY; }, giu = () => { cancelAnimationFrame(raf); ["pointermove", "pointerup", "pointercancel"].forEach(k => G.removeEventListener(k, k === "pointermove" ? muovi : giu)); PV.tr = false; w.classList.remove("tr"); w.style.transform = ""; pvSalva(); haptic(); };
+  G.addEventListener("pointermove", muovi); G.addEventListener("pointerup", giu); G.addEventListener("pointercancel", giu); passo(); });
+});
+/* ---------- inBarca (8.94): stessa pagina a widget di MeteoVenice, con la barca e gli strumenti ----------
+   IBW = widget; `lv` = parte che cambia da sola due volte al secondo (ibTick), il resto si ridisegna con pvPaint. Ordine in ln_ibw. */
+const IB = { t: 0, beep: 0, al: null }, IB_BR = { min: 25, s: 10 };   // bricole: si avvisa a 25 m + 10 secondi di strada
+const ibGps = () => !!(lastPos && Date.now() - (lastPos.t || 0) < 15000), ibKmh = () => ibGps() ? speedMs * 3.6 : 0, ibN = (v, d = 1) => v.toFixed(d).replace(".", ",");
+const ibNoGps = () => `<p class="pvM ibNo">${watchId === null ? "Il GPS è spento: consenti la posizione." : "Cerco il segnale GPS…"}</p>`;
+// velocità massima del giorno (il GPS a volte dà valori impossibili: si scartano oltre 150 km/h e con posizione imprecisa)
+function ibMax(){ const g = romeYmd(), M = store.get("ln_vmax", null), v = Math.max(M && M.d === g ? M.v : 0, TRIP.max || 0), k = ibKmh(), n = k < 150 && lastPos && (lastPos.acc || 0) < 40 ? Math.max(v, k) : v; if (!M || M.d !== g || n > M.v + .1) store.set("ln_vmax", { d: g, v: n }); return n; }
+function ibVel(){ const k = ibKmh(), m = ibMax(), f = v => v < .5 ? "0" : v < 10 ? ibN(v) : String(Math.round(v));
+  return `<div class="ibV"><div><small>adesso</small><div class="pvBig ibX">${ibGps() ? f(k) : "–"}<small>km/h</small></div><p>${ibGps() ? ibN(k / 1.852) + " nodi" : watchId === null ? "GPS spento" : "cerco il GPS"}</p></div><div><small>massima di oggi</small><div class="pvBig">${m >= .5 ? f(m) : "–"}<small>km/h</small></div><p>${m >= .5 ? ibN(m / 1.852) + " nodi" : "&nbsp;"}</p></div></div>`; }
+// acqua sotto la barca = fondale della carta (o misure) + marea − pescaggio
+function ibAcqua(){ if (!ibGps()) return null; const f = fondaleAt(lastPos.lat, lastPos.lng); if (!f) return null; const td = tideNow(), dr = boatDraftCm(activeBoat()), w = f.z * 100 + (td == null ? 30 : td); return { w, dr, u: dr == null ? w : w - dr }; }
+function ibScand(){ if (!ibGps()) return ibNoGps(); const A = ibAcqua(); if (!A) return `<p class="pvM">Qui la carta dei fondali non ha dati.</p>`;
+  const b = activeBoat(), { w, dr, u } = A, mg = Number(b && b.margin) || 30, m = v => (v < 0 ? "−" : "") + ibN(Math.abs(v) / 100);
+  const S = SONAR.filter(s => s.w != null && Date.now() - s.t < 180000), lo = Math.max(150, ...S.map(s => s.w)) * 1.15, X = t => 140 - (Date.now() - t) / 180000 * 140, Y = v => 8 + Math.max(0, v) / lo * 62, P = (S.length ? S : [{ t: Date.now(), w }]).map(s => X(s.t).toFixed(0) + " " + Y(s.w).toFixed(0));
+  return `<div class="ibS${dr != null && u < mg ? " al" : ""}"><div><div class="pvBig ibX">${m(u)}<small>m</small></div><p class="pvM"><b>${dr == null ? "acqua qui" : u < 0 ? "rischi di toccare" : "sotto la barca"}</b><br>${dr == null ? "metti il pescaggio della barca" : `acqua ${m(w)} m, peschi ${m(dr)}`}</p></div>
+    <svg viewBox="0 0 140 76" preserveAspectRatio="none" aria-hidden="true"><path class="aq" d="M0 8H140V76H0z"/><path class="fo" d="M${P[0].split(" ")[0]} 76L${P.join("L")}L140 ${Y(w).toFixed(0)}V76z"/><path class="pe" d="M0 8H140"/>${dr != null ? `<path class="ch" d="M118 8h18l-4 ${Math.max(3, dr / lo * 62).toFixed(0)}h-10z"/>` : ""}</svg></div>`; }
+// bricole: conta solo quelle davanti (120°) quando ci si muove; da fermi la più vicina, senza avviso
+// radar (9.7, richiesta di Pietro): solo le bricole davanti (mezzo giro) entro 100 m. Davanti = rotta in moto, da fermi la bussola o l'ultima rotta; se la direzione non si sa, tutto attorno col nord in alto
+// q = quella dell'avviso (120° davanti, anche oltre i 100 m se si va forte), n = la più vicina sul radar
+const IB_RAD = 100;
+function ibBric(){ const P = lastPos, v = speedMs, D = IB_BR.min + IB_BR.s * v, kx = 111320 * Math.cos(P.lat * Math.PI / 180), mo = courseHeading != null && v > .8, c = mo ? courseHeading : targetHeading(), L = [], rg = Math.max(IB_RAD, D); let q = null, n = null;
+  for (const b of BRIC){ const y = (b.lat - P.lat) * 111320; if (y > rg || y < -rg) continue; const x = (b.lng - P.lng) * kx, d = Math.hypot(x, y); if (d > rg) continue;
+    const a = c == null ? null : ((Math.atan2(x, y) * 180 / Math.PI - c + 540) % 360) - 180, o = { d, a, x, y }; if (mo && Math.abs(a) <= 60 && (!q || d < q.d)) q = o; if (d > IB_RAD || (a != null && Math.abs(a) > 90)) continue; L.push(o); if (!n || d < n.d) n = o; }
+  return { q, n, D, c, mo, L, al: !!(q && q.d <= D) }; }
+function ibBricLv(){ if (!BRIC.length) return `<p class="pvM">${IB.brNo ? "Posizioni delle bricole non arrivate: riprovo." : "Carico le bricole…"}</p>`; if (!ibGps()) return ibNoGps();
+  const B = ibBric(), q = B.al ? B.q : B.n, me = B.c != null, r = (B.c || 0) * Math.PI / 180, Y0 = me ? 112 : 70, R = me ? 64 : 60, K = R / IB_RAD, xy = o => [70 + (o.x * Math.cos(r) - o.y * Math.sin(r)) * K, Y0 - (o.x * Math.sin(r) + o.y * Math.cos(r)) * K];
+  const pt = B.L.filter(o => o !== q).map(o => { const [x, y] = xy(o); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`; }).join("");
+  let vic = ""; if (q && q.d <= IB_RAD){ const [x, y] = xy(q); vic = `<path class="li" d="M70 ${Y0}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle class="qa" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8.5"/><circle class="q" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.8"/>`; }
+  const a = q && q.a, lato = !q ? "" : a == null ? "verso " + ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"][Math.round((Math.atan2(q.x, q.y) * 180 / Math.PI + 360) / 45) % 8] : Math.abs(a) < 12 ? "dritto davanti" : Math.abs(a) <= 60 ? "davanti a " + (a < 0 ? "sinistra" : "destra") : "a " + (a < 0 ? "sinistra" : "destra");
+  const zr = Math.min(1, B.D / IB_RAD) * R, arco = (k, u) => me ? `<path class="gi" d="M${70 - k} ${Y0}A${k} ${k} 0 0 1 ${70 + k} ${Y0}${u ? "z" : ""}"/>` : `<circle class="gi" cx="70" cy="70" r="${k}"/>`;
+  return `<div class="ibS"><div><div class="pvBig ibX">${q ? Math.round(q.d) + "<small>m</small>" : "–"}</div><p class="pvM"><b>${q ? lato : me ? "nessuna davanti" : "nessuna vicino"}</b><br>${B.mo ? `avvisa sotto ${Math.round(B.D)} m` : "avvisa quando ti muovi"}<br>radar ${IB_RAD} m</p></div>
+    <svg class="ra" viewBox="${me ? "0 42 140 84" : "0 0 140 140"}" role="img" aria-label="Radar delle bricole davanti a te, raggio ${IB_RAD} metri">${arco(R, 1)}${arco(R / 2)}${B.mo ? `<path class="zo" d="M70 ${Y0}L${(70 - zr * .866).toFixed(1)} ${(Y0 - zr * .5).toFixed(1)}A${zr.toFixed(1)} ${zr.toFixed(1)} 0 0 1 ${(70 + zr * .866).toFixed(1)} ${(Y0 - zr * .5).toFixed(1)}z"/>` : ""}${pt}${vic}${me ? `<path class="me" d="M70 ${Y0 - 8}l5.500 14-5.500-3.500-5.500 3.500z"/>` : '<circle class="me" cx="70" cy="70" r="5"/><circle class="nb" cx="70" cy="10" r="7.500"/><text class="nt" x="70" y="13.6">N</text>'}</svg></div>`; }
+/* barca in 3D nel riquadro (8.95): gli stessi modelli del gioco (mbModel), si gira col dito. Un disegnatore solo, che fa anche le foto per l'elenco delle barche; si ridisegna solo quando serve */
+const IB3 = { ok: false, yaw: .55, foto: new Map(), q: Promise.resolve() };
+const ib3K = b => JSON.stringify(Object.assign({}, b, { id: 0, name: 0 }));
+async function ib3Apri(){ const T = await mbThree(); if (IB3.r) return T; const cv = document.createElement("canvas"), r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); cv.className = "ib3C"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "La tua barca in 3D: trascina per girarla");
+  r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1; const S = new T.Scene(), sun = new T.DirectionalLight(0xffffff, 2.3), fi = new T.DirectionalLight(0x9fc8ff, .7); sun.position.set(6, 10, 7); fi.position.set(-6, 3, -4); S.add(new T.HemisphereLight(0xe8f4ff, 0x31475a, 1.7), sun, fi);
+  const aq = new T.Mesh(new T.CircleGeometry(1, 64), new T.MeshBasicMaterial({ color: 0x2ba3b5, transparent: true, opacity: .3, depthWrite: false })); aq.rotation.x = -Math.PI / 2; aq.position.y = .01; S.add(aq); Object.assign(IB3, { T, r, cv, S, aq, cam: new T.PerspectiveCamera(26, 2, .1, 200) }); S.environment = mbEnv(T, r);
+  let x = 0, x0 = 0, giu = false, mosso = false, v = 0; cv.addEventListener("pointerdown", e => { if (PV.ed) return; giu = true; mosso = false; v = 0; x = x0 = e.clientX; PV.dito = true; try{ cv.setPointerCapture(e.pointerId); }catch(q){} });
+  cv.addEventListener("pointermove", e => { if (!giu) return; const d = e.clientX - x; x = e.clientX; if (Math.abs(x - x0) > 6) mosso = true; v = d * .011; IB3.yaw += v; ib3Fai(); });
+  const su = e => { if (!giu) return; giu = false; PV.dito = false; if (e.type === "pointerup" && !mosso){ haptic(); return ibBarca(); } const gira = () => { if (giu || Math.abs(v) < .002 || !cv.isConnected) return; v *= .94; IB3.yaw += v; ib3Fai(); requestAnimationFrame(gira); }; if (mosso && !matchMedia("(prefers-reduced-motion:reduce)").matches) gira(); };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(k => cv.addEventListener(k, su)); return T; }
+function ib3Crea(b){ const T = IB3.T, e0 = MB.env; let g; MB.env = IB3.r.__env; try{ g = mbModel(T, Object.assign({}, b, { noAvatar: true })); }finally{ MB.env = e0; } const G = new T.Group(), c = new T.Box3().setFromObject(g).getCenter(new T.Vector3()); g.position.x -= c.x; g.position.z -= c.z; G.add(g);
+  const s = new T.Box3().setFromObject(G).getSize(new T.Vector3()); G.userData = { R: Math.hypot(s.x, s.z) / 2, H: s.y, y: new T.Box3().setFromObject(G).max.y }; return G; }
+const ib3Butta = G => G && G.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); });
+function ib3Disegna(G, w, h, yaw, pr){ const { r, S, cam, aq } = IB3, u = G.userData, p = .3; r.setPixelRatio(pr); r.setSize(w, h, false); S.add(G); G.rotation.y = yaw; aq.scale.setScalar(u.R * 1.12); cam.aspect = w / h; const tv = Math.tan(cam.fov * Math.PI / 360), d = Math.max(u.R * 1.08 / (tv * cam.aspect) + u.R * .35, (u.R * Math.sin(p) + u.y * .62) / tv + u.R * .5); cam.position.set(0, Math.sin(p) * d + u.y * .3, Math.cos(p) * d); cam.lookAt(0, u.y * .33, 0); cam.updateProjectionMatrix(); r.render(S, cam); S.remove(G); }
+function ib3Fai(){ const s = IB3.cv && IB3.cv.parentNode; if (!s || !IB3.G || !s.clientWidth) return; ib3Disegna(IB3.G, s.clientWidth, s.clientHeight, IB3.yaw, Math.min(3, Math.min(2, devicePixelRatio || 1) * pvZ("ib") / 100)); }
+async function ib3Metti(){ const s = $("#ib3S"); if (!s || IB3.no) return; if (IB3.ok){ s.append(IB3.cv); ib3Fai(); }
+  try{ await ib3Apri(); const b = mbBoatNow(), k = ib3K(b); if (k !== IB3.k){ const G = ib3Crea(b); ib3Butta(IB3.G); IB3.G = G; IB3.k = k; } const q = $("#ib3S"); if (!q) return; if (IB3.cv.parentNode !== q) q.replaceChildren(IB3.cv); IB3.ok = true; ib3Fai(); }catch(e){ if (!IB3.r) IB3.no = /webgl/i.test(String(e)); console.warn("barca 3D", e); } }   // senza rete o senza scheda grafica resta il disegno
+// foto piccola di una barca per l'elenco: una per volta, tenuta finché l'app è aperta
+function ib3Foto(b, el){ const k = ib3K(b), metti = u => { if (el.isConnected) el.innerHTML = `<img src="${u}" alt="">`; }; if (IB3.foto.has(k)) return metti(IB3.foto.get(k)); if (IB3.no) return;
+  IB3.q = IB3.q.then(async () => { if (!el.isConnected) return; if (!IB3.foto.has(k)){ await ib3Apri(); const G = k === IB3.k && IB3.G || ib3Crea(b); ib3Disegna(G, 142, 76, .55, 2); IB3.foto.set(k, IB3.cv.toDataURL("image/webp", .9)); if (G !== IB3.G) ib3Butta(G); ib3Fai(); } metti(IB3.foto.get(k)); await new Promise(r => setTimeout(r, 30)); }).catch(e => console.warn("foto barca", e)); }
+addEventListener("resize", () => { if (IB3.ok) ib3Fai(); });
+const ibSuona = () => store.get("ln_ib_suono", true), ibFinto = b => !b || b.starter;
+const IBW = {
+  barca: { n: "La tua barca", w: 2, h: 6, c: "bi", f: () => { const b = mbBoatNow(); return `<div class="ibBa"><div class="ibIm ib3" id="ib3S">${IB3.ok ? "" : bbSvg(b)}</div><button class="ibTx" data-ibba><span><h3>La tua barca</h3><b>${esc(b.name || b.model || "La mia barca")}</b><small>${esc([/Nessuno/.test(b.engType || "") ? "a remi" : [b.engBrand, b.engModel && b.engModel !== String(b.hp) ? b.engModel : "", b.hp ? String(b.hp).replace(".", ",") + " CV" : ""].filter(Boolean).join(" "), b.loa ? String(b.loa).replace(".", ",") + " m" : ""].filter(Boolean).join(", "))}</small></span><em>Cambia</em></button></div>`; } },
+  mappa: { n: "Mappa", w: 2, h: 8, c: "az", lv: ibMapLv, f: () => `<button class="ibMp" id="ibMp" data-ibmp aria-label="Apri la mappa grande"></button>` },
+  velocita: { n: "Velocità", w: 2, h: 4, c: "tu", lv: ibVel, f: () => `<h3>Velocità</h3>` },
+  scandaglio: { n: "Scandaglio", w: 2, h: 4, c: "az", lv: ibScand, f: () => `<h3>Scandaglio <em>stima</em></h3>` },
+  marea: { n: "Marea adesso", w: 1, h: 4, c: "tu", f: () => { const td = tideNow(), n = Date.now(), a = tideAt(n), b = tideAt(n + 1800e3), nx = TFC && TFC.pts.find(p => p.ts > n), t = a == null || b == null ? "" : b - a >= 1 ? "Sta salendo" : b - a <= -1 ? "Sta calando" : "Ferma"; return `<h3>Marea adesso</h3>${td == null ? pvNo : `${pvN(taTideCm(td), "cm")}<p class="pvM"><b>${t}</b>${TFC && TFC.stima ? " (stima)" : ""}${nx ? `<br>${taTideCm(nx.cm)} alle ${pvHm(nx.ts)}` : ""}</p>`}`; } },
+  temperatura: { n: "Temperatura", w: 1, h: 4, c: "gc", f: D => `<h3>Temperatura</h3>${D.J ? `<div class="pvRiga"><div class="pvBig">${Math.round(D.t)}°</div>${wxI(D.cc, D.nt(D.i0))}</div><p class="pvM"><b>${esc(WMO(D.cc)[1][0].toUpperCase() + WMO(D.cc)[1].slice(1))}</b>${D.vivo && D.cu.apparent_temperature != null ? `<br>percepita ${Math.round(D.cu.apparent_temperature)}°` : ""}</p>` : pvNo}` },
+  vento: { n: "Vento", w: 1, h: 4, c: "co", f: D => PVW.vento.f(D) },
+  umidita: { n: "Umidità e nebbia", w: 1, h: 4, c: "bi", f: D => PVW.umidita.f(D) },
+  bricole: { n: "Bricole", w: 2, h: 5, c: "gi", lv: ibBricLv, f: () => `<h3>Bricole</h3><button class="ibSu" data-ibsu aria-pressed="${ibSuona()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/>${ibSuona() ? '<path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>' : '<path d="M16 9.500l5 5M21 9.500l-5 5"/>'}</svg>${ibSuona() ? "Suono acceso" : "Suono spento"}</button>` }
+};
+const IB0 = ["barca", "mappa", "velocita", "scandaglio", "marea", "temperatura", "vento", "umidita", "bricole"];
+const PV_PG = { meteo: { p: "pv", W: PVW, L: PV0, k: "ln_pvw" }, barca: { p: "ib", W: IBW, L: IB0, k: "ln_ibw" } };
+/* mappa piccola (8.95): dove sei, i canali attorno col nome e il limite, le bricole. Mappa a parte, ferma al tocco (toccandola si apre Mappe), con pochi strati e le stesse tessere già sul telefono; mezzo minuto dopo l'uscita dalla pagina si butta */
+const IBM = { d: null, m: null, L: [], at: null };
+if (store.get("ln_ibw", null) && !store.get("ln_ibw_m", 0)){ const L = store.get("ln_ibw", []); if (Array.isArray(L) && !L.includes("mappa")){ L.splice(1, 0, "mappa"); store.set("ln_ibw", L); } } store.set("ln_ibw_m", 1);
+function ibMapStile(){ const C = MC(), S = "openmaptiles", co = pvCol(); let src = { type: "vector", url: "https://tiles.openfreemap.org/planet" }, gl = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"; try{ const s = map.getStyle(); if (s.sources[S]) src = s.sources[S]; if (s.glyphs) gl = s.glyphs; }catch(e){}
+  let ft = ["Noto Sans Bold"]; try{ const l = map.getStyle().layers.find(l => l.layout && l.layout["text-font"] && /water/i.test(l.id)); if (l && Array.isArray(l.layout["text-font"]) && l.layout["text-font"].every(x => typeof x === "string" && x !== "literal")) ft = l.layout["text-font"]; }catch(e){}   // il carattere che la mappa grande ha già
+  const F = { type: "geojson", data: { type: "FeatureCollection", features: [] } }, V = (id, type, l, paint, x) => Object.assign({ id, type, source: S, "source-layer": l, paint }, x || {});
+  return { version: 8, glyphs: gl, sources: { [S]: src, can: F, nomi: F, bri: F }, layers: [{ id: "f", type: "background", paint: { "background-color": C.land } },
+    V("prati", "fill", "landcover", { "fill-color": STILI_MAPPA[MSTILE].prato[0], "fill-opacity": NIGHT ? .25 : .6 }, { filter: ["match", ["get", "class"], ["grass", "wood"], true, false] }), V("barene", "fill", "landcover", { "fill-color": C.barena }, { filter: ["==", ["get", "class"], "wetland"] }),
+    V("acqua", "fill", "water", { "fill-color": C.water }), V("rii", "line", "waterway", { "line-color": C.rii, "line-width": 2.5 }), V("case", "fill", "building", { "fill-color": C.brick, "fill-outline-color": C.brickLine }, { minzoom: 13 }),
+    { id: "can", type: "line", source: "can", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": co ? ["get", "c"] : C.canal, "line-width": co ? 4 : 1.6, "line-opacity": co ? .85 : .4 } },
+    { id: "bri", type: "circle", source: "bri", paint: { "circle-radius": 2.6, "circle-color": "#ffc42e", "circle-stroke-color": "#12304a", "circle-stroke-width": 1 } },
+    { id: "nomi", type: "symbol", source: "nomi", layout: { "symbol-placement": "line", "symbol-spacing": 260, "text-field": ["concat", ["get", "n"], "  ", ["get", "k"]], "text-font": ft, "text-size": 12, "text-max-angle": 35, "text-padding": 6 }, paint: { "text-color": C.canal, "text-halo-color": C.land, "text-halo-width": 1.8 } }] }; }
+const ibMapZ = () => [15.6, 15, 14.3, 13.6][ibGps() ? [12, 30, 55].filter(x => ibKmh() > x).length : 1];   // più vai forte più si vede lontano
+function ibMapMetti(){ const s = $("#ibMp"); if (!s) return; clearTimeout(IBM.t); const k = MSTILE + NIGHT + pvCol();
+  if (!IBM.d){ IBM.d = document.createElement("div"); IBM.d.className = "ibMpC"; IBM.d.innerHTML = '<div></div><i class="ibMpF"><svg viewBox="-16 -16 32 32"><path d="M0-13 9 11 0 6-9 11z"/><circle r="7.5"/></svg></i><small>© OpenStreetMap</small>'; }
+  if (IBM.d.parentNode !== s) s.replaceChildren(IBM.d);
+  if (!IBM.m && window.maplibregl) try{ const q = lastPos || { lat: 45.4335, lng: 12.339 }; IBM.k = k; IBM.m = new maplibregl.Map({ container: IBM.d.firstChild, style: ibMapStile(), center: [q.lng, q.lat], zoom: ibMapZ(), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: Math.min(2, devicePixelRatio || 1) }); IBM.m.on("error", () => {}); IBM.m.on("load", () => { IBM.at = null; ibMapMuovi(); }); }catch(e){ IBM.m = null; }
+  else if (IBM.m && IBM.k !== k){ IBM.k = k; IBM.at = null; IBM.m.setStyle(ibMapStile(), { diff: false }); IBM.m.once("styledata", () => { IBM.at = null; ibMapMuovi(); }); } ibMapMuovi(); }
+function ibMapVia(){ clearTimeout(IBM.t); IBM.t = setTimeout(() => { if (IBM.m) try{ IBM.m.remove(); }catch(e){} IBM.m = IBM.d = IBM.at = null; }, 30000); }
+function ibMapVicini(p){ if (!G.done || !G.ways || (IBM.lp && IBM.L.length && hav(p.lat, p.lng, IBM.lp.lat, IBM.lp.lng) < 250)) return false; IBM.lp = p; const dy = 1500 / 111320, dx = dy / .7; IBM.L = G.ways.filter(w => w.n.some(n => Math.abs(G.la[n] - p.lat) < dy && Math.abs(G.lo[n] - p.lng) < dx)); return true; }
+function ibMapMuovi(){ if (!$("#ibMp") || !IBM.d) return; const p = lastPos || { lat: 45.4335, lng: 12.339 }, nu = ibMapVicini(p), M = IBM.m; IBM.d.classList.toggle("no", !lastPos);
+  const f = IBM.d.querySelector(".ibMpF"), r = ibGps() && courseHeading != null ? courseHeading : null; f.classList.toggle("fe", r == null); if (r != null) f.style.transform = `rotate(${Math.round(r)}deg)`;
+  if (!M) return; try{ M.jumpTo({ center: [p.lng, p.lat], zoom: ibMapZ() }); if (!M.getSource("can") || (!nu && IBM.at === IBM.lp && IBM.bn === BRIC.length)) return;
+    const FC = IBM.L.map(w => { const k = limOf(w) || w.auto || 0; return { type: "Feature", properties: { n: w.nm || "", k: k ? k + " km/h" : "", c: k ? LIM_COL(k) : "#8899a6" }, geometry: { type: "LineString", coordinates: w.n.map(n => [G.lo[n], G.la[n]]) } }; }); M.getSource("can").setData({ type: "FeatureCollection", features: FC });
+    M.getSource("nomi").setData({ type: "FeatureCollection", features: FC.filter(f => f.properties.n) });   // a parte: senza i caratteri delle scritte (niente rete) le linee si vedono lo stesso
+    M.getSource("bri").setData({ type: "FeatureCollection", features: BRIC.filter(b => Math.abs(b.lat - p.lat) < .014 && Math.abs(b.lng - p.lng) < .02).map(b => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [b.lng, b.lat] } })) }); IBM.at = IBM.lp; IBM.bn = BRIC.length; }catch(e){} }
+// canale in cui sei: il tratto più vicino entro 60 m, meglio se ha un nome
+function ibCanale(){ const p = lastPos; if (!p) return null; const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 111320; let B = null, bd = 60; IBM.L.forEach(w => { for (let i = 1; i < w.n.length; i++){ const a = w.n[i - 1], b = w.n[i], x = (G.lo[a] - p.lng) * kx, y = (G.la[a] - p.lat) * ky, vx = (G.lo[b] - G.lo[a]) * kx, vy = (G.la[b] - G.la[a]) * ky, t = Math.max(0, Math.min(1, -(x * vx + y * vy) / (vx * vx + vy * vy || 1))), d = Math.hypot(x + vx * t, y + vy * t) + (w.nm ? 0 : 15); if (d < bd){ bd = d; B = w; } } }); return B; }
+function ibMapLv(){ ibMapMuovi(); if (!ibGps()) return `<p class="ibMn"><b>${lastPos ? "Ultima posizione" : "Cerco la tua posizione"}</b><span>serve il GPS acceso</span></p>`; const w = ibCanale(), k = w && (limOf(w) || w.auto); return `<p class="ibMn"><b>${esc(w ? w.nm || "Canale senza nome" : G.done ? "Fuori dai canali" : "Carico i canali")}</b><span>${k ? `limite ${k} km/h` : ""}</span></p>`; }
+function ibTick(){ if ($("#v-inbarca").classList.contains("hidden") || PV.ed || PV.tr) { IB.al = null; return; }
+  document.querySelectorAll("#ibB .pvW").forEach(w => { const W = IBW[w.dataset.w], e = W && W.lv && w.querySelector(".lv"); if (!e) return; let h; try{ h = W.lv(); }catch(x){ h = pvNo; } if (e._h !== h){ e._h = h; e.innerHTML = h; } pvTingi(w); });
+  const w = document.querySelector('#ibB [data-w="bricole"]'); let a = null; if (w && ibGps() && BRIC.length) try{ const B = ibBric(); if (B.al) a = { r: Math.min(1, B.q.d / B.D) }; }catch(x){}
+  if (w){ w.classList.toggle("ibAl", !!a); if (a) w.style.setProperty("--ibT", (.45 + a.r * .55).toFixed(2) + "s"); }
+  IB.al = a; if (a && !IB.beep) ibBeep(); }
+// un bip, poi il prossimo: più la bricola è vicina più sono fitti
+function ibBeep(){ IB.beep = 0; if (!IB.al || document.hidden || $("#v-inbarca").classList.contains("hidden")) return;
+  if (ibSuona()){ const ac = bsAudio(); if (ac) try{ const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = "square"; o.frequency.value = 1250; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .008); g.gain.setValueAtTime(.22, t + .07); g.gain.exponentialRampToValueAtTime(.0001, t + .1); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .12); }catch(e){} buzz([60]); }
+  IB.beep = setTimeout(ibBeep, 220 + IB.al.r * 1000); }
+async function ibSveglio(on){ try{ if (on && !IB.wl && !document.hidden){ IB.wl = await navigator.wakeLock.request("screen"); IB.wl.addEventListener("release", () => { IB.wl = null; }); if ($("#v-inbarca").classList.contains("hidden")) IB.wl.release(); } else if (!on && IB.wl) IB.wl.release(); }catch(e){} }   // strumenti aperti: lo schermo non si spegne
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#v-inbarca").classList.contains("hidden")) ibSveglio(true); });
+function ibOpen(){ bsAudio(); if (watchId === null) try{ startGps(); }catch(e){} pvOpen("barca"); clearInterval(IB.t); IB.t = setInterval(ibTick, 500); ibTick(); ibSveglio(true);
+  if (!CHART.length) try{ loadChart(); }catch(e){} if (!BRIC.length) loadBricole().then(() => { IB.brNo = !BRIC.length; }).catch(() => { IB.brNo = 1; }); }
+function ibClose(){ ibMapVia(); clearInterval(IB.t); clearTimeout(IB.beep); IB.beep = 0; IB.al = null; ibSveglio(false); }
+$("#ibB").addEventListener("click", e => { if (PV.ed) return; if (e.target.closest("[data-ibba]")){ haptic(); ibBarca(); } if (e.target.closest("[data-ibmp]")){ haptic(); const p = lastPos; setMode("nautica"); if (p) setTimeout(() => { try{ map.jumpTo({ center: [p.lng, p.lat], zoom: 16 }); }catch(x){} }, 250); return; } if (e.target.closest("[data-ibsu]")){ haptic(); store.set("ln_ib_suono", !ibSuona()); bsAudio(); pvPaint(); } });
+// foglio «Barca»: scegli quale usi, dati della barca e del motore
+function ibBarca(){
+  const L = (BOATS || []).filter(b => b.bb), b = mbBoatNow(), st = ibFinto(b), d = (BB_CATS[bbCatOf(b)] || {}).d || {}, M = st ? bbMisure(b) : b, v = k => { const x = b[k] ?? M[k] ?? (st ? d[k] : ""); return x === undefined || x === null ? "" : String(x).replace(".", ","); };
+  const fi = (k, n, u, x) => `<label><span>${n}</span><i><input data-ibk="${k}" value="${esc(v(k))}" ${x || 'inputmode="decimal"'}>${u ? `<em>${u}</em>` : ""}</i></label>`;
+  const car = (k, on, x, t, s) => `<button data-ibs="${k}" class="${on ? "on" : ""}" aria-pressed="${on}"><span>${bbSvg(x)}</span><b>${esc(t)}</b><small>${esc(s)}</small></button>`, mt = x => [x.engBrand, x.hp ? x.hp + " CV" : ""].filter(Boolean).join(" ");
+  openSheet(`<h3>La tua barca</h3><div class="ibL">${L.map(x => car(x.id, !st && x.id === b.id, x, x.name || x.model || "La mia barca", mt(x))).join("")}${L.length ? "" : Object.entries(STARTERS).map(([k, x]) => car("st:" + k, b.starter === k, x, x.name, mt(x))).join("")}<button data-ibs="new"><span class="pi">+</span><b>Aggiungi una barca</b><small>&nbsp;</small></button></div>
+    <h4>Barca in uso</h4><div class="ibF">${fi("name", "Nome", "", 'maxlength="40"')}${fi("loa", "Lunghezza", "m")}${fi("beam", "Larghezza", "m")}${fi("hullDraft", "Pescaggio scafo", "cm")}${fi("airDraft", "Altezza sull'acqua", "cm")}</div>
+    <h4>Motore</h4><div class="ibF">${fi("engBrand", "Marca", "", 'list="dlEngBrands"')}${fi("engModel", "Modello", "", 'list="dlEngModels"')}${fi("hp", "Potenza", "CV")}${fi("dDown", "Pescaggio motore giù", "cm")}${fi("tank", "Serbatoio", "litri")}${fi("cons", "Consumo in crociera", "l/ora")}</div>
+    <button class="ibGo" id="ibSv">Salva</button><div class="ibAl2"><button id="ib3d">Vedi in 3D e personalizza</button><button id="ibOf">Officina: cavi e fusibili</button>${st ? "" : `<button id="ibTu">Tutti gli altri dati</button>`}</div>`, "ibSh" + (NIGHT ? " nt" : ""));
+  fillDatalists(b); { const V = $("#sheetIn").querySelectorAll("[data-ibs] > span:not(.pi)"), X = L.concat(L.length ? [] : Object.values(STARTERS)); V.forEach((e, i) => ib3Foto(X[i], e)); } const S = $("#sheetIn"), F = k => S.querySelector(`[data-ibk="${k}"]`);
+  F("engBrand").onchange = () => fillDatalists(Object.assign({}, b, { engBrand: F("engBrand").value.trim() }));
+  F("engModel").onchange = () => { const e = ENG_CAT.find(x => x[0].toLowerCase() === F("engBrand").value.trim().toLowerCase() && x[1].toLowerCase() === F("engModel").value.trim().toLowerCase()); if (e) F("hp").value = String(e[2]).replace(".", ","); };
+  const dopo = () => { try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} pvPaint(); };
+  S.querySelectorAll("[data-ibs]").forEach(x => x.onclick = () => { const k = x.dataset.ibs; haptic(); if (k === "new"){ closeSheet(); return bbOpen({ nuova: true }); } if (k.startsWith("st:")) store.set("ln_starter", { k: k.slice(3) }); else { store.set("ln_boat_std", false); boatId = k; saveBoats(); } dopo(); ibBarca(); });
+  $("#ibSv").onclick = () => { const N = ["loa", "beam", "hullDraft", "airDraft", "hp", "dDown", "tank", "cons"], R = {}; let er = "";
+    S.querySelectorAll("[data-ibk]").forEach(i => { const k = i.dataset.ibk, t = i.value.trim(); if (!N.includes(k)){ R[k] = t; return; } if (!t){ R[k] = ""; return; } const n = Number(t.replace(",", ".")); if (!(n >= 0) || (k === "loa" && (n < 1 || n > 60)) || (k === "beam" && (n < .3 || n > 15)) || (/raft|dDown/.test(k) && n > 2500)){ er = er || i.closest("label").querySelector("span").textContent; i.focus(); } R[k] = n; });
+    if (er) return toast("Controlla: " + er.toLowerCase()); haptic(); let q = b;
+    if (st){ const s = Object.assign({}, b); ["id", "starter"].forEach(k => delete s[k]); q = Object.assign(newBoat(), s, { bb: 1, type: d.type || (BB_CATS[bbCatOf(b)] || {}).type || "Altro", fuel: "Benzina" }); store.set("ln_boat_std", false); store.set("ln_boat_day", romeYmd()); }
+    if (Number(R.hullDraft) !== Number(M.hullDraft) || Number(R.airDraft) !== Number(M.airDraft)) q.misManuali = true;   // corretto a mano: non si ricalcola più da solo
+    Object.assign(q, R); if (!q.name) q.name = q.model || "La mia barca"; saveBoats(); closeSheet(); dopo(); toast("Barca salvata ✓"); };
+  $("#ib3d").onclick = () => { haptic(); closeSheet(); showView("mybarca"); }; $("#ibOf").onclick = () => { haptic(); openOfficina(); };
+  if ($("#ibTu")) $("#ibTu").onclick = () => { haptic(); closeSheet(); showView("boat"); };
+}
+$("#mbBack").onclick = () => { haptic(); showView("inbarca"); };
+
+/* ---------- ClickMove: pagina sua nella barra (8.92), stesso stile di MeteoVenice ---------- */
+const MOVE = [["battello", "Battelli", "Vaporetti ACTV e Alilaguna", "tu", () => trSel("battelli")], ["bus", "Bus e tram", "Terraferma e Lido", "gi", () => trSel("bus")], ["treno", "Treni", "Partenze e arrivi", "co", () => trSel("treni")],
+  ["taxi-acqueo", "Taxi", "In barca o in auto", "az", () => taxiStart()], ["aereo", "Aerei", "Marco Polo", "ar", () => trSel("aerei")], ["camion", "Trasporti", "Merci e traslochi", "bi", () => merciPick()], ["auto", "Noleggio auto", "P.le Roma e aeroporto", "gc", () => carRent()]];
+const MV_I = {   // icone a tratto dello stile minimal
+  battello: "M3 15h18l-2 4H5zM5 15v-5h13l1.500 5M8 10V7h7l1 3M9 12.500h.01M13 12.500h.01M2 22c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1", bus: "M5 5h14v12H5zM5 12h14M7 17v2.500M17 17v2.500M8 14.700h.01M16 14.700h.01M9 5v7M15 5v7", treno: "M7 3h10l2 6v8H5V9zM5.500 9h13M9 13.500h.01M15 13.500h.01M8 17l-2.500 4M16 17l2.500 4", "taxi-acqueo": "M2 14h20l-3 5H6zM7 14l2-5h6l3 5M12 9v5M3 22c2 0 2-1 4.500-1s2.500 1 4.500 1 2.500-1 4.500-1 2.500 1 4.500 1",
+  aereo: "M21 4c-1-1-2.500-.8-3.500.2L14 7.700 5 5.500 3.500 7l7 4.200-3.500 3.500-3-.4L3 15.500l3.800 1.700L8.500 21l1.200-1-.4-3 3.500-3.500 4.200 7 1.500-1.500L16.300 10l3.500-3.500c1-1 1.200-1.500 1.200-2.500z", camion: "M2 6h12v11H2zM14 10h4l4 4v3h-8M6 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17.500 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4", auto: "M3 12l2.500-5.500h12L20 12M3 12h18v5.500H3zM6 17.500V20M18 17.500V20M6.500 14.700h.01M17.500 14.700h.01" };
+function movePaint(){ const B = $("#mvB"), m = pvMin(); if (B.firstElementChild && B.dataset.st === String(m)) return; B.dataset.st = m;
+  B.innerHTML = m ? MOVE.map(([i, n, d], k) => `<button class="mvR" data-mvt="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MV_I[i]}"/></svg><span><b>${n}</b><small>${d}</small></span><svg class="va" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`).join("") : MOVE.map(([i, n, d, c], k) => `<button class="pvW mvT c-${c} ${k ? "w1" : "w2"} h4" data-mvt="${k}"><span><b>${n}</b><small>${d}</small></span>${mzImg(i)}</button>`).join("");
+  B.onclick = e => { const b = e.target.closest("[data-mvt]"); if (b){ haptic(); MOVE[+b.dataset.mvt][4](); } }; }
 async function taUmidOpen(){
   taPanel("UMIDITÀ", `<p class="tpSrc">Carico le previsioni…</p>`);
   let J; try{ J = await loadWxf(); }catch(e){ J = null; }
@@ -13950,19 +14337,25 @@ document.querySelectorAll("#swp .taLogo, #swp .taTit").forEach(L => { let t = nu
 /* ---------- GTVenice dentro Naviga ---------- */
 // file pesanti del gioco (~4,3 MB): salvati sul telefono una volta sola (cache cv-gtv del service worker), non più riscaricati a ogni partita.
 // Tenere le versioni uguali a quelle usate in gtvenice.js (avatar, npc, animazioni, pistola): cambiando ?v= si scarica la nuova.
-const GTV_ASSETS = ["gtvenice/menu-logo.webp?v=1", "gtvenice/menu-aria.webp?v=1", "gtvenice/menu-terra.webp?v=1", "gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=2", "gtvenice/linee-actv.json?v=1", "gtvenice/exo2-700.woff2", "gtvenice/exo2-800i.woff2", "gtvenice/tabacchi.json?v=1", "gtvenice/banche.json?v=1", "gtvenice/locali.json?v=1", "gtvenice/trattoria-fuori.glb?v=1", "gtvenice/bar-fuori.glb?v=1", "gtvenice/banca-fuori.glb?v=1", "gtvenice/gioie-fuori.glb?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
+const GTV_ASSETS = ["gtvenice/fondali.png?v=1", "gtvenice/menu-logo.webp?v=2", "gtvenice/menu-logo-g.webp?v=1", "gtvenice/menu-aria.webp?v=1", "gtvenice/menu-terra.webp?v=1", "gtvenice/marinaio.glb?v=2", "gtvenice/npc.glb?v=1", "gtvenice/persone.glb?v=1", "gtvenice/animazioni.json?v=5", "gtvenice/pistola.glb?v=1", "gtvenice/armi.glb?v=1", "gtvenice/bricole.glb?v=1", "gtvenice/moto-acqua.glb?v=2", "gtvenice/rotte-actv.json?v=1", "gtvenice/vaporetto.glb?v=1", "gtvenice/battello.glb?v=1", "gtvenice/motonave.glb?v=1", "gtvenice/moto-vigili.webp?v=2", "gtvenice/moto-yacht.webp?v=1", "gtvenice/yacht-fuori.glb?v=2", "gtvenice/supercar.glb?v=1", "gtvenice/inizio.json?v=2", "gtvenice/linee-actv.json?v=1", "gtvenice/carta.json?v=1", "gtvenice/secca.png?v=1", "gtvenice/exo2-700.woff2", "gtvenice/exo2-800i.woff2", "gtvenice/tabacchi.json?v=1", "gtvenice/banche.json?v=1", "gtvenice/locali.json?v=1", "gtvenice/trattoria-fuori.glb?v=1", "gtvenice/bar-fuori.glb?v=1", "gtvenice/banca-fuori.glb?v=1", "gtvenice/gioie-fuori.glb?v=1", "gtvenice/tabacchi-fuori.glb?v=1", "gtvenice/tabacchi-dentro.glb?v=1", "gtvenice/squero.glb?v=2", "gtvenice/gondole.glb?v=1", "gtvenice/casa-baia.glb?v=1", "gtvenice/casa-elena.glb?v=1", "gtvenice/casa-dentro.glb?v=1",
   "vendor/GLTFLoader.js", "vendor/BufferGeometryUtils.js", "vendor/meshopt_simplifier.js", "vendor/polygon-clipping.js"];
 function gtvPrecache(){ try{ const sw = navigator.serviceWorker && navigator.serviceWorker.controller; if (sw) sw.postMessage({ t: "precache-gtv", urls: GTV_ASSETS.map(u => new URL(u, location.href).href) }); }catch(e){} }
 function gtvBoot(){
   document.documentElement.classList.add("gtv"); gtvPrecache();
-  const M = document.getElementById("gtvMenu"), H = document.documentElement.classList;
+  const M = document.getElementById("gtvMenu"), H = document.documentElement.classList; H.toggle("gmN", nightWanted());   // menu e caricamento chiari di giorno, blu notte la sera come le altre pagine
   if (M && H.contains("gtvMenu")){   // menu del gioco: si sceglie la modalità prima di caricare gtvenice.js (BR.on si legge all'import)
     const pick = () => { gtvLand(); M.classList.add("wait"); gtvStart(); };
+    // riprendere la partita dopo una ricarica (gtvenice.js, `ripSalva`): entro 30 minuti si torna da soli dov'eri, dopo c'è il tasto «Continua». Se la pagina si è chiusa due volte di fila appena ripresa si resta nel menu
+    const R = store.get("ln_gtv_ripresa", null), eta = R && R.t ? Date.now() - R.t : 1e12, ripr = auto => { R.n = auto ? (R.n || 0) + 1 : 0; store.set("ln_gtv_ripresa", R); if (!R.avvio) window.GTV_RIP = R; pick(); };
+    // altre modalità: dopo una ricarica si resta nel menu (la Storia lasciata prima resta su «Continua»)
+    ["#gmOn", "#gmPos", "#gmDu"].forEach(k => { const b = $(k); if (b) b.addEventListener("click", () => { const q = store.get("ln_gtv_ripresa", null); if (q){ q.esci = 1; store.set("ln_gtv_ripresa", q); } }); });
+    if (R && !R.esci && eta < 18e5 && eta > -6e4 && (R.n || 0) < 2) return ripr(true);
+    if (R && !R.avvio && eta < 7 * 864e5){ const b = $("#gmCont"); b.hidden = false; b.onclick = () => { haptic(); ripr(false); }; $("#gmGioca").classList.remove("main"); }
     const vai = k => () => { haptic(); window.GTV_VAI = k; pick(); };   // il gioco parte e apre subito quella schermata (`menuVai` in gtvenice.js)
     $("#gmGioca").onclick = () => { haptic(); M.classList.add("modi"); }; $("#gmInd").onclick = () => { haptic(); M.classList.remove("modi"); };
     $("#gmGar").onclick = vai("magazzino"); $("#gmImp").onclick = vai("impostazioni");
-    try{ const s = store.get("ln_gtv_schei", 50), I = store.get("ln_gtv_inv", null), n = $("#gmSch"); n.querySelector("b").textContent = Math.round(+s || 0); n.querySelector("u").textContent = "LIV " + ((I && I.lv) || 1); n.hidden = false; $("#gmVer").textContent = "V. " + APP_VER; }catch(e){}
-    $("#gmStoria").onclick = () => { haptic(); pick(); };
+    try{ const s = store.get("ln_gtv_schei", 50), I = store.get("ln_gtv_inv", null), n = $("#gmSch"); n.querySelector("b").textContent = Math.round(+s || 0); n.querySelector("u").textContent = "livello " + ((I && I.lv) || 1); n.hidden = false; $("#gmVer").textContent = "versione " + APP_VER; }catch(e){}
+    $("#gmStoria").onclick = () => { haptic(); store.set("ln_gtv_ripresa", { t: Date.now(), avvio: 1 }); pick(); };
     $("#gmOn").onclick = () => { haptic(); onlineVia(() => pick()); };
     $("#gmPos").onclick = () => { haptic(); try{ askCompass(); }catch(e){} posizioneVia(() => pick()); };   // la bussola su iPhone si può chiedere solo dentro al tocco
     $("#gmDu").onclick = () => { haptic(); duelloVia(m => m.menu(() => { gtvLand(); M.classList.add("wait"); gtvStart(); }, () => {})); };
@@ -13975,12 +14368,12 @@ function gtvBoot(){
   if (du) duelloVia(m => m.daLink(du, gtvStart)); else if (sq || /[?&]br=1(&|$)/.test(location.search)) onlineVia(gtvStart, sq || ""); else gtvStart();   // br=1 = /battle e scorciatoie «Battle Royale»: la sala della squadra
 }
 // Online (online.js + partita.js): sala della squadra e partita a squadre dentro la Storia; si carica solo se serve, gtvenice.js lo trova in window.CV_ON
-function onlineVia(f, cod){ import("./online.js?v=6").then(m => { window.CV_ON = m.ON; m.entra(f, cod); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire la Battle Royale: controlla la connessione"); }); }
+function onlineVia(f, cod){ import("./online.js?v=7").then(m => { window.CV_ON = m.ON; m.entra(f, cod); }).catch(e => { console.warn("online", e); toast("Non riesco ad aprire la Battle Royale: controlla la connessione"); }); }
 // La tua posizione (posizione.js): la Storia col GPS; la posizione vera non va nel registro né nei passi della scatola nera (i nomi delle zone direbbero dove sei)
 function posizioneVia(f){ const M = $("#gtvMenu"), W = M.querySelector(".gmW"), w0 = W.textContent, stato = t => { W.textContent = t || w0; M.classList.toggle("wait", !!t); }, no = t => { stato(t); setTimeout(() => stato(null), 4200); };
   stato("Cerco la tua posizione…"); import("./posizione.js?v=1").then(m => m.entra(() => { window.CV_POS = m.POS; W.textContent = w0; if (window.SCAT){ const p0 = SCAT.passo; SCAT.passo = x => { if (!/^(zona|libera)/.test(x)) p0(x); }; } f(); }, no, stato)).catch(e => { console.warn("posizione", e); no("Non riesco ad aprire questa modalità: controlla la connessione"); }); }
 // Duello 1 contro 1 (duello.js): si carica solo se serve; gtvenice.js lo trova in window.CV_DU
-function duelloVia(f){ import("./duello.js?v=1").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
+function duelloVia(f){ import("./duello.js?v=2").then(m => { window.CV_DU = m.DU; f(m); }).catch(e => { console.warn("duello", e); toast("Non riesco ad aprire il duello: controlla la connessione"); }); }
 /* GTVenice sempre in orizzontale: schermo intero + blocco dell'orientamento (Android; serve un tocco, quindi si riprova al primo tocco se il telefono è in verticale).
    iPhone/iPad non permettono di bloccare l'orientamento da una pagina web. */
 function gtvLand(){ try{ const lock = () => { try{ const o = screen.orientation; if (o && o.lock) o.lock("landscape").catch(() => {}); }catch(e){} };
@@ -13996,7 +14389,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=225").catch(() => toast("Non riesco a caricare GTVenice: controlla la connessione"));
+    import("./gtvenice.js?v=255").catch(() => toast("Non riesco a caricare The Venice Game: controlla la connessione"));
   }, 250);
 }
 
@@ -14034,7 +14427,7 @@ function foodPage(){
     <label class="fdSearch">${ic("pin")}<input id="fdQ" placeholder="Cerca un locale o un piatto" autocomplete="off"></label>
     <nav class="fdChips" id="fdChips">${FD_CAT.map(([k, n]) => `<button data-c="${k}" aria-pressed="${FD.cat === k}">${n}</button>`).join("")}</nav>
     <div id="fdConv"></div><div class="fdH"><h3 id="fdTitle">Vicino a te</h3><small id="fdCount"></small></div><div id="fdList" class="fdList"><p class="fdMuted">Carico i locali…</p></div>`;
-  $("#fdTheme").onclick = () => { haptic(); SV5T = SV5T === "dark" ? "light" : "dark"; store.set("ln_srv_theme", SV5T); sv5Theme(); };
+  $("#fdTheme").onclick = temaGira;
   $("#fdChips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; haptic(); FD.cat = b.dataset.c; FD.n = 40; $("#fdChips").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); fdPaint(); };
   let qt; $("#fdQ").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { FD.q = e.target.value; FD.n = 40; fdPaint(); }, 180); };
   fdPaint();
@@ -14408,6 +14801,7 @@ function bbSave(src){
   const P = bbParts(BB); [BB.model, BB.bbBrand].filter(Boolean).forEach(k => rpc("barca_impara", { p_chiave: norm(k), p_parti: P }).catch(() => {}));   // il costruttore impara
   try{ paintArrow(); manKey = ""; drawMan(true); }catch(e){} try{ if (lastPos) updateDepth(lastPos); }catch(e){} try{ if (!$("#v-boat").classList.contains("hidden")) renderBoat(); }catch(e){}
   try{ if (!$("#v-mybarca").classList.contains("hidden")) renderMyBarca(); }catch(e){}
+  try{ if (!$("#v-inbarca").classList.contains("hidden")) pvPaint(); }catch(e){}
 }
 // alla prima apertura (tutti, anche chi usa già l'app): una volta sola, si può saltare
 function bbFirstRun(){
@@ -14443,6 +14837,7 @@ function bbChooser(opts){
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   if (store.get("ln_boat_day", "") === oggi) return;
   const t = setInterval(() => {
+    if (store.get("ln_boat_day", "") === oggi) return clearInterval(t);   // barca appena costruita o salvata: non si richiede
     if (!(BOATS || []).some(b => b.bb)) return;   // prima si costruisce la barca
     if ($("#app").classList.contains("hidden")) return; const pop = $("#regPop"); if (pop && !pop.classList.contains("hidden")) return;
     if (document.querySelector("#wz:not(.hidden), #sheet:not(.hidden), #bb")) return;
@@ -14464,8 +14859,8 @@ function asteManca(d){ if (!d) return ""; const ms = new Date(d) - Date.now(); i
 function astePaint(){
   const box = $("#bkBox"); if (!box || BK.modo !== "aste") return;
   const aperte = ASTE.list.filter(x => !x.scadenza || new Date(x.scadenza) > Date.now()), chiuse = ASTE.list.filter(x => x.scadenza && new Date(x.scadenza) <= Date.now());
-  const card = x => `<button class="asC${x.scadenza && new Date(x.scadenza) <= Date.now() ? " sold" : ""}" data-as="${x.id}">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy">` : `<i class="asPh">🔨</i>`}
-      <span class="asB"><small>${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · 📍 " + esc(x.luogo) : ""}</small><b>${esc(x.titolo)}</b>
+  const card = x => `<button class="asC${x.scadenza && new Date(x.scadenza) <= Date.now() ? " sold" : ""}" data-as="${x.id}">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy">` : `<i class="asPh">${bkSvg("open")}</i>`}
+      <span class="asB"><small>${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · " + esc(x.luogo) : ""}</small><b>${esc(x.titolo)}</b>
       <small>${[x.lunghezza ? String(x.lunghezza).replace(".", ",") + " m" : "", x.larghezza ? "× " + String(x.larghezza).replace(".", ",") + " m" : "", x.tipo].filter(Boolean).join(" ")}</small></span>
       <span class="asP"><small>Base</small><b>${x.base != null ? bkEur(x.base) : "—"}</b>${x.scadenza ? `<em>${asteManca(x.scadenza)}</em>` : ""}</span></button>`;
   box.innerHTML = bkSeg() + `<div class="asInfo"><b>Barche all'asta in laguna</b><p>Barche abbandonate, rimosse o confiscate messe all'asta da Comune, AVM e Città metropolitana. Le gare si fanno online sul sito dell'Istituto Vendite Giudiziarie: qui le trovi tutte insieme, con scadenza e base d'asta. Le controllo ogni settimana.</p>
@@ -14480,14 +14875,14 @@ function astePaint(){
 function asteOpen(x){
   if (!x) return; haptic();
   openSheet(`${x.foto ? `<img src="${esc(x.foto)}" alt="" style="width:100%;border-radius:14px;margin-bottom:10px">` : ""}<h3>${esc(x.titolo)}</h3>
-    <p class="muted" style="margin-top:-4px">${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · 📍 " + esc(x.luogo) : ""}</p>
+    <p class="muted" style="margin-top:-4px">${esc(x.fonte || "Asta pubblica")}${x.luogo ? " · " + esc(x.luogo) : ""}</p>
     <div class="wzsum">${[["Base d'asta", x.base != null ? bkEur(x.base) : ""], ["Scadenza", x.scadenza ? asteData(x.scadenza) + " (" + asteManca(x.scadenza) + ")" : ""], ["Tipo", x.tipo],
       ["Misure", [x.lunghezza, x.larghezza].filter(Boolean).map(v => String(v).replace(".", ",") + " m").join(" × ")]].filter(r => r[1]).map(r => `<div class="row1"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join("")}</div>
     ${x.descr ? `<p style="line-height:1.45;white-space:pre-line">${esc(x.descr)}</p>` : ""}
     <p class="muted" style="font-size:12.5px;line-height:1.4">Per partecipare ti registri sul sito delle aste e versi la cauzione; alla vendita si aggiungono i diritti d'asta e le tasse. La barca si vede su appuntamento.</p>
     ${x.link ? `<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">Vai al bando ›</a>` : ""}
     ${ASTE.admin ? `<button class="btn ghost" id="asEd" style="margin-top:10px">Modifica</button>` : ""}
-    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`);
+    <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light mnS");
   if ($("#asEd")) $("#asEd").onclick = () => asteForm(x);
 }
 function asteForm(x){
@@ -14496,7 +14891,7 @@ function asteForm(x){
     ${f("tipo", "Tipo", "", "cofano, mototopo, open…")}${f("lunghezza", "Lunghezza (m)", "number")}${f("larghezza", "Larghezza (m)", "number")}${f("base", "Base d'asta (€)", "number")}
     ${f("scadenza", "Scadenza", "datetime-local")}${f("luogo", "Dove si vede", "", "Tronchetto, Scomenzera…")}${f("link", "Link al bando", "url")}${f("foto", "Link della foto", "url")}${f("descr", "Descrizione", "area")}
     ${x.id ? `<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="as_off"> Togli dalla lista</label>` : ""}
-    <button class="btn" id="asSave">Salva</button><button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`);
+    <button class="btn" id="asSave">Salva</button><button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Annulla</button>`, "light mnS");
   $("#asSave").onclick = async () => {
     const v = k => ($("#as_" + k) || {}).value || "", L = { titolo: v("titolo").trim(), fonte: v("fonte"), tipo: v("tipo"), lunghezza: v("lunghezza"), larghezza: v("larghezza"), base: v("base"),
       scadenza: v("scadenza") ? new Date(v("scadenza")).toISOString() : "", luogo: v("luogo"), link: v("link"), foto: v("foto"), descr: v("descr") };
@@ -14584,7 +14979,7 @@ function lagNear(p){
 const FS = { D: null, by: {}, st: [], ven: store.get("ln_pesca_ven", {}) };
 const FS_ALB = () => store.get("ln_pesca_album", {});
 const FS_MESI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
-const FS_LEG = { verde: ["Libero", "#22c55e"], giallo: ["Taglia minima", "#facc15"], arancio: ["Da rilasciare", "#fb923c"], rosso: ["Protetto", "#ef4444"] };
+const FS_LEG = { verde: ["Libero", "#2fa86c"], giallo: ["Taglia minima", "#e8a800"], arancio: ["Da rilasciare", "#f5782f"], rosso: ["Protetto", "#dc3a34"] };
 const FS_AMB = { bocche: "Bocche di porto", canali: "Canali", barene: "Barene e velme", briccole: "Briccole e rive", mare: "Mare", valli: "Valli e acque dolci" };
 const FS_FORMA = { fuso: "Affusolato", alto: "Alto e ovale", piatto: "Piatto sul fondo", tozzo: "Testa grossa, sul fondo", serpente: "A serpente", ago: "Ago o cavalluccio", razza: "Razza" };
 const FS_SEGNI = { argento: "Argento", fasce: "Fasce verticali", righe: "Righe lungo il corpo", macchia: "Macchia nera", maculato: "Maculato", rosso: "Rosso o rosa", oro: "Riflessi d'oro", verde: "Verde", scuro: "Scuro" };
@@ -14616,7 +15011,7 @@ function fsOpen(){
   let F = $("#fish"); if (!F){ F = document.createElement("div"); F.id = "fish"; F.setAttribute("role", "dialog"); F.setAttribute("aria-label", "Pesca in laguna"); F.setAttribute("data-noico", ""); document.body.appendChild(F);
     F.addEventListener("click", e => { const c = e.target.closest("[data-fs]"); if (c){ e.preventDefault(); fsScheda(c.dataset.fs, c.dataset.fsf ? +c.dataset.fsf : FS.focus || 1); } }); }
   FS.stack = []; F.classList.remove("hidden"); document.body.classList.add("fishOn");
-  F.innerHTML = `<div class="fsTop"><b>🎣 Pesca in laguna</b><button class="fsX" id="fsX" aria-label="Chiudi">✕</button></div><div class="fsBody" id="fsBody"><p class="fsLoad">Carico i pesci…</p></div>`;
+  F.innerHTML = `<div class="fsTop"><b><img src="app-fish.webp" alt="">ClickFish</b><button class="fsX" id="fsX" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="fsBody" id="fsBody"><p class="fsLoad">Carico i pesci…</p></div>`;
   $("#fsX").onclick = fsClose;
   fsLoad().then(fsHub).catch(() => { $("#fsBody").innerHTML = `<p class="fsLoad">Non riesco a caricare i pesci: controlla la connessione.</p>`; });
 }
@@ -14627,7 +15022,7 @@ function fsClose(){ const F = $("#fish"); if (F) F.classList.add("hidden"); docu
 // ogni vista ha la sua funzione che collega i tasti: tornando indietro si rimette l'HTML e si ricollegano
 function fsView(title, html, wire){
   const B = $("#fsBody"); FS.stack.push({ html: B.innerHTML, top: $(".fsTop b").innerHTML, scroll: B.scrollTop, wire: FS.wire });
-  $(".fsTop b").innerHTML = `<button class="fsBack" id="fsBack" aria-label="Indietro">‹</button>` + esc(title);
+  $(".fsTop b").innerHTML = `<button class="fsBack" id="fsBack" aria-label="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>` + esc(title);
   B.innerHTML = html; B.scrollTop = 0; $("#fsBack").onclick = fsPop; FS.wire = wire || null; if (wire) wire();
 }
 // cambia il contenuto della vista corrente (passi, filtri) senza aggiungerla alla pila
@@ -14637,31 +15032,15 @@ function fsPop(){ const p = FS.stack.pop(); if (!p) return; const B = $("#fsBody
 function fsHub(){
   const alb = FS_ALB(), n = FS.st.filter(s => alb[s.id]).length, m = fsMonth(), td = fsTide();
   const attivi = FS.st.filter(s => (s.best || []).includes(m) && s.leg.c !== "rosso").length;
-  $(".fsTop b").innerHTML = "🎣 Pesca in laguna"; FS.stack = []; FS.wire = fsHubWire;
-  const perc = FS.st.length ? Math.round(n / FS.st.length * 100) : 0;
+  $(".fsTop b").innerHTML = `<img src="app-fish.webp" alt="">ClickFish`; FS.stack = []; FS.wire = fsHubWire;
+  const riga = (k, ic, n, d) => `<button class="fsRi" data-fsgo="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ic}"/></svg><span><b>${n}</b><small>${d}</small></span><svg class="va" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
   $("#fsBody").innerHTML = `<div id="fsHubG">
-    <div class="fsHero" id="fsHero"><div class="fsWave w1"></div><div class="fsWave w2"></div>
-      <span class="fsSwim a">🐟</span><span class="fsSwim b">🐠</span><span class="fsSwim c">🦀</span>
-      <div class="fsHeroT"><b>Buona pesca! 🎣</b><span>${FS_MESI[m - 1]} · ${attivi} specie attive${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</span>
-        <div class="fsProg"><i style="width:${perc}%"></i></div><small>Album della laguna: ${n} di ${FS.st.length} (${perc}%)</small></div></div>
-    <button class="fsTile bz" data-fsgo="bz"><span class="fsTi">🐟</span><b>Branzin: il momento perfetto</b><small>Marea, ora e meteo giusti · dove andare adesso o quando andare in un posto</small></button>
-    <div class="fsBig">
-      <button class="fsTile hot" data-fsgo="scan"><span class="fsTi">🔍</span><b>Cosa ho preso?</b><small>Forma, colori, zona · semaforo e righello</small></button>
-      <button class="fsTile hot" data-fsgo="cons"><span class="fsTi">🧭</span><b>Consigliere</b><small>Esca → posto → acqua: dove e cosa pescare</small></button>
-    </div>
-    <button class="fsRulBtn" data-fsgo="rul">📏 Righello sullo schermo</button>
-    <div class="fsSmall">
-      <button class="fsTile" data-fsgo="clock"><span class="fsTi">🕰️</span><b>Orologio biologico</b><small>${FS_MESI[m - 1]} · ${attivi} attivi${td ? " · marea che " + td.replace("stanca", "è stanca") : ""}</small></button>
-      <button class="fsTile" data-fsgo="alb"><span class="fsTi">📒</span><b>Album della laguna</b><small>${n} di ${FS.st.length} presi</small></button>
-      <button class="fsTile" data-fsgo="cook"><span class="fsTi">🍳</span><b>Dal secchio alla padella</b><small>Cucina veneziana del pescato</small></button>
-    </div>
-    <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015) · licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
+    <p class="fsOggi"><b>${attivi}</b><span>specie attive a ${["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"][m - 1]}${td ? `<br>marea che ${td.replace("stanca", "è stanca")}` : ""}</span></p>
+    <div class="fsLi">${riga("bz", "M3 12c4-6 11-7 15-1l3-3v8l-3-3c-4 6-11 5-15-1zM7.500 11.200h.01", "Branzin: il momento perfetto", "Dove andare adesso, o quando")}${riga("scan", "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13M15.300 15.300L20.500 20.500", "Cosa ho preso?", "Riconosci il pesce e controlla la taglia")}${riga("cons", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M15.500 8.500l-2 5-5 2 2-5z", "Consigliere", "Esca, posto e acqua: cosa pescare")}${riga("rul", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4", "Righello", "Misura il pesce sullo schermo")}${riga("clock", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.500 2", "Mese per mese", "Quali pesci ci sono in laguna")}${riga("alb", "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11", "Il mio album", `${n} di ${FS.st.length} presi`)}${riga("cook", "M3 11h13v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 12h5M7 4v3M11 4v3", "In cucina", "Ricette veneziane del pescato")}</div>
+    <p class="fsSrc">Specie, foto e chiave: guida <i>Click &amp; Fish</i> (E. Cenci, Università di Padova, EUT 2015), licenza CC BY-SA 3.0. Regole controllate il 5/12/2026: ${esc(FS.D.regole.giorno)}</p></div>`;
   fsHubWire();
 }
 function fsHubWire(){
-  const H = $("#fsHero"); if (H) H.onclick = e => { haptic(); const r = H.getBoundingClientRect();   // tocchi l'acqua: escono le bollicine
-    for (let i = 0; i < 7; i++){ const b = document.createElement("i"); b.className = "fsBub"; b.style.left = (e.clientX - r.left + (Math.random() - .5) * 40) + "px"; b.style.top = (e.clientY - r.top) + "px";
-      b.style.animationDelay = (i * 0.06) + "s"; b.style.width = b.style.height = (6 + Math.random() * 10) + "px"; H.appendChild(b); setTimeout(() => b.remove(), 1600); } };
   document.querySelectorAll("#fsHubG [data-fsgo]").forEach(b => b.onclick = () => { haptic(); ({ bz: fsBranzin, scan: fsScan, cons: fsCons, rul: () => fsRuler(null), clock: fsClock, alb: fsAlbum, cook: fsCook })[b.dataset.fsgo](); }); }
 
 /* ---------- 1. Cosa ho preso? ---------- */
@@ -14672,7 +15051,7 @@ function fsScan(){
     <h4>Forma</h4><div class="fsChips forma">${Object.entries(FS_FORMA).map(([k, v]) => chip("forma", k, v, FS_SVG[k])).join("")}</div>
     <h4>Colori e segni <small>(anche più di uno)</small></h4><div class="fsChips">${Object.entries(FS_SEGNI).map(([k, v]) => chip("segni", k, v)).join("")}</div>
     <h4>Dove l'hai preso</h4><div class="fsChips">${Object.entries(FS_AMB).map(([k, v]) => chip("amb", k, v)).join("")}</div>
-    <div class="fsRow"><button class="fsBtn" id="fsKey">❓ Non lo trovo: rispondi a domande</button><button class="fsBtn ghost" id="fsClr">Azzera</button></div>
+    <div class="fsRow"><button class="fsBtn" id="fsKey">Non lo trovo: rispondi a domande</button><button class="fsBtn ghost" id="fsClr">Azzera</button></div>
     <div id="fsRes"></div></div>`, fsScanWire);
 }
 function fsScanWire(){
@@ -14712,19 +15091,19 @@ const fsPpmm = () => store.get("ln_ppmm", 0) || 6.3;
 function fsRuler(s){
   let R = $("#fsRul"); if (R) R.remove(); R = document.createElement("div"); R.id = "fsRul"; document.body.appendChild(R);
   let base = 0, mark = null; const ppmm = fsPpmm(), H = innerHeight, cal = !!store.get("ln_ppmm", 0);
-  R.innerHTML = `<canvas id="fsRc"></canvas><div class="frTop"><b>${s ? esc(fsName(s)) : "Righello"}</b><button class="fsX" id="frX" aria-label="Chiudi">✕</button></div>
+  R.innerHTML = `<canvas id="fsRc"></canvas><div class="frTop"><b>${s ? esc(fsName(s)) : "Righello"}</b><button class="fsX" id="frX" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="frOut" id="frOut"></div>
     <div class="frBot"><p>Appoggia il pesce con la bocca sul bordo in basso dello schermo e tocca dove finisce la coda.</p>
-      <div class="fsRow"><button class="fsBtn" id="frMore">➕ Il pesce è più lungo</button><button class="fsBtn ghost" id="frZero">Azzera</button></div>
-      <button class="fsBtn ghost${cal ? "" : " warn"}" id="frCal">${cal ? "Ricalibra con una carta" : "⚠︎ Calibra con una carta: senza, la misura è indicativa"}</button></div>`;
+      <div class="fsRow"><button class="fsBtn" id="frMore">Il pesce è più lungo</button><button class="fsBtn ghost" id="frZero">Azzera</button></div>
+      <button class="fsBtn ghost${cal ? "" : " warn"}" id="frCal">${cal ? "Ricalibra con una carta" : "Calibra con una carta: senza, la misura è indicativa"}</button></div>`;
   const cv = $("#fsRc"), dpr = devicePixelRatio || 1;
   const draw = () => {
     cv.width = innerWidth * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, H);
-    g.strokeStyle = "#f4f6f8"; g.fillStyle = "#f4f6f8"; g.font = "800 15px system-ui"; g.textBaseline = "middle";
+    g.strokeStyle = g.fillStyle = NIGHT ? "#eaf2f7" : "#12304a"; g.font = "600 15px Exo2V,system-ui"; g.textBaseline = "middle";
     for (let mm = 0; mm * ppmm < H; mm++){ const y = H - mm * ppmm, cm = mm % 10 === 0, half = mm % 5 === 0;
       g.lineWidth = cm ? 2.4 : 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(cm ? 46 : half ? 32 : 20, y); g.stroke();
       if (cm && mm) g.fillText(String(base / 10 + mm / 10), 52, y); }
-    if (mark != null){ g.strokeStyle = "#facc15"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, mark); g.lineTo(innerWidth, mark); g.stroke(); }
+    if (mark != null){ g.strokeStyle = NIGHT ? "#38cbdc" : "#087f94"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, mark); g.lineTo(innerWidth, mark); g.stroke(); }
     const len = mark == null ? null : (base + (H - mark) / ppmm) / 10;
     const o = $("#frOut"); if (!o) return;
     if (len == null){ o.innerHTML = base ? `<b>${(base / 10).toFixed(1).replace(".", ",")} cm</b><small>finora · tocca dove finisce la coda</small>` : ""; o.className = "frOut"; return; }
@@ -14755,16 +15134,16 @@ function fsCalib(done){
 }
 
 /* ---------- 2. Consigliere di uscita ---------- */
-const FS_CE = { verme: ["🪱", "Vermi e bibi"], crostaceo: ["🦐", "Gamberi e granchi"], cozza: ["🦪", "Cozza"], pane: ["🍞", "Pane e pastella"], artificiale: ["🎣", "Artificiali (spinning)"], sabiki: ["🪶", "Sabiki e piume"], pesce: ["🐟", "Pesce vivo o striscia"] };
-const FS_CP = { bocche: ["🌊", "Bocche e dighe"], canali: ["🚤", "Canali"], barene: ["🌾", "Barene e velme"], briccole: ["🪵", "Briccole, pali e rive"], spiaggia: ["🏖️", "Spiaggia (Lido, Pellestrina)"] };
-const FS_CA = { sale: ["⬆️", "Marea che sale"], cala: ["⬇️", "Marea che cala"], stanca: ["⏸️", "Marea stanca"], torbida: ["🌧️", "Acqua torbida o mossa"] };
+const FS_CE = { verme: ["", "Vermi e bibi"], crostaceo: ["", "Gamberi e granchi"], cozza: ["", "Cozza"], pane: ["", "Pane e pastella"], artificiale: ["", "Artificiali (spinning)"], sabiki: ["", "Sabiki e piume"], pesce: ["", "Pesce vivo o striscia"] };
+const FS_CP = { bocche: ["", "Bocche e dighe"], canali: ["", "Canali"], barene: ["", "Barene e velme"], briccole: ["", "Briccole, pali e rive"], spiaggia: ["", "Spiaggia (Lido, Pellestrina)"] };
+const FS_CA = { sale: ["", "Marea che sale"], cala: ["", "Marea che cala"], stanca: ["", "Marea stanca"], torbida: ["", "Acqua torbida o mossa"] };
 function fsCons(step, sel, inner){
   FS.focus = 3; sel = sel || {}; step = step || 0;
   const groups = [["e", "Che esca hai?", FS_CE], ["p", "Dove peschi?", FS_CP], ["a", "Com'è l'acqua?", FS_CA]];
   if (step < 3){
     const [k, q, opts] = groups[step], td = step === 2 ? fsTide() : null;
     const html = `<div class="fsSteps">${groups.map((g, i) => `<i class="${i < step ? "done" : i === step ? "on" : ""}"></i>`).join("")}</div><h3 class="fsQ">${q}</h3>
-      <div class="fsOpts">${Object.entries(opts).map(([o, [ic, lbl]]) => `<button class="fsOpt${td === o ? " sug" : ""}" data-o="${o}"><span>${ic}</span><b>${esc(lbl)}</b>${td === o ? "<small>adesso</small>" : ""}</button>`).join("")}</div>
+      <div class="fsOpts">${Object.entries(opts).map(([o, [ic, lbl]]) => `<button class="fsOpt${td === o ? " sug" : ""}" data-o="${o}"><b>${esc(lbl)}</b>${td === o ? "<small>adesso</small>" : ""}</button>`).join("")}</div>
       ${step ? `<button class="fsBtn ghost" id="fsCB">‹ Indietro</button>` : ""}`;
     const wire = () => { document.querySelectorAll(".fsOpt").forEach(b => b.onclick = () => { haptic(); fsCons(step + 1, Object.assign({}, sel, { [k]: b.dataset.o }), true); });
       const cb = $("#fsCB"); if (cb) cb.onclick = () => fsCons(step - 1, sel, true); };
@@ -14796,12 +15175,12 @@ function fsClock(mSel, inner){
   const marea = m === now && td ? P.filter(s => inM(s, m) && (s.ca || []).includes(td)) : [];
   const sec = (t, L, c) => L.length ? `<h4 class="fsH ${c}">${t} <small>${L.length}</small></h4>` + L.map(s => fsCard(s, (s.best || []).length ? "migliore: " + fsMesiTxt(s.best) : "")).join("") : "";
   const html = `<div class="fsMonths">${FS_MESI.map((n, i) => `<button class="${i + 1 === m ? "on" : ""}${i + 1 === now ? " now" : ""}" data-m="${i + 1}">${n}</button>`).join("")}</div>
-    ${m === now && td ? `<div class="fsTideB">🌊 Adesso la marea ${td === "stanca" ? "è stanca" : td === "sale" ? "sale" : "cala"}${marea.length ? ": mangiano di più " + marea.slice(0, 5).map(s => esc(fsName(s))).join(", ") : ""}</div>` : ""}
-    ${sec("🔥 Attivi, periodo migliore", attivi, "hot")}${sec("✅ Ci sono", ci, "")}${sec("⬆️ In arrivo il mese prossimo", arr, "in")}${sec("⬇️ In uscita", usc, "out")}`;
+    ${m === now && td ? `<div class="fsTideB">Adesso la marea ${td === "stanca" ? "è stanca" : td === "sale" ? "sale" : "cala"}${marea.length ? ": mangiano di più " + marea.slice(0, 5).map(s => esc(fsName(s))).join(", ") : ""}</div>` : ""}
+    ${sec("Attivi, periodo migliore", attivi, "hot")}${sec("Ci sono", ci, "")}${sec("In arrivo il mese prossimo", arr, "in")}${sec("In uscita", usc, "out")}`;
   const wire = () => { document.querySelectorAll(".fsMonths button").forEach(b => b.onclick = () => { haptic(); fsClock(+b.dataset.m, true); });
     // centra il mese scorrendo solo la sua fila (scrollIntoView spostava tutta la pagina e, chiudendo Pesca, la mappa restava fuori schermo)
     const on = document.querySelector(".fsMonths .on"), row = on && on.parentElement; if (row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; };
-  if (inner) fsSwap(html, wire); else fsView("Orologio biologico", html, wire);
+  if (inner) fsSwap(html, wire); else fsView("Mese per mese", html, wire);
 }
 function fsMesiTxt(L){ if (!L || !L.length) return ""; if (L.length === 12) return "tutto l'anno";
   const s = L.slice().sort((a, b) => a - b); let st = s.findIndex((v, i) => s[(i - 1 + s.length) % s.length] !== (v + 10) % 12 + 1); if (st < 0) st = 0;
@@ -14817,7 +15196,7 @@ function fsAlbum(filt, inner){
     <div class="fsSeg">${[["tutti", "Tutti"], ["presi", "Presi"], ["mancano", "Mancano"]].map(([k, v]) => `<button class="${k === filt ? "on" : ""}" data-f="${k}">${v}</button>`).join("")}</div>
     <div class="fsGrid">${L.map(s => `<button class="fsPoke${A[s.id] ? " got" : ""}" data-fs="${s.id}" data-fsf="${A[s.id] ? 5 : 1}"><img src="${s.foto}" alt="" loading="lazy"><b>${A[s.id] ? esc(fsName(s)) : "???"}</b>${A[s.id] ? `<small>${esc(new Date(A[s.id].d).toLocaleDateString("it-IT", { day: "numeric", month: "short" }))}${A[s.id].cm ? " · " + A[s.id].cm + " cm" : ""}</small>` : `<small>${esc(FS_FORMA[s.forma])}</small>`}</button>`).join("")}</div>`;
   const wire = () => document.querySelectorAll(".fsSeg [data-f]").forEach(b => b.onclick = () => { haptic(); fsAlbum(b.dataset.f, true); });
-  if (inner) fsSwap(html, wire); else fsView("Album della laguna", html, wire);
+  if (inner) fsSwap(html, wire); else fsView("Il mio album", html, wire);
 }
 
 /* ---------- 5. Dal secchio alla padella ---------- */
@@ -14827,10 +15206,10 @@ function fsCook(f, inner){
   FS.focus = 5; f = f || "tutti";
   const L = FS.st.filter(s => s.cu > 0 && s.leg.c !== "rosso" && (f === "tutti" || FS_COOK_RX[f].test(s.piatto))).sort((a, b) => b.cu - a.cu || fsName(a).localeCompare(fsName(b)));
   const html = `<div class="fsSeg wrap">${FS_COOK.map(([k, v]) => `<button class="${k === f ? "on" : ""}" data-c="${k}">${v}</button>`).join("")}</div>
-    ${L.map(s => `<div class="fsDish">${fsCard(s, `<span class="fsForks">${"🍴".repeat(s.cu)}<em>${"🍴".repeat(5 - s.cu)}</em></span>`)}<p>${esc(s.piatto)}</p></div>`).join("")}
+    ${L.map(s => `<div class="fsDish">${fsCard(s, `<span class="fsForks">${"●".repeat(s.cu)}<em>${"●".repeat(5 - s.cu)}</em></span>`)}<p>${esc(s.piatto)}</p></div>`).join("")}
     <p class="fsSrc">Indice gastronomico da 1 a 5. Il pesce pescato in laguna si mangia solo da acque pulite: lontano da scarichi e porti industriali.</p>`;
   const wire = () => document.querySelectorAll(".fsSeg [data-c]").forEach(b => b.onclick = () => { haptic(); fsCook(b.dataset.c, true); });
-  if (inner) fsSwap(html, wire); else fsView("Dal secchio alla padella", html, wire);
+  if (inner) fsSwap(html, wire); else fsView("In cucina", html, wire);
 }
 
 /* ---------- scheda unica a 5 blocchi: il blocco della sezione di provenienza va in alto ---------- */
@@ -14845,17 +15224,17 @@ function fsScheda(id, focus, redo){
         <b class="fsVen">${esc(ven || s.it)}${isTropss() ? ` <button class="fsEd" id="fsEdV" aria-label="Cambia nome veneziano">✎</button>` : ""}</b>
         <span class="fsIt">${ven ? esc(s.it) : `<em>nome veneziano da aggiungere</em>`}${s.alt && s.alt.length ? " · " + esc(s.alt.join(", ")) : ""}</span><i class="fsSci">${esc(s.sci)}</i></div></div>
       <div class="fsLeg" style="--lc:${leg[1]}"><span>${s.leg.c === "giallo" ? `${s.leg.min} cm` : leg[0]}</span><p>${esc(s.leg.t)}</p></div>
-      <div class="fsRow">${s.leg.c !== "rosso" ? `<button class="fsBtn" id="fsMis">📏 Misuralo</button>` : ""}<button class="fsBtn${got ? " ghost" : " gold"}" id="fsGot">${got ? "✓ Nell'album · " + new Date(got.d).toLocaleDateString("it-IT") : "⭐ L'ho preso!"}</button></div></section>`,
+      <div class="fsRow">${s.leg.c !== "rosso" ? `<button class="fsBtn" id="fsMis">Misuralo</button>` : ""}<button class="fsBtn${got ? " ghost" : " gold"}" id="fsGot">${got ? "✓ Nell'album · " + new Date(got.d).toLocaleDateString("it-IT") : "L'ho preso!"}</button></div></section>`,
     2: `<section class="fsB b2"><h5>Dove e quando</h5><div class="fsMbar">${months}</div><p class="fsLgd"><i class="best"></i> periodo migliore <i class="in"></i> presente in laguna</p>
       <div class="fsTags">${s.amb.map(a => `<span>${esc(FS_AMB[a] || a)}</span>`).join("")}<span class="lag">${esc(s.lag)} in laguna</span></div>
       ${s.marea ? `<p><b>Con la marea:</b> ${esc(s.marea)}</p>` : ""}${more("Habitat (guida)", "habitat")}${more("Distribuzione (guida)", "distribuzione")}</section>`,
     3: `<section class="fsB b3"><h5>Come pescarlo</h5>${s.esche && s.esche.length ? `<ol class="fsEsche">${s.esche.map(e => `<li>${esc(e)}</li>`).join("")}</ol>` : ""}
       <p><b>Tecnica:</b> ${esc(s.tec || "")}</p>${s.dove ? `<p><b>Dove e a che quota:</b> ${esc(s.dove)} <i>(${esc(s.q || "")})</i></p>` : ""}${s.inn ? `<p><b>Innesco:</b> ${esc(s.inn)}</p>` : ""}${more("Cosa mangia (guida)", "alimentazione")}</section>`,
     4: `<section class="fsB b4"><h5>Riconoscimento rapido</h5>${s.tratti ? `<ul class="fsTr">${s.tratti.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
-      ${s.sosia && s.sosia.length ? `<p class="fsSos"><b>⚠︎ Non confonderlo con:</b></p>${s.sosia.map(o => FS.by[o.id] ? `<button class="fsSosB" data-fs="${o.id}" data-fsf="4"><img src="${FS.by[o.id].foto}" alt=""><span><b>${esc(fsName(FS.by[o.id]))}</b><small>${esc(o.t)}</small></span></button>` : "").join("")}`
-        : s.sosiaG ? `<p class="fsSos"><b>⚠︎ Simili:</b> ${esc(s.sosiaG)}</p>` : ""}${more("Descrizione completa (guida)", "dimensioni")}</section>`,
-    5: `<section class="fsB b5"><h5>Laguna, dialetto e tavola</h5>${s.cur ? `<p class="fsCur">💬 ${esc(s.cur)}</p>` : ""}
-      <p><b>In cucina:</b> <span class="fsForks">${"🍴".repeat(s.cu)}<em>${"🍴".repeat(5 - s.cu)}</em></span></p><p>${esc(s.piatto)}</p>${more("Riproduzione (guida)", "riproduzione")}${more("Tutela (guida)", "tutela")}
+      ${s.sosia && s.sosia.length ? `<p class="fsSos"><b>Non confonderlo con:</b></p>${s.sosia.map(o => FS.by[o.id] ? `<button class="fsSosB" data-fs="${o.id}" data-fsf="4"><img src="${FS.by[o.id].foto}" alt=""><span><b>${esc(fsName(FS.by[o.id]))}</b><small>${esc(o.t)}</small></span></button>` : "").join("")}`
+        : s.sosiaG ? `<p class="fsSos"><b>Simili:</b> ${esc(s.sosiaG)}</p>` : ""}${more("Descrizione completa (guida)", "dimensioni")}</section>`,
+    5: `<section class="fsB b5"><h5>Laguna, dialetto e tavola</h5>${s.cur ? `<p class="fsCur">${esc(s.cur)}</p>` : ""}
+      <p><b>In cucina:</b> <span class="fsForks">${"●".repeat(s.cu)}<em>${"●".repeat(5 - s.cu)}</em></span></p><p>${esc(s.piatto)}</p>${more("Riproduzione (guida)", "riproduzione")}${more("Tutela (guida)", "tutela")}
       <p class="fsSrc">Testi della guida <i>Click &amp; Fish</i> (E. Cenci, Univ. Padova, EUT 2015), CC BY-SA 3.0.</p></section>` };
   const order = [focus].concat([1, 2, 3, 4, 5].filter(k => k !== focus));
   const html = `<div class="fsSch">${order.map((k, i) => B[k].replace('class="fsB', `class="fsB${i === 0 && focus !== 1 ? " focus" : ""}`)).join("")}</div>`;
@@ -14867,7 +15246,7 @@ function fsSchWire(id, focus){
   $("#fsGot").onclick = () => { const a = FS_ALB();
     if (a[id]){ if (!confirm("Togliere " + fsName(s) + " dall'album?")) return; delete a[id]; }
     else { const cm = prompt("Quanto era lungo (cm)? Lascia vuoto se non lo sai", ""); a[id] = { d: Date.now(), cm: cm && +cm.replace(",", ".") > 0 ? +(+cm.replace(",", ".")).toFixed(1) : null };
-      haptic(); toast("⭐ " + fsName(s) + " sbloccato nell'album"); }
+      haptic(); toast("" + fsName(s) + " sbloccato nell'album"); }
     store.set("ln_pesca_album", a); fsScheda(id, focus, true); };
   const ev = $("#fsEdV"); if (ev) ev.onclick = async () => { const v = prompt("Nome veneziano di " + s.it, fsVen(s)); if (v === null) return;
     FS.ven[id] = v.trim(); if (!FS.ven[id]) delete FS.ven[id]; store.set("ln_pesca_ven", FS.ven);
@@ -14969,7 +15348,7 @@ function bzScore(ts, posto){
   const sc = Math.round(100 * Math.pow(mt, .36) * Math.pow(lt, .26) * Math.pow(wx, .24) * Math.pow(sf, .14));
   return { sc, ts, T, why, torb, notte, luce: dl <= 1, wind: h ? h.w : null, h };
 }
-const bzLbl = s => s >= 80 ? ["Perfetto", "#22c55e"] : s >= 65 ? ["Buono", "#a3e635"] : s >= 48 ? ["Così così", "#facc15"] : ["Lascia stare", "#ef4444"];
+const bzLbl = s => s >= 80 ? ["Perfetto", "#2fa86c"] : s >= 65 ? ["Buono", "#7fb23a"] : s >= 48 ? ["Così così", "#e8a800"] : ["Lascia stare", "#dc3a34"];
 // che esca usare in quelle condizioni (consigli di spinning in laguna)
 function bzEsca(r, pl){
   const L = [];
@@ -14993,7 +15372,7 @@ function bzFinestre(S, n){   // le migliori finestre (picchi separati da almeno 
 }
 async function fsBranzin(){
   FS.focus = 3;
-  fsView("Branzin: il momento perfetto", `<p class="fsLoad">Leggo marea, meteo e luce…</p>`, null);
+  fsView("Branzin", `<p class="fsLoad">Leggo marea, meteo e luce…</p>`, null);
   try{ await Promise.all([loadForecast(), bzWx()]); }catch(e){}
   if (!TFC){ fsSwap(`<p class="fsLoad">Mi manca la previsione della marea: riprova quando c'è connessione.</p>`); return; }
   bzPaint("dove", 0);
@@ -15004,7 +15383,7 @@ function bzPaint(mode, slot, pid){
   const st0 = sunTimes(new Date(), 45.43, 12.36), st1 = sunTimes(new Date(Date.now() + 864e5), 45.43, 12.36);
   const tram = st0.tramonto > Date.now() ? st0.tramonto : st1.tramonto, alba = st0.alba > Date.now() ? st0.alba : st1.alba;
   const best = bzFinestre(bzSerie(null), 1)[0];
-  const SLOT = [["Adesso", Date.now()], ["Tra 3 ore", Date.now() + 3 * 3600e3], ["Al tramonto", tram], ["All'alba", alba]].concat(best ? [["⭐ Il migliore", best.ts]] : []);
+  const SLOT = [["Adesso", Date.now()], ["Tra 3 ore", Date.now() + 3 * 3600e3], ["Al tramonto", tram], ["All'alba", alba]].concat(best ? [["Il migliore", best.ts]] : []);
   let body = "";
   if (mode === "dove"){
     const ts = SLOT[slot] ? SLOT[slot][1] : Date.now();
@@ -15028,9 +15407,9 @@ function bzPaint(mode, slot, pid){
       <div class="fsRow"><button class="fsBtn" data-fsgo="${pl.id}">Portami qui</button></div>`;
   }
   const html = `<div class="bzNow">${now ? bzRing(now.sc, 116) : ""}<div><b>Adesso in laguna</b>${now ? bzWhy({ why: now.why.slice(0, 4) }) : "<p class='fsHint'>Marea non disponibile</p>"}</div></div>
-    <div class="fsSeg"><button class="${mode === "dove" ? "on" : ""}" data-m="dove">📍 Dove vado?</button><button class="${mode === "quando" ? "on" : ""}" data-m="quando">🕰️ Quando vado?</button></div>
+    <div class="fsSeg"><button class="${mode === "dove" ? "on" : ""}" data-m="dove">Dove vado?</button><button class="${mode === "quando" ? "on" : ""}" data-m="quando">Quando vado?</button></div>
     ${body}
-    <details class="bzGear"><summary>🎣 Attrezzatura da spinning in laguna</summary><ul>
+    <details class="bzGear"><summary>Attrezzatura da spinning in laguna</summary><ul>
       <li>Canna 7'–7'6", 5–21 g, azione veloce</li><li>Mulinello 2500–3000 con frizione fluida</li><li>Trecciato sottile (PE 0,6–0,8) e finale in fluorocarbon 0,22–0,25 lungo almeno 1,5 m</li>
       <li>Niente cavetto d'acciaio e niente fili grossi: si vedono e fanno rumore</li><li>Recupero a jerk: conta l'inganno, non la forza</li></ul></details>
     <p class="fsSrc">Taglia minima del branzino: 25 cm · massimo 5 kg di pesce al giorno. Punteggio indicativo da marea del Comune, meteo Open-Meteo, alba e tramonto. Consigli di spinning da mareecielo.it. I punti sono indicativi: rispetta i divieti (zone del MOSE, canali navigabili) e non uscire con vento forte.</p>`;
@@ -15831,7 +16210,7 @@ function yamCowl(T){
 const YAM_TX = {};
 function mbYamTex(T, num){
   if (YAM_TX[num] && YAM_TX[num].T === T) return YAM_TX[num].t;
-  const W = 2048, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), per = YAM_U[YAM_U.length - 1], hh = .771 - .318, X = m => m / per * W, Yp = y => H - (y - .318) / hh * H, ppm = W / per;
+  const W = 2048, H = 512, sc = window.GTV_LEGG ? .5 : 1, c = document.createElement("canvas"); c.width = W * sc; c.height = H * sc; const x = c.getContext("2d"); x.scale(sc, sc); const per = YAM_U[YAM_U.length - 1], hh = .771 - .318, X = m => m / per * W, Yp = y => H - (y - .318) / hh * H, ppm = W / per;
   const sy = H / hh / ppm;   // l'immagine ha scale diverse nei due versi: le scritte si correggono con sy
   x.fillStyle = "#07080a"; x.fillRect(0, 0, W, H);
   const uOf = a => { let k = 0; while (YAM_PL[k][0] < a) k++; return YAM_U[k]; }, uF = uOf(.02);   // u: 0 = dietro al centro, poi fianco +z, muso, fianco -z
@@ -16881,7 +17260,7 @@ function brBuild(k, T, pieces, lines){
   const u = [Math.sin(ax.b * Math.PI / 180), Math.cos(ax.b * Math.PI / 180)], v = [u[1], -u[0]];
   const q = (a, s) => [ax.c[0] + u[0] * a + v[0] * s, ax.c[1] + u[1] * a + v[1] * s], a = L * 0.42, s = W * 0.45;
   SAL["dbg_" + k] = { found: ax.found, L: Math.round(ax.L), b: Math.round(ax.b) };
-  try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== k).concat(brSlabs(k, ax, L, W)); }catch(e){}   // il gioco cammina sull'arco
+  try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== k).concat(brSlabs(k, ax, L, W)); const t = BR_WALK[k]; if (t) window.SAL_RINGH = (window.SAL_RINGH || []).filter(r => r.br !== k).concat(ptRing(ax.c, ax.b, Object.assign({ L: L / 2 - .4, f: x => t.top(x, L) }, { accademia: { z: W / 2 - .1, h: 1.07 }, calatrava: { z: x => W * (.75 + .25 * (1 - (2 * x / L) ** 2)) / 2, h: 1.18, fe: 1 }, scalzi: { z: W / 2 - .25, h: 1.23 } }[k]), k)); }catch(e){}   // il gioco cammina sull'arco
   return { group: G, hide: [], shapes: [[q(-a, -s), q(a, -s), q(a, s), q(-a, s), q(-a, -s)]] };
 }
 
@@ -17328,7 +17707,7 @@ function stzEmblem(T){   // stemma FS alato in bronzo
   x.fillStyle = "#5a4020"; x.font = "italic 900 92px Georgia, serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("FS", 512, 134);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
-function stzText(T, txt, bg, fg, w, h, font){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = bg; x.fillRect(0, 0, w, h);
+function stzText(T, txt, bg, fg, w, h, font){ const c = document.createElement("canvas"), sc = window.GTV_LEGG ? .5 : 1; c.width = w * sc; c.height = h * sc; const x = c.getContext("2d"); x.scale(sc, sc); x.fillStyle = bg; x.fillRect(0, 0, w, h);
   x.fillStyle = fg; x.font = font; x.textBaseline = "middle"; x.fillText(txt, 14, h / 2 + 2); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
 function stzBuild(T, pieces){
   const O = SAL_O, a = salEN(O, SLU.A.lng, SLU.A.lat), b = salEN(O, SLU.B.lng, SLU.B.lat), Lf = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -17549,7 +17928,7 @@ const SAL_SITES = [
  .concat(Object.keys(ZONE_DEFS).map(k => ({ id: k, box: zoneBox(k), landuse: !!ZONE_DEFS[k].stadium, build: (T, P, Ls) => zoneBuild(k, T, P, Ls) })))   // altre zone
  .concat([{ id: "stazione", box: SLU_BOX, min: 1, build: (T, P) => stzBuild(T, P) }])   // stazione di Santa Lucia
  .concat([{ id: "casino", box: CVC_BOX, min: 1, build: (T, P) => cvcBuild(T, P) }])   // Ca' Vendramin Calergi, Casinò;   // aeroporto Nicelli: si aggiunge da nicLoad quando dati/nicelli.json è arrivato
-const salAll = () => SAL_SITES.concat(SAL_DYN);
+const salAll = () => { const L = SAL_SITES.concat(SAL_DYN); return COR.L.some(q => q.t === "zona") ? L.filter(z => !COR.zona(z.id)) : L; };
 /* ---------- Imbarcaderi ACTV in 3D (come quelli della Ferrovia alla stazione) ----------
    Una zona per ogni fermata ACTV di fermate.json (non Alilaguna; «Ferrovia A/B» li fa già la stazione): pontone grigio, cabina bianca
    con la fascia gialla e il nome della fermata sui due lati, vetrate, tetto in lamiera. Posizione e direzione dalla pianta OSM
@@ -17558,7 +17937,7 @@ const salAll = () => SAL_SITES.concat(SAL_DYN);
 let ACTV_ZONES = false;
 /* rotazione degli imbarcaderi scelta da tropss (tabella actv_rot: id fermata → rotta in gradi; RPC actv_rot_list / actv_rot_set) */
 let ACTV_ROT = store.get("ln_actv_rot", {}) || {}; const ACTV_P = {};
-function actvRotApply(id){ const o = ACTV_P[id]; if (!o) return; const b = ACTV_ROT[id] != null ? ACTV_ROT[id] : o.auto; o.P.rotation.y = (90 - b) * Math.PI / 180; try{ map.triggerRepaint(); }catch(e){} }
+function actvRotApply(id){ const o = ACTV_P[id]; if (!o) return; const c = COR.imb(id), b = c && c.d.b != null ? c.d.b : ACTV_ROT[id] != null ? ACTV_ROT[id] : o.auto; o.P.rotation.y = (90 - b) * Math.PI / 180; try{ map.triggerRepaint(); }catch(e){} }
 async function actvRotLoad(){ try{ const j = await api("rpc/actv_rot_list", { method: "POST", ret: true, body: {} }); if (j && typeof j === "object" && !Array.isArray(j)){ ACTV_ROT = j; store.set("ln_actv_rot", j); Object.keys(ACTV_P).forEach(actvRotApply); } }catch(e){} }
 // tocco di tropss vicino a un imbarcadero 3D: foglio con la barra per girarlo
 function actvTap(e){
@@ -17586,9 +17965,19 @@ function actvCab(r){ if (!ACTV_F || !r || r.length < 4 || (ACTV_F.O !== SAL_O &&
     if (!ok && A < 160 && d < 12) for (let k = 1; k < r.length && !ok; k++){ const a = r[k - 1], b = r[k], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((s[0] - a[0]) * dx + (s[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); ok = Math.hypot(s[0] - a[0] - t * dx, s[1] - a[1] - t * dy) < 5; }
     if (ok){ bd = d; best = i; } });
   return best; }
+/* pontone di un imbarcadero segnato su OSM come edificio (tettoia o piattaforma attorno alla cabina: a San Marco e San Zaccaria fino a 870 m²): senza altezza, piccolo, quasi tutto
+   sull'acqua e a pochi metri da una fermata. Senza questo controllo diventava una casa di 3-4 piani sopra l'imbarcadero */
+const AQN = { t: 0, W: [] };
+function acquaQui(lng, lat){ if (typeof window.GTV_WET === "function"){ const w = window.GTV_WET(lat, lng); if (w !== null) return w; }
+  if (Date.now() - AQN.t > 4000){ AQN.t = Date.now(); AQN.W = []; try{ map.querySourceFeatures("openmaptiles", { sourceLayer: "water" }).forEach(f => { const g = f.geometry; (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).forEach(P => { let b = [1e9, 1e9, -1e9, -1e9]; P[0].forEach(q => { b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])]; }); AQN.W.push([b, P]); }); }); }catch(e){} }
+  return AQN.W.some(([b, P]) => lng >= b[0] && lng <= b[2] && lat >= b[1] && lat <= b[3] && COR.pip(P[0], lng, lat) && !P.slice(1).some(h => COR.pip(h, lng, lat))); }
+function actvPont(r, rh){ if (!ACTV_F || !r || r.length < 4 || rh > 5.1) return false; if (!ACTV_F.E || ACTV_F.O !== SAL_O){ ACTV_F.O = SAL_O; ACTV_F.E = ACTV_F.map(f => salEN(SAL_O, f[3], f[2])); }
+  const c = salCtrR(r), V = ACTV_F.E.filter(s => Math.abs(s[0] - c[0]) < 120 && Math.abs(s[1] - c[1]) < 120); if (!V.length) return false; const A = salAreaR(r); if (A > 1000 || A < 8) return false;
+  let d = 1e9; V.forEach(s => { if (salInPoly([r], s[0], s[1])) d = 0; for (let k = 1; k < r.length && d > 0; k++){ const a = r[k - 1], x = r[k][0] - a[0], y = r[k][1] - a[1], t = Math.max(0, Math.min(1, ((s[0] - a[0]) * x + (s[1] - a[1]) * y) / (x * x + y * y || 1))); d = Math.min(d, Math.hypot(s[0] - a[0] - t * x, s[1] - a[1] - t * y)); } }); if (d > 90) return false;
+  let n = 0, w = 0; const P = r.slice(1).map(q => [q[0] + (c[0] - q[0]) * .08, q[1] + (c[1] - q[1]) * .08]).concat([c]); P.forEach(q => { const l = salLL(SAL_O, q[0], q[1]); n++; if (acquaQui(l[0], l[1])) w++; }); return w / n > (d > 18 ? .95 : .7); }   // lontano dalla fermata solo se sta tutta sull'acqua (pontili coperti di Alilaguna e motonavi)
 // edifici da dare a una zona 3D: senza le cabine degli imbarcaderi (le fa la loro zona) e senza gli edifici già rifatti a mano da un'altra zona (`casa`)
-function salPieces(z, P){ if (/^actv_|^stazione$/.test(z.id)) return P; const alt = []; SAL_SITES.forEach(q => { if (q !== z && q.casa) q.casa.forEach(c => alt.push(salEN(SAL_O, c[0], c[1]))); });
-  return P.filter(p => actvCab(p.rings[0]) < 0 && !alt.some(c => salInPoly(p.rings, c[0], c[1]))); }
+function salPieces(z, P){ if (COR.L.length) P = P.filter(p => !COR.ed(p.rings[0].map(q => salLL(SAL_O, q[0], q[1])))); if (/^actv_|^stazione$/.test(z.id)) return P; const alt = []; SAL_SITES.forEach(q => { if (q !== z && q.casa) q.casa.forEach(c => alt.push(salEN(SAL_O, c[0], c[1]))); });
+  return P.filter(p => actvCab(p.rings[0]) < 0 && !actvPont(p.rings[0], p.rh) && !alt.some(c => salInPoly(p.rings, c[0], c[1]))); }
 async function actvSites(){
   if (ACTV_ZONES) return; ACTV_ZONES = true; actvRotLoad();
   let L = []; try{ const r = await fetch("fermate.json"); L = (await r.json()).p || []; }catch(e){ ACTV_ZONES = false; ACTV_F = ACTV_F || []; return; }
@@ -17613,6 +18002,8 @@ function actvBuild(f, T, pieces, lines){
   // solo se il punto della fermata ci sta dentro (o quasi): una casetta sulla riva non va scambiata per l'imbarcadero
   const cab = pieces.map(p => p.rings[0]).filter(r => r && r.length > 3 && area(r) < 300 && (pip(r) || d2(cen(r)) < 6 || ((ACTV_F || [])[actvCab(r)] || [])[0] === f.id)).sort((x, y) => d2(cen(x)) - d2(cen(y)))[0];
   if (cab){ ax = actvAxis(cab); hide.push(salPole([cab])); }
+  pieces.forEach(p => { if (p.rings[0] !== cab && actvPont(p.rings[0], p.rh)) hide.push(salPole(p.rings)); });   // la piattaforma attorno alla cabina
+  const cor = COR.imb(f.id); if (cor && cor.d.via) return { group: new T.Group(), hide };   // tolto da tropss
   // 2) il pontile (linea o area «pier»)
   if (!ax && lines && lines.length){ const pl = lines.filter(l => l.length > 1 && l.some(p => d2(p) < 20)).sort((x, y) => Math.min(...x.map(d2)) - Math.min(...y.map(d2)))[0]; if (pl) ax = actvAxis(pl); }
   // 3) sempre parallelo alla riva più vicina (il bordo di casa più vicino al punto dell'imbarcadero, esclusa la cabina): richiesta di Pietro, prima erano storti
@@ -17622,10 +18013,10 @@ function actvBuild(f, T, pieces, lines){
   if (!ax){ let best = null, bd = 60; pieces.forEach(p => { const r = p.rings[0] || []; for (let i = 0; i < r.length - 1; i++){ const u = r[i], v = r[i + 1], dx = v[0] - u[0], dy = v[1] - u[1], LL = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((s[0] - u[0]) * dx + (s[1] - u[1]) * dy) / LL)), dd = Math.hypot(s[0] - u[0] - t * dx, s[1] - u[1] - t * dy); if (dd < bd && LL > 9){ bd = dd; best = [dx, dy]; } } });
     ax = { c: s, b: best ? (Math.atan2(best[0], best[1]) * 180 / Math.PI + 360) % 360 : 0, L: 13 }; }
-  const auto = ax.b; if (ACTV_ROT[f.id] != null) ax.b = ACTV_ROT[f.id];   // rotta scelta da tropss
+  const auto = ax.b; if (ACTV_ROT[f.id] != null) ax.b = ACTV_ROT[f.id]; if (cor){ if (cor.d.b != null) ax.b = cor.d.b; ax.c = [ax.c[0] + (cor.d.de || 0), ax.c[1] + (cor.d.dn || 0)]; }   // rotta scelta da tropss
   const lw = Math.max(10, Math.min(18, ax.L || 13)), lab = f.n.replace(/\s*"([A-Z])"\s*$/, "  $1");
   const G = new T.Group(), P = new T.Group(); G.add(P); P.position.set(ax.c[0], 0, -ax.c[1]); P.rotation.y = (90 - ax.b) * Math.PI / 180;
-  ACTV_P[f.id] = { P, c: ax.c, auto, f, lw, cab: !!cab };
+  ACTV_P[f.id] = { P, c: ax.c, auto, f, lw, cab: !!cab || !!(cor && cor.d.b != null) };
   const MC = {}, cm = c => MC[c] || (MC[c] = new T.MeshLambertMaterial({ color: c }));
   const box = (x0, x1, y0, y1, z0, z1, c) => { const m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), cm(c)); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); P.add(m); };
   box(-lw / 2, lw / 2, -.6, .35, -2.7, 2.7, 0x55595c);                                                     // pontone
@@ -17689,6 +18080,23 @@ function sal3dSave(id, pieces, lines){ try{
 /* GTVenice: ogni zona 3D è fatta di centinaia di pezzi (fino a ~1400) e ogni pezzo è un comando di disegno: l'iPad li regge, Chrome su Android no.
    `salBake` fonde i pezzi fermi con lo stesso materiale (il colore va nei vertici, il resto del materiale resta uguale): da centinaia di disegni a pochi.
    Restano com'erano trasparenti, istanze, scritte sprite e linee. Solo nel gioco: in Naviga non si tocca niente. */
+/* Memoria (10.7): un pezzo fuso ha tre punti per triangolo e undici numeri lunghi per punto. `stringi` unisce i punti identici (con un indice) e accorcia normali, colori (16 bit) e lucido (8 bit):
+   stesso disegno, circa un terzo dei byte sia sulla scheda grafica sia nel gioco. Le posizioni restano intere. `sfusa` rimette numeri normali prima di rifondere. Usate anche da gtvenice.js. */
+window.GTV_STRINGI = function(T, g){ const A = g.attributes, P = A.position, N = A.normal, C = A.color, U = A.uv, L = A.glo; if (g.index || !P || !N || P.isInterleavedBufferAttribute || !(P.array instanceof Float32Array) || !(N.array instanceof Float32Array) || Object.keys(g.morphAttributes).length || g.groups.length) return g;
+  for (const k in A) if (!/^(position|normal|color|uv|glo)$/.test(k)) return g; const n = P.count; if (n < 60) return g; for (const a of [U, L, C]) if (a && !(a.array instanceof Float32Array)) return g;
+  let mez = false; if (C){ if (C.itemSize !== 3) return g; for (let i = 0, a = C.array; i < a.length; i++){ if (!(a[i] >= 0 && a[i] < 1000)) return g; if (a[i] > 1) mez = true; } } const c16 = mez ? T.DataUtils.toHalfFloat : x => Math.round(x * 65535);   // colori oltre 1 (luci): numeri a virgola mobile da 16 bit
+  const W = 5 + (C ? 2 : 0) + (U ? 2 : 0) + (L ? 1 : 0), K = new Uint32Array(n * W), F = new Float32Array(K.buffer), S = new Int16Array(K.buffer), H = new Uint16Array(K.buffer), B = new Uint8Array(K.buffer), p = P.array, q = N.array, c = C && C.array, u = U && U.array, l = L && L.array;
+  let bit = 1024; while (bit < n * 1.6) bit *= 2; const tab = new Int32Array(bit).fill(-1), M = bit - 1, ix = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); let m = 0;
+  for (let i = 0; i < n; i++){ const o = m * W; F[o] = p[i * 3] + 0; F[o + 1] = p[i * 3 + 1] + 0; F[o + 2] = p[i * 3 + 2] + 0; const s = (o + 3) * 2; S[s] = Math.round(q[i * 3] * 32767); S[s + 1] = Math.round(q[i * 3 + 1] * 32767); S[s + 2] = Math.round(q[i * 3 + 2] * 32767); S[s + 3] = 0; let w = o + 5;
+    if (c){ const h = w * 2; H[h] = c16(c[i * 3]); H[h + 1] = c16(c[i * 3 + 1]); H[h + 2] = c16(c[i * 3 + 2]); H[h + 3] = 0; w += 2; } if (u){ F[w] = u[i * 2] + 0; F[w + 1] = u[i * 2 + 1] + 0; w += 2; }
+    if (l){ K[w] = 0; B[w * 4] = Math.round(Math.min(1, Math.max(0, l[i * 2])) * 255); B[w * 4 + 1] = Math.round(Math.min(1, Math.max(0, l[i * 2 + 1])) * 255); }
+    let h = 2166136261; for (let j = 0; j < W; j++){ h = Math.imul(h ^ K[o + j], 16777619); h ^= h >>> 15; } h &= M;
+    for (;;){ const t = tab[h]; if (t < 0){ tab[h] = m; ix[i] = m++; break; } let j = 0; const r = t * W; while (j < W && K[r + j] === K[o + j]) j++; if (j === W){ ix[i] = t; break; } h = (h + 1) & M; } }
+  const np = new Float32Array(m * 3), nn = new Int16Array(m * 4), nc = c && new Uint16Array(m * 4), nu = u && new Float32Array(m * 2), nl = l && new Uint8Array(m * 4);
+  for (let i = 0; i < m; i++){ const o = i * W; for (let j = 0; j < 3; j++) np[i * 3 + j] = F[o + j]; for (let j = 0; j < 4; j++) nn[i * 4 + j] = S[(o + 3) * 2 + j]; let w = o + 5; if (nc){ for (let j = 0; j < 4; j++) nc[i * 4 + j] = H[w * 2 + j]; w += 2; } if (nu){ nu[i * 2] = F[w]; nu[i * 2 + 1] = F[w + 1]; w += 2; } if (nl) for (let j = 0; j < 4; j++) nl[i * 4 + j] = B[w * 4 + j]; }
+  const G = new T.BufferGeometry(); G.setAttribute("position", new T.BufferAttribute(np, 3)); G.setAttribute("normal", new T.BufferAttribute(nn, 4, true)); if (nc){ const b = new T.InterleavedBuffer(nc, 4); b.isFloat16BufferAttribute = mez; G.setAttribute("color", new T.InterleavedBufferAttribute(b, 3, 0, !mez)); } if (nu) G.setAttribute("uv", new T.BufferAttribute(nu, 2)); if (nl) G.setAttribute("glo", new T.BufferAttribute(nl, 4, true));
+  G.setIndex(new T.BufferAttribute(m > 65535 || ix instanceof Uint16Array ? ix : new Uint16Array(ix), 1)); return G; };
+window.GTV_SFUSA = function(T, g){ const V = { position: 3, normal: 3, color: 3, uv: 2, glo: 2 }; for (const k in V){ const a = g.attributes[k]; if (!a || (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute && a.itemSize === V[k])) continue; const z = V[k], n = a.count, f = new Float32Array(n * z), q = a.isInterleavedBufferAttribute && !a.normalized ? T.DataUtils.fromHalfFloat : x => x; for (let i = 0; i < n; i++){ f[i * z] = q(a.getX(i)); f[i * z + 1] = q(a.getY(i)); if (z > 2) f[i * z + 2] = q(a.getZ(i)); } g.setAttribute(k, new T.BufferAttribute(f, z)); } return g; };
 function salBake(T, root){
   root.updateMatrixWorld(true); const inv = new T.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), done = [];
   const tid = t => t ? t.uuid : "";
@@ -17715,7 +18123,7 @@ function salBake(T, root){
         if (uv && u){ uv[w * 2] = u.getX(v); uv[w * 2 + 1] = u.getY(v); } } });
     const B = new T.BufferGeometry(); B.setAttribute("position", new T.BufferAttribute(pos, 3)); B.setAttribute("normal", new T.BufferAttribute(nor, 3)); B.setAttribute("color", new T.BufferAttribute(col, 3)); if (uv) B.setAttribute("uv", new T.BufferAttribute(uv, 2));
     const mt = e.m.clone(); mt.onBeforeCompile = e.m.onBeforeCompile; mt.customProgramCacheKey = e.m.customProgramCacheKey; mt.vertexColors = true; if (mt.color) mt.color.setRGB(1, 1, 1);
-    const R = new T.Mesh(B, mt); R.renderOrder = e.ro; root.add(R); });
+    const R = new T.Mesh(window.GTV_STRINGI(T, B), mt); R.renderOrder = e.ro; root.add(R); });
   // via i pezzi fusi (chi ha figli rimasti lascia al suo posto un gruppo vuoto con la stessa posizione), poi i gruppi rimasti vuoti
   done.forEach(o => { const p = o.parent; if (!p) return; if (o.children.length){ const h = new T.Group(); h.position.copy(o.position); h.quaternion.copy(o.quaternion); h.scale.copy(o.scale); o.children.slice().forEach(c => h.add(c)); p.add(h); } p.remove(o); });
   const prune = o => { o.children.slice().forEach(prune); if (o !== root && o.type === "Group" && !o.children.length && o.parent) o.parent.remove(o); }; prune(root);
@@ -17735,9 +18143,23 @@ function salSiteDone(z, res, O){
   SAL.site[z.id] = { group: res.group, hide: res.hide.map(p => salLL(O, p[0], p[1])),
     shapes: (res.shapes || []).map(r => ({ type: "Polygon", coordinates: [r.map(p => salLL(O, p[0], p[1]))] })) };
 }
+/* una correzione è cambiata: si rifà solo quello che tocca. `R` = righe cambiate (vecchie e nuove) */
+function zonaRifai(id){ const st = SAL.site && SAL.site[id], a = /^actv_(.+)/.exec(id); if (st){ if (st.group) SAL.scene.remove(st.group); delete SAL.site[id]; }
+  if (a){ const o = ACTV_P[a[1]]; if (o && o.pas && o.pas.m && PAS.g) PAS.g.remove(o.pas.m); delete ACTV_P[a[1]]; PAS.at = null; } SAL.built = false; SAL.gtvT = 0; if (SAL.retry) delete SAL.retry[id]; }
+function corStrato(){ if (!map || !map.getSource || CV_PAGE !== "naviga" && !CV_GTV) return; try{
+  const F = COR.L.filter(q => q.t === "ed" && !q.d.via && q.d.r).map(q => ({ type: "Feature", properties: { h: q.d.pi ? q.d.pi * 3.2 : q.d.h || 9 }, geometry: { type: "Polygon", coordinates: q.d.r } })), D = { type: "FeatureCollection", features: F };
+  if (map.getSource("cor-ed")) return map.getSource("cor-ed").setData(D); const b = salBuildingLayers()[0]; if (!F.length || !b) return; const col = map.getPaintProperty(b.id, "fill-extrusion-color");
+  map.addSource("cor-ed", { type: "geojson", data: D }); map.addLayer({ id: "cor-ed", type: "fill-extrusion", source: "cor-ed", minzoom: 14, paint: { "fill-extrusion-color": typeof col === "string" ? col : BRICK, "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": map.getPaintProperty(b.id, "fill-extrusion-opacity") ?? 1 } }, b.id); }catch(e){ console.warn("correzioni", e); } }
+function corApplica(R){ if (!map) return; const Z = new Set(), PZ = R.some(q => q.t === "ponte"); try{
+  R.forEach(q => { if (q.t === "ed") SAL_SITES.concat(SAL_DYN).forEach(z => { if (z.pronta || !z.box || !SAL.site || !SAL.site[z.id]) return; const m = .0004; if (q.lng > z.box[0] - m && q.lng < z.box[2] + m && q.lat > z.box[1] - m && q.lat < z.box[3] + m) Z.add(z.id); });
+    if (q.t === "imb") Z.add("actv_" + q.d.f);
+    if (q.t === "zona"){ Z.add(q.d.z); const z = SAL_SITES.concat(SAL_DYN).find(x => x.id === q.d.z); if (z && COR.zona(z.id)){ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.pas || s.pt || s.br === "p" || !(s.lng > z.box[0] && s.lng < z.box[2] && s.lat > z.box[1] && s.lat < z.box[3])); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; } } });
+  Z.forEach(zonaRifai); corStrato(); salHideBase(); if (SAL.T && SAL.scene){ if (PZ) ptRifai(); if (Z.size) salTryBuild(); } if (window.GTV_COR) window.GTV_COR(R); map.triggerRepaint(); }catch(e){ console.warn("correzioni", e); } }
+async function corLeggi(){ try{ const j = await api("rpc/correzioni_list", { method: "POST", ret: true, body: {} }); if (!Array.isArray(j) || window.ESP_ON) return; const old = COR.L, L = COR.da(j), a = JSON.stringify(old), b = JSON.stringify(L); if (a === b) return; COR.metti(L); store.set("ln_correzioni", L); const O = new Map(old.map(q => [q.id, JSON.stringify(q)])), N = new Map(L.map(q => [q.id, JSON.stringify(q)])); corApplica(old.filter(q => N.get(q.id) !== O.get(q.id)).concat(L.filter(q => O.get(q.id) !== N.get(q.id)))); }catch(e){} }
 function salTryBuild(){
   if (!map || !SAL.T || !map.getLayer("sal3d") || map.getZoom() < 13.8) return;
   if (!SAL.site) SAL.site = {};
+  if (!SAL.cor && map.isStyleLoaded()){ SAL.cor = true; corStrato(); salHideBase(); corLeggi(); }
   if (!SAL.dynInit){ SAL.dynInit = true; try{ salDynSync(); }catch(e){} }
   if (!ACTV_ZONES) actvSites();   // imbarcaderi ACTV in 3D
   if (!ACTV_F) return;   // prima l'elenco delle fermate: le altre zone non devono rifare le cabine
@@ -17811,7 +18233,7 @@ function salTryBuild(){
 function salHideBase(){
   const S = Object.values(SAL.site || {}).filter(x => x && x.hide), pts = [].concat(...S.map(x => x.hide)), shp = [].concat(...S.map(x => x.shapes || []), window.GTV_HIDE || []);   // GTV_HIDE: sagome dei 3D del gioco (Cantiere Selva)
   const occ = window.GTV_OCC || null;   // GTVenice: edifici tra la telecamera e il personaggio, nascosti (il gioco li ridisegna trasparenti)
-  if (!pts.length && !shp.length && !occ && !SAL.occWas) return; SAL.occWas = !!occ;
+  COR.L.forEach(q => { if (q.t === "ed") pts.push([q.lng, q.lat]); }); if (SAL.pont) pts.push(...SAL.pont.values()); if (!pts.length && !shp.length && !occ && !SAL.occWas) return; SAL.occWas = !!occ || COR.L.length > 0;
   const cond = ["all"].concat(pts.length ? [["!", ["<", ["distance", { type: "MultiPoint", coordinates: pts }], 0.5]]] : []).concat(shp.map(g => ["!", ["<", ["distance", g], 0.5]])).concat(occ ? [occ] : []);
   // i filtri vecchio stile (es. ["==", "$type", "Polygon"]) non si possono unire alle espressioni: in quel caso basta il nostro
   const legacy = f => Array.isArray(f) && (JSON.stringify(f).includes("$type") || (typeof f[1] === "string" && /^(==|!=|<|>|<=|>=|in|!in|has|!has)$/.test(f[0])) || (/^(all|any|none)$/.test(f[0]) && f.slice(1).some(legacy)));
@@ -17820,19 +18242,22 @@ function salHideBase(){
     if (!(l.id in SAL.f0)) SAL.f0[l.id] = map.getFilter(l.id) || null;
     const f0 = SAL.f0[l.id]; map.setFilter(l.id, f0 && !legacy(f0) ? ["all", f0, cond] : cond);
   }catch(e){} });
+  // la pianta piatta (senza altezza) sparisce solo per gli edifici tolti da tropss e per le piattaforme degli imbarcaderi
+  const pt = COR.L.filter(q => q.t === "ed" && q.d.via).map(q => [q.lng, q.lat]).concat(SAL.pont ? [...SAL.pont.values()] : []), c2 = pt.length ? ["!", ["<", ["distance", { type: "MultiPoint", coordinates: pt }], 0.5]] : null;
+  if (c2 || SAL.pianW) (BASE_LAYERS || []).filter(l => (l.type === "fill" || l.type === "line") && /building/i.test(l.id) && map.getLayer(l.id)).forEach(l => { try{ if (!(l.id in SAL.f0)) SAL.f0[l.id] = map.getFilter(l.id) || null; const f0 = SAL.f0[l.id]; map.setFilter(l.id, !c2 ? f0 : f0 && !legacy(f0) ? ["all", f0, c2] : c2); }catch(e){} }); SAL.pianW = !!c2;
 }
 function salLayer(){
   const T = SAL.T;
   return { id: "sal3d", type: "custom", renderingMode: "3d",
-    onAdd(m, gl){ SAL.cam = new T.Camera(); SAL.scene = new T.Scene(); SAL.site = {}; SAL.any = false; SAL.built = false; SAL.f0 = null;
+    onAdd(m, gl){ SAL.cam = new T.Camera(); SAL.scene = new T.Scene(); SAL.site = {}; SAL.any = false; SAL.built = false; SAL.f0 = null; SAL.cor = false;
       SAL.hemi = new T.HemisphereLight(0xffffff, 0x8a8070, 2.0); SAL.scene.add(SAL.hemi);
       SAL.sun = new T.DirectionalLight(0xfff4e0, 2.4); SAL.sun.position.set(-40, 80, 60); SAL.scene.add(SAL.sun);
-      const s2 = new T.DirectionalLight(0xdfe8ff, 0.8); s2.position.set(50, 50, -40); SAL.scene.add(s2);
+      const s2 = SAL.s2 = new T.DirectionalLight(0xdfe8ff, 0.8); s2.position.set(50, 50, -40); SAL.scene.add(s2);
       SAL.r = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); SAL.r.autoClear = false; SAL.r.outputColorSpace = T.SRGBColorSpace;
       if (CV_GTV) SAL.r.debug.checkShaderErrors = false; SAL.r.toneMapping = T.ACESFilmicToneMapping; setTimeout(salTryBuild, 300); },
     render(gl, matrix){
       if (!SAL.any || map.getZoom() < 14.3 || !salVisible()) return;
-      SAL.r.toneMappingExposure = NIGHT ? 0.5 : 0.95;
+      SAL.r.toneMappingExposure = CV_GTV && SAL.espo ? SAL.espo : NIGHT ? 0.5 : 0.95;   // nel gioco luci ed esposizione le dà gtvenice.js (`cielTick`)
       // un metro di salEN (111320 m per grado) in unità Mercatore: meterInMercatorCoordinateUnits di MapLibre usa 111195 m per grado e spostava tutti i 3D
       // dell'1,1 per mille della distanza da SAL_O (1-2 m all'Arsenale, 4-5 m al Lido) rispetto alla mappa, alle lastre e al personaggio
       const mc = maplibregl.MercatorCoordinate.fromLngLat([SAL.O.lng, SAL.O.lat], 0), k = 1 / (360 * 111320 * Math.cos(SAL.O.lat * Math.PI / 180));
@@ -17871,9 +18296,9 @@ function verdeLayer(){
   if (!map || !VERDE.d || map.getSource("verde")) return;
   const F = []; VERDE.d.a.forEach(a => { if (a[0] === "t") return; F.push({ type: "Feature", properties: { k: a[0] }, geometry: { type: "Polygon", coordinates: a.slice(1).map(r => r.map(p => [p[1], p[0]])) } }); });
   try{
-    if (!map.hasImage("vd-prato")) map.addImage("vd-prato", verdeImg("#78a955", "#5f8f40", "#93c26b", 260));
-    if (!map.hasImage("vd-bosco")) map.addImage("vd-bosco", verdeImg("#4f8540", "#3c6e31", "#649a50", 320));
-    if (!map.hasImage("vd-campo")) map.addImage("vd-campo", verdeImg("#a9b86d", "#909f58", "#c2cf86", 200));
+    if (!map.hasImage("vd-prato")) map.addImage("vd-prato", verdeImg(...STILI_MAPPA[MSTILE].prato));
+    if (!map.hasImage("vd-bosco")) map.addImage("vd-bosco", verdeImg(...STILI_MAPPA[MSTILE].bosco));
+    if (!map.hasImage("vd-campo")) map.addImage("vd-campo", verdeImg(...STILI_MAPPA[MSTILE].campo));
     map.addSource("verde", { type: "geojson", data: { type: "FeatureCollection", features: F }, attribution: "Verde © OpenStreetMap" });
     // sotto strade, ponti ed edifici della mappa di base
     let before; const ord = map.getLayersOrder ? map.getLayersOrder() : map.getStyle().layers.map(l => l.id);
@@ -17883,6 +18308,7 @@ function verdeLayer(){
   }catch(e){ console.warn("verde", e); }
 }
 function verdeVis(){
+  try{ if (map && map.getLayer("rii-far")){ const s = mapMode === "sat" ? "none" : "visible"; if (map.getLayoutProperty("rii-far", "visibility") !== s) map.setLayoutProperty("rii-far", "visibility", s); } }catch(e){}
   if (!map || !map.getLayer("verde")) return; const v = mapMode !== "sat", n = !!NIGHT;
   if (v !== VERDE.vis){ VERDE.vis = v; try{ map.setLayoutProperty("verde", "visibility", v ? "visible" : "none"); }catch(e){} }
   if (n !== VERDE.night){ VERDE.night = n; try{ map.setPaintProperty("verde", "fill-opacity", n ? .45 : 1); }catch(e){} }
@@ -18044,7 +18470,7 @@ function ptTipo(p){ const x = Math.round((p.A[0] + p.B[0]) / 2), y = Math.round(
 let PT_TIPI = store.get("ln_ponti_tipo", []) || [], ptTipiOk = false; const PT_NOMI = ["Ringhiera di ferro", "Mattoni", "Legno"];
 async function ptTipiLoad(){ try{ const j = await api("rpc/ponti_tipo_list", { method: "POST", ret: true, body: {} }); if (Array.isArray(j)){ const v = JSON.stringify(j) !== JSON.stringify(PT_TIPI); PT_TIPI = j; store.set("ln_ponti_tipo", j); if (v) ptRifai(); } }catch(e){} }
 function ptRifai(){ PONTI.keys = null; PONTI.at = null; try{ pontiTick(); }catch(e){ console.warn("ponti", e); } }
-function ptScelti(list){ list.forEach(p => { p.k = p.e ? 9 : ptTipo(p); p.ov = null; if (p.e) p.sm = p.e.id % 997 / 997; }); PT_TIPI.forEach(t => { const x = vdE(t[2]), y = vdN(t[1]); let best = null, bd = 3; list.forEach(p => { if (p.e) return; const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], q = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * q - x, p.A[1] + dy * q - y); if (d < bd){ bd = d; best = p; } }); if (best){ best.k = t[3]; best.ov = t[0]; } }); }
+function ptScelti(list){ list.forEach(p => { p.k = p.e ? 9 : ptTipo(p); p.ov = null; if (p.e) p.sm = p.e.id % 997 / 997; }); PT_TIPI.forEach(t => { const x = vdE(t[2]), y = vdN(t[1]); let best = null, bd = 3; list.forEach(p => { if (p.e) return; const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], q = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * q - x, p.A[1] + dy * q - y); if (d < bd){ bd = d; best = p; } }); if (best){ best.k = t[3]; best.ov = t[0]; } }); list.forEach(p => { if (p.cor && p.cor.d.k != null && !p.e) p.k = p.cor.d.k; }); }
 // tocco di tropss su un ponticello 3D: foglio coi tre tipi, la scelta si vede subito e si salva da sola
 function ptTap(e){
   if (!isTropss() || !map || map.getZoom() < 16 || !PONTI.g || !PONTI.g.visible || !PONTI.lista || LY.d3 === false || mapMode === "sat") return false;
@@ -18207,8 +18633,13 @@ function ptFind(c, R){
   const gr = []; PTG.L.forEach(e => { const m = [vdE(e.lng), vdN(e.lat)]; if (Math.hypot(m[0] - ce, m[1] - cn) > R + e.L / 2) return; const u = [Math.sin(e.b * Math.PI / 180), Math.cos(e.b * Math.PI / 180)]; let w = null;
     if (WET){ let a = null, b = null; for (let t = -e.L / 2; t <= e.L / 2; t += .4){ const q = WET(e.lat + u[1] * t / VD_KY, e.lng + u[0] * t / VD_KX); if (q === null) return; if (q){ if (a === null) a = t; b = t; } } if (a === null) return; w = [Math.round(a * 5) / 5, Math.round(b * 5) / 5]; }
     gr.push({ e, w, m, L: e.L, W: e.W, b: e.b, len: e.L, A: [m[0] - u[0] * e.L / 2, m[1] - u[1] * e.L / 2], B: [m[0] + u[0] * e.L / 2, m[1] + u[1] * e.L / 2] }); });
-  return ok.filter(p => !gr.some(g => { const a = g.b * Math.PI / 180, x = p.m[0] - g.m[0], y = p.m[1] - g.m[1]; return Math.abs(x * Math.sin(a) + y * Math.cos(a)) < g.L / 2 + 2 && Math.abs(x * Math.cos(a) - y * Math.sin(a)) < g.W / 2 + 2.6; })).concat(gr);
+  return corPonti(ok.filter(p => !gr.some(g => { const a = g.b * Math.PI / 180, x = p.m[0] - g.m[0], y = p.m[1] - g.m[1]; return Math.abs(x * Math.sin(a) + y * Math.cos(a)) < g.L / 2 + 2 && Math.abs(x * Math.cos(a) - y * Math.sin(a)) < g.W / 2 + 2.6; })).concat(gr));
 }
+/* correzioni di tropss ai ponti (`COR`, tipo "ponte"): il punto salvato vale per il ponte la cui linea passa più vicina (entro 3 m), come per il tipo */
+function corPonti(L){ const R = COR.L.filter(q => q.t === "ponte"); if (!R.length) return L; const via = new Set();
+  R.forEach(q => { const x = vdE(q.lng), y = vdN(q.lat); let b = null, bd = 3; L.forEach(p => { const dx = p.B[0] - p.A[0], dy = p.B[1] - p.A[1], t = Math.max(0, Math.min(1, ((x - p.A[0]) * dx + (y - p.A[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.A[0] + dx * t - x, p.A[1] + dy * t - y); if (d < bd){ bd = d; b = p; } }); if (!b) return; if (q.d.via) return via.add(b);
+    b.cor = q; if (b.e) return; const d = q.d; b.m0 = b.m; b.m = [b.m[0] + (d.de || 0), b.m[1] + (d.dn || 0)]; b.b = (b.b + (d.db || 0) + 360) % 360; b.L = Math.max(3, b.L + (d.dl || 0)); b.cw = d.W || null; b.hk = d.hk || 1; });
+  return L.filter(p => !via.has(p)); }
 function pontiTick(){
   if (!map || !SAL.T || !SAL.scene) return; if (!ptTipiOk){ ptTipiOk = true; ptTipiLoad(); } const T = SAL.T, gtv = !!(window.CV_GTV && window.CV_GTV.pos);
   if (!gtv && map.getZoom() < 15.5){ if (PONTI.g) PONTI.g.visible = false; return; }
@@ -18225,18 +18656,22 @@ function pontiTick(){
 }
 /* ogni ponte si costruisce una volta sola e resta in `PONTI.C`; quando cambiano i ponti vicini si riuniscono solo quelli già pronti. Prima si rifacevano tutti
    da capo ogni 70 m (150 ms su iPad, 1-5 s su Android). Nel gioco i ponti nuovi si fanno pochi per volta, tra un fotogramma e l'altro */
+// due ringhiere (una per lato) di un ponte: R = { L mezza lunghezza, z distanza dall'asse (o funzione di x), h altezza sul piano, f piano, hk, fe = di ferro }
+function ptRing(m, b, R, br){ const u = [Math.sin(b * Math.PI / 180), Math.cos(b * Math.PI / 180)], n = Math.max(2, Math.ceil(R.L * 4)); return [-1, 1].map(s => { const P = []; for (let i = 0; i <= n; i++){ const x = -R.L + 2 * R.L * i / n, z = s * (typeof R.z === "function" ? R.z(x) : R.z); P.push([SAL_O.lat + (m[1] + u[1] * x - u[0] * z) / VD_KY, SAL_O.lng + (m[0] + u[0] * x + u[1] * z) / VD_KX, (R.f(x) + R.h) * (R.hk || 1)]); } return { br, fe: R.fe ? 1 : 0, P }; }); }
 function pontiJob(){
-  const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats2(T, ptMats(T)), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], acc = { brick: [], stone: [], rail: [], muro: [], legno: [], pietra: [] }, ORD = Object.keys(acc), use = new Set();
+  const J = PONTI.job; if (!J) return; const { list, ce, cn, gtv, lite } = J, T = SAL.T, M = ptMats2(T, ptMats(T)), t0 = performance.now(), C = PONTI.C || (PONTI.C = new Map()), Mx = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), slabs = [], rin = [], acc = { brick: [], stone: [], rail: [], muro: [], legno: [], pietra: [] }, ORD = Object.keys(acc), use = new Set();
   const AT = { brick: [["position", 3], ["normal", 3], ["uv", 2]], stone: [["position", 3], ["normal", 3], ["color", 3]], rail: [["position", 3], ["normal", 3], ["uv", 2]] }; AT.muro = AT.legno = AT.pietra = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]];
   try{ if (!J.k){ J.k = 1; ptScelti(list); }
-   for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || ""].join(); use.add(k); if (C.has(k)) continue;
+   for (const p of list){ const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || "", p.cw || "", p.hk || ""].join(); use.add(k); if (C.has(k)) continue;
     if (gtv && performance.now() - t0 > 5){ setTimeout(pontiJob, 30); return; }
-    const parts = p.e ? PTG.costruisci(T, p.e, p.w, lite, p.sm) : p.k === 1 ? ptMattoni(T, L, PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, PT_W, lite, p.sm) : ptGeos(T, L, PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, 1, 1)); const r = {};
+    const parts = p.e ? PTG.costruisci(T, p.e, p.w, lite, p.sm) : p.k === 1 ? ptMattoni(T, L, p.cw || PT_W, lite, p.sm) : p.k === 2 ? ptLegno(T, L, p.cw || PT_W, lite, p.sm) : ptGeos(T, L, p.cw || PT_W, lite); Q.setFromAxisAngle(up, (90 - p.b) * Math.PI / 180); Mx.compose(new T.Vector3(p.m[0], 0, -p.m[1]), Q, new T.Vector3(1, p.hk || 1, 1)); const r = {};
     ORD.forEach(q => { if (!parts[q] || !parts[q].length) return; const L1 = parts[q].map(g => g.index ? g.toNonIndexed() : g); r[q] = ptMerge(T, L1, AT[q]); r[q].applyMatrix4(Mx); }); C.set(k, r); }
-  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || ""].join(), r = C.get(k); ORD.forEach(q => { if (r[q]) acc[q].push(r[q]); });
+  list.forEach(p => { const L = p.L + (window.GTV_WET && window.CV_GTV ? 0 : .6), k = [p.m[0].toFixed(1), p.m[1].toFixed(1), L.toFixed(1), p.b.toFixed(0), lite ? 1 : 0, p.k, p.w || "", p.cw || "", p.hk || ""].join(), r = C.get(k); ORD.forEach(q => { if (r[q]) acc[q].push(r[q]); });
     // lastre per camminarci sopra nel gioco (stessa curva del piano)
+    // ringhiere e parapetti su cui si scivola con lo skate: [lat, lng, quota] ogni mezzo metro
+    if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200 + p.L / 2){ const w = p.cw || PT_W, R = p.e ? PTG.ringhiera(p.e) : Object.assign({ L: L / 2 - .35, hk: p.hk || 1, f: ptForma(L, p.k).top }, [{ z: w / 2 - .14, h: 1.06, fe: 1 }, { z: w / 2 - .27, h: .97 }, { z: w / 2 + .05, h: 1.1 }][p.k || 0]); rin.push(...ptRing(p.m, p.b, R, "p")); }
     if (p.e){ if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200 + p.L / 2){ const u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)]; for (const [x, z, hl, hw, bot, top, hard] of PTG.lastre(p.e, p.w)) slabs.push(Object.assign({ lat: SAL_O.lat + (p.m[1] + u[1] * x - u[0] * z) / VD_KY, lng: SAL_O.lng + (p.m[0] + u[0] * x + u[1] * z) / VD_KX, out: p.b, hl, hw, bot, top }, hard ? { hard: 1, pt: 1 } : hw > .2 ? { br: "p" } : { pt: 1 })); } return; }
-    if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const S = ptForma(L, p.k), u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / (p.k ? .5 : .6)), dx = L / n;
+    if (gtv && Math.hypot(p.m[0] - ce, p.m[1] - cn) < 200){ const PT_W = p.cw || 3, S0 = ptForma(L, p.k), S = p.hk && p.hk !== 1 ? Object.assign({}, S0, { top: x => S0.top(x) * p.hk }) : S0, u = [Math.sin(p.b * Math.PI / 180), Math.cos(p.b * Math.PI / 180)], n = Math.ceil(L / (p.k ? .5 : .6)), dx = L / n;
       for (let i = 0; i < n; i++){ const x = -L / 2 + (i + .5) * dx, e = p.m[0] + u[0] * x, nn = p.m[1] + u[1] * x;
         slabs.push({ lat: SAL_O.lat + nn / VD_KY, lng: SAL_O.lng + e / VD_KX, out: p.b, hl: dx / 2 + .03, hw: PT_W / 2 - (p.k === 2 ? 0 : .35), bot: S.top(x) - .6, top: S.top(x), br: "p" }); }
       // parapetti e ringhiere dei due tipi nuovi: non ci si passa attraverso sopra l'acqua (sulla riva sì, così si sale sempre anche se una casa è attaccata al capo); il basamento del cavalletto ferma le barche
@@ -18244,7 +18679,9 @@ function pontiJob(){
         for (let i = 0; i < m; i++){ const x = -Lw / 2 + (i + .5) * d, y = Math.min(S.top(x - d / 2), S.top(x + d / 2)); for (const z of [-1, 1]) lst(x, z * zz, d / 2, p.k === 1 ? .27 : .25, y - .25, S.top(x) + (p.k === 1 ? .95 : 1.1)); }
         if (p.k === 2) for (const e of ptCavalletti(L, p.sm)) lst(e * S.a, 0, .4, PT_W / 2 + .5, -1.2, -.27, { hard: 1 }); } } });
   }catch(e){ PONTI.job = null; PONTI.keys = null; throw e; }
-  PONTI.job = null; if (C.size > 160) for (const k of C.keys()) if (!use.has(k)) C.delete(k);
+  // ponti già fatti ma lontani: ~0,4 MB l'uno. In modalità leggera se ne tengono pochi (prima fino a 160 = ~65 MB, che cresceva girando)
+  PONTI.job = null; const via = C.size - (window.GTV_LEGG ? use.size + 8 : 160); if (via > 0){ let n = 0; for (const k of [...C.keys()]) if (!use.has(k) && (!window.GTV_LEGG || n++ < via)) C.delete(k); }
+  PONTI.mb = 0; for (const r of C.values()) for (const q in r) for (const a in r[q].attributes) PONTI.mb += r[q].attributes[a].array.byteLength / 1e6;
   const old = PONTI.g; const G = new T.Group(); G.name = "ponti";
   for (const q of ["muro", "legno", "pietra"]) if (acc[q].length) G.add(new T.Mesh(ptMerge(T, acc[q], AT[q]), M[q]));
   if (acc.brick.length || acc.stone.length){ if (acc.brick.length) G.add(new T.Mesh(ptMerge(T, acc.brick, [["position", 3], ["normal", 3], ["uv", 2]]), M.brick));
@@ -18252,7 +18689,7 @@ function pontiJob(){
     if (acc.rail.length) G.add(new T.Mesh(ptMerge(T, acc.rail, [["position", 3], ["normal", 3], ["uv", 2]]), M.rail)); }
   if (old){ SAL.scene.remove(old); old.children.forEach(m => m.geometry.dispose()); }
   PONTI.g = G; PONTI.n = list.length; PONTI.lista = list; SAL.scene.add(G); SAL.O = SAL.O || SAL_O; SAL.any = true;
-  if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p" && !s.pt).concat(slabs); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
+  if (gtv) try{ window.SAL_SLABS = (window.SAL_SLABS || []).filter(s => s.br !== "p" && !s.pt).concat(slabs); window.SAL_RINGH = (window.SAL_RINGH || []).filter(r => r.br !== "p").concat(rin); window.SAL_SLABS_V = (window.SAL_SLABS_V || 0) + 1; }catch(e){}
   try{ map.triggerRepaint(); }catch(e){}
 }
 /* ---------- nave da crociera ormeggiata alla Stazione Marittima (modello «CruiseShip» del LowPoly Ship Pack di Quaternius, CC0, OpenGameArt) ----------
@@ -20470,7 +20907,7 @@ setInterval(() => { try{ ponteLib(); }catch(e){} }, 1500);
 /* ---------- barche e impostazioni salvate sull'account (server), non solo sul telefono ----------
    Su un altro telefono, entrando con lo stesso account, ritrovi barche, barca di partenza, avatar e impostazioni.
    Regola: all'avvio vince la copia più recente sul server; le modifiche fatte qui si mandano dopo pochi secondi. */
-const SYNC_KEYS = ["ln_officina", "ln_gtv_auto", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_rap", "ln_gtv_gio", "ln_gtv_veste", "ln_gtv_sou", "ln_gtv_mus", "ln_gtv_armi", "ln_gtv_mir", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
+const SYNC_KEYS = ["ln_pvw", "ln_pvz", "ln_ibw", "ln_ib_suono", "ln_pvstile", "ln_stilemappa", "ln_officina", "ln_gtv_auto", "ln_gtv_schei", "ln_gtv_owned", "ln_gtv_inv", "ln_gtv_tab", "ln_gtv_rap", "ln_gtv_gio", "ln_gtv_veste", "ln_gtv_sou", "ln_gtv_mus", "ln_gtv_armi", "ln_gtv_mir", "ln_gtv_bau", "ln_gtv_pes", "ln_gtv_tes", "ln_gtv_casa", "ln_gtv_mis", "ln_boats", "ln_boat_active", "ln_boat_std", "ln_starter", "ln_avatar", "ln_avsize", "ln_ta_col", "ln_eng", "ln_layers", "ln_inst",
   "ln_voice", "ln_night", "ln_mapmode", "ln_water_col", "ln_srv_theme", "ln_fpzoom", "ln_gm_save", "ln_city"];
 const SYNC = { pulled: false, timer: null, busy: false };
 function syncAccount(){ return !!(PROFILE && PROFILE.clickname); }
@@ -20837,46 +21274,132 @@ function aziendeOpen(){
     $("#sheetIn").innerHTML = `<h3>Richieste aziende</h3>` + (Array.isArray(L) && L.length ? L.map(x => `<div class="card" style="margin:8px 0;padding:12px"><b>${esc(x.azienda)}</b><br><small>${esc(x.contatto)} · ${new Date(x.at).toLocaleDateString("it-IT")}</small>${x.msg ? `<p style="margin:6px 0 0;line-height:1.4">${esc(x.msg)}</p>` : ""}</div>`).join("") : `<p class="muted">Nessuna richiesta per ora.</p>`)
       + `<button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Chiudi</button>`; };
 }
+// meBarca e Venice Card stanno in MyClick (8.89: la barra in basso ha Previsioni, Mappe, ClickApps)
+if ($("#pfQb")){ $("#pfQb svg").innerHTML = TAB_IC.shop; $("#pfQb").onclick = () => { haptic(); setMode("mybarca"); }; $("#pfQc").onclick = () => { haptic(); sxConv(); }; }
 // tasto tondo meClick accanto alla barra di ricerca (al posto del tasto nella barra in basso)
 if ($("#mcRound")) $("#mcRound").onclick = () => { haptic(); setMode("my"); };
 
 
 /* ---------- Mezzi pubblici: prima il tipo di mezzo, poi la stazione, poi orari o prenotazione ---------- */
+const mzImg = n => `<img class="mz" src="mezzi/${n}.webp" alt="" draggable="false">`;   // disegni dei mezzi di Pietro (strumenti/loghi/mezzi.py)
 const TR_SEL = {
-  battelli: { n: "Battelli", d: "Vaporetti ACTV e Alilaguna", c: "#1d6fb8", ic: "boat",
+  battelli: { n: "Battelli", d: "Vaporetti ACTV e Alilaguna", c: "#1f8f96", ic: "boat", mz: "battello",
     st: [["Piazzale Roma"], ["Ferrovia"], ["Rialto"], ["San Marco", "San Zaccaria"], ["Fondamente Nove", "F.te Nove"], ["Lido S.M.E.", "Lido"], ["Murano Colonna", "Murano"], ["Burano"], ["Tronchetto"], ["Aeroporto", "Aeroporto"]] },
-  bus: { n: "Bus e tram", d: "ACTV terraferma e Lido", c: "#2b7bba", ic: "bus",
+  bus: { n: "Bus e tram", d: "ACTV terraferma e Lido", c: "#d98a10", ic: "bus", mz: "bus",
     st: [["Piazzale Roma", "proma"], ["Mestre Centro · Cialdini", "mestre"], ["Lido S.M.E.", "lido"]] },
-  treni: { n: "Treni", d: "Partenze e arrivi in tempo reale", c: "#c0392b", ic: "train",
+  treni: { n: "Treni", d: "Partenze e arrivi in tempo reale", c: "#e5484d", ic: "train", mz: "treno",
     st: [["Venezia Santa Lucia", "treni"]] },
-  taxi: { n: "Taxi", d: "In barca o in auto", c: "#f2b738", ic: "car",
+  taxi: { n: "Taxi", d: "In barca o in auto", c: "#f2b738", ic: "car", mz: "taxi",
     st: [["Chiama un taxi", "taxi"]] },
-  aerei: { n: "Aerei", d: "Voli dell'aeroporto Marco Polo", c: "#5b6b82", ic: "plane",
+  aerei: { n: "Aerei", d: "Voli dell'aeroporto Marco Polo", c: "#12304a", ic: "plane", mz: "aereo",
     st: [["Aeroporto Marco Polo · partenze", "partenze"], ["Aeroporto Marco Polo · arrivi", "arrivi"]] } };
+/* ---------- Battelli (9.4, richiesta di Pietro): tutte le fermate in ordine alfabetico → prossime corse → arrivo → linea più veloce. Un foglio solo, sempre minimal, chiaro di giorno e blu di notte ---------- */
+// nomi scritti per esteso; più nomi dell'orario con lo stesso nome qui = una fermata sola (ACTV, Alilaguna e «a richiesta» insieme)
+const VP_NOMI = { "f te nove": "Fondamente Nove", "p le roma": "Piazzale Roma", "lido s m e": "Lido Santa Maria Elisabetta", "lido s nicolo ferry": "Lido San Nicolò Ferry", "lido s nicolo": "Lido San Nicolò", "lazzaretto n": "Lazzaretto Nuovo", "lazzaretto": "Lazzaretto Nuovo", "capannone": "Sant'Erasmo Capannone", "bacini": "Bacini - Arsenale Nord", "orto": "Madonna dell'Orto",
+  "ferrovia compartimentale": "Ferrovia", "ferrovia compartimentale ex f30": "Ferrovia", "zattere gesuati": "Zattere", "s zaccaria": "San Zaccaria", "s marco san zaccaria": "San Zaccaria", "s marco": "San Marco Giardinetti", "s marco giardinetti": "San Marco Giardinetti", "s marco vallaresso": "San Marco Vallaresso", "s alvise": "Sant'Alvise", "s angelo": "Sant'Angelo", "s basilio": "San Basilio",
+  "s erasmo capannone": "Sant'Erasmo Capannone", "s erasmo chiesa": "Sant'Erasmo Chiesa", "s erasmo punta vela": "Sant'Erasmo Punta Vela", "s erasmo forte mass": "Sant'Erasmo Forte Massimiliano", "s giobbe": "San Giobbe", "s giorgio": "San Giorgio", "s lazzaro": "San Lazzaro", "s marcuola casino": "San Marcuola - Casinò", "s maria del giglio": "Santa Maria del Giglio",
+  "s maria del mare ferry": "Santa Maria del Mare Ferry", "s marta": "Santa Marta", "s pietro di castello": "San Pietro di Castello", "s samuele": "San Samuele", "s servolo": "San Servolo", "s silvestro": "San Silvestro", "s stae": "San Stae", "san stae": "San Stae", "s toma": "San Tomà", "s elena stadio penzo": "Sant'Elena - Stadio Penzo", "s elena": "Sant'Elena - Stadio Penzo" };
+const vpBase = n => cleanDir(String(n || "").replace(/^per\s+/i, "").replace(/\s*A RICHIEST\w*$/i, "").replace(/[.\s]+$/, "")).trim();
+const vpNome = n => { const b = vpBase(n); return VP_NOMI[norm(b)] || b; };
+const VPB = { L: null, st: [], t: null, seq: 0 };
+const vpOra = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }, vpMin = h => { const p = String(h).split(":"); return +p[0] * 60 + +p[1]; };
+const vpDur = m => m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + m % 60 + " min" : "");
+const vpLin = L => [...L].sort((a, b) => a.localeCompare(b, "it", { numeric: true }));
+async function vpElenco(){ if (VPB.L) return VPB.L; const j = await ACTV("azione=fermate"), M = new Map();
+  const add = (n, lat, lng, linee, q) => { const k = vpNome(n); let o = M.get(k); if (!o) M.set(k, o = { n: k, g: [], linee: new Set(), k: "" }); if (q) o.g.push({ q: n, lat, lng }); if (o.lat == null || (linee.length && !o.linee.size)){ o.lat = lat; o.lng = lng; } linee.forEach(x => o.linee.add(x)); o.k += " " + norm(n) + " " + norm(k); };
+  j.pontili.forEach(([n, la, lo, li]) => { if (/^(Deposito|Parcheggio)/i.test(n) || (li && !li.length)) return; add(n, la, lo, li || [], true); });
+  try{ if (!FERMATE.length) await loadFermate(); FERMATE.forEach(f => { const n = f.n.replace(/\s*"[A-Z]"\s*$/, ""); if (!/^(Deposito|Parcheggio)/i.test(n) && !M.has(vpNome(n))) add(n, f.lat, f.lng, [], false); }); }catch(e){}
+  return VPB.L = [...M.values()].sort((a, b) => a.n.localeCompare(b.n, "it")); }
+function vpTrova(nm, lat, lng){ const L = VPB.L || [], n = vpNome(nm), q = norm(nm); return L.find(x => x.n === n) || L.find(x => x.k.includes(q)) || (lat != null ? L.slice().sort((a, b) => hav(lat, lng, a.lat, a.lng) - hav(lat, lng, b.lat, b.lng))[0] : null); }
+const vpFr = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+// pagina del foglio: h = titolo, corpo; VPB.st = da dove si è venuti
+function vpFoglio(tit, corpo, sotto){ clearInterval(VPB.t); VPB.seq++;
+  openSheet(`<div class="vp" data-nonotte><header class="vpH">${VPB.st.length > 1 ? `<button id="vpBk" aria-label="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>` : ""}<h3>${esc(tit)}</h3><button id="vpX" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${sotto || ""}</header><div id="vpB">${corpo}</div></div>`, "ibSh vpS" + (NIGHT ? " nt" : ""));
+  $("#sheetIn").scrollTop = 0; $("#vpX").onclick = () => { clearInterval(VPB.t); closeSheet(); }; if ($("#vpBk")) $("#vpBk").onclick = () => { haptic(); VPB.st.pop(); VPB.st[VPB.st.length - 1](); }; return VPB.seq; }
+const vpVai = f => { haptic(); VPB.st.push(f); f(); }, vpVivo = s => s === VPB.seq && $("#vpB") && !$("#sheet").classList.contains("hidden");
+async function vpApri(nm, lat, lng, arrivo){ VPB.st = []; const home = () => vpLista();
+  if (!nm) return vpVai(home);
+  VPB.st = [home]; try{ await vpElenco(); }catch(e){} const f = vpTrova(nm, lat, lng); if (!f) return home(); if (arrivo) VPB.st.push(() => vpFermata(f)); vpVai(arrivo ? () => vpLista(f) : () => vpFermata(f)); }
+// elenco A-Z; con «da» si sceglie l'arrivo
+async function vpLista(da){
+  const s = vpFoglio(da ? "Dove vuoi arrivare?" : "Battelli", `<p class="vpM">Carico le fermate…</p>`, `<input id="vpQ" type="search" placeholder="Cerca una fermata" aria-label="Cerca una fermata" autocomplete="off">${da ? `<p class="vpM">Parti da <b>${esc(da.n)}</b></p>` : ""}`);
+  let L; try{ L = await vpElenco(); }catch(e){ if (vpVivo(s)) $("#vpB").innerHTML = `<p class="vpM">Non riesco a leggere gli orari. Controlla la connessione e riapri.</p>`; return; } if (!vpVivo(s)) return;
+  const riga = (f, d) => `<button class="vpR" data-f="${L.indexOf(f)}"><span><b>${esc(f.n)}</b><small>${d != null ? "la più vicina a te · " + fmtDist(d) : f.linee.size ? (f.linee.size === 1 ? "linea " : "linee ") + esc(vpLin(f.linee).map(x => x.replace("Alilaguna ", "Alilaguna ").trim()).join(", ")) : "orari non disponibili"}</small></span>${vpFr}</button>`;
+  const T = L.filter(f => f !== da && !(da && !f.g.length)), vic = !da && lastPos ? T.filter(f => f.g.length).map(f => [f, hav(lastPos.lat, lastPos.lng, f.lat, f.lng)]).sort((a, b) => a[1] - b[1])[0] : null;
+  const paint = () => { const q = norm($("#vpQ").value); let h = "", l = "";
+    if (!q && vic && vic[1] < 5000) h += `<div class="vpVi">${riga(vic[0], vic[1])}</div>`;
+    const R = q ? T.filter(f => f.k.includes(q)) : T; R.forEach(f => { const c = f.n[0].toUpperCase(); if (!q && c !== l){ l = c; h += `<h4>${c}</h4>`; } h += riga(f); });
+    $("#vpB").innerHTML = h || `<p class="vpM">Nessuna fermata con questo nome.</p>`; };
+  paint(); $("#vpQ").oninput = paint; $("#vpB").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; const f = L[+b.dataset.f]; vpVai(da ? () => vpViaggio(da, f) : () => vpFermata(f)); };
+}
+const vpSciopero = () => { try{ const st = strikesSoon(1)[0]; return st ? `<p class="vpAv">${esc(strikeName(st))} ${esc(strikeDay(st.giorno))}: corse a rischio fuori dalle fasce garantite</p>` : ""; }catch(e){ return ""; } };
+const vpNota = od => `<p class="vpM vpNo">Orari ufficiali ACTV e Alilaguna${od ? `. L'orario nuovo non è ancora nell'app: uso quello di ${new Date(od.slice(0, 4) + "-" + od.slice(4, 6) + "-" + od.slice(6)).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}, qualche corsa può essere cambiata.` : "."}</p>`;
+// scheda della fermata: tutte le corse delle prossime 24 ore
+function vpFermata(f){
+  const s = vpFoglio(f.n, `<p class="vpM">Carico le corse…</p>`); let P = [], filtro = "", quante = 30, od = null;
+  const carica = async () => { if (!vpVivo(s)) return clearInterval(VPB.t); if (document.hidden && P.length) return;
+    try{ const R = await Promise.all(f.g.map(g => ACTV("azione=partenze&ore=24&n=1500&pontile=" + encodeURIComponent(g.q)).catch(() => null))); if (!vpVivo(s)) return; const ok = R.filter(Boolean); if (f.g.length && !ok.length) throw 0;
+      od = (ok.find(r => r.orario_del) || {}).orario_del || null; P = ok.flatMap(r => r.partenze || []).filter(p => p.tra_min >= 0); P.forEach(p => { let d = null; try{ d = stopDelay(p.linea, p.ora, f.lat, f.lng); }catch(e){} p.t = p.tra_min; if (d !== null && Math.abs(d) >= 2){ p.rit = Math.round(d); p.t = Math.max(0, p.t + p.rit); } }); P.sort((a, b) => a.t - b.t); disegna(); }
+    catch(e){ if (vpVivo(s) && !P.length) $("#vpB").innerHTML = `<p class="vpM">Orari non disponibili. Controlla la connessione.</p>`; } };
+  const disegna = () => { const LL = vpLin(new Set(P.map(p => p.linea))), Q = filtro ? P.filter(p => p.linea === filtro) : P; const ad = romeMinNow(); let dom = false;
+    $("#vpB").innerHTML = (f.g.length ? `<button class="vpDv" id="vpAr"><small>Da ${esc(f.n)} a</small><b>Dove vuoi arrivare?</b>${vpFr}</button>` : "") + vpSciopero()
+      + (LL.length > 1 ? `<div class="vpF"><button data-l="" aria-pressed="${!filtro}">Tutte</button>${LL.map(l => `<button data-l="${esc(l)}" aria-pressed="${l === filtro}">${lineBadge(l, (P.find(p => p.linea === l) || {}).colore)}</button>`).join("")}</div>` : "")
+      + (Q.length ? `<h4>Prossime corse</h4>` : `<p class="vpM">${f.g.length ? "Nessuna corsa nelle prossime 24 ore." : "Gli orari di questa fermata non sono nei dati ACTV e Alilaguna."}</p>`)
+      + Q.slice(0, quante).map(p => { let g = ""; if (!dom && ad + p.tra_min >= 1440){ dom = true; g = `<h4>Domani</h4>`; } const di = vpNome(p.direzione), via = p.prossima && vpNome(p.prossima) !== di ? "via " + vpNome(p.prossima) : "";
+        return `${g}<button class="vpC" data-c="${P.indexOf(p)}">${lineBadge(p.linea, p.colore)}<span><b>${esc(di)}</b><small>${esc([via, p.banchina && "imbarcadero " + p.banchina].filter(Boolean).join(" · "))}</small></span><i><b>${p.t < 1 ? "ora" : p.t < 60 ? p.t + " min" : p.ora}</b>${p.t < 60 || p.rit ? `<small${p.rit ? ` class="${p.rit > 0 ? "ri" : "an"}"` : ""}>${p.ora}${p.rit ? (p.rit > 0 ? " +" : " ") + p.rit + " min" : ""}</small>` : ""}</i></button>`; }).join("")
+      + (Q.length > quante ? `<button class="vpAl" id="vpPiu">Mostra altre corse</button>` : "") + `<button class="vpAl" id="vpMp">Vedi la fermata sulla mappa</button>` + (P.length ? vpNota(od) : ""); };
+  $("#vpB").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "vpAr") return vpVai(() => vpLista(f)); if (b.id === "vpPiu"){ quante += 60; return disegna(); }
+    if (b.id === "vpMp"){ haptic(); clearInterval(VPB.t); if (CV_PAGE !== "naviga") return trPick("battelli", f.n + "|" + (f.g[0] ? f.g[0].q : f.n)); closeSheet(); return vpMappa(f); }
+    if (b.dataset.l != null){ haptic(); filtro = b.dataset.l; quante = 30; const x = (b.parentNode || {}).scrollLeft; disegna(); const F = $("#vpB .vpF"); if (F) F.scrollLeft = x; return; }
+    if (b.dataset.c != null){ const p = P[+b.dataset.c]; vpVai(() => vpLinea({ linea: p.linea, colore: p.colore, dir: p.direzione, la: p.imb_lat, lng: p.imb_lng, t: vpMin(p.ora), tol: 60, az: p.azienda, nx: p.prossima })); } };
+  carica(); VPB.t = setInterval(carica, 30000);
+}
+function vpMappa(f){ if (MODES[modeIdx].k !== "nautica") setMode("nautica"); try{ setFollow(false); map.flyTo({ center: [f.lng, f.lat], zoom: 16, duration: 700 }); }catch(e){} if (f.g.length) openFermata(f.n, f.lat, f.lng); }
+// scheda della linea: tutte le fermate di quella corsa; «fino» = dove si scende
+async function vpLinea(o){
+  const s = vpFoglio(vpNome(o.dir), `<p class="vpM">Carico le fermate…</p>`, `<div class="vpLi">${lineBadge(o.linea, o.colore)}<span>direzione</span></div>`);
+  let j; try{ j = await CORSA(`linea=${encodeURIComponent(o.linea)}&dir=${encodeURIComponent(o.dir)}&la=${o.la}&lo=${o.lng}&t=${o.t}&tol=${o.tol || 60}&tutto=1${o.nx ? "&nx=" + encodeURIComponent(o.nx) : ""}`); }catch(e){ j = null; } if (!vpVivo(s)) return;
+  if (!j || !Array.isArray(j.fermate) || !j.fermate.length){ $("#vpB").innerHTML = `<p class="vpM">Non trovo le fermate di questa corsa.</p>`; return; }
+  const F = j.fermate, q = j.qui || 0; let z = o.fino ? F.findIndex((x, i) => i > q && vpNome(x.n) === vpNome(o.fino)) : -1; const ali = /^Alilaguna /.test(o.linea), col = lineColor(o.linea, ali ? "Alilaguna" : "ACTV"), n = (z > 0 ? z : F.length - 1) - q;
+  $("#vpB").innerHTML = `<p class="vpM">${n} ${n === 1 ? "fermata" : "fermate"} · ${vpDur(Math.round(F[q + n].ar - F[q].dep))}</p><ol class="vpT" style="--lc:${hexLight(col) ? (NIGHT ? "#eaf2f7" : "#9aa9b6") : NIGHT ? `color-mix(in srgb,${col} 62%,#fff)` : col}">${F.map((x, i) => `<li class="${i < q || (z > 0 && i > z) ? "no" : ""}${i === q || i === z ? " qui" : ""}"><time>${i === q ? vpOra(x.dep) : esc(x.arr)}</time><span><b>${esc(vpNome(x.n))}</b>${i === q ? "<small>sali qui</small>" : i === z ? "<small>scendi qui</small>" : i === F.length - 1 ? "<small>capolinea</small>" : ""}</span></li>`).join("")}</ol>${CV_PAGE === "naviga" ? `<button class="vpAl" id="vpMp">Vedi il percorso sulla mappa</button>` : ""}`;
+  if ($("#vpMp")) $("#vpMp").onclick = () => { haptic(); closeSheet(); if (MODES[modeIdx].k !== "nautica") setMode("nautica"); openCorsa({ linea: o.linea, dir: o.dir, la: o.la, lng: o.lng, t: o.t, tol: o.tol, az: o.az, nx: o.nx }); };
+  const el = $("#vpB .qui"); if (el && q > 4) el.scrollIntoView({ block: "center" });
+}
+// partenza → arrivo: la corsa che arriva prima, poi quelle dopo; di due che arrivano insieme resta quella che parte più tardi
+async function vpViaggio(A, B){
+  const s = vpFoglio(`${A.n} → ${B.n}`, `<p class="vpM">Cerco la linea più veloce…</p>`), w = f => encodeURIComponent(f.g.map(g => g.q + "~0").join("|")), R = []; let od = null, dir = null, err = "", ad = 0, sel = 0;
+  const vesti = (o, ad) => { const T = o.tappe, p0 = T.find(t => t.tipo !== "piedi"); if (!p0) return null; const prima = T.slice(0, T.indexOf(p0)).reduce((m, t) => m + t.min, 0), dep = ((vpMin(p0.parte) - ad) % 1440 + 1440) % 1440 - prima, arr = o.durata_min + (o.fine_min || 0); return { o, dep, arr, k: T.map(t => (t.linea || "p") + t.parte).join() }; };
+  const chiedi = async (fra, ore) => { const j = await ACTV(`azione=viaggio&bus=0&fra=${fra}&ore=${ore}&da=${encodeURIComponent(A.g[0].q)}&a=${encodeURIComponent(B.g[0].q)}&dw=${w(A)}&aw=${w(B)}`); od = j.orario_del || od; if (j.errore) err = j.errore; return j; };
+  try{ let fra = 0; for (let i = 0; i < 9 && R.length < 5; i++){ let j = await chiedi(fra, 5); if (!vpVivo(s)) return; if (!j.errore && !(j.opzioni || []).length && !R.length){ j = await chiedi(fra, 20); if (!vpVivo(s)) return; } const L = (j.opzioni || []).map(o => vesti(o, vpMin(j.adesso))).filter(Boolean); if (!L.length) break; const v = L[0]; if (!i){ ad = vpMin(j.adesso); }
+      if (L[1] && !dir) dir = L[1]; while (R.length && R[R.length - 1].arr >= v.arr) R.pop(); if (!R.some(x => x.k === v.k)) R.push(v); fra = Math.max(fra, v.dep) + 1; } }catch(e){ err = err || "rete"; }
+  if (!vpVivo(s)) return;
+  if (!R.length){ $("#vpB").innerHTML = `<p class="vpM">${err === "stesso_pontile" ? "Le due fermate sono la stessa: scegline un'altra." : err === "rete" ? "Orari non disponibili. Controlla la connessione." : "Nessun collegamento solo in battello tra queste due fermate nelle prossime ore."}</p>`; return; }
+  const veloce = R[0]; if (dir && !R.some(x => x.k === dir.k) && dir.arr > veloce.arr) R.push(dir); R.sort((a, b) => a.arr - b.arr);
+  const cambi = x => x.o.cambi ? x.o.cambi + (x.o.cambi === 1 ? " cambio" : " cambi") : "diretto", bad = x => x.o.tappe.filter(t => t.tipo !== "piedi").map(t => lineBadge(t.linea, t.colore)).join("");
+  const disegna = () => { const x = R[sel], T = x.o.tappe, dom = ad + x.dep >= 1440;
+    $("#vpB").innerHTML = vpSciopero() + `<section class="vpBe"><p>${sel ? "Corsa scelta" : "La più veloce"}</p><div class="vpBi">${bad(x)}</div><strong>${vpOra(ad + x.dep)}<em>→</em>${vpOra(ad + x.arr)}</strong><span>${x.dep < 1 ? "parte ora" : dom ? "parte domani" : "parte tra " + vpDur(x.dep)} · ${vpDur(x.arr - x.dep)} · ${cambi(x)}</span></section>`
+      + T.map((t, i) => t.tipo === "piedi" ? `<p class="vpPi">A piedi fino a ${esc(vpNome(t.a))}, ${t.min} min</p>` : `<button class="vpC vpG" data-t="${i}">${lineBadge(t.linea, t.colore)}<span><b>${t.parte} ${esc(vpNome(t.da))}</b><small>${esc(["direzione " + vpNome(t.direzione), t.da_imb && "imbarcadero " + t.da_imb].filter(Boolean).join(" · "))}</small><b>${t.arriva} ${esc(vpNome(t.a))}</b></span>${vpFr}</button>`).join("")
+      + (R.length > 1 ? `<h4>Altre corse</h4>${R.map((y, i) => i === sel ? "" : `<button class="vpC" data-o="${i}"><span class="vpBi">${bad(y)}</span><span><b>${vpOra(ad + y.dep)} → ${vpOra(ad + y.arr)}</b><small>${vpDur(y.arr - y.dep)} · ${cambi(y)}${i ? "" : " · la più veloce"}</small></span></button>`).join("")}` : "") + `<button class="vpAl" id="vpIn">Inverti partenza e arrivo</button>` + vpNota(od); };
+  disegna(); $("#vpB").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "vpIn"){ haptic(); VPB.st.pop(); VPB.st.push(() => vpViaggio(B, A)); return vpViaggio(B, A); } if (b.dataset.o != null){ haptic(); sel = +b.dataset.o; disegna(); $("#sheetIn").scrollTop = 0; return; }
+    if (b.dataset.t != null){ const t = R[sel].o.tappe[+b.dataset.t]; vpVai(() => vpLinea({ linea: t.linea, colore: t.colore, dir: t.direzione, la: t.da_lat, lng: t.da_lng, t: vpMin(t.parte), tol: 400, az: t.azienda, nx: t.prossima, fino: t.a })); } };
+}
 function trSel(kind){
-  haptic();
+  haptic(); if (kind === "battelli") return vpApri();
   if (!kind){
     openSheet(`<h3>Mezzi pubblici</h3><p class="muted" style="margin-top:-4px">Che mezzo ti serve?</p>
-      <div class="trSel">${Object.entries(TR_SEL).map(([k, t]) => `<button data-trk="${k}" style="--tc:${t.c}"><i>${sv5(t.ic)}</i><span><b>${t.n}</b><small>${t.d}</small></span><em>›</em></button>`).join("")}</div>
+      <div class="trSel">${Object.entries(TR_SEL).map(([k, t]) => `<button data-trk="${k}" style="--tc:${t.c}"><i class="mzI">${mzImg(t.mz)}</i><span><b>${t.n}</b><small>${t.d}</small></span><em>›</em></button>`).join("")}</div>
       <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
     document.querySelectorAll("[data-trk]").forEach(b => b.onclick = () => trSel(b.dataset.trk)); return;
   }
   const T = TR_SEL[kind];
   if (kind === "taxi") return trPick("taxi", "taxi");
   openSheet(`<button class="trBack" id="trBack">‹ Mezzi pubblici</button><h3 style="color:${T.c}">${T.n}</h3>
-    <p class="muted" style="margin-top:-4px">${kind === "battelli" ? "Scegli la fermata: vedi le prossime partenze" : kind === "aerei" ? "Tabellone dei voli" : "Scegli la stazione: vedi orari e partenze"}</p>
-    ${kind === "battelli" ? `<div class="field" style="margin:0 0 10px"><input id="trQ" type="search" placeholder="🔍 Cerca tra tutte le fermate (es. Giudecca, Sant'Elena…)" autocomplete="off"></div><div class="trSel" id="trQL"></div>` : ""}
-    <div class="trSel" id="trMain">${T.st.map(([n, id], i) => `<button data-trst="${i}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("")}</div>
+    <p class="muted" style="margin-top:-4px">${kind === "aerei" ? "Tabellone dei voli" : "Scegli la stazione: vedi orari e partenze"}</p>
+    <div class="trSel" id="trMain">${T.st.map(([n, id], i) => `<button data-trst="${i}" style="--tc:${T.c}"><i class="mzI">${mzImg(T.mz)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("")}</div>
     <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Chiudi</button>`, "light");
   $("#trBack").onclick = () => trSel();
-  if (kind === "battelli"){ (async () => { try{ if (!FERMATE.length) await loadFermate(); }catch(e){} })();
-    $("#trQ").oninput = () => { const q = norm($("#trQ").value.trim()), out = $("#trQL"); $("#trMain").style.display = q ? "none" : "";
-      if (!q){ out.innerHTML = ""; return; }
-      const seen = new Set(), L = (FERMATE || []).map(f => f.n.replace(/\s*"[A-Z]"\s*$/, "")).filter(n => { const k = norm(n); if (seen.has(k) || !k.includes(q)) return false; seen.add(k); return true; })
-        .sort((a, b) => norm(a).indexOf(q) - norm(b).indexOf(q) || a.localeCompare(b)).slice(0, 30);
-      out.innerHTML = L.length ? L.map(n => `<button data-trf="${esc(n)}" style="--tc:${T.c}"><i>${sv5(T.ic)}</i><span><b>${esc(n)}</b></span><em>›</em></button>`).join("") : `<p class="muted">${FERMATE.length ? "Nessuna fermata con questo nome" : "Carico le fermate…"}</p>`;
-      out.querySelectorAll("[data-trf]").forEach(b => b.onclick = () => trPick("battelli", b.dataset.trf + "|" + b.dataset.trf)); }; }
-  document.querySelectorAll("[data-trst]").forEach(b => b.onclick = () => { const st = T.st[+b.dataset.trst]; trPick(kind, kind === "battelli" ? st[0] + "|" + (st[1] || st[0]) : st[1]); });
+  document.querySelectorAll("[data-trst]").forEach(b => b.onclick = () => { const st = T.st[+b.dataset.trst]; trPick(kind, st[1]); });
 }
 function trPick(kind, id){ closeSheet(); if (CV_PAGE !== "naviga") return cvGo("nautica", "azione=tr&t=" + kind + "&s=" + encodeURIComponent(id)); trGo(kind, id); }
 async function trGo(kind, id){
@@ -20885,10 +21408,11 @@ async function trGo(kind, id){
   if (kind === "aerei"){ const st = STZ.find(x => x.k === "aereo"); if (st) openStation(st, id === "arrivi" ? "arrivi" : "partenze"); return; }
   if (kind === "bus"){ const st = STZ.find(x => x.k === "bus" && x.luogo === id); if (!st) return; if (id === "proma" || id === "mestre") openProma(st); else openStation(st, "partenze"); return; }
   if (kind === "battelli"){
+    if (MODES[modeIdx].k !== "nautica") setMode("nautica");   // la scheda della fermata sta sulla mappa
     const [nome, cerca] = String(id || "").split("|");
     try{ if (!FERMATE.length) await loadFermate(); }catch(e){}
     const q = norm(cerca || nome), f = (FERMATE || []).find(x => norm(x.n).startsWith(q)) || (FERMATE || []).find(x => norm(x.n).includes(q));
-    if (!f) return toast("Non trovo la fermata " + nome);
+    if (!f){ try{ await vpElenco(); }catch(e){} const v = vpTrova(nome); if (v) return vpMappa(v); return toast("Non trovo la fermata " + nome); }
     try{ map.flyTo({ center: [f.lng, f.lat], zoom: 16, duration: 700 }); }catch(e){}
     openFermata(f.n.replace(/\s*"[A-Z]"\s*$/, ""), f.lat, f.lng);
   }
@@ -20908,7 +21432,7 @@ function shipPinsOff(){ if (SHIP_PINS){ SHIP_PINS.forEach(m => m.remove()); SHIP
 /* ---------- MyClick: dopo il login, l'iniziale del nome utente al posto della scritta ---------- */
 function mcRoundPaint(){
   const nm = typeof PROFILE !== "undefined" && PROFILE && PROFILE.clickname ? String(PROFILE.clickname).trim() : "";
-  const html = nm ? `<b class="mcIni">${esc(nm[0].toUpperCase())}</b>` : `<small>My</small>Click`;
+  const html = nm ? `<b class="mcIni">${iniz(nm)}</b>` : `<small>My</small>Click`;
   ["#mcRound", "#sv5Me"].forEach(id => { const b = $(id); if (!b) return; const k = nm ? "u:" + nm : "-"; if (b.dataset.k === k) return; b.dataset.k = k;
     const badge = b.querySelector("i"); b.innerHTML = html; if (badge) b.appendChild(badge); b.classList.toggle("ini", !!nm); b.setAttribute("aria-label", nm ? "MyClick · " + nm : "MyClick"); });
 }
@@ -20939,18 +21463,14 @@ function proMacro(mk){
 }
 
 /* banner a tema per ogni serata: la foto della locandina se c'è, altrimenti colori generati dal titolo */
-const EV_EMO = ["🪩", "🎧", "🔥", "💃", "🎶", "🍾", "⚡", "🌙"];
 function evBanner(e){
-  let h = 0; for (const c of e.title || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const h1 = h % 360, h2 = (h1 + 70 + (h >> 9) % 90) % 360, emo = EV_EMO[(h >> 5) % EV_EMO.length];
   const day = dayLbl(e.day_from < isoDay(new Date()) ? isoDay(new Date()) : e.day_from);
   const own = isTropss() || (PROFILE && e.created_by === PROFILE.id);
-  const bg = e.img ? `background-image:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.85)),url('${String(e.img).replace(/'/g, "%27")}')` : `background:linear-gradient(130deg,hsl(${h1} 90% 55%),hsl(${h2} 85% 45%))`;
+  const bg = e.img ? `background-image:linear-gradient(180deg,rgba(8,20,32,0) 35%,rgba(8,20,32,.88)),url('${String(e.img).replace(/'/g, "%27")}')` : "";
   const tag = e.link ? "a" : "div";
-  return `<${tag} class="devB${e.img ? " ph" : ""}" style="${bg}"${e.link ? ` href="${esc(e.link)}" target="_blank" rel="noopener"` : ""}>${e.img ? "" : `<span class="devE">${emo}</span>`}
-    <span class="devD">${esc(day.split(" ").slice(0, 2).join(" "))}${e.hour ? " · " + esc(e.hour) : ""}</span>
+  return `<${tag} class="devB${e.img ? " ph" : ""}" style="${bg}"${e.link ? ` href="${esc(e.link)}" target="_blank" rel="noopener"` : ""}><span class="devD">${esc(day.split(" ").slice(0, 2).join(" "))}${e.hour ? " · " + esc(e.hour) : ""}</span>
     <span class="devT"><b>${esc(e.title)}</b>${e.info ? `<small>${esc(e.info)}</small>` : ""}</span>
-    ${own ? `<span class="devAd"><button data-evfoto="${e.id}" title="Foto">📷</button><button data-evx="${e.id}" title="Elimina">🗑</button></span>` : ""}</${tag}>`;
+    ${own ? `<span class="devAd"><button data-evfoto="${e.id}" title="Foto">Foto</button><button data-evx="${e.id}" title="Elimina">Elimina</button></span>` : ""}</${tag}>`;
 }
 function confirmDel(b){ if (b.dataset.ok) return true; b.dataset.ok = 1; b.textContent = "Sicuro?"; toast("Tocca di nuovo per eliminare la serata"); return false; }
 // foto dal telefono (anche lo screenshot del post Instagram) → jpeg leggero salvato con l'evento
@@ -20967,14 +21487,14 @@ function evFotoPick(id, done){
 // tropss: dal post Instagram del locale alla serata in app (titolo, giorno, ora, foto della locandina, link al post)
 function evIgForm(focus){
   const tm = isoDay(new Date(Date.now() + 864e5));
-  openSheet(`<h3>📸 Serata da Instagram</h3><p class="muted" style="margin-top:-4px">Fai lo screenshot del post del locale e copia il link del post: la locandina diventa il banner della serata.</p>
+  openSheet(`<h3>Serata da Instagram</h3><p class="muted" style="margin-top:-4px">Fai lo screenshot del post del locale e copia il link del post: la locandina diventa il banner della serata.</p>
     <div class="field"><label>Locale</label><select id="eiP">${DISCO.map(d => `<option value="${esc(d.n)}"${d.k === focus ? " selected" : ""}>${esc(d.n)}</option>`).join("")}</select></div>
     <div class="field"><label>Serata (artista o nome)</label><input id="eiT" placeholder="es. G.Mineiro"></div>
     <div class="field" style="display:flex;gap:8px"><div style="flex:1"><label>Giorno</label><input id="eiD" type="date" value="${tm}"></div><div style="flex:1"><label>Ora</label><input id="eiH" placeholder="23:00"></div></div>
     <div class="field"><label>Info (ingresso, prezzi…)</label><input id="eiI" placeholder="facoltativo"></div>
     <div class="field"><label>Link del post</label><input id="eiL" type="url" placeholder="https://www.instagram.com/p/…"></div>
     <div class="field"><label>Locandina</label><input id="eiF" type="file" accept="image/*"><div id="eiPv" style="margin-top:8px"></div></div>
-    <button class="btn" id="eiOk">Pubblica la serata</button><button class="btn ghost" style="margin-top:8px" id="eiNo">Annulla</button>`, "light");
+    <button class="btn" id="eiOk">Pubblica la serata</button><button class="btn ghost" style="margin-top:8px" id="eiNo">Annulla</button>`, "light mnS");
   let img = null;
   $("#eiF").onchange = async () => { const f = $("#eiF").files[0]; if (!f) return; img = await evPhoto(f); $("#eiPv").innerHTML = `<img src="${img}" style="width:100%;max-height:220px;object-fit:cover;border-radius:14px">`; };
   $("#eiNo").onclick = () => openDiscos(focus);
@@ -20990,9 +21510,9 @@ function evIgForm(focus){
 
 /* Trasporto merci e traslochi: scelta della categoria a schede grandi, giovane e animata (niente prezzi) */
 const MERCI_UI = {
-  barca: { e: "🚤", c1: "#00c6ff", c2: "#0072ff", t: "In barca", x: "Bancali, attrezzature e forniture: arriva dove arriva l'acqua" },
-  facchino: { e: "🛋️", c1: "#ff9a3d", c2: "#ff4f6d", t: "Trasloco", x: "Mobili ed elettrodomestici, con i facchini fino al piano" },
-  fattorino: { e: "🛒", c1: "#34e89e", c2: "#0f9b6c", t: "A piedi", x: "Pacchi e commissioni veloci tra calli e ponti" } };
+  barca: { e: mzImg("barca"), c1: "#2fb3b5", c2: "#14737c", t: "In barca", x: "Bancali, attrezzature e forniture: arriva dove arriva l'acqua" },
+  facchino: { e: mzImg("camion"), c1: "#ff8a5c", c2: "#e8454b", t: "Trasloco", x: "Mobili ed elettrodomestici, con i facchini fino al piano" },
+  fattorino: { e: "🛒", c1: "#f0a52b", c2: "#c9720f", t: "A piedi", x: "Pacchi e commissioni veloci tra calli e ponti" } };
 function merciPick(){
   const K = ["barca", "facchino", "fattorino"];
   openSheet(`<div class="mpHead"><span class="mpBox">📦</span><h3>Trasporti &amp; traslochi</h3><p>Cosa spostiamo oggi? Scegli come 👇</p></div>
@@ -21113,3 +21633,5 @@ function ofcSavedPaint(){
   el.innerHTML = L.length ? `<h4 class="offH">Il mio impianto</h4><div class="offList">${L.map((x, i) => `<div><i>${(OFC_DEV[x.dev] || {}).e || "⚙️"}</i><span><b>${esc(x.n)}</b><small>${x.V} V · ${ofcN(x.I)} A · ${ofcN(x.len)} m</small></span><em>${ofcN(x.mm, 1)} mm²<br><small>fus. ${String(x.fuse).replace(".", ",")} A</small></em><button data-offx="${i}" aria-label="Togli">✕</button></div>`).join("")}</div>` : "";
   el.querySelectorAll("[data-offx]").forEach(x => x.onclick = () => { const L2 = store.get("ln_officina") || []; L2.splice(+x.dataset.offx, 1); store.set("ln_officina", L2); ofcSavedPaint(); });
 }
+/* «Correggi mappa» in Naviga, solo per tropss (esplora.js; nel gioco lo avvia gtvenice.js): linguetta sul bordo sinistro */
+if (!CV_GTV && CV_PAGE === "naviga") setTimeout(function esp(){ if (!isTropss() || !map) return void setTimeout(esp, 5000); import("./esplora.js?v=2").then(m => m.espInit({ map, rpc, avviso: t => toast(t), cerca: async q => [...await civicoSearch(q).catch(() => []), ...localSearch(q)], box: document.body, entra(){ try{ setFollow(false); closeSheet(); }catch(e){} }, esci(){} })).catch(() => {}); }, 4000);

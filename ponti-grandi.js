@@ -88,4 +88,6 @@ const PTG = (() => {
     const m = Math.ceil(e.L / 1.4), d = e.L / m; for (let i = 0; i < m; i++){ const x = -hl + (i + .5) * d, y = Math.min(F.top(x - d / 2), F.top(x + d / 2)); for (const z of [-1, 1]) o.push([x, z * (e.W / 2 - .13), d / 2, .17, y - .25, F.top(x) + 1, 0]); }
     if (mur(e)){ const A = archi(e, w); let x = -hl; for (const q of [...A.map(k => [k.c - k.s, k.c + k.s]), [hl, hl]]){ if (q[0] - x > .3) o.push([(x + q[0]) / 2, 0, (q[0] - x) / 2, e.W / 2, -1.2, -.27, 1]); x = q[1]; } } else for (const x of pile(e)) o.push([x, 0, e.t === "r" ? .7 : .25, e.W * .44, -1.2, -.27, 1]);
     return o; }
-  return { L, forma, archi, costruisci, lastre }; })();
+  // corrimano per scivolarci con lo skate: distanza dall'asse e altezza sul piano, come in `costruisci`
+  const ringhiera = e => { const [z, h] = { b: [.13, .99], g: [.13, .99], f: [.15, 1.08], p: [.2, 1.01], l: [.06, 1.1], r: [.06, 1.19] }[e.t] || [.06, 1.1]; return { L: e.L / 2 - .7, z: e.W / 2 - z, h, f: forma(e).top, fe: /[fatmr]/.test(e.t) }; };
+  return { L, forma, archi, costruisci, lastre, ringhiera }; })();

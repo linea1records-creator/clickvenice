@@ -12,11 +12,12 @@ import { caseAtlante, coppiCanvas, CASA_STILE, CASA_BAY, CASA_FL, CASA_PAL, CASA
 import { YA, yFloor, yBlocked, yacSalto, yWall, yLevel, yDentro } from "./yacht.js?v=2";
 import { PS, personeLoad, personaMake, personaPose, gondoliereGeo, motociclistaGeo } from "./persone.js?v=8";
 import { prepara as x3Prepara } from "./barche3d.js?v=1";
-import { negozio } from "./negozio.js?v=10";
+import { negozio } from "./negozio.js?v=11";
 import { cammino } from "./posizione.js?v=1";
 import { FILM, pausa as cinePausa } from "./cinema.js?v=1";
 import { BT, biciGeo } from "./bici.js?v=1";
-import { MAPPA_HTML, MAPPA_CSS, IMP as MPV, mappaStile, mappaSegno, mappaInit } from "./mappa.js?v=3";
+import { flotta as atvFlotta, posa as atvPosa, accosta as atvAccosta, vesti as atvVesti } from "./mezzi-actv.js?v=1";
+import { MAPPA_HTML, MAPPA_CSS, IMP as MPV, mappaStile, mappaSecca, mappaSegno, mappaInit } from "./mappa.js?v=10";
 
 const $ = s => document.querySelector(s);
 const STYLE_VECTOR = "https://tiles.openfreemap.org/styles/liberty";
@@ -54,6 +55,8 @@ const UI_CSS = `
   #pad{position:fixed;inset:0;z-index:2;touch-action:none}
   .hud{position:fixed;z-index:3;pointer-events:none}
   .hud *{pointer-events:auto}
+  /* i tasti col testo rispondono su tutta la superficie e un po' oltre il bordo (prima solo sull'icona e sulla scritta: il resto passava alla visuale) */
+  button.hud{pointer-events:auto} #bBoard::after,#bTalk::after,#bGun::after,#bLoot::after,#radio::after{content:"";position:absolute;inset:-7px -12px;border-radius:30px} #bBoard::after,#bLoot::after{inset:-7px -8px} #bRuba::after,#bLega::after{content:"";position:absolute;inset:-6px -8px;border-radius:30px}
   .out{text-shadow:0 0 2px #000,0 0 2px #000,0 2px 6px rgba(0,0,0,.6)}
   #top{top:calc(10px + var(--safe-t));left:calc(150px + var(--safe-l));right:calc(10px + var(--safe-r));display:flex;align-items:center;gap:10px}
   .rb{width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(5,7,6,.55);display:grid;place-items:center;backdrop-filter:blur(4px)}
@@ -95,10 +98,10 @@ const UI_CSS = `
   #mis{position:fixed;z-index:4;left:50%;top:calc(178px + var(--safe-t));transform:translateX(-50%);display:none;max-width:min(88vw,420px);padding:8px 14px;border-radius:12px;background:rgba(10,10,12,.72);color:#fff;text-align:center;pointer-events:none;border-left:4px solid #ffc400}
   #mis b{display:block;font:italic 900 14px/1.2 system-ui;letter-spacing:.06em;text-transform:uppercase;color:#ffc400} #mis small{display:block;font:600 13px/1.3 system-ui;margin-top:3px}
   #misCard{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
-  #misCard>div{width:min(88vw,380px);padding:20px;border-radius:18px;background:#141518;color:#fff;border:2px solid #ffc400;font:500 14px/1.4 system-ui}
-  #misCard em{font:italic 900 12px/1 system-ui;letter-spacing:.12em;color:#ffc400} #misCard b{display:block;font:italic 900 26px/1.1 system-ui;margin:6px 0 8px;text-transform:uppercase}
-  #misCard .mb{display:flex;gap:10px;margin-top:14px} #misCard button{flex:1;min-height:46px;border-radius:12px;border:0;font:italic 900 15px/1 system-ui;text-transform:uppercase}
-  #misGo{background:#ffc400;color:#111} #misNo{background:#2a2c31;color:#fff}
+  #misCard>div{width:min(88vw,380px);padding:20px;border-radius:18px;background:var(--gb);color:var(--gt);border:1px solid var(--gl);font:500 15px/1.45 var(--fo)}
+  #misCard em{font:600 14px/1 var(--fo);color:var(--ga)} #misCard b{display:block;font:700 27px/1.1 var(--fo);margin:6px 0 8px} #misCard p{margin:0}
+  #misCard .mb{display:flex;gap:10px;margin-top:14px} #misCard button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--gl);font:600 16px/1 var(--fo)}
+  #misGo{background:var(--gp);color:var(--gq)} #misNo{background:var(--gc);color:var(--gt)}
   #bShoot,#bPunch{display:none!important} html.gtvFP #bJump{display:none} html.gtvSwim #bJump,html.gtvSwim #bWpn{display:none!important}
   #bAds,#bReload{display:none;position:fixed;z-index:4;width:58px;height:58px;font-size:10px}
   #bAds{right:calc(196px + var(--safe-r));bottom:calc(110px + var(--safe-b));background:rgba(20,60,120,.55)} html.gtvFP.gtvArmed #bAds{display:grid} html.gtvAds #bAds{background:#2f7bd9}
@@ -158,6 +161,10 @@ const UI_CSS = `
   .scheiFly.neg{color:#ff6b6b}
   @keyframes scheiFly{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(26px)}}
   #bLoot{position:fixed;z-index:4;left:50%;bottom:calc(215px + var(--safe-b));transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:99px;border:3px solid #fff;background:#c99a06;color:#fff;font:italic 900 16px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}
+  #bRuba, #bLega{position:fixed;z-index:4;right:calc(146px + var(--safe-r));bottom:calc(142px + var(--safe-b));display:none;align-items:center;gap:8px;min-height:46px;padding:0 16px 0 6px;border-radius:99px;border:3px solid #fff;background:#c0392b;color:#fff;font:italic 900 13px/1 system-ui;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none} #bLega{background:#1c6e8c} #bLega.si{background:#2f6b5a}
+  #bRuba i, #bLega i{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center} #bRuba svg, #bLega svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  html.gtvOsp #bBoard, html.gtvOsp #bRuba, html.gtvOsp #bLoot{right:calc(20px + var(--safe-r))!important} html.gtvOsp #bRuba{bottom:calc(86px + var(--safe-b))} html.gtvOsp #bLoot{bottom:calc(142px + var(--safe-b))!important}
+  html.gtvOsp #trim, html.gtvOsp #lift, html.gtvOsp #fuel, html.gtvOsp #scafo, html.gtvOsp #assetto{display:none!important} html:is(.gtvBig,.gtvPass,.gtvSky,.gtvEsp) :is(#bRuba,#bLega){display:none!important}
   #bLoot i{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center}
   #bLoot svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #fuel{position:fixed;z-index:4;top:calc(98px + var(--safe-t));right:calc(104px + var(--safe-r));display:none;align-items:center;gap:6px;padding:4px 9px 4px 6px;border-radius:99px;background:rgba(5,7,6,.55);color:#fff;font:italic 800 12px/1 system-ui}
@@ -210,10 +217,10 @@ const UI_CSS = `
   #bBoard.off{background:#c0392b}
   #trim{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(30px + var(--safe-b));display:none;flex-direction:column;align-items:stretch;width:52px;border-radius:26px;border:2px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);backdrop-filter:blur(4px);overflow:hidden}
   html.gtvBoat #trim{display:flex}
-  #camB{position:fixed;z-index:4;right:calc(21px + var(--safe-r));bottom:calc(200px + var(--safe-b));width:46px;height:46px;display:none}
-  #sirB{position:fixed;z-index:4;right:calc(77px + var(--safe-r));bottom:calc(200px + var(--safe-b));width:46px;height:46px;display:none;place-items:center} #sirB.on{background:#1d4ed8;border-color:#fff;animation:sirB .68s steps(2) infinite} @keyframes sirB{50%{background:#0b1f5c}}
+  #camB{position:fixed;z-index:4;right:calc(21px + var(--safe-r));bottom:calc(clamp(56px,18vh,130px) + 142px + var(--safe-b));width:46px;height:46px;display:none}
+  #sirB{position:fixed;z-index:4;right:calc(77px + var(--safe-r));bottom:calc(clamp(56px,18vh,130px) + 142px + var(--safe-b));width:46px;height:46px;display:none;place-items:center} #sirB.on{background:#1d4ed8;border-color:#fff;animation:sirB .68s steps(2) infinite} @keyframes sirB{50%{background:#0b1f5c}}
   html.gtvBig #sirB{display:none!important}
-  html.gtvBoat #camB{display:grid;place-items:center} #camB.on{background:#12A361;border-color:#fff} html.gtvBR #camB{bottom:calc(200px + var(--safe-b))}
+  html.gtvBoat #camB{display:grid;place-items:center} #camB.on{background:#12A361;border-color:#fff} html.gtvBR #camB{bottom:calc(clamp(56px,18vh,130px) + 142px + var(--safe-b))}
   html.gtvBoat #bTalk{bottom:calc(220px + var(--safe-b));background:#2f6b5a}
   #bTalk.pump,html.gtvBoat #bTalk.pump{background:#d9822b}
   #shop .shH{margin:14px 4px 4px;font:800 11px/1.2 system-ui;letter-spacing:.08em;color:#8aa;opacity:.9}
@@ -222,6 +229,7 @@ const UI_CSS = `
   #trim .tb{height:40px;border:0;background:none;color:#fff;font:900 24px/1 system-ui;touch-action:none;padding:0}
   #trim .tb:active{background:rgba(255,255,255,.18)}
   #trimL{font:italic 900 9px/1.1 system-ui;letter-spacing:.06em;text-align:center;color:#fff;padding:3px 0;border-top:1px solid rgba(255,255,255,.35);border-bottom:1px solid rgba(255,255,255,.35);background:linear-gradient(0deg,rgba(18,163,97,.55) var(--tp,0%),transparent var(--tp,0%))}
+  #trimL,#liftL{padding:0!important;height:clamp(56px,18vh,130px);box-sizing:border-box;display:grid;place-content:center}   /* alto l'indicatore, non i tasti + e − (richiesta di Pietro) */
   #trimL b{display:block;font-size:17px;font-style:normal}
   #lift{position:fixed;z-index:4;right:calc(80px + var(--safe-r));bottom:calc(30px + var(--safe-b));display:none;flex-direction:column;align-items:stretch;width:52px;border-radius:26px;border:2px solid rgba(255,255,255,.9);background:rgba(5,7,6,.55);backdrop-filter:blur(4px);overflow:hidden}
   html.gtvBoat.gtvLift #lift{display:flex} html.gtvOar #lift{display:none!important}
@@ -241,9 +249,9 @@ const UI_CSS = `
   #cruise.on{display:block}
   #lucch{position:fixed;z-index:4;display:none;place-items:center;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(10,14,22,.6);border:2px solid rgba(255,255,255,.55);color:#fff;pointer-events:none}
   #lucch.si{background:#12A361;border-color:#fff;transform:scale(1.15)}
-  #assetto{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(150px + var(--safe-b));opacity:0;transition:opacity .25s;pointer-events:none;
+  #assetto{position:fixed;z-index:4;right:calc(18px + var(--safe-r));bottom:calc(clamp(56px,18vh,130px) + 120px + var(--safe-b));opacity:0;transition:opacity .25s;pointer-events:none;
     font:italic 900 10px/1 system-ui;letter-spacing:.08em;color:#fff;border-radius:8px;padding:5px 8px;text-transform:uppercase;white-space:nowrap;background:#12A361}
-  #assetto.on{opacity:1} #assetto.ing{background:#e07b16} #assetto.pla{background:#2f7bd9} #assetto.ass{background:#12A361} #assetto.fg{background:#d6312b}
+  #assetto.on{opacity:1} #assetto.ing{background:#e07b16} #assetto.pla{background:#2f7bd9} #assetto.ass{background:#12A361} #assetto.fg{background:#d6312b} #assetto.rosa{background:#ff5fa8;font-size:13px;padding:6px 12px}
   html:not(.gtvBoat) #assetto, html.gtvOar #assetto{display:none}
   #cam{position:absolute;right:0;top:-62px;width:46px;height:46px}
   #stick{position:fixed;z-index:3;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(5,7,6,.25);
@@ -252,10 +260,10 @@ const UI_CSS = `
   #hint{left:50%;top:calc(170px + var(--safe-t));transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;transition:opacity .6s;max-width:86vw}
   /* stessa grafica del menu (.gmP, .gmArt, .gmB in index.html) */
   #load{z-index:9;display:grid}
-  #load h1 b{display:block;color:#ffc93c} html.gtvBR #load h1{font:700 clamp(24px,7vh,44px)/1 "Exo 2",system-ui;text-transform:uppercase}
-  #load p{margin:0;color:#d3e4ee;font-size:clamp(14px,3vh,17px);font-weight:700}
-  #bar{width:100%;flex:none;height:8px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
-  #bar i{display:block;height:100%;width:0;background:#3fe0f5;transition:width .2s}
+  #load h1 b{display:block;color:var(--ga)} html.gtvBR #load h1{font:700 clamp(24px,7vh,44px)/1 "Exo 2",system-ui;text-transform:uppercase}
+  #load p{margin:0;color:var(--gt);font-size:clamp(15px,4vh,18px);font-weight:500}
+  #bar{width:100%;flex:none;height:6px;border-radius:9px;background:var(--gl);overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:var(--ga);transition:width .2s}
   #load small{display:none} #load.cred small{display:block}
   #info small{color:#bfa79a;font-size:12px;max-width:340px}
   #info a{color:#ffd59a}
@@ -274,12 +282,12 @@ const UI_CSS = `
   #rtap{position:absolute;inset:0;z-index:2;cursor:pointer}
   #radar.big #rtap{display:none}
   #rnorth{position:absolute;inset:0;z-index:3;pointer-events:none}
-  #rnorth b{position:absolute;left:50%;top:0;margin:-10px 0 0 -10px;width:20px;height:20px;border-radius:50%;background:#fff;color:#111;font:800 11px/20px system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);will-change:transform}
+  #rnorth b{position:absolute;left:50%;top:0;margin:-10px 0 0 -10px;width:20px;height:20px;border-radius:50%;background:#fff;color:#12304a;font:800 11px/20px system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);will-change:transform}
   #radar.big #rnorth{display:none}
   #radar{overflow:visible} #radar.big{overflow:hidden} #rclip{position:absolute;inset:0;overflow:hidden;border-radius:10px} #radar.big #rclip{display:none}   /* la N sta a cavallo della cornice, fuori dal ritaglio */
-  .wp svg{width:26px;height:26px;fill:#c13cff;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  .wp svg{width:26px;height:26px;fill:#ef5a4c;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
   #wpbox{position:fixed;z-index:4;left:calc(12px + var(--safe-l));top:calc(142px + var(--safe-t));max-width:calc(100vw - 24px);display:none;align-items:center;gap:8px;background:rgba(5,7,6,.6);border-radius:99px;padding:6px 6px 6px 12px;font:italic 800 15px/1 system-ui}
-  #wpbox i{width:12px;height:12px;border-radius:3px;background:#c13cff}
+  #wpbox i{width:12px;height:12px;border-radius:3px;background:#ef5a4c}
   #rwpx{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.18);font-size:16px;line-height:1}
   .maplibregl-ctrl-attrib{font-size:10px}
   .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{z-index:4}
@@ -422,6 +430,8 @@ const UI_HTML = `
 <div id="fuel" class="hud"><svg viewBox="0 0 24 24"><path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3M6 8h6"/></svg><span id="fuelG"><i id="fuelBar"></i></span><b id="fuelV">22 l</b></div>
 <button id="bTalk" class="hud"><i><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg></i><span>Parla con il dipendente</span></button>
 <div id="shop"><div class="shBox"><div class="shHead"><div><b id="shopT"></b><small id="shopS"></small></div><button id="shopX" aria-label="Chiudi">✕</button></div><div id="shopTabs"></div><div id="shopB"></div></div></div>
+<button id="bRuba" class="hud"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="6" r="2.6"/><path d="M8 9v5l4 3M8 11l5-1M3 20c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0M16 5l4 3-4 3"/></svg></i><span>Ruba barca</span></button>
+<button id="bLega" class="hud"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.4"/><path d="M12 7.4V21M7 11h10M4 14c0 4 4 7 8 7s8-3 8-7"/></svg></i><span>Lega la barca</span></button>
 <button id="bBoard" class="hud"><i><svg viewBox="0 0 24 24"><path d="M3 17l2 3h14l2-3zM12 3v11M12 4l6 8h-6"/></svg></i><span>Sali a bordo</span></button>
 <div id="trim" class="hud"><button class="tb" id="trimUp" aria-label="Trim su">+</button><div id="trimL" class="out">TRIM<b id="trimV" style="display:none">0</b></div><button class="tb" id="trimDn" aria-label="Trim giù">−</button></div>
 <div id="lift" class="hud"><button class="tb" id="liftUp" aria-label="Power lift su">+</button><div id="liftL" class="out">LIFT<b id="liftV" style="display:none">0</b></div><button class="tb" id="liftDn" aria-label="Power lift giù">−</button></div>
@@ -463,10 +473,10 @@ const UI_HTML = `
 </div>
 
 <div id="load"><div class="gmP">
-  <h1><img src="gtvenice/menu-logo.webp?v=1" alt="Venice Gran Turismo"></h1>
+  <h1><img class="gi" src="gtvenice/menu-logo-g.webp?v=1" alt="The Venice Game"><img class="no" src="gtvenice/menu-logo.webp?v=2" alt="The Venice Game"></h1>
   <p id="lt">Carico il personaggio…</p>
   <div id="bar"><i></i></div>
-  <small class="gmC">Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
+  <small class="gmC">Modello 3D: marinaio della Serenissima, modificato da clickVenice partendo da «Gangster Dealer Musculo» di <a href="https://sketchfab.com/entropy9ine" target="_blank" rel="noopener">EntropyNine</a>, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Mappa © OpenStreetMap, OpenFreeMap. Fondali dalla mappa della laguna del Comune di Venezia (indicativi). Pistola 3D «Pistol» di <a href="https://opengameart.org/node/133229" target="_blank" rel="noopener">loafbrr</a> (OpenGameArt), licenza CC0. Altre armi (OpenGameArt, CC0): <a href="https://opengameart.org/content/low-poly-guns-pack" target="_blank" rel="noopener">Quaternius</a>, <a href="https://opengameart.org/content/machine-gun" target="_blank" rel="noopener">Harrison1</a>, <a href="https://opengameart.org/content/low-poly-rpg7" target="_blank" rel="noopener">Lucian Pavel</a>, <a href="https://opengameart.org/node/109794" target="_blank" rel="noopener">AlexanderZotov</a>. Supercar «Race Future» del Car Kit di Kenney (kenney.nl), licenza CC0.; scritte della compagnia tolte, interni fatti per il gioco.</small>
   <div class="gmF"><button id="cred">Crediti</button></div>
 </div><div class="gmArt" aria-hidden="true"><i></i><i></i></div></div>
 
@@ -487,7 +497,8 @@ const UI_HTML = `
   const st = document.createElement("style"); st.textContent = UI_CSS + MAPPA_CSS + `
   html.gtv, html.gtv body{background:#050706}
   html.gtv #map{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:1}
-  html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(#strP):not(script):not(style){display:none!important}
+  html.gtvEsp .gtvUI{display:none!important}
+  html.gtv body > *:not(#app):not(#splash):not(.gtvUI):not(#strP):not(#espP):not(script):not(style){display:none!important}
   html.gtv #wxFx,
   html.gtv #app > *:not(#v-map), html.gtv #v-map > *:not(#map), html.gtv #map .maplibregl-marker, html.gtv #map .maplibregl-popup{display:none!important}`;
   document.head.appendChild(st);
@@ -510,7 +521,7 @@ let HORIZ_K = .995;
 /* piano vicino: MapLibre lo mette a 1/50 dell'altezza dello schermo (in pixel della mappa); con la telecamera in alto (tetto del traghetto, 26-29 m)
    diventa ~8 m e taglierebbe il personaggio e il ponte sotto i piedi. Qui si riporta a mezzo metro rifacendo solo la riga della profondità
    (z = a·w + b) delle matrici usate per disegnare, uguale per la mappa e per i livelli 3D. */
-function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, (CAS.in ? .06 : ELI.on ? 3 : CMP.in || MIC.in || TAB.in || PON.in || CRO.lv >= 0 ? .12 : .5) * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
+function nearFix(t){ const up = window.GTV_UP; if (!up || t !== map.transform || !t.mercatorMatrix) return; const f = t.farZ, n0 = t.nearZ || t.height / 50, n = Math.min(n0, (CAS.in ? .06 : ELI.on ? 3 : CMP.in || MIC.in || TAB.in || PON.in || CRO.lv >= 0 || bFp() ? .12 : .5) * t._pixelPerMeter); if (!(n > 0) || n >= n0) return;
   const a = (f + n) / (f - n), b = -2 * f * n / (f - n); for (const M of [t.mercatorMatrix, t.modelViewProjectionMatrix, t.alignedModelViewProjectionMatrix]){ if (!M) continue; M[2] = a * M[3]; M[6] = a * M[7]; M[10] = a * M[11]; M[14] = a * M[15] + b; } }
 try{ const TP = Object.getPrototypeOf(map.transform); if (!TP.__gtvH){ TP.__gtvH = 1;
   // Con il centro prospettico spostato in su (padding sotto: prima persona che mira verso terra) MapLibre 4 sbaglia la distanza massima
@@ -587,6 +598,8 @@ const LEGG = (() => { const p = window.SCAT && window.SCAT.prima, u = /[?&]legg=
   if (p && p.mod !== "naviga" && p.tipo !== "in sottofondo") v = { l: Math.min(2, (v.l || 0) + 1), n: 3 }; else if (v.n > 0) v = v.n > 1 ? { l: v.l, n: v.n - 1 } : { l: 0, n: 0 };
   store.set("ln_gtv_legg", v); const D = window.SCAT && window.SCAT.D, vecchio = D && /^iP/.test(D.tel) && parseInt(D.os) > 0 && parseInt(D.os) <= 16;   // iPadOS/iOS fino al 16: poca memoria, leggera da subito
   return u ? +u[1] : ANDR ? 0 : Math.max(v.l, vecchio ? 1 : 0); })();
+window.GTV_LEGG = LEGG;   // app.js: scritte e calandre a metà misura
+if (LEGG) try{ for (const s of Object.values(map.style.sourceCaches)) s._maxTileCacheSize = 8; }catch(e){}   // tessere già lasciate indietro: poche
 if (LEGG && !ANDR && !QT){ Object.assign(QL[0], LEGG > 1 ? { cull: 420, bld: 160, alb: 1500, albR: 350, ponti: 200, ped: 6, brc: 430, lod: 5 } : { cull: 600, bld: 190, alb: 3000, albR: 500, ponti: 260, ped: 8, brc: 560, lod: 7 }); window.GTV_Q = DU ? null : QL[0]; }
 if (LEGG) setPR(Math.min(1, PR_MAX));
 if (ANDR) setPR(Math.min(1, PR_MAX));
@@ -604,15 +617,17 @@ function lite(){
   if (!EMB) return;
   let ids = []; try{ ids = map.getLayersOrder ? map.getLayersOrder() : map.style._order; }catch(e){ return; }
   ids.forEach(id => {
-    if (id === "gtv-man" || id === "sal3d" || id === "verde") return;   // «verde» = prati di Naviga
+    if (id === "gtv-man" || id === "sal3d" || id === "verde" || /^(cor|esp)-/.test(id)) return;   // «verde» = prati di Naviga
     const l = map.getLayer(id); if (!l) return;
     const src = l.source || (l.serialize ? (l.serialize() || {}).source : null);
     const off = l.type === "symbol" || l.type === "circle" || l.type === "heatmap" || l.type === "custom" || (src && src !== "openmaptiles");
     if (off && map.getLayoutProperty(id, "visibility") !== "none") try{ map.setLayoutProperty(id, "visibility", "none"); }catch(e){}
     // l'acqua della mappa con lo stesso colore di quella disegnata dal gioco: niente linea dove finisce l'acqua del gioco, anche lontano in barca
     if (!off){ const sl = l.sourceLayer || l["source-layer"];
-      try{ if (sl === "water" && l.type === "fill" && map.getPaintProperty(id, "fill-color") !== WATER_HEX){ map.setPaintProperty(id, "fill-color", WATER_HEX); map.setPaintProperty(id, "fill-opacity", 1); } }catch(e){}
-      try{ if (sl === "waterway" && l.type === "line" && map.getPaintProperty(id, "line-color") !== WATER_HEX) map.setPaintProperty(id, "line-color", WATER_HEX); }catch(e){}
+      try{ if (sl === "water" && l.type === "fill" && map.getPaintProperty(id, "fill-color") !== acqHex()){ map.setPaintProperty(id, "fill-color", acqHex()); map.setPaintProperty(id, "fill-opacity", 1); } }catch(e){}
+      try{ if (sl === "waterway" && l.type === "line" && map.getPaintProperty(id, "line-color") !== acqHex()) map.setPaintProperty(id, "line-color", acqHex()); }catch(e){}
+      if (CIEL.casa) try{ const w = (v, c) => { if (map.getPaintProperty(id, v) !== c) map.setPaintProperty(id, v, c); };   // case e terreno disegnati dalla mappa: stessa luce del resto (`cielTick`)
+        if (sl === "building") w(l.type + "-color", CIEL.casa); else if (l.type === "background") w("background-color", CIEL.terra); else if (l.type === "fill" && !/water/.test(sl) && !map.getPaintProperty(id, "fill-pattern")) w("fill-color", CIEL.terra); }catch(e){}
       try{ if (sl === "building" && l.type === "fill-extrusion" && !CASE_HX.has(id)){ CASE_HX.add(id); map.setPaintProperty(id, "fill-extrusion-height", CASE_HEXPR); } }catch(e){} }
   });
 }
@@ -636,9 +651,10 @@ if (SNELLA){ const L0 = GLTFLoader.prototype.load; GLTFLoader.prototype.load = f
 const scene = new THREE.Scene(), man = new THREE.Group(); man.scale.setScalar(MAN_K); scene.add(man);
 // livello dell'acqua 50 cm sotto la fondamenta (richiesta di Pietro): barche, scie, onde e chi nuota stanno nel gruppo abbassato `WGRP`
 const WL = -.5, WGRP = new THREE.Group(); WGRP.position.y = WL; scene.add(WGRP);
-scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a4a40, 1.6));
+const hemi = new THREE.HemisphereLight(0xfff4e6, 0x5a4a40, 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, 6, 4); scene.add(sun);
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
+{ const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(.35, "rgba(0,0,0,.6)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); blob.material.map = new THREE.CanvasTexture(c); blob.material.opacity = .55; }   // ombra di contatto sfumata (prima un dischetto netto)
 blob.rotation.x = -Math.PI / 2; blob.position.y = .03; blob.scale.setScalar(MAN_K); scene.add(blob);
 let model = null, rig = null, renderer = null;
 // chi rallenta: le funzioni di Naviga (globali) e del gioco sono avvolte da un cronometro; si mostra la più lenta degli ultimi 10 s
@@ -690,14 +706,16 @@ const layer = {
     const mm = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args;
     const mc = maplibregl.MercatorCoordinate.fromLngLat([S.lng, S.lat], 0), k = mc.meterInMercatorCoordinateUnits();   // origine = il personaggio
     const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
-    cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.projectionMatrix = new THREE.Matrix4().fromArray(mm).multiply(l); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); { const v = LUC.v.set(0, 0, 1, 0).applyMatrix4(cam.projectionMatrixInverse); LUC.cam.value.set(v.x / v.w, v.y / v.w, v.z / v.w); }
+    try{ caseTaglia(); }catch(e){ if (!BLO.er){ BLO.er = 1; console.warn("blocchi case", e); } }
     const t0 = performance.now(); if (window.GTV_MAT){ scene.matrixWorldAutoUpdate = false; window.GTV_MAT(scene, false); } renderer.resetState();
-    if (CHI.in && CHI.g){ renderer.clearDepth(); const h = [CASE.walls, CASE.roofs, CASE.dets].filter(o => o && o.visible); for (const o of h) o.visible = false; renderer.render(scene, cam); for (const o of h) o.visible = true; }   // in chiesa: le case attaccate ai muri non spuntano nelle cappelle
+    const ciel = CIEL.on && CIEL.sky.children.length && !CHI.in && !TAB.in && !(CAS.in && CAS.in.gen) && !SKY.on; if (ciel){ CIEL.U.uIv.value.copy(cam.projectionMatrixInverse); renderer.render(CIEL.sky, CIEL.cam); }
+    if (CHI.in && CHI.g){ renderer.clearDepth(); const h = [CASE.walls, CASE.roofs, CASE.dets, CASE.pal].filter(o => o && o.visible); for (const o of h) o.visible = false; renderer.render(scene, cam); for (const o of h) o.visible = true; }   // in chiesa: le case attaccate ai muri non spuntano nelle cappelle
     else if (TAB.in || (CAS.in && CAS.in.gen)){ const G0 = TAB.in ? TAB.g : CAS.g; renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== man && o !== blob && o !== G0 && !(TAB.in && TAB.N && o === TAB.N.root) && !(TAB.sup && SUP.st.some(N => N && N.root === o)) && !(TAB.neg && NEG[TAB.neg].N && NEG[TAB.neg].N.root === o) && !(TAB.in && (o === gunWFlash || o === TRACER || o === PARTS || RAP.P.some(n => n.root === o) || RISP.tr.some(t => t.m === o)))){ o.visible = false; h.push(o); } renderer.render(scene, cam); for (const o of h) o.visible = true; }   // stanza chiusa: si disegna solo lei, sopra la città
     else if (PON.in && !PON.trip && PON.g && PON.g.visible){ PON.g.visible = false; renderer.render(scene, cam); PON.g.visible = true;   // prima tutto il fuori (si vede dai vetri), poi la stanza sopra: niente pezzi del pontone vero che la attraversano
       renderer.clearDepth(); const h = []; for (const o of scene.children) if (o.visible && !o.isLight && o !== PON.g){ o.visible = false; h.push(o); }
       const L = PON.lu || (PON.lu = scene.children.find(o => o.isHemisphereLight)), c0 = L.groundColor.getHex(); L.groundColor.setHex(0xc4c2bc); renderer.render(scene, cam); L.groundColor.setHex(c0); for (const o of h) o.visible = true; }   // plafoniere: niente pareti nere in ombra
-    else { renderer.render(scene, cam); if (BEL.gru) try{ belBuco(); }catch(e){ if (!BEL.er){ BEL.er = 1; console.warn("portone", e); } } }
+    else { renderer.render(scene, cam); try{ const tO = performance.now(); ombProietta(); ombPeso(performance.now() - tO); }catch(e){ if (!OMB.er){ OMB.er = 1; console.warn("ombre", e); } } if (ciel && !cielDentro()) renderer.render(CIEL.neb, cam); if (BEL.gru) try{ belBuco(); }catch(e){ if (!BEL.er){ BEL.er = 1; console.warn("portone", e); } } }
     if (FP.on && S.gun && !BEL.can){ renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
     if (SKY.on && SKY.scene){ renderer.clearDepth(); renderer.render(SKY.scene, SKY.cam); }
     PERF.me += performance.now() - t0;
@@ -739,7 +757,7 @@ function makeRig(model, idleClip, A){
     else if (v < R.VS){ tt = (v - R.VJ) / (R.VS - R.VJ); w[1] = 1 - tt; w[2] = tt; stride = LOC[1].st + (LOC[2].st - LOC[1].st) * tt; }
     else { w[2] = 1; stride = LOC[2].st; }
     R.jogW = w[1]; R.sprintW = w[2];
-    R.ph = (R.ph + dt * Math.max(vg, (1 - wi) * .5) / stride) % 1;   // il passo segue la velocità
+    R.ph = (R.ph + (R.dir || 1) * dt * Math.max(vg, (1 - wi) * .5) / stride + 1) % 1;   // il passo segue la velocità
     LOC.forEach(x => { x.a.time = R.ph * x.c.d; });
     // in aria, atterraggio, pugno, ballo: si sovrappongono sfumando
     const ease = (x, t, k) => x + (t - x) * Math.min(1, dt * k);
@@ -815,6 +833,25 @@ new GLTFLoader().load("gtvenice/marinaio.glb?v=2", async g => {
 () => { $("#lt").textContent = "Non riesco a caricare il personaggio. Controlla la connessione e ricarica."; });
 
 let playing = false;
+/* ---------- riprendere da dov'eri dopo una ricarica (richiesta di Pietro) ----------
+   Ogni 5 s e quando la pagina si chiude `ln_gtv_ripresa` tiene dove sei all'aperto (o sullo yacht, col suo viaggio) e la barca che guidi; al chiuso, in volo e in missione resta l'ultimo punto buono.
+   All'apertura app.js (`gtvBoot`) mette `window.GTV_RIP`: `pronta` porta lì la mappa e aspetta case e tessere con la schermata di caricamento ancora su, `vai` rimette te e la barca. Solo Storia: Battle Royale e duello finiscono con la pagina. */
+const RIP = { r: NOST || ON || POS ? null : window.GTV_RIP || null, t0: 0, ok: 0,
+  salva(){ if (!playing || NOST || ON || POS || ESP.on || MIS.on || VITA.ko || S.pass || RESC.st || SKY.on || ELI.on || S.cl || PON.trip || BEL.gru || BEL.can || !S.moored) return; if (!CRO.on && (wlIn() || LOC.sit)) return; if (CRO.low) return;
+    const p = store.get("ln_gtv_ripresa", null) || {}, R = { t: Date.now(), n: performance.now() - RIP.ok > 6e4 ? 0 : p.n || 0, lat: S.lat, lng: S.lng, fl: Math.round((S.fl || 0) * 100) / 100, h: Math.round(S.boat ? S.boat.h : S.hdg), sk: SK.on ? 1 : 0 }, B = S.boat;
+    if (CRO.on){ const q = croLocal(S); R.cro = { t: CRO.t, x: q.x, z: q.z, y: S.fl - WL, h: S.hdg - CRO.h }; }
+    if (B){ R.b = { k: B.noSave ? null : boatKey(B), trim: B.trim, fuel: B.fuel, tank: B.tank, hp: B.hp }; if (!B.hullId && !B.gond && !B.moto && !B.x3) try{ const j = JSON.stringify(B.spec); if (j.length < 6000) R.b.spec = JSON.parse(j); }catch(e){} }
+    store.set("ln_gtv_ripresa", R); },
+  pronta(){ const R = RIP.r, now = performance.now(); if (R.cro) return true; if (!RIP.t0){ RIP.t0 = now; S.lat = R.lat; S.lng = R.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = R.h || 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } WATER.lat = 1e3; WATER.tried = false; RLAST = null; $("#lt").textContent = "Riprendo da dov'eri…"; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: 17, pitch: 60, bearing: S.yaw }); }catch(e){} }
+    return now - RIP.t0 > 16000 || (now - RIP.t0 > 1500 && bits(R) !== null && bldReady(R) && !BLD.riT && !!CASE.walls && !CASE.job && CASE.bldT === BLD.t); },   // anche le case già rivestite: altrimenti per qualche secondo si vede la città vuota
+  vai(){ const R = RIP.r; RIP.ok = performance.now(); setTimeout(() => { RIP.r = null; }, 6000);
+    if (R.cro){ if (!croStart()) return; CRO.t = Math.max(CRO.T0, R.cro.t || 0); CRO.i = 0; croTick(0); if (yFloor(R.cro.x, R.cro.z, R.cro.y) !== null) yacMetti(R.cro.x, R.cro.z, R.cro.y, CRO.h + (R.cro.h || 0)); return hint("Ripreso da dov'eri", 2600); }
+    CRO.done = true; S.lat = R.lat; S.lng = R.lng; S.hdg = S.yaw = R.h || 0; S.y = S.vy = S.v = 0; S.tpA = -2; S.cam = { lat: S.lat, lng: S.lng, z: 0 };
+    if (R.b){ let B = R.b.k ? boatByKey(R.b.k) : null; const at = { lat: R.lat, lng: R.lng }; if (!B) B = addBoat(R.b.spec || FLEET[0], at, R.h, null, { noSave: true });   // rubata: una uguale
+      if (B){ boatEnsure(B); B.lat = R.lat; B.lng = R.lng; B.h = R.h; B.v = 0; B.trim = R.b.trim || 0; if (R.b.tank) B.tank = R.b.tank; if (R.b.fuel != null) B.fuel = R.b.fuel; if (R.b.hp > 0) B.hp = R.b.hp; S.fl = 0; boardNear = B; boardToggle(); } }
+    else { const f = floorAt(S, (R.fl || 0) + .3); S.fl = S.camE = R.fl > .3 && f !== undefined ? f : 0; if (S.fl < .3 && !inWater(S) && blockedAt(S, 0)) unstick(); if (R.sk) try{ skSet(true); }catch(e){} }
+    hint("Ripreso da dov'eri", 2600); } };
+setInterval(() => { try{ RIP.salva(); }catch(e){} }, 5000); addEventListener("pagehide", () => { try{ RIP.salva(); }catch(e){} }); document.addEventListener("visibilitychange", () => { if (document.hidden) try{ RIP.salva(); }catch(e){} });
 $("#cred").onclick = () => $("#load").classList.toggle("cred");
 // dal menu iniziale: Magazzino e Impostazioni aprono subito la loro schermata
 function menuVai(){ const k = window.GTV_VAI; window.GTV_VAI = null; if (!k || NOST) return; try{
@@ -824,7 +861,7 @@ const audSblocca = () => { if (!playing || document.hidden) return; try{ const c
 for (const k of ["pointerup", "touchend", "keydown"]) document.addEventListener(k, audSblocca, true);
 // prima di partire si aspetta che le barche siano al loro posto (al massimo 12 s): senza, il lancio della Battle Royale salterebbe
 let attesa = 0;
-function parti(){ if (playing) return; if (EMB && !S.moored && attesa++ < 60) return setTimeout(parti, 200); if (ON && !ON.pt.via){ if (!ON.pt.ld) ON.pt.caricato(); return setTimeout(parti, 120); } $("#load").style.display = "none"; playing = true; try{ if (POS) posInizio(); else croStart(); }catch(e){ console.warn("inizio", e); } setTimeout(menuVai, 700); setTimeout(adminGun, 1500); audSblocca(); if (POS) return hint("Cammina: il gioco ti segue. Guarda dove metti i piedi!", 5200); hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, trascina a destra per girare e mirare, tocca lo schermo per colpire" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); }
+function parti(){ if (playing) return; if (EMB && !S.moored && attesa++ < 60) return setTimeout(parti, 200); if (ON && !ON.pt.via){ if (!ON.pt.ld) ON.pt.caricato(); return setTimeout(parti, 120); } if (RIP.r && !RIP.pronta()) return setTimeout(parti, 200); $("#load").style.display = "none"; document.querySelectorAll("#load .gmArt i, #gtvMenu .gmArt i").forEach(i => i.remove()); playing = window.GTV_GIOCA = true; try{ if (POS) posInizio(); else if (RIP.r) RIP.vai(); else croStart(); }catch(e){ console.warn("inizio", e); } setTimeout(menuVai, 700); setTimeout(adminGun, 1500); audSblocca(); if (RIP.r) return; if (POS) return hint("Cammina: il gioco ti segue. Guarda dove metti i piedi!", 5200); hint(matchMedia("(pointer:coarse)").matches ? "Pollice a sinistra per muoverti, trascina a destra per girare e mirare, tocca lo schermo per colpire" : "W A S D per muoverti, Maiusc per correre, trascina per girare la visuale", 4200); }
 
 /* ---------- dove si può camminare: acqua, case, ponti (come il videogioco di Naviga) ---------- */
 const GMT_Z = 14, GMT_S = 1536, GMT = new Map(), GMISS = new Map();
@@ -852,6 +889,10 @@ function cavBits0(p){ if (!EMB || typeof VVF === "undefined" || !VVF.det) return
 function cavR(R){ if (!EMB || !CAV.o || !VVF.det) return R; let dentro = false; if (Math.hypot((S.lng - CAV.o[0]) * CAV.k.x, (S.lat - CAV.o[1]) * CAV.k.y) > 50) return R;
   for (let d = 0; d < R + .4; d += .25){ const q = gmOff(S, (S.yaw + 180) % 360, d), e = (q.lng - CAV.o[0]) * CAV.k.x, n = (q.lat - CAV.o[1]) * CAV.k.y, s = e * CAV.u[0] + n * CAV.u[1], z = e * CAV.u[1] - n * CAV.u[0], in_ = s > 2.7 && s < 32.6 && z > -12.7 && z < -.2;
     if (in_) dentro = true; else if (dentro) return z > -.2 ? R : Math.max(.7, Math.min(R, d - .35)); } return R; }
+function corTes(k, m){ const R = COR.L.filter(q => q.t === "ed" && q.d.via && q.d.r); if (!R.length) return m; const [tx, ty] = k.split("/").map(Number); let o = null;
+  for (const q of R){ const P = q.d.r[0].map(p => { const t = tileOf(p[1], p[0]); return [(t.fx - tx) * GMT_S, (t.fy - ty) * GMT_S]; }), x0 = Math.max(0, Math.floor(Math.min(...P.map(p => p[0]))) - 1), x1 = Math.min(GMT_S - 1, Math.ceil(Math.max(...P.map(p => p[0]))) + 1), y0 = Math.max(0, Math.floor(Math.min(...P.map(p => p[1]))) - 1), y1 = Math.min(GMT_S - 1, Math.ceil(Math.max(...P.map(p => p[1]))) + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m[y * GMT_S + x] & 2 && (pip([P], x + .5, y + .5) || [[-.7, 0], [.7, 0], [0, -.7], [0, .7]].some(d => pip([P], x + .5 + d[0], y + .5 + d[1])))){ if (!o) o = m.slice(); o[y * GMT_S + x] &= ~2; } }
+  return o || m; }
 function bits(p){ if (BASIN && basinHas(p)) return 1; const cv = cavBits(p); if (cv) return cv; const t = tileOf(p.lat, p.lng), m = GMT.get(t.tx + "/" + t.ty); if (!m) return null;
   return m[Math.min(GMT_S - 1, Math.floor((t.fy - t.ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((t.fx - t.tx) * GMT_S))]; }
 // 1 = acqua, 2 = casa, 4 = ponte o sottoportego (si passa sempre), 8 = linea di una strada o pianta di un ponte (serve agli avversari della Battle Royale: molte calli strette nella griglia risultano chiuse); tessera non pronta = si passa
@@ -868,6 +909,7 @@ function inWater(p){ if (HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CM
   return !!(b & 1); }
 // passerelle della darsena: rettangoli percorribili sopra l'acqua (c = centro, out = direzione verso il largo, hl = mezza lunghezza, hw = mezza larghezza)
 const PIERS = [];
+const OSP = { B: null, near: null, L: [], t: 0, terra: null, k: "", ruba: 0 }, ORM = { t: 0, c: null, k: "", m: null };   // ospite sulla barca di un altro; barche legate alla riva
 // specchio d'acqua della darsena: nel gioco qui c'è sempre acqua (in Naviga è stata tolta perché è privata e non deve dare indicazioni)
 let BASIN = null, DARS = null, PRE_TAXI = null, DARS_P = null;
 const TM = { n: 0, npc: 0, nb: 0, occ: 0 };
@@ -889,7 +931,7 @@ function stepTick(){
   if (!rig || !SND.ctx || !playing){ return; }
   const ph = rig.ph, prev = STEPS.ph; STEPS.ph = ph;
   if (prev === null || SK.on || S.boat || S.swim || S.cl || S.y > .02 || S.v < .35) return;
-  const hit = x => (prev < x && ph >= x) || (prev > ph && (x > prev || x <= ph));
+  const p0 = rig.dir < 0 ? ph : prev, p1 = rig.dir < 0 ? prev : ph, hit = x => (p0 < x && p1 >= x) || (p0 > p1 && (x > p0 || x <= p1));   // all'indietro la fase scende
   if (hit(.08) || hit(.58)) footstep(S.v > rig.VJ * SPD * .7, !!onPier(S));
 }
 /* ---------- suoni d'ambiente: onde dell'acqua (sciacquio sulle rive e sullo scafo) e motori delle barche che passano vicino ----------
@@ -922,7 +964,7 @@ function ambBoats(){ const L = [];
   if (BR.on){ for (const o of BR.npcs || []) if (o.alive && o.st === "boat") add(o, o.kind === "cof" ? 70 : 40); return L; }
   for (const B of NPC.boats) if (B.placed) add(B, (B.dv && B.dv.hp) || 60);
   for (const B of ONG.boats) if (B.placed) add(B, (B.dv && B.dv.hp) || 60);
-  for (const A of ALI.list) add(A, 400);
+  for (const A of ALI.list) add(A, A.hp || 400);
   for (const C of MIS.cops || []) add(C, 150); for (const C of RIC.cops) add(C, 150);
   if (MIS.pat) add(MIS.pat, 40);
   for (const B of boats) if (Math.abs(B.v || 0) > .5) add(B, (B.dv && B.dv.hp) || 60);
@@ -1057,7 +1099,7 @@ function carMake(o){ const G = new THREE.Group(), inner = new THREE.Group(), wh 
     m.traverse(o => { if (o.isMesh){ o.castShadow = false; if (o.material && o.material.isMeshStandardMaterial){ o.material = o.material.clone(); o.material.metalness = .35; o.material.roughness = .35; } } });
     ["front-left", "front-right", "back-left", "back-right"].forEach(n => { const w = m.getObjectByName("wheel-" + n); if (w){ w.rotation.order = "YXZ"; wh[n] = w; } });
     C = { name: "Supercar", L: 2.66 * CAR_K, Bw: 1.2 * CAR_K, wb: 1.52 * CAR_K, wr: .3 * CAR_K, acc0: 10, vmax: 330 / 3.6, dv: { snd: CAR_SND, hp: 620 } }; }
-  else { const D = GAR.TIPI[o.t], geo = CARS.geo = CARS.geo || {}, V = GAR.VERN[o.t], kg = V ? o.t + "_" + (o.c || 0) : o.t, g = geo[kg] = geo[kg] || { c: GAR.macchina(THREE, o.t, false, V ? (V[o.c] || V[0])[0] : undefined), r: GAR.ruota(THREE, o.t) }, m = new THREE.Mesh(g.c, V ? (CARS.mv = CARS.mv || new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x4a4a4a, shininess: 60 })) : new THREE.MeshLambertMaterial({ vertexColors: true, color: GAR.COL[o.c] ?? 0xffffff })); CARS.mr = CARS.mr || new THREE.MeshLambertMaterial({ vertexColors: true });
+  else { const D = GAR.TIPI[o.t], geo = CARS.geo = CARS.geo || {}, V = GAR.VERN[o.t], kg = V ? o.t + "_" + (o.c || 0) : o.t, g = geo[kg] = geo[kg] || { c: GAR.macchina(THREE, o.t, false, V ? (V[o.c] || V[0])[0] : undefined), r: GAR.ruota(THREE, o.t) }, m = new THREE.Mesh(g.c, V ? (CARS.mv = CARS.mv || lucidoMat(new THREE.MeshLambertMaterial({ vertexColors: true }), .5)) : lucidoMat(new THREE.MeshLambertMaterial({ vertexColors: true, color: GAR.COL[o.c] ?? 0xffffff }), .4)); CARS.mr = CARS.mr || new THREE.MeshLambertMaterial({ vertexColors: true });
     inner.add(m); inner.scale.setScalar(AUTO_K); [["front-left", D.a, -1], ["front-right", D.a, 1], ["back-left", -D.a, -1], ["back-right", -D.a, 1]].forEach(([n, x, s]) => { const w = new THREE.Mesh(g.r, CARS.mr); w.rotation.order = "YXZ"; w.position.set(x, D.g / 2, s * (D.W / 2 - (D.sc ? .13 : .07))); inner.add(w); wh[n] = w; });
     C = { name: D.n, L: D.L * AUTO_K, Bw: D.W * AUTO_K, wb: 2 * D.a * AUTO_K, wr: D.g / 2 * AUTO_K, acc0: D.acc || 2.2 + D.cv / 32, vmax: D.v / 3.6, dv: { snd: D.snd || { t: 4, cyl: 4, idle: 850, max: 5800, rough: .1, dark: .5 }, hp: D.cv } }; }
   Object.assign(C, { car: true, t: o.t, c: o.c || 0, id: o.id || null, lat: o.lat, lng: o.lng, h: o.h, z: o.z || 0, v: 0, thr: 0, steer: 0, vent: 0, g: G, inner, wh }); CARS.list.push(C); return C; }
@@ -1106,12 +1148,12 @@ function carDrive(C, dt, ix, iy){ if (C.bici) return biciDrive(C, dt, ix, iy);
   S.lat = C.lat; S.lng = C.lng; S.hdg = C.h; S.v = 0; S.fl = C.z || 0;
 }
 function carEnter(C){ S.car = C; C.usata = true; S.fl = C.z || 0; S.v = 0; S.y = S.vy = 0; S.swim = false; S.hdg = S.yaw = C.h; man.visible = !!C.bici; if (C.bici){ biciViva(C, true); if (SK.on) try{ skSet(false); }catch(e){} } if (S.cam){ S.cam.lat = C.lat; S.cam.lng = C.lng; }
-  document.documentElement.classList.add("gtvCar"); if (C.bici){ if (!BICI.det){ BICI.det = 1; hint("Levetta su per andare, giù per frenare", 2600); } boardShown = ""; boardTick(); return; } try{ SND.start(C).catch(() => {}); }catch(e){} hint(C.name + ": levetta su per accelerare, giù per frenare, ai lati per sterzare", 3200); boardShown = ""; boardTick(); }
+  document.documentElement.classList.add("gtvCar"); if (C.bici){ if (!BICI.det){ BICI.det = 1; hint("Levetta su per andare, giù per frenare", 2600); } boardShown = null; boardTick(); return; } try{ SND.start(C).catch(() => {}); }catch(e){} hint(C.name + ": levetta su per accelerare, giù per frenare, ai lati per sterzare", 3200); boardShown = null; boardTick(); }
 function carExit(){ const C = S.car; if (!C || Math.abs(C.v) > 2) return; try{ SND.stop(); }catch(e){} S.car = null; C.v = 0; C.thr = 0; C.steer = 0; man.visible = true; if (C.bici){ biciSuono(null); biciViva(C, false); C.inner.rotation.set(0, 0, 0); man.position.x = man.position.z = 0; model.rotation.z = 0; }
   let to = null; for (const side of [-90, 90]) for (const r of [C.Bw / 2 + .8, C.Bw / 2 + 1.6]){ const q = gmOff(C, (C.h + side + 360) % 360, r); if (!to && bits(q) !== null && !blockedAt(q, C.z || 0) && !inWater(q)) to = q; }
   if (!to) to = gmOff(C, (C.h + 270) % 360, C.Bw / 2 + .8);
   S.lat = to.lat; S.lng = to.lng; S.hdg = S.yaw = C.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-  S.fl = S.camE = C.z || 0; document.documentElement.classList.remove("gtvCar"); if (!C.bici && !garSalva(C)) hint("Sei sceso dalla macchina"); boardShown = ""; boardTick(); }
+  S.fl = S.camE = C.z || 0; document.documentElement.classList.remove("gtvCar"); if (!C.bici && !garSalva(C)) hint("Sei sceso dalla macchina"); boardShown = null; boardTick(); }
 /* ---------- Autorimessa Comunale: dove tieni le tue macchine (richiesta di Pietro) ----------
    Misure, disegno e collisioni in garage.js (`GAR`). Scendendo da una macchina dentro l'autorimessa quella macchina è tua: `AUTO.l` (ln_gtv_auto, in SYNC_KEYS), al massimo 8, e alla partita
    dopo è allo stesso posto e piano. Se la lasci fuori, alla partita dopo torna al suo posto qui. Interno costruito solo da vicino (`garTick`) e buttato quando ci si allontana. */
@@ -1154,7 +1196,7 @@ function garOpen(tab = "p"){ const body = $("#shopB"), n = z => { const k = Math
   body.innerHTML = (AUTO.l.length ? "" : `<p class="shNote">Parcheggia qui dentro una macchina: resta tua e la ritrovi alla prossima partita.</p>`) + AUTO.l.map((a, i) => { const c = CARS.list.find(o => o.id === a.id), fuori = c && !garIn(c); return `<div class="shRow"><div class="shN"><b>${nome(a)}</b><small>${kmh(a)} km/h · ${fuori ? "fuori dal garage" : n(c ? c.z : a.z)}</small></div><button class="shBuy" data-i="${i}">${tab === "p" ? "Porta all'ingresso" : "Lasciala"}</button></div>`; }).join("") +
     altre.map(c => `<div class="shRow"><div class="shN"><b>${c.name}</b><small>${Math.round(c.vmax * 3.6)} km/h · guidata oggi</small></div><button class="shBuy" data-c="${CARS.list.indexOf(c)}" ${AUTO.l.length >= AUTO.MAX ? "disabled" : ""}>Portala qui</button></div>`).join("");
   const porta = c => { const p = garPosto(); if (!p){ hint("Posti all'ingresso pieni: spostane una", 2600); return false; } Object.assign(c, { lat: p.lat, lng: p.lng, h: (GAR.HU + 270) % 360, z: 0, v: 0, steer: 0, pend: 0, acc: 0 }); return garSalva(c); };
-  body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const a = AUTO.l[+b.dataset.i], c = CARS.list.find(o => o.id === a.id); if (tab === "t"){ AUTO.l = AUTO.l.filter(x => x !== a); autoScrivi(); if (c){ if (S.car === c) return; scene.remove(c.g); CARS.list = CARS.list.filter(x => x !== c); boardNear = null; boardShown = ""; } } else if (c && porta(c)) hint(c.name + " è accanto all'ingresso", 2600); garOpen(tab); });
+  body.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const a = AUTO.l[+b.dataset.i], c = CARS.list.find(o => o.id === a.id); if (tab === "t"){ AUTO.l = AUTO.l.filter(x => x !== a); autoScrivi(); if (c){ if (S.car === c) return; scene.remove(c.g); CARS.list = CARS.list.filter(x => x !== c); boardNear = null; boardShown = null; } } else if (c && porta(c)) hint(c.name + " è accanto all'ingresso", 2600); garOpen(tab); });
   body.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const c = CARS.list[+b.dataset.c]; if (c && porta(c)) hint(c.name + " è accanto all'ingresso", 2600); garOpen(tab); });
   $("#shop").style.display = "flex"; }
 /* ---------- schei: i soldi del giocatore (in alto a destra, accanto alla velocità; salvati sul telefono e, con l'account, sugli altri telefoni) ---------- */
@@ -1246,15 +1288,21 @@ function taxiTick(dt, now){
 }
 /* ---------- scontri tra barche: sopra ~18 km/h la barca più leggera affonda; chi ha la più pesante può rubarle i soldi (5-200 schei) ---------- */
 /* gondola contro una barca a motore: affonda sempre la gondola (più fragile di tutte, dopo le patanelle che arriveranno: `B.patanella` la salverà) */
+/* affondando una barca più piccola (richiesta di Pietro) si perde velocità secondo il peso: contro una quasi uguale ~25%, contro una molto più leggera pochi punti; e la visuale trema, di più se è pesante e si va forte */
+const SHK = { t0: -1e9, a: 0 };
+function trema(a){ const now = performance.now(); if (now - SHK.t0 < 200 && SHK.a > a) return; SHK.t0 = now; SHK.a = Math.min(1, a); }
+function affondaUrto(B, o){ if (!B || B !== S.boat) return; const kb = Math.max(1, scafoKg(B) || 1), ko = Math.max(1, scafoKg(o) || 1), q = Math.min(.5, ko / (kb + ko)); trema((.45 + q) * (.55 + Math.min(1, Math.abs(B.v) / 20) * .6)); B.v *= 1 - q * .55; }
+// scossa della telecamera: gradi di rotta e inclinazione, si spegne in mezzo secondo
+function tremaCam(o, now){ const t = (now - SHK.t0) / 1000; if (t < 0 || t > .55) return o; const a = SHK.a * Math.pow(1 - t / .55, 2); return Object.assign({}, o, { bearing: o.bearing + (Math.sin(t * 71) + Math.sin(t * 113 + 1) * .6) * a * 1.5, pitch: Math.max(0, o.pitch - (1 + Math.sin(t * 89 + 2)) * a * .9) }); }
 function gondCrash(B, o){ const now = performance.now();
-  if (o.gond && !B.patanella){ if (o.sink) return; o.sink = { t0: now }; o.v = 0; lootMetti(o); hint("Hai affondato la gondola!", 2600); }
+  if (o.gond && !B.patanella){ if (o.sink) return; affondaUrto(B, o); o.sink = { t0: now }; o.v = 0; lootMetti(o); hint("Hai affondato la gondola!", 2600); }
   else if (B.gond){ if (B.sink) return; B.sink = { t0: now }; hint("Una barca ha affondato la tua gondola!", 3200); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
   if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
 function boatCrash(B, o, rel){
   // vince lo scafo più pesante (il motore non conta); stesso peso = nessuno affonda
   const kp = Math.round(scafoKg(B)), ko = Math.round(scafoKg(o)), amt = lootAmount();
   if (kp === ko){ hint("Scafi dello stesso peso (" + kp + " kg): nessuno affonda", 2600); if (navigator.vibrate) try{ navigator.vibrate(60); }catch(e){} return; }
-  if (ko < kp){ o.sink = { t0: performance.now() }; o.v = 0; lootMetti(o);
+  if (ko < kp){ affondaUrto(B, o); o.sink = { t0: performance.now() }; o.v = 0; lootMetti(o);
     hint(isPol(o) ? "Hai affondato la polizia! Prendi soldi e arma" : "Hai affondato la loro barca! Avvicinati e ruba i soldi", 3200); }
   else { const lost = -addSchei(-amt) || 0; B.sink = { t0: performance.now() };
     hint("Il tuo scafo è più leggero (" + kp + " kg contro " + ko + ") e affonda! " + (lost ? "Ti hanno rubato " + lost + " schei" : "Per fortuna non avevi soldi"), 3800); setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); }
@@ -1266,8 +1314,8 @@ function schianto(B, o, app){ if (!o || B !== S.boat || BR.on || o.on || B.sink 
   const kb = Math.round(scafoKg(B)), ko = Math.round(scafoKg(o));
   if (NPC.boats.includes(o)){ if (!!B.gond !== !!o.gond) gondCrash(B, o); else if (kb !== ko) boatCrash(B, o, app); }
   else if (o.cop){ if (!MIS.on && kb !== ko) polUrto(o, B, performance.now()); }
-  else if (boats.includes(o) && !B.gond && (o.gond || ko < kb) && !o.hullId && !o.mis){ o.sink = { t0: performance.now() }; o.v = 0; o.thr = 0; hint("L'hai affondata!", 1800); if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
-  if (o.sink && !B.sink) B.v *= .88; return !!(B.sink || o.sink); }
+  else if (boats.includes(o) && !B.gond && (o.gond || ko < kb) && !o.hullId && !o.mis){ affondaUrto(B, o); o.sink = { t0: performance.now() }; o.v = 0; o.thr = 0; hint("L'hai affondata!", 1800); if (navigator.vibrate) try{ navigator.vibrate([80, 40, 120]); }catch(e){} }
+  return !!(B.sink || o.sink); }
 // barche affondate: vanno giù e spariscono il doppio più in fretta di prima (richiesta di Pietro): SINK_V moltiplica il tempo dall'affondamento
 const SINK_V = 2;
 function lootTick(){
@@ -1282,7 +1330,7 @@ function sinkTick(now){
   for (const B of boats){ if (!B.sink) continue; const t = (now - B.sink.t0) / 1000 * SINK_V;
     if (S.boat === B && t > 1.1 * SINK_V){ try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat");
       const to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.5); S.lat = to.lat; S.lng = to.lng; S.fl = 0; S.y = S.vy = 0; S.hdg = S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-      boardShown = ""; boardTick(); S.sankT = now; hint(BR.on ? (BR.out ? "Sei stato eliminato" : "Sei in acqua con metà salute: nuota fino a una barca libera (gialli e azzurri sul radar)") : B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca rubata è persa", 4200); }
+      boardShown = null; boardTick(); S.sankT = now; hint(BR.on ? (BR.out ? "Sei stato eliminato" : "Sei in acqua con metà salute: nuota fino a una barca libera (gialli e azzurri sul radar)") : B.hullId ? "Sei in acqua: la tua barca è affondata" : "Sei in acqua: la barca rubata è persa", 4200); }
     if (t > 9 && S.boat !== B && B.br){ B.sink = null; B.gone = true; B.lat = 0; B.lng = 0; B.g.visible = false; continue; }   // Battle Royale: la barca affondata non torna
     if (t > 9 && S.boat !== B && B.toMag){ scene.remove(B.g); boats.splice(boats.indexOf(B), 1); continue; }
     if (t > 9 && S.boat !== B && B.restore){ B.restore = false; try{ rebuildBoat(B); }catch(e){} }
@@ -1351,7 +1399,7 @@ function shopTick(dt, now){
   const ci = chiTick(now); if (CHI.in) near = ci; else if (!near && ci) near = ci;
   const cm = cmpTick(dt, now); if (CMP.in) near = cm; else if (!near && cm) near = cm;
   const mc = micTick(dt, now); if (MIC.in) near = mc; else if (!near && mc) near = mc;
-  ciboTick(dt); const tn = negTick(dt, now) || solTick(dt, now) || locFuori(dt, now), tt = TAB.sup || TAB.neg ? null : tabTick(dt, now), ts = supTick(dt, now), tb = TAB.neg ? tn : TAB.sup ? ts : tn || tt || ts; if (TAB.in) near = tb; else if (!near && tb) near = tb;
+  ciboTick(dt); const tN = negTick(dt, now), tS = solTick(dt, now), tL = locFuori(dt, now), tn = tN || tS || tL, tt = TAB.sup || TAB.neg ? null : tabTick(dt, now), ts = supTick(dt, now), tb = TAB.neg ? tn : TAB.sup ? ts : tn || tt || ts; if (TAB.in) near = tb; else if (!near && tb) near = tb;
   const sq = squShop(dt); if (!near && sq) near = sq;
   { let ga = null; try{ ga = garTick(dt); }catch(e){ if (!GARG.err){ GARG.err = 1; console.warn("garage", e); } } if (!near && ga) near = ga; }
   const po = ponTick(now); if (PON.in) near = po; else if (!near && po) near = po;
@@ -1564,7 +1612,7 @@ function buyCofano(sh, c, col){
 function buyBoatAt(sh, spec){ const spot = waterSpot(sh, 5); if (!spot) return null; return buyHull(sh, spec, spot); }
 function ownedRestore(){ if (ownedRestore.done) return; ownedRestore.done = true; try{ invMigrate(); belPulisci(); }catch(e){ console.warn(e); }
   misCofanoEnsure();
-  let i = 0; INV.hulls.forEach(H => { if (!H.at) return; try{ const at = Object.assign(homeSlot(i++), { h: HOME.cb }); H.at = at; H.pier = homeShore(at); hullBoat(H, at); }catch(e){ console.warn(e); } }); invSave(); }
+  let i = 0; INV.hulls.forEach(H => { if (!H.at) return; try{ if (H.orm){ i++; const O = H.orm, B = hullBoat(H, { lat: O.P.lat, lng: O.P.lng, h: O.P.h }); if (B) B.orm = { P: O.P, a: O.a, k: 1 }; return; } const at = Object.assign(homeSlot(i++), { h: HOME.cb }); H.at = at; H.pier = homeShore(at); hullBoat(H, at); }catch(e){ console.warn(e); } }); invSave(); }
 const homeShore = p => gmOff(p, (HOME.cb + 270) % 360, 3.5);   // la fondamenta accanto al posto barca (verso ovest)
 // la tua barca affonda: le cose comprate vanno in magazzino
 function sinkMine(B){
@@ -1629,7 +1677,7 @@ function homeTick(){
   if (HOMEM.g){ HOMEM.g.visible = d < 450 && !HOME.casa; HOMEM.g.position.set(e, 0, -n); }
   // le barche davanti a casa: se il posto calcolato cade sulla riva, si spostano verso il centro del rio
   if (!HOMEM.fixed && d < 300 && bits(HOME) !== null){ HOMEM.fixed = true;
-    boats.forEach(B => { if (!B.hullId) return; for (let s = 0; s < 14 && !waterOk(B); s++){ const p = gmOff(B, (HOME.cb + 90) % 360, 1); B.lat = p.lat; B.lng = p.lng; } B.home = { lat: B.lat, lng: B.lng, h: B.h }; }); }
+    boats.forEach(B => { if (!B.hullId || B.orm) return; for (let s = 0; s < 14 && !waterOk(B); s++){ const p = gmOff(B, (HOME.cb + 90) % 360, 1); B.lat = p.lat; B.lng = p.lng; } B.home = { lat: B.lat, lng: B.lng, h: B.h }; }); }
 }
 function homeStart(){ S.lat = HOME.lat; S.lng = HOME.lng; S.fl = 0; S.y = S.vy = 0; S.cl = null; S.hdg = S.yaw = HOME.out; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
   WATER.lat = 1e3; WATER.tried = false; RLAST = null; try{ map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: S.pitch, bearing: S.yaw }); }catch(e){}
@@ -2047,7 +2095,7 @@ function tabCam(R, a){ const C = TAB, eC = (a <= -2 ? Math.min(30, 8 + .4 * (-2 
   let b = 1, br = free(1); for (const sh of [.4, 0, -.6, -1.2]){ if (br >= R * .9) break; const q = free(sh); if (q > br + .15){ br = q; b = sh; } }
   br = Math.min(br, top); C.sh += (b - C.sh) * .12; C.R += (br - C.R) * (br < C.R ? .35 : .08); return Math.max(.55, Math.min(R, C.R)); }
 // facciata più vicina: un lato di almeno 2 m con la terra davanti; la vetrina (3,6 m) si centra sul lato senza uscire dagli spigoli
-function tabFace(t, W0 = 1.85, LM = 2, via, dB = 1.7, M = 26){ if (!bldReady(t)) return null; const [x, y] = bldLoc(t); let best = null;
+function tabFace(t, W0 = 1.85, LM = 2, via, dB = 1.7, M = 26){ if (!bldReady(t) || COR.a("neg", t.lat, t.lng, 1.5)) return null; const [x, y] = bldLoc(t); let best = null;
   for (const b of BLD.list){ if (b.h < 2.8 || x < b.bb[0] - M || x > b.bb[2] + M || y < b.bb[1] - M || y > b.bb[3] + M) continue;
     for (const r of b.R) for (let j = 1; j < r.length; j++){ const ax = r[j - 1][0], ay = r[j - 1][1], ex = r[j][0] - ax, ey = r[j][1] - ay, L = Math.hypot(ex, ey); if (L < LM) continue;
       const w = Math.min(W0, L / 2), s = Math.max(w, Math.min(L - w, ((x - ax) * ex + (y - ay) * ey) / L)), cx = ax + ex / L * s, cy = ay + ey / L * s, c = Math.hypot(x - cx, y - cy) + Math.max(0, 2 * W0 - L) * 3; if (c > M || (best && c >= best.c)) continue;
@@ -2723,7 +2771,7 @@ function casMotori(){ const L = casMot(), key = L.map(E => E.id).join(); if (key
     const B = new THREE.Box3().setFromObject(M); M.position.set(C.CAV[i][0] - C.hw, Math.max(.02 - B.min.y + M.position.y, .98), -(C.CAV[i][1] + .3)); M.rotation.y = Math.PI / 2; CAS.mg.add(M); }); }
 // ---- affitto
 const casIt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "."), casData = t => new Date(t).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
-function casBarche(){ let i = 0; HOMEM.fixed = false; INV.hulls.forEach(H => { if (!H.at) return; const at = Object.assign(homeSlot(i++), { h: HOME.cb }), B = boats.find(b => b.hullId === H.id); if (B && S.boat === B) return; H.at = at; H.pier = homeShore(at);
+function casBarche(){ let i = 0; HOMEM.fixed = false; INV.hulls.forEach(H => { if (!H.at) return; const at = Object.assign(homeSlot(i++), { h: HOME.cb }), B = boats.find(b => b.hullId === H.id); if (B && (S.boat === B || B.orm)) return; H.at = at; H.pier = homeShore(at);
     if (B && !B.sink){ B.lat = at.lat; B.lng = at.lng; B.h = at.h; B.v = 0; B.pier = H.pier; B.home = { lat: at.lat, lng: at.lng, h: at.h }; } }); invSave(); }
 function casNuova(){ belPulisci(); for (const k in AFF.d) if (!casMia(k)) delete AFF.d[k]; if (AFF.pri && !casMia(AFF.pri)) AFF.pri = null; affSave(); casApply(); casBarche(); CAS.mk = "-"; CAS.t = 0; BEL.T = 0;
   if (HOMEM.mk) try{ HOMEM.mk.setLngLat([HOME.lng, HOME.lat]); HOMEM.mk.getElement().querySelector("span").textContent = "Casa"; }catch(e){} BLD.t = 0; try{ saveGame(); }catch(e){} }
@@ -2924,7 +2972,7 @@ function belInizia(key, B, H, i, verso){ const C = belCG(key), G = AFF.d[key].ga
 function belDentro(key){ const B = S.boat, H = B && INV.hulls.find(h => h.id === B.hullId), L = belPosti(key); if (!H || BEL.gru) return; const loa = B.L / BOAT_K;
   if (!CAS.B){ intApri("casB", () => belDentro(key)); hint("Accendo la gru…", 1600); return; } if (/taxi|vizianello/i.test(B.name || "") || H.gond) return hint("Taxi e gondole non entrano nel magazzino", 3000); if (loa > 7.02) return hint("La gru porta barche fino a 7 metri: questa è lunga " + loa.toFixed(1).replace(".", ","), 3600); if (!L.length) return hint("I due invasi sono occupati", 3000);
   try{ SND.stop(); }catch(e){} const G = AFF.d[key].gate; if (!G.t) return belInizia(key, B, H, L[0], 1);
-  B.bel = true; B.v = B.thr = B.steer = 0; const dentro = () => { BEL.gru = { B, H, i: L[0], k: key }; belFineIn(); casPut(10.4, 4.4, CAS.in.out + 122, 0); boardShown = ""; BB.style.display = "none"; BEL.int = { H, i: L[0], k: key, s: 10.5, v: 1 }; }; if (G.t === "i") return belNero(dentro);
+  B.bel = true; B.v = B.thr = B.steer = 0; const dentro = () => { BEL.gru = { B, H, i: L[0], k: key }; belFineIn(); casPut(10.4, 4.4, CAS.in.out + 122, 0); boardShown = null; BB.style.display = "none"; BEL.int = { H, i: L[0], k: key, s: 10.5, v: 1 }; }; if (G.t === "i") return belNero(dentro);
   belNero(() => { const p = gmOff(G, G.out, 3.1); B.lat = S.lat = p.lat; B.lng = S.lng = p.lng; B.h = (G.out + 90) % 360; if (S.cam){ S.cam.lat = p.lat; S.cam.lng = p.lng; } BLD.t = 0; BEL.T = 0; }, () => BEL.f[key] && bldReady(S), () => BEL.f[key] ? belInizia(key, B, H, L[0], 1) : dentro()); }
 // carrello a terra, davanti al portone: ci sta sopra la barca che arriva dalla riva
 function belCarroGeo(){ const K = belK(), b = "#2f5f9e", n = "#1d1f22"; for (const z of [-.42, .42]) K.box(3.6, .09, .08, b, 0, .24, z); for (const x of [-1.25, 1.25]){ K.box(.1, .08, 1.3, b, x, .28, 0); for (const z of [-1, 1]){ K.box(.34, .06, .2, n, x, .36, z * .36, z * -.35); K.cyl(.13, .13, .08, n, x, .13, z * .62, 14, Math.PI / 2); K.cyl(.05, .05, .1, "#b9bec4", x, .13, z * .62, 10, Math.PI / 2); } } K.box(.09, .06, .3, "#c9a227", 1.8, .26, 0); return K.fine(); }
@@ -2934,7 +2982,7 @@ function belNero(fai, pronto, poi){ let e = $("#belNero"); if (!e){ e = document
   BEL.nero = true; e.style.opacity = 1; e.style.pointerEvents = "auto"; const via = () => { BEL.nero = false; e.style.opacity = 0; e.style.pointerEvents = "none"; }; setTimeout(() => { try{ fai(); }catch(x){ console.warn("casa bella", x); via(); return; } const t0 = performance.now(), g = () => { if (pronto && !pronto() && performance.now() - t0 < 8000) return setTimeout(g, 120); try{ if (poi) poi(); }catch(x){ console.warn("casa bella", x); } setTimeout(via, 200); }; g(); }, 330); }
 // posto libero in acqua per la barca di quella casa
 function belPosto(key){ const A = AFF.d[key]; if (!A.dock) Object.assign(A, casDock(gmOff(A, A.out, .8), 170)); if (!A.dock) return null; const k = gmM(A.lat); for (const d of [0, 7.5, 15, -7.5, -15, 22.5, -22.5]){ const p = d ? gmOff(A.dock, (A.cb + (d < 0 ? 180 : 0)) % 360, Math.abs(d)) : A.dock; if (d && ![0, 90, 180, 270].every(a => { const q = gmOff(p, a, 1.4); return waterOk(q) || bits(q) === null; })) continue; if (!boats.some(o => !o.gone && o.lat && Math.hypot((o.lat - p.lat) * k.y, (o.lng - p.lng) * k.x) < 5.5)) return { lat: p.lat, lng: p.lng, h: A.cb }; } return { lat: A.dock.lat, lng: A.dock.lng, h: A.cb }; }
-function belVaria(B, at){ B.bel = false; B.lat = S.lat = at.lat; B.lng = S.lng = at.lng; B.h = S.hdg = S.yaw = at.h; B.v = 0; B.wy = B.wvy = 0; S.fl = S.camE = 0; S.camT = 0; if (S.cam){ S.cam.lat = at.lat; S.cam.lng = at.lng; } BLD.t = 0; document.documentElement.classList.remove("gtvGru"); boardShown = ""; try{ SND.start(B).catch(() => {}); }catch(e){} hint("In acqua!", 1600); try{ saveGame(); }catch(e){} }
+function belVaria(B, at){ B.bel = false; B.lat = S.lat = at.lat; B.lng = S.lng = at.lng; B.h = S.hdg = S.yaw = at.h; B.v = 0; B.wy = B.wvy = 0; S.fl = S.camE = 0; S.camT = 0; if (S.cam){ S.cam.lat = at.lat; S.cam.lng = at.lng; } BLD.t = 0; document.documentElement.classList.remove("gtvGru"); boardShown = null; try{ SND.start(B).catch(() => {}); }catch(e){} hint("In acqua!", 1600); try{ saveGame(); }catch(e){} }
 // calle stretta: si vede la gru lavorare dentro al magazzino
 function belInt(dt){ const I = BEL.int; if (!CAS.in || CAS.k !== I.k){ BEL.int = null; return; } if (I.fin) return; I.s = Math.max(10.5, Math.min(BEL.TOT, I.s + dt * I.v)); const M = CAS.B, q = M.bs && M.bs.find(x => x[6] === I.H), m = q && q[7]; if (!m || !M.gi) return; const s = I.s, D = belDim(m), f = belF, u = BEL.UG + (BEL.INV[I.i] - BEL.UG) * f(s, 11.5, 12.8), v = 15.4 + (BEL.VB - 15.4) * f(s, 8, 11.5), c = .86 - .26 * f(s, 12.9, 13.4); m.position.set(u - 7.5, c - D.y0, -(v + .3) - D.x); belBraccio(M.gi, D, s, u, v, c, 0, 0, 3.1);
   if (I.v > 0 ? s >= BEL.TOT : s <= 10.5){ if (I.v > 0){ BEL.int = null; belFermo(M.gi); } else { I.fin = true; belNero(() => belEsceInt(I)); } } }
@@ -2950,8 +2998,8 @@ function belSotto(){ const R = BEL.gru, k = gmM(S.lat), h = (R.C.out + R.a0) % 3
 function belFrame(dt, now){ const R = BEL.gru; if (R){ if (BEL.car && BEL.car.visible){ const k = gmM(S.lat), q = BEL.car.userData; BEL.car.position.set((q.p.lng - S.lng) * k.x, .012, -(q.p.lat - S.lat) * k.y); BEL.car.rotation.y = (90 - q.h) * Math.PI / 180; } if (R.fin) return; const s0 = R.s; if (R.verso < 0 && !R.lib && R.s <= 6.2 && R.s > 4.2 && !R.calo){ if (now - (R.oT || 0) > 250){ R.oT = now; if (!R.terra && belSotto()){ if (now - (R.hT || 0) > 3500){ R.hT = now; hint("La gru aspetta: sotto c'è qualcosa", 3000); } } else R.calo = true; } if (!R.calo) R.s = 6.2; else R.s -= dt; } else R.s += dt * R.verso;
     if (R.verso < 0 && R.s < 6.2 && s0 >= 6.2 && !R.calo) R.s = 6.2; R.s = Math.max(0, Math.min(BEL.TOT, R.s)); belPosa(R.s); const F = BEL.f[R.k]; if (F && F.porta) F.porta.userData.apri(R.porta);
     if (!R.lib){ S.yaw = (R.C.out + (R.i ? 28 : -28) + 360) % 360; S.camT = now; S.pitch = 80; }
-    if (R.verso > 0 && R.s >= BEL.TOT) belFineIn(); else if (R.verso < 0 && R.terra){ if (R.s <= 2.9){ R.fin = true; belNero(() => { belFine(); belVaria(R.B, R.dk); }); } } else if (R.verso < 0){ if (R.s <= 3.4 && !R.lib){ R.lib = true; const B = R.B; B.bel = false; B.lat = R.at.lat; B.lng = R.at.lng; B.h = R.at.h; B.wy = B.wvy = 0; document.documentElement.classList.remove("gtvGru"); boardShown = ""; try{ SND.start(B).catch(() => {}); }catch(e){} hint("In acqua!", 1600); } if (R.s <= 0) belFine(); } } }
-function belFine(){ const R = BEL.gru; if (R){ const F = BEL.f[R.k]; if (F && F.porta) F.porta.userData.apri(0); R.B.bel = false; } if (BEL.G) BEL.G.g.visible = false; if (BEL.car) BEL.car.visible = false; BEL.gru = null; document.documentElement.classList.remove("gtvGru"); boardShown = ""; }
+    if (R.verso > 0 && R.s >= BEL.TOT) belFineIn(); else if (R.verso < 0 && R.terra){ if (R.s <= 2.9){ R.fin = true; belNero(() => { belFine(); belVaria(R.B, R.dk); }); } } else if (R.verso < 0){ if (R.s <= 3.4 && !R.lib){ R.lib = true; const B = R.B; B.bel = false; B.lat = R.at.lat; B.lng = R.at.lng; B.h = R.at.h; B.wy = B.wvy = 0; document.documentElement.classList.remove("gtvGru"); boardShown = null; try{ SND.start(B).catch(() => {}); }catch(e){} hint("In acqua!", 1600); } if (R.s <= 0) belFine(); } } }
+function belFine(){ const R = BEL.gru; if (R){ const F = BEL.f[R.k]; if (F && F.porta) F.porta.userData.apri(0); R.B.bel = false; } if (BEL.G) BEL.G.g.visible = false; if (BEL.car) BEL.car.visible = false; BEL.gru = null; document.documentElement.classList.remove("gtvGru"); boardShown = null; }
 function belFineIn(){ const { B, H, i, k } = BEL.gru; belFine(); seatMan(null); S.boat = null; radioBoard(false); document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); if (B.g.parent) B.g.parent.remove(B.g); const n = boats.indexOf(B); if (n >= 0) boats.splice(n, 1); B.gone = true; if (S.myKey === "h:" + H.id) S.myKey = null; S.myBoat = null;
   H.at = null; H.inv = { k, i }; H.fuel = B.fuel ?? H.tank; H.hp = scafoHp(B); invSave(); belEntra(k, i ? 5.9 : 6.1, 10.4, 0, 0); hint((H.spec.name || "Barca").replace(" (mio)", "") + ": sull'invaso, al sicuro", 3000); try{ saveGame(); }catch(e){} }
 // barche sugli invasi, lift ed eliche sugli scaffali
@@ -3400,7 +3448,7 @@ function yacTick(dt, now){
 function yacTalk(o){ if (o.yac === "in") yacSali(-42, S.boat || S.swim ? 0 : -5.6, .95); else if (o.yac === "out") yacTerra(); else if (o.yac === "lift") yacLift(); else if (o.yac === "eli") eliSali(); }
 function yacMetti(x, z, y, h){ const p = croWorld(x, z); S.lat = p.lat; S.lng = p.lng; S.fl = y + WL; S.camE = S.fl; S.y = S.vy = 0; S.v = 0; S.cruise = null; S.swim = false; S.cl = null; S.fallTop = null; S.chMode = null; S.hdg = S.yaw = (h + 360) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } }
 function yacSali(x, z, y, h){ if (!CRO.D) return; if (S.boat){ const B = S.boat; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); B.thr = 0; B.v = 0; document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); if (B === CRO.B) CRO.B = null, boats.splice(boats.indexOf(B), 1), WGRP.remove(B.g); else if (B === YM.B) ymCasa(); }
-  CRO.on = true; CRO.low = 0; croTender(); yacMetti(x, z, y, h ?? CRO.h); CRO.el.style.display = "block"; boardShown = ""; hint("A bordo della Serenissima: scale a poppa e chiocciola al centro, ascensore a sinistra della chiocciola", 4200); }
+  CRO.on = true; CRO.low = 0; croTender(); yacMetti(x, z, y, h ?? CRO.h); CRO.el.style.display = "block"; boardShown = null; hint("A bordo della Serenissima: scale a poppa e chiocciola al centro, ascensore a sinistra della chiocciola", 4200); }
 function yacTerra(){ let p = croWorld(-42, -11.6); for (let d = 11.6; d < 24; d += .6){ const q = croWorld(-42, -d); if (landOk(q)){ p = croWorld(-42, -d - .5); break; } }   // sulla riva vera
   croLeave(); S.lat = p.lat; S.lng = p.lng; S.hdg = S.yaw = (CRO.h + 270) % 360; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } try{ saveGame(); }catch(e){} }
 function yacLift(){ let m = $("#shipLift"); if (!m){ m = document.createElement("div"); m.id = "shipLift"; (document.querySelector(".gtvUI") || document.body).appendChild(m);
@@ -3431,19 +3479,19 @@ function croStart(){
   S.cam = { lat: S.lat, lng: S.lng, z: 0 }; WATER.lat = 1e3; WATER.tried = false; RLAST = null;
   try{ map.jumpTo({ center: [S.lng, S.lat], zoom: 16, pitch: 80, bearing: S.yaw }); }catch(e){}
   if (!CRO.el){ const el = CRO.el = document.createElement("div"); el.id = "croInfo"; el.innerHTML = "<b></b><i></i>"; (document.querySelector(".gtvUI") || document.body).appendChild(el); }
-  boardShown = ""; croTick(0); return true;
+  boardShown = null; croTick(0); return true;
 }
 // cala il tender: sali al volante, si apre il portellone, i bracci lo portano fuori e giù in acqua
 function croDown(){
   if (!CRO.on || CRO.low) return; if (!CRO.B && !croTender()) return; const B = CRO.B; CRO.low = 1; CRO.lt = 0; GUN.adsOn = false; S.cruise = null; S.cl = null; S.y = S.vy = 0; S.v = 0; S.fl = 0; S.swim = false;
   S.boat = B; S.myBoat = boats.indexOf(B); S.myKey = boatKey(B); S.hdg = S.yaw = B.h; S.chMode = null; seatMan(B); document.documentElement.classList.add("gtvBoat"); trimShow();
-  if (S.cam){ S.cam.lat = B.lat; S.cam.lng = B.lng; } boardShown = ""; if (navigator.vibrate) try{ navigator.vibrate([20, 60, 20]); }catch(e){}
+  if (S.cam){ S.cam.lat = B.lat; S.cam.lng = B.lng; } boardShown = null; if (navigator.vibrate) try{ navigator.vibrate([20, 60, 20]); }catch(e){}
   hint("Il tender esce dal garage…", 2600);
 }
 // il tender tocca l'acqua: si stacca dai bracci e da qui lo guidi tu
 function croSplash(){
   const B = CRO.B; B.croL = false; B.croY = 0; B.v = Math.min(CRO.v, B.vmax * .9); B.planed = B.v > Math.min(B.vmax, 16) * .52; B.home = { lat: B.lat, lng: B.lng }; CRO.on = false; CRO.done = true; CRO.low = 0; CRO.lt = 0; CRO.el.style.display = "none"; S.hdg = S.yaw = B.h;
-  try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); MIS.bootT = performance.now(); boardShown = ""; WATER.lat = 1e3; WATER.tried = false;
+  try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); MIS.bootT = performance.now(); boardShown = null; WATER.lat = 1e3; WATER.tried = false;
   hint("Il tender è tuo: due fuoribordo da 300 CV. Per tornare a bordo accosta alla poppa dello yacht ormeggiato", 4600);
 }
 // via dalla nave senza tender (tasto DARSENA, casa, elicottero): il tender sparisce
@@ -3493,10 +3541,10 @@ function ymTick(dt){
   if (!via){ YM.near = false; if (YM.a && CRO.on && !CRO.low && S.fl - WL < 1.6){ const L = croLocal(S); YM.near = Math.hypot(Math.max(0, Math.abs(L.x - YM.X) - B.L / 2), Math.max(0, Math.abs(L.z - YM.Z) - B.Bw / 2)) < 1.6; } }
 }
 function ymGo(){ const B = YM.B; if (!CRO.on || CRO.low || !YM.a) return; CRO.low = 2; YM.t = 0; YM.near = false; GUN.adsOn = false; S.cruise = null; S.cl = null; S.y = S.vy = 0; S.v = 0; S.fl = 0; S.swim = false;
-  S.boat = B; S.myBoat = boats.indexOf(B); S.myKey = boatKey(B); S.hdg = S.yaw = B.h; S.chMode = null; seatMan(B); document.documentElement.classList.add("gtvBoat", "gtvDisl"); trimShow(); if (S.cam){ S.cam.lat = B.lat; S.cam.lng = B.lng; } boardShown = ""; if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} }
+  S.boat = B; S.myBoat = boats.indexOf(B); S.myKey = boatKey(B); S.hdg = S.yaw = B.h; S.chMode = null; seatMan(B); document.documentElement.classList.add("gtvBoat", "gtvDisl"); trimShow(); if (S.cam){ S.cam.lat = B.lat; S.cam.lng = B.lng; } boardShown = null; if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} }
 function ymAcqua(){ const B = YM.B; YM.a = false; B.croL = false; B.croY = 0; B.v = 1.5; B.home = { lat: B.lat, lng: B.lng, h: B.h }; B.pier = null; CRO.on = false; CRO.done = true; CRO.low = 0; CRO.lt = 0; CRO.el.style.display = "none";
   { const m = $("#shipLift"); if (m) m.classList.remove("on"); } const T = CRO.B; CRO.B = null; if (T){ WGRP.remove(T.g); const i = boats.indexOf(T); if (i >= 0) boats.splice(i, 1); }   // il tender resta chiuso nel garage: si rifà risalendo
-  S.myBoat = boats.indexOf(B); S.myKey = boatKey(B); try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); MIS.bootT = performance.now(); boardShown = ""; WATER.lat = 1e3; WATER.tried = false; hint("In sella alla moto d'acqua Serenissima", 2200); }
+  S.myBoat = boats.indexOf(B); S.myKey = boatKey(B); try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); MIS.bootT = performance.now(); boardShown = null; WATER.lat = 1e3; WATER.tried = false; hint("In sella alla moto d'acqua Serenissima", 2200); }
 /* ---------- elicottero della «Serenissima» ----------
    Fermo sull'eliporto è un pezzo dello yacht (`ELI.casa`, nodi elicottero* di NAVE2); quando voli o è posato altrove è un gruppo della scena del gioco (`ELI.g`).
    «Sali sull'elicottero» → levetta avanti/indietro = velocità, ai lati = gira, tasti Sali e Scendi (Spazio e C). A comandi fermi resta in volo sul posto. Ci si posa dove il cerchio è verde:
@@ -3527,7 +3575,7 @@ function eliSnd(v){ const c = SND.ensure(); if (!c) return; let A = ELI.snd; if 
 function eliSali(){ if (ELI.on || !NAVE2.g) return; const da = ELI.casa; try{ eliModel(); }catch(e){ console.warn("elicottero", e); return; }
   if (da){ const p = croWorld(ELI_X, 0); ELI.lat = p.lat; ELI.lng = p.lng; ELI.h = CRO.h; ELI.alt = ELI_Y + WL; ELI.nave = true; if (CRO.on) croLeave(); }
   Object.assign(ELI, { casa: false, on: true, v: 0, vz: 0, su: 0, giu: 0, terra: true, t: 0 }); GUN.adsOn = false; S.gun = false; if (FP.on) try{ fpSet(false); }catch(e){}
-  S.lat = ELI.lat; S.lng = ELI.lng; S.hdg = S.yaw = ELI.h; S.fl = S.camE = ELI.alt; S.y = S.vy = S.v = 0; S.swim = false; S.cl = null; S.cruise = null; S.chMode = null; S.camT = 0; S.pitch = 72; man.visible = false; document.documentElement.classList.add("gtvEli"); boardShown = "";
+  S.lat = ELI.lat; S.lng = ELI.lng; S.hdg = S.yaw = ELI.h; S.fl = S.camE = ELI.alt; S.y = S.vy = S.v = 0; S.swim = false; S.cl = null; S.cruise = null; S.chMode = null; S.camT = 0; S.pitch = 72; man.visible = false; document.documentElement.classList.add("gtvEli"); boardShown = null;
   if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } hint("Tieni premuto Sali per alzarti; levetta avanti per andare, ai lati per girare. Cerchio verde = ci si può posare", 5200); if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} }
 function eliFuori(){ ELI.on = false; ELI.v = ELI.vz = ELI.su = ELI.giu = 0; man.visible = true; ELI.cer.visible = false; document.documentElement.classList.remove("gtvEli"); S.chMode = null; S.tpA = -2; S.pitch = VIEWS[0].p; S.zoom = VIEWS[0].z; S.camT = 0; boardShown = "eli"; S.y = S.vy = S.v = 0; }
 function eliCasa(){ ELI.casa = true; if (ELI.g) ELI.g.visible = false; }
@@ -3698,12 +3746,8 @@ const PUMP = { L: null, T: 0, g: {}, near: null };
 const isDiesel = B => !!B && (/diesel|gasolio/i.test(((B.spec || {}).fuel || "") + " " + ((B.spec || {}).engType || "")) || /taxi|vizianello/i.test(B.name || ""));
 function pumpList(){
   if (PUMP.L && performance.now() - PUMP.T < 60000) return PUMP.L;
-  let F = []; try{ F = (typeof FUEL !== "undefined" && FUEL) || []; }catch(e){}
-  if (!F.length && !PUMP.asked){ PUMP.asked = 1; try{ if (typeof loadFuel === "function") loadFuel(); }catch(e){} }
-  let ex = [], sg = []; try{ ex = (typeof EXTRA !== "undefined" ? EXTRA : []).filter(x => x.t === "benzinaio").map(x => ({ nome: x.n, lat: x.lat, lng: x.lng, p: {}, extra: x.id })); }catch(e){}
-  try{ sg = (typeof SEG_PUB !== "undefined" ? SEG_PUB : []).filter(x => x.tipo === "benzinaio" && !/ · a terra/.test(x.nota || "")).map(x => ({ nome: (x.nota || "Benzinaio").split(" · ")[0], lat: x.lat, lng: x.lng, p: {}, seg: x.id })); }catch(e){}
-  const near60 = (a, L) => L.some(s => Math.hypot((s.lat - a.lat) * 111320, (s.lng - a.lng) * 78000) < 60);
-  const all = F.filter(s => !s.terra).concat(ex.filter(x => !near60(x, F)), sg.filter(x => !near60(x, F) && !near60(x, ex)));
+  try{ if (!FUEL.length && !PUMP.asked){ PUMP.asked = 1; loadFuel(); } }catch(e){}
+  let all = []; try{ all = fuelLista().filter(s => !s.terra); }catch(e){}   // la stessa lista della mappa di clickVenice, con spostamenti ed eliminazioni di tropss
   const old = PUMP.L || [];
   PUMP.L = all.filter(s => isFinite(+s.lat) && isFinite(+s.lng)).map(s => { const k = s.id ? "i" + s.id : s.extra ? "x" + s.extra : s.seg ? "s" + s.seg : (+s.lat).toFixed(5) + "," + (+s.lng).toFixed(5);
     const o = old.find(x => x.k === k); if (!s._hk) s._hk = k; return Object.assign(o || {}, { k, s, lat: +s.lat, lng: +s.lng, nome: s.nome || s.marca || "Distributore" }); });
@@ -4500,15 +4544,17 @@ const PER = { on: false, pool: { turista: [], veneziano: [], maranza: [] }, G: [
 const PER_V = { turista: .75, veneziano: 1.4, maranza: 1.05, corsa: 3.1 };
 // monumenti davanti ai quali i turisti si fermano
 const MONUM = [[45.4346, 12.3392], [45.4337, 12.3397], [45.4380, 12.3359], [45.4317, 12.3289], [45.4308, 12.3347], [45.4412, 12.3226], [45.4408, 12.3213], [45.4351, 12.3497], [45.4348, 12.3595], [45.4369, 12.3266], [45.4393, 12.3419], [45.4293, 12.3431], [45.4424, 12.3299]].map(([lat, lng]) => ({ lat, lng }));
-const perMax = () => Q.l ? Math.max(0, Q.ped - Math.ceil(Q.ped / 3)) : 10;
+// nella Storia tre volte tante (richiesta di Pietro): 30, su Android 24/18/12 secondo il livello; in Battle Royale come prima
+const PER_K = window.CV_ON ? 1 : 3, perMax = () => PER_K * (Q.l ? Math.max(0, Q.ped - Math.ceil(Q.ped / 3)) : 10);
 const perD = (a, b) => { const k = gmM(S.lat); return Math.hypot((a.lat - b.lat) * k.y, (a.lng - b.lng) * k.x); };
 function perMix(){ const v = (la, ln, r) => perD(S, { lat: la, lng: ln }) < r;
   if (v(45.4339, 12.3386, 330) || v(45.4380, 12.3359, 230)) return [.7, .3, 0];                              // San Marco, Rialto
   if (v(45.4382, 12.3187, 330) || v(45.4410, 12.3215, 300)) return [.4, .2, .4];                             // Piazzale Roma, stazione
   if (S.lng > 12.3445 || (S.lat > 45.4412 && S.lng > 12.3235 && S.lng < 12.3445)) return [.25, .55, .2];   // Castello, Sant'Elena, Cannaregio
   return [.4, .3, .3]; }
-function perTarget(N, mar){ const f = perMix(); let m = mar && N * f[2] >= 1.5 ? (N * f[2] >= 3.5 ? 4 : 3) : 0; if (m > N) m = 0; let t = Math.round(N * f[0]); if (t === 1) t = 2; t = Math.min(t, N - m); if (t === 1) t = 0; return { turista: t, veneziano: N - m - t, maranza: m }; }
+function perTarget(N, mar){ const f = perMix(); let m = mar && N * f[2] >= 1.5 ? (N * f[2] >= 3.5 ? 4 * Math.max(1, Math.min(PER_K, Math.round(N * f[2] / 4))) : 3) : 0; if (m > N) m = 0; let t = Math.round(N * f[0]); if (t === 1) t = 2; t = Math.min(t, N - m); if (t === 1) t = 0; return { turista: t, veneziano: N - m - t, maranza: m }; }
 function personeBuild(){ const lite = Q.l ? 1 : 0, R = { turista: ["guida", "", "", "trolley", "", "", "", ""], veneziano: ["", "spesa", "carrello", "lavoro", "", "", "lavoro"], maranza: ["", "", "", ""] };
+  for (const tipo in R) if (PER_K > 1){ const A = R[tipo]; R[tipo] = A.concat(A.map(x => x === "guida" ? "" : x), A); }
   for (const tipo in R) R[tipo].slice(0, R[tipo].length - (lite && tipo !== "maranza" ? 2 : 0)).forEach((ruolo, i) => { const p = personaMake(tipo, i + 1, ruolo), root = new THREE.Group(); root.add(p.body); root.scale.setScalar(MAN_K); root.visible = false; scene.add(root);
     const n = { kind: "ped", tipo, ruolo, i: NPC.peds.length, root, body: p.body, mixer: p.mixer, acts: p.acts, p, w: {}, st: "walk", t: 0, hp: 100, lat: 0, lng: 0, hdg: 0, v: 0, y: 0, alive: true, placed: false, upd: 0, g: null }; NPC.peds.push(n); PER.pool[tipo].push(n); });
   PER.on = true; }
@@ -4541,7 +4587,7 @@ function perDirector(){
   const cnt = t => act.filter(n => n.tipo === t).length, T = perTarget(N, cnt("maranza") > 0 || (perMix()[2] > 0 && !!perCovo(performance.now()))), free = N - tot;
   // la zona è cambiata: un gruppo di troppo se ne va solo quando non lo vedi
   for (const t in T) if (cnt(t) > T[t] + 1){ const G = PER.G.find(G => G.tipo === t && G.n.every(n => !n.root.visible || perD(n, S) > Q.npc * .8)); if (G){ perDrop(G); return; } }
-  if (T.maranza && !cnt("maranza")){ if (free >= T.maranza){ if (!perSpawn("maranza", T.maranza)) PER.covo = null; return; } }   // senza posto per un gruppo intero (o senza campi) niente maranza
+  const gm = Math.min(4, T.maranza); if (T.maranza && T.maranza - cnt("maranza") >= Math.max(3, gm)){ if (free >= gm && (!cnt("maranza") || perCovo(performance.now()))){ if (!perSpawn("maranza", gm)) PER.covo = null; else if (PER_K > 1) PER.covo = null; return; } }   // senza posto per un gruppo intero (o senza campi) niente maranza
   let x = T.turista - cnt("turista"); if (x >= 2 && free >= 2){ let k = Math.min(4, x, free); if (x - k === 1 && k > 2) k--; if (perSpawn("turista", k)) return; }
   x = T.veneziano - cnt("veneziano"); if (x >= 1 && free >= 1) perSpawn("veneziano", x >= 2 && free >= 2 && Math.random() < .45 ? 2 : 1); }
 // un passo verso un punto: aggira muri e acqua, rallenta arrivando
@@ -4576,7 +4622,7 @@ function perCerchio(G, c){ G.st = "cerchio"; G.t = 0; G.dur = 25 + Math.random()
    Nella Storia ora ci sono i punti vita (`VITA`, 100): li tolgono solo questi colpi, tornano da soli dopo 6 s tranquilli; a zero vai a terra e ti risvegli davanti all'Ospedale Civile. */
 const VITA = { hp: 100, t: 0, ko: 0, el: null }, RISP = { tr: [], geo: null };
 const OSPEDALE = { lat: 45.43935, lng: 12.34165, name: "Ospedale Civile" };
-const rispVia = () => !!(VITA.ko || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || S.pass || PON.trip);
+const rispVia = () => !!(VITA.ko || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || (S.pass && !OSP.B) || PON.trip);
 function rispondi(n){ if (NOST || ptPace() || !n || n.du || rispVia()) return; const now = performance.now();
   if (n.kind === "cop"){ if (RIC.on) RIC.armi = true; for (const c of NPC.peds) if (c.kind === "cop" && c.placed && c.alive && perD(c, S) < 120){ if (!c.fuoco) c.cad = .5 + Math.random() * 1.1; c.fuoco = now + 2e4; } return; }
   const G = n.g; if (!G || G.tipo !== "maranza") return; if (!G.armi){ G.armi = true; const L = G.n.filter(m => m.alive); G.sp = L.length ? L[Math.floor(Math.random() * L.length)] : null; G.n.forEach((m, i) => { m.pugno = .3 + i * .35; m.pw = 0; m.cad = .7 + Math.random() * .6; perArma(m, m === G.sp ? "pistola" : "coltello"); }); }
@@ -4695,14 +4741,14 @@ function npcTick(dt, now){
   const k = gmM(S.lat), VW = (NPC.src.A.Walk_Loop ? NPC.src.A.Walk_Loop.s * MAN_K / NPC.src.A.Walk_Loop.d : 1.2);
   if (PER.on) persTick(dt, now, k);
   for (const n of NPC.peds){ if (n.p) continue;
-    if (n.agente && !n.placed) continue; if (Q.l && !n.agente && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
+    if (n.agente && !n.placed){ n.root.visible = false; continue; } if (Q.l && !n.agente && (n.kind === "cop" ? n.i >= Math.ceil(Q.ped / 3) : n.i >= Q.ped - Math.ceil(Q.ped / 3))){ if (n.placed){ n.placed = false; n.root.visible = false; } continue; }
     if (!n.placed){ if (now - (n.tryT || 0) > 1500){ n.tryT = now; npcSpawnPed(n); } continue; }
     let e = (n.lng - S.lng) * k.x, nn = (n.lat - S.lat) * k.y, d = Math.hypot(e, nn);
     if (d > 200 || (!n.alive && n.t > 40)){ n.placed = false; n.root.visible = false; continue; }
     n.t += dt; const want = {};
     if (!n.alive){ want.death = 1; }
     else if (n.st === "hit"){ want.hit = 1; if (n.t > .45){ n.st = n.kind === "cop" ? "aim" : "flee"; n.t = 0; } }
-    else if (n.pat) polAgente(n, want, d, dt, now);
+    else if (n.pat){ polAgente(n, want, d, dt, now); if (!n.placed){ n.root.visible = false; continue; } }   // risalito in barca: prima più sotto tornava visibile e restava fermo sullo schermo
     else if (n.fuoco) copFuoco(n, want, d, dt, now);
     else if (n.st === "aim"){ want.aim = 1; n.hdg = (Math.atan2(-e, -nn) * 180 / Math.PI + 360) % 360; if (n.t > 10){ n.st = "walk"; n.t = 0; } }
     else {
@@ -4846,6 +4892,96 @@ function wlTick(now){
   WLOOT.near = best; }
 // forziere: schei (regole `tes_base` e `tes_spec` di Strumenti tropss, ± metà a sorte fissa) e, nei posti speciali, anche colpi
 function bauApri(w, now){ const b = bauSet(), n = Math.max(5, Math.round((w.sp ? casReg("tes_spec", 120) : casReg("tes_base", 20)) * (.6 + .8 * w.r) / 5) * 5); w.ap = now; w.back = Infinity; b.k.push(bauK(w)); store.set("ln_gtv_bau", b); addSchei(n); if (w.sp) setTimeout(munPrendi, 1400); if (navigator.vibrate) try{ navigator.vibrate([20, 40, 30]); }catch(e){} }
+/* ---------- Rampe da skate sui tetti (richiesta di Pietro) ----------
+   Una rampa sull'orlo di alcuni tetti, puntata verso un altro tetto oltre la calle o il rio: `rmpDi(b)` la decide dalla casa (sempre la stessa, ricordata in `b.rmp`) solo se c'è rincorsa e se di là si atterra davvero.
+   Sui tetti a falde sta sul colmo. Un disegno solo per tutte; vicino a te diventano lastre (`rmp`), una ogni 30 cm. In skate, uscendo dal bordo si prende il volo secondo la velocità (`rmpVola`). Misure e spinta scelte da Claude. */
+const RMP = { L: 2.8, H: 1.1, W: 2.1, N: 9, list: [], t: -1, T: 0, m: null, su: null, near: "", max: 60 }, rmpY = t => RMP.H * Math.pow(Math.max(0, Math.min(1, t)), 1.6);
+function rmpDi(b){ if (b.rmp !== undefined) return b.rmp; b.rmp = null; const g = bldGab(b), w = b.bb[2] - b.bb[0], d = b.bb[3] - b.bb[1]; if (b.exc || b.h < 5 || b.h > 22 || w * d < 45) return null;
+  const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2, at = (x, y) => ({ lat: BLD.O.lat + y / BLD.k.y, lng: BLD.O.lng + x / BLD.k.x }), c0 = at(cx, cy), z = Math.round(c0.lat * 2e4), q = Math.round(c0.lng * 2e4); if (wlRnd(z, q, 91) > .6 || belIn(b)) return null;
+  const F = (x, y) => bldFind(at(x, y)), D = []; let ox = cx, oy = cy;
+  if (g){ const m = (g.q0 + g.q1) / 2, s = (g.s0 + g.s1) / 2; ox = g.ux * s + g.vx * m; oy = g.uy * s + g.vy * m; D.push([g.ux, g.uy], [-g.ux, -g.uy]); } else for (let i = 0; i < 12; i++) D.push([Math.sin(i * Math.PI / 6), Math.cos(i * Math.PI / 6)]);
+  if (F(ox, oy) !== b) return null; let best = null;
+  for (const [ux, uy] of D){ let f = 0, r = 0; while (f < 30 && F(ox + ux * (f + .25), oy + uy * (f + .25)) === b) f += .25; while (r < 30 && F(ox - ux * (r + .25), oy - uy * (r + .25)) === b) r += .25; if (f + r < 7) continue;
+    const a = f - .05, base = b.h + (g ? b.gabH : 0), lip = base + RMP.H, P = (t, l) => F(ox + ux * t - uy * l, oy + uy * t + ux * l); let ok = true;
+    for (const t of g ? [] : [a - RMP.L, a - .2]) for (const l of [-1.1, 1.1]) if (P(t, l) !== b) ok = false; if (!ok) continue;
+    // di là: il primo tetto oltre il vuoto, tra 1,5 e 9 m, non più alto del bordo della rampa e con almeno 3 m per atterrare
+    let gap = 0, o = null; for (let t = .4; t <= 9.5; t += .4){ const n = P(f + t, 0); if (n && n !== b){ o = n; gap = t; break; } } if (!o || gap < 1.5) continue; bldGab(o); if (o.exc) continue;
+    const y = [.8, 2, 3.2, 4.4].map(t => { const n = P(f + gap + t, 0); return n ? bldTop(n, at(ox + ux * (f + gap + t), oy + uy * (f + gap + t))) : null; }); if (y.slice(0, 3).some(v => v === null || v > lip + .3 || v < lip - 5.5)) continue;
+    let dep = 4.4; while (dep < 14 && (n => n && bldTop(n, at(ox + ux * (f + gap + dep), oy + uy * (f + gap + dep))) > y[1] - 1.5 && bldTop(n, at(ox + ux * (f + gap + dep), oy + uy * (f + gap + dep))) < lip)(P(f + gap + dep + .5, 0))) dep += .5;
+    const v = Math.abs(gap - 5) + Math.max(0, lip - 1 - y[1]); if (!best || v < best.v){ const p = at(ox + ux * a, oy + uy * a), l = at(ox + ux * (f + gap + 2), oy + uy * (f + gap + 2)); best = { v, gap, dep, y: base, lat: p.lat, lng: p.lng, h: (Math.atan2(ux, uy) * 180 / Math.PI + 360) % 360, giu: { lat: l.lat, lng: l.lng, y: y[1] }, r: wlRnd(z, q, 92) }; } }
+  if (best && COR.a("rampa", best.lat, best.lng, 4)) best = null; return b.rmp = best; }
+function rmpGeo(){ const P = [], C = [], n = 14, W = RMP.W / 2, L = RMP.L, t3 = (a, b, c, k) => { P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(...k); }, q4 = (a, b, c, d, k) => { t3(a, b, c, k); t3(a, c, d, k); };   // prua verso −z, bordo a z 0
+  const LEG = [[.62, .43, .24], [.56, .38, .21]], FI = [.13, .13, .15], RO = [.62, .1, .11], AC = [.72, .75, .78], G = -.55, V = i => [L - L * i / n, rmpY(i / n)];
+  for (let i = 0; i < n; i++){ const [z0, y0] = V(i), [z1, y1] = V(i + 1), k = i === n - 1 ? AC : LEG[(i >> 1) & 1]; q4([-W, y0 + .02, z0], [W, y0 + .02, z0], [W, y1 + .02, z1], [-W, y1 + .02, z1], k);
+    for (const s of [-1, 1]){ const x = W * s, m = (y, d) => Math.max(G, y - d), qd = (a, b, c, d, kk) => s > 0 ? q4([x, a, z0], [x, b, z1], [x, d, z1], [x, c, z0], kk) : q4([x, c, z0], [x, d, z1], [x, b, z1], [x, a, z0], kk); qd(m(y0, .14), m(y1, .14), y0 + .02, y1 + .02, RO); qd(G, G, m(y0, .14), m(y1, .14), FI); } }
+  q4([W, G, 0], [-W, G, 0], [-W, RMP.H + .02, 0], [W, RMP.H + .02, 0], FI); q4([W, RMP.H - .3, -.012], [-W, RMP.H - .3, -.012], [-W, RMP.H - .16, -.012], [W, RMP.H - .16, -.012], [.92, .72, .18]);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; }
+function rmpTick(now){ if (NOST || !playing) return; const inn = wlIn() || CRO.on;
+  if (now - RMP.T > 350){ RMP.T = now; if (inn){ if (RMP.m) RMP.m.visible = false; return; }
+    if (RMP.t !== BLD.t && !BLD.riT && BLD.O){ RMP.t = BLD.t; const t0 = performance.now(), L = []; for (const b of BLD.list){ const x = (b.bb[0] + b.bb[2]) / 2, y = (b.bb[1] + b.bb[3]) / 2; if (Math.abs(x) > 105 || Math.abs(y) > 105) continue; const r = rmpDi(b); if (r && !L.some(q => distOf(q, r) < 24)) L.push(r); }
+      // quelle già viste più in là restano, così da lontano non spariscono
+      for (const r of RMP.list) if (!COR.a("rampa", r.lat, r.lng, 4) && !L.some(q => distOf(q, r) < 24) && (Math.abs((r.lat - BLD.O.lat) * BLD.k.y) > 100 || Math.abs((r.lng - BLD.O.lng) * BLD.k.x) > 100) && distOf(r, S) < 230) L.push(r); RMP.list = L.slice(0, RMP.max); RMP.near = ""; slowNote("gioco:rampe", performance.now() - t0);
+      if (!RMP.m){ if (!L.length) return; RMP.m = new THREE.InstancedMesh(rmpGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), RMP.max); RMP.m.frustumCulled = false; scene.add(RMP.m); }
+      const k = gmM(S.lat), M = new THREE.Matrix4(); RMP.O = { lat: S.lat, lng: S.lng }; RMP.list.forEach((r, i) => { M.makeRotationY(-r.h * Math.PI / 180).setPosition((r.lng - S.lng) * k.x, r.y, -(r.lat - S.lat) * k.y); RMP.m.setMatrixAt(i, M); }); RMP.m.count = RMP.list.length; RMP.m.instanceMatrix.needsUpdate = true; }
+    const V = RMP.list.filter(r => distOf(r, S) < 32), key = V.map(r => r.lat + "," + r.lng).join(";"); if (key !== RMP.near){ RMP.near = key; for (let i = SLABS.length - 1; i >= 0; i--) if (SLABS[i].rmp) SLABS.splice(i, 1);
+      for (const r of V) for (let i = 0; i < RMP.N; i++){ const s = RMP.L / RMP.N, p = gmOff(r, (r.h + 180) % 360, RMP.L - (i + .5) * s); SLABS.push({ lat: p.lat, lng: p.lng, out: r.h, hl: s / 2 + .01, hw: RMP.W / 2, bot: r.y - .6, top: r.y + rmpY((i + 1) / RMP.N), rmp: r }); } } }
+  if (!RMP.m || !RMP.O) return; RMP.m.visible = !inn; const k = gmM(S.lat); RMP.m.position.set((RMP.O.lng - S.lng) * k.x, 0, -(RMP.O.lat - S.lat) * k.y); }
+// sopra una rampa? [metri dal bordo (negativi = prima), scarto di lato]
+function rmpLoc(r, p){ const k = gmM(p.lat), e = (p.lng - r.lng) * k.x, n = (p.lat - r.lat) * k.y, a = r.h * Math.PI / 180; return [e * Math.sin(a) + n * Math.cos(a), e * Math.cos(a) - n * Math.sin(a)]; }
+// spinta verticale del bordo (in unità di S.vy) secondo la velocità
+const rmpSpinta = v => Math.max(2.6, Math.min(7.2, v * .56)) / MAN_K;
+// volo guidato: si sale secondo la velocità, poi la corsa in avanti si aggiusta (e se serve si vola più bassi) per scendere sul tetto di là, né corti né lunghi
+function rmpLancio(R, salto){ const g = GRAV * MAN_K, giu = R.y + RMP.H - R.giu.y, T = u => (u + Math.sqrt(Math.max(0, u * u + 2 * g * giu))) / g, a = R.gap + 1.2, b = R.gap + Math.max(2, R.dep - 2.5); let u = Math.hypot(rmpSpinta(S.v) * MAN_K, salto * MAN_K);
+  if (!salto) while (u > 3.4 && S.v * T(u) > b) u -= .1; if (S.v > 4.5) S.v = Math.max(a / T(u), Math.min(b / T(u), S.v)); S.vy = u / MAN_K; S.rmpV = 1; }
+function rmpVola(){ const a = Math.abs(S.y) < .02 && S.vy <= 0, R = RMP.su; RMP.su = null; if (!SK.on || !a || S.v < 2.5) return;
+  if (R){ const [t, l] = rmpLoc(R, S); if (t > -.02 && t < 1.6 && Math.abs(l) < RMP.W / 2 + .4 && Math.abs(angDiff(skDir(), R.h)) < 60){ S.fl = R.y + RMP.H; rmpLancio(R, 0); SK.flip = 0; SK.fT = 0; skClack(1, 1200); if (navigator.vibrate) try{ navigator.vibrate(18); }catch(e){} return; } }
+  for (const s of SLABS) if (s.rmp && Math.abs(S.fl - s.rmp.y) < RMP.H + .4){ const [t, l] = rmpLoc(s.rmp, S); if (t <= 0 && t > -RMP.L && Math.abs(l) < RMP.W / 2 && Math.abs(angDiff(skDir(), s.rmp.h)) < 60){ RMP.su = s.rmp; return; } } }
+/* ---------- Monete da 2 schei nelle calli e sui tetti (richiesta di Pietro) ----------
+   Posti sempre uguali scelti dalla posizione, nelle stesse celle delle armi: sparse nelle calli e nei campi, sulle tegole di alcune case e, più rade e grandi, in laguna (`monMare`: si prendono in barca o a nuoto). Si prendono passandoci sopra.
+   Una cella torna piena `mon_min` minuti dopo la prima moneta presa (`MON.g`: cella → [monete prese, quando], salvato: ricaricare il gioco non le fa tornare). Un solo disegno, la rotazione è nello shader. */
+const MON = { wn: 0, cells: new Map(), g: store.get("ln_gtv_mon", null) || {}, O: null, vis: [], T: 0, m: null, u: { value: 0 }, sT: 0, max: 300 };
+function monCell(ci, cj){ const out = [], O = { lat: 45.4 + (cj + .5) * WL_C / WL_K.y, lng: 12.2 + (ci + .5) * WL_C / WL_K.x }, R = i => wlRnd(ci, cj, 2000 + i);
+  const ok = p => landOk(p) && !bldFind(p) && !slabAt(p).length && !bldBlock(p, 0, bits(p)) && !out.some(w => distOf(w, p) < 1.2);
+  // calli e campi: sparse, a più di 3 m l'una dall'altra (si va a zig zag)
+  for (let i = 0; i < 70 && out.length < 12; i++){ const p = { lat: O.lat + (R(i) - .5) * WL_C / WL_K.y, lng: O.lng + (R(i + 100) - .5) * WL_C / WL_K.x }; if (out.some(w => distOf(w, p) < 3.2) || !ok(p)) continue; out.push({ lat: p.lat, lng: p.lng, y: 0 }); }
+  // tetti: una casa su tre, 3-5 monete sparse sulle tegole
+  const T = []; for (const b of BLD.list){ bldGab(b); if (b.exc || b.h > 24) continue; const w = b.bb[2] - b.bb[0], d = b.bb[3] - b.bb[1], at = (x, y) => ({ lat: BLD.O.lat + y / BLD.k.y, lng: BLD.O.lng + x / BLD.k.x }), cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2, c = at(cx, cy);
+    if (w * d < 40 || Math.abs(c.lat - O.lat) * WL_K.y > WL_C / 2 || Math.abs(c.lng - O.lng) * WL_K.x > WL_C / 2) continue; const r = wlRnd(Math.round(c.lat * 2e4), Math.round(c.lng * 2e4), 77); if (r < .34) T.push([r, b, at, cx, cy, w, d]); }
+  T.sort((a, b) => a[0] - b[0]); for (const [rr, b, at, , , w, d] of T.slice(0, 5)){ const n = 3 + Math.floor(rr * 8), z = Math.floor(rr * 1e6), L = []; for (let j = 0; j < 24 && L.length < n; j++){ const p = at(b.bb[0] + w * wlRnd(z, j, 1), b.bb[1] + d * wlRnd(z, j, 2)); if (bldFind(p) !== b || bldEdge(p, .7) || L.some(q => distOf(q, p) < 1.9)) continue; L.push(p); out.push({ lat: p.lat, lng: p.lng, y: bldTop(b, p) }); } }
+  // rare da 10 (`r`): dove si atterra da una rampa su tre, più una ogni tanto su un tetto o in calle. In fondo all'elenco, così i numeri salvati delle altre non cambiano
+  const rara = (p, y) => { if (!out.some(w => w.r && distOf(w, p) < 12)) out.push({ lat: p.lat, lng: p.lng, y, r: 1 }); };
+  for (const b of BLD.list){ const x = (b.bb[0] + b.bb[2]) / 2, y = (b.bb[1] + b.bb[3]) / 2; if (Math.abs(BLD.O.lat + y / BLD.k.y - O.lat) * WL_K.y > WL_C / 2 || Math.abs(BLD.O.lng + x / BLD.k.x - O.lng) * WL_K.x > WL_C / 2) continue; const m = rmpDi(b); if (m && m.r < .34) rara(m.giu, m.giu.y); }
+  if (R(900) < .16 && out.length){ const w = out[Math.floor(R(901) * out.length)]; for (let a = 0; a < 360; a += 45){ const p = gmOff(w, a, 1.7), b = w.y > 1 ? bldFind(p) : null; if (w.y > 1 ? b && !bldEdge(p, .7) : ok(p)){ rara(p, b ? bldTop(b, p) : 0); break; } } }
+  return out; }
+// laguna e canali larghi: poche monete grandi a pelo d'acqua, da prendere in barca o a nuoto (celle di `MON_W` m; almeno 9 m d'acqua tutto attorno)
+const MON_W = 80, monAcqua = p => { const b = bits(p); return b === null ? null : !!(b & 1) && !(b & 4) && !onPier(p); };
+function monMare(ci, cj){ const out = []; for (let i = 0; i < 9 && out.length < 3; i++){ const p = { lat: 45.2 + (cj + wlRnd(ci, cj, 3000 + i)) * MON_W / WL_K.y, lng: 12.1 + (ci + wlRnd(ci, cj, 3050 + i)) * MON_W / WL_K.x }; if (out.some(w => distOf(w, p) < 14) || monAcqua(p) === false) continue;
+    let ok = true; for (let a = 0; ok && a < 360; a += 45) ok = monAcqua(gmOff(p, a, 9)) !== false; if (ok) out.push({ lat: p.lat, lng: p.lng, y: 0, w: 1, r: wlRnd(ci, cj, 3100 + i) < .05 ? 1 : 0 }); } return out; }
+function monMesh(raro){ const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); x.fillStyle = "#f3b81f"; x.fillRect(0, 0, 128, 128); x.strokeStyle = "#b57708"; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 49, 0, 7); x.stroke(); x.fillStyle = "#fff0a8"; x.beginPath(); x.arc(64, 64, 43, 0, 7); x.fill(); x.fillStyle = "#9a6204"; x.font = "900 76px system-ui"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("2", 64, 69);
+  if (raro){ x.fillStyle = "#eef3f7"; x.fillRect(0, 0, 128, 128); x.fillStyle = "#8d99a5"; x.beginPath(); x.arc(64, 64, 47, 0, 7); x.fill(); x.fillStyle = "#ffc21f"; x.beginPath(); x.arc(64, 64, 43, 0, 7); x.fill(); x.fillStyle = "#7a3d00"; x.font = "900 58px system-ui"; x.fillText("10", 63, 68); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.CylinderGeometry(.21, .21, .05, 20).rotateY(Math.PI / 2).rotateX(Math.PI / 2), M = map => { const m = new THREE.MeshLambertMaterial({ color: map ? 0xffffff : raro ? 0xdfe6ec : 0xe0a015, map: map || null, emissive: raro ? 0x59503c : map ? 0x4a3200 : 0x5a3a00 });
+    m.onBeforeCompile = q => { q.uniforms.uMon = MON.u; q.vertexShader = "uniform float uMon;\n" + q.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nfloat mA = uMon * 2.4 + instanceMatrix[3].x * .5 + instanceMatrix[3].z * .3; mat2 mR = mat2(cos(mA), -sin(mA), sin(mA), cos(mA)); objectNormal.xz = mR * objectNormal.xz;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.xz = mR * transformed.xz; transformed.y += sin(mA) * .05;"); }; return m; };
+  const f = M(t); const m = new THREE.InstancedMesh(g, [M(null), f, f], raro ? 24 : MON.max); m.frustumCulled = false; m.count = 0; scene.add(m); return raro ? MON.m2 = m : MON.m = m; }
+const monOra = () => Math.round(Date.now() / 1000), monCasa = () => 60 * casReg("mon_min", 10);
+function monTick(now){ if (NOST || !playing) return; const inn = wlIn(); if (!MON.m){ if (inn || CRO.on) return; monMesh(); monMesh(true); } const M = MON.m, M2 = MON.m2, k = gmM(S.lat); MON.u.value = (now / 1000) % 2617.99;
+  if (now - MON.T > 300){ MON.T = now; const ci = Math.floor((S.lng - 12.2) * WL_K.x / WL_C), cj = Math.floor((S.lat - 45.4) * WL_K.y / WL_C), fat = [];
+    // una cella nuova per giro, solo dove edifici e tessere sono pronti
+    if (!CRO.on && !inn && !BLD.riT && bldReady(S)) fuori: for (let r = 0; r <= 1; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++){ if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const key = (ci + i) + "," + (cj + j); if (MON.cells.has(key)) continue;
+      const q = { lat: 45.4 + (cj + j + .5) * WL_C / WL_K.y, lng: 12.2 + (ci + i + .5) * WL_C / WL_K.x }; if (Math.abs(q.lat - BLD.O.lat) * BLD.k.y > 90 || Math.abs(q.lng - BLD.O.lng) * BLD.k.x > 90 || bits(q) === null) continue; MON.cells.set(key, monCell(ci + i, cj + j)); break fuori; }
+    // laguna: dove le tessere mancano (laguna aperta) vale solo se manca anche quella sotto di te
+    const wi = Math.floor((S.lng - 12.1) * WL_K.x / MON_W), wj = Math.floor((S.lat - 45.2) * WL_K.y / MON_W), wk = (i, j) => "w" + (wi + i) + "," + (wj + j);
+    if (!CRO.on && !inn && now - (MON.wT || 0) > 600) mare: for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++){ const key = wk(i, j); if (MON.cells.has(key)) continue; const an = [0, 1].flatMap(a => [0, 1].map(b => bits({ lat: 45.2 + (wj + j + a) * MON_W / WL_K.y, lng: 12.1 + (wi + i + b) * MON_W / WL_K.x })));
+      if (an.includes(null) && !(S.boat && bits(S) === null)) continue; MON.cells.set(key, monMare(wi + i, wj + j)); if (++MON.wn > 5){ MON.wn = 0; break mare; } }
+    MON.O = { lat: S.lat, lng: S.lng, k }; const D = Q.bld < 200 ? 50 : 75, t = monOra(), L = [];
+    if (!inn) for (let a = 0; a < 2; a++) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++){ const key = a ? wk(i, j) : (ci + i) + "," + (cj + j), C = MON.cells.get(key); if (!C || !C.length) continue; let G = MON.g[key]; if (G && t - G[1] > monCasa()){ delete MON.g[key]; G = null; }
+      C.forEach((w, n) => { if (G && G[0].includes(n)) return; if (a && monAcqua(w) === false) return; const d = Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y); if (d < (a ? 150 : D)) L.push([d, w, key, n]); }); }
+    L.sort((a, b) => a[0] - b[0]); const c = [0, 0], X = [M, M2]; MON.vis = L.filter(v => { const r = v[1].r ? 1 : 0; if (c[r] >= (r ? 24 : MON.max)) return false; v[5] = c[r]++; return true; }); X.forEach(m => m.instanceMatrix.array.fill(0)); for (const v of MON.vis){ const w = v[1], A = X[w.r ? 1 : 0].instanceMatrix.array, o = v[5] * 16; A[o] = A[o + 5] = A[o + 10] = (w.w ? 2.2 : 1) * (w.r ? w.w ? 1.5 : 2.1 : 1); A[o + 15] = 1; A[o + 12] = (w.lng - S.lng) * k.x; A[o + 13] = w.w ? w.r ? .75 : .5 : w.y + (w.r ? .75 : .5); A[o + 14] = -(w.lat - S.lat) * k.y; } X.forEach((m, i) => { m.count = c[i]; m.instanceMatrix.needsUpdate = true; });
+    if (MON.sT && now > MON.sT){ MON.sT = 0; for (const q in MON.g) if (t - MON.g[q][1] > monCasa()) delete MON.g[q]; store.set("ln_gtv_mon", MON.g); } }
+  for (const m of [M, M2]){ m.visible = !inn && m.count > 0; if (MON.O) m.position.set((MON.O.lng - S.lng) * k.x, 0, -(MON.O.lat - S.lat) * k.y); } if (!MON.O) return;
+  if (inn || CRO.on || S.pass || VITA.ko) return; const mare = !!S.boat || S.swim, base = S.fl + (S.y || 0) * MAN_K, R = S.car && !S.car.bici ? 1.7 : 1.05; let n = 0, rr = 0;
+  MON.vis.forEach(v => { const w = v[1]; if (v[4] || !!w.w !== mare || (S.boat ? boatDistP(S.boat, w) > 1.1 : (!mare && Math.abs(base - w.y) > (w.r ? 2.2 : 1.5)) || Math.hypot((w.lng - S.lng) * k.x, (w.lat - S.lat) * k.y) > (mare ? 1.5 : R) + (w.r ? .5 : 0))) return; v[4] = true; w.r ? rr++ : n++; const Mm = w.r ? M2 : M, i = v[5]; const G = MON.g[v[2]] || (MON.g[v[2]] = [[], monOra()]); G[0].push(v[3]); Mm.instanceMatrix.array.fill(0, i * 16, i * 16 + 16); Mm.instanceMatrix.needsUpdate = true; });
+  if (rr){ hint("Moneta rara!", 1600); if (navigator.vibrate) try{ navigator.vibrate([20, 40, 30]); }catch(e){} }
+  if (n || rr){ addSchei(n * casReg("mon_val", 2) + rr * casReg("mon_rara", 10)); MON.sT = MON.sT || now + 3000; } }
 // prende l'arma toccando il tasto
 function wlTake(){ const w = WLOOT.near; if (!w) return false; w.back = performance.now() + WL_BACK; WLOOT.near = null;
   armTake(w.kind, w.lv);
@@ -4862,7 +4998,14 @@ function takeGun(){ if (wlTake()) return; const G = NPC.gunDrop; if (!G || !NPC.
 /* barche NPC: girano da sole dove c'è acqua (sonde davanti a ventaglio), rallentano in curva, evitano rive, bricole e altre barche */
 function npcBoatsBuild(){ NPC.boats = []; if (/[?&]nonpc=1/.test(location.search)) return; (NPC.preBoats || []).forEach((m, i) => { if (!m) return;
   const g = new THREE.Group(); m.scale.setScalar(BOAT_K); g.add(m); g.visible = false; WGRP.add(g);
-  NPC.boats.push({ spec: (NPC.defs || (NPC.defs = npcBoatDefs()))[i], g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); }); }
+  NPC.boats.push({ spec: (NPC.defs || (NPC.defs = npcBoatDefs()))[i], g, m, L: m.userData.len * BOAT_K, Bw: m.userData.beam * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 4, cruise: 3.5 + (i % 4) * 1.6, ph: i * 2.1, placed: false, dec: 0, want: 0, npc: true }); });
+  // nella Storia il triplo (richiesta di Pietro): copie che usano le stesse forme (niente memoria in più), leggere da lontano; `x` = giro della copia, i livelli Android bassi ne mettono meno
+  if (window.CV_ON) return; for (const B of NPC.boats.slice()){ const geo = lodGeo(B.m, Q.l ? undefined : .1), lon = q => { if (!geo) return; q.far = new THREE.Mesh(geo, FAR_M); q.far.scale.setScalar(BOAT_K); q.far.visible = false; if (!Q.l) q.farR = 110; q.g.add(q.far); };
+    for (let x = 1; x < 3; x++){ const m = npcCopia(B.m), g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g); const N = Object.assign({}, B, { g, m, ph: B.ph + x * 1.3, cruise: B.cruise * (x > 1 ? .85 : 1.12), x }); lon(N); NPC.boats.push(N); } lon(B); } }
+// copia di un modello di barca: `clone` di three.js passa userData da JSON (lento, e perde i riferimenti a motore e pilota), quindi si toglie prima e si rimette
+function npcCopia(m){ const A = [], U = []; m.traverse(o => { A.push(o); U.push(o.userData); o.userData = {}; }); const c = m.clone(true); A.forEach((o, i) => { o.userData = U[i]; }); let i = 0; const C = []; c.traverse(o => { C.push(o); o.userData = U[i++]; });
+  const e = A.indexOf(U[0].eng); c.userData = Object.assign({}, U[0], { eng: e >= 0 ? C[e] : null }); return c; }
+const npcGiri = () => Q.l > 2 ? 0 : Q.l > 1 ? 1 : 2;
 // zona di casa di una barca NPC (spec.zona): il punto più vicino e quanto è lontano
 function npcZona(B, da){ const Z = B.spec && B.spec.zona; if (!Z) return null; const k = gmM(S.lat); let b = null; for (const [lat, lng] of Z.p){ const d = Math.hypot((lat - da.lat) * k.y, (lng - da.lng) * k.x); if (!b || d < b.d) b = { lat, lng, d }; } b.R = Z.R; return b; }
 function npcBoatSpawn(B){
@@ -4881,9 +5024,11 @@ function npcBoatTick(dt, now){
   const k = gmM(S.lat), t = now / 1000;
   // per ogni barca solo quelle entro 60 m e gli ostacoli entro 40, elenchi rifatti ogni 0,5 s (prima ~20 barche × ~150 a ogni fotogramma)
   const others = B => { if (!B.nbL || now - B.nbT > 500){ B.nbT = now + Math.random() * 100; const la = 60 / k.y, lo = 60 / k.x, near = o => o !== B && Math.abs(o.lat - B.lat) < la && Math.abs(o.lng - B.lng) < lo;
-      B.nbL = boats.filter(near).concat(NPC.boats.filter(near), copAttive().filter(near)); B.nbS = SLABS.filter(s => (s.climb === "pole" || s.hard) && Math.abs(s.lat - B.lat) * k.y < 40 + s.hl + s.hw && Math.abs(s.lng - B.lng) * k.x < 40 + s.hl + s.hw); }
+      B.nbL = boats.filter(near).concat(NPC.boats.filter(near), copAttive().filter(near), ALI.list.filter(near)); B.nbS = SLABS.filter(s => (s.climb === "pole" || s.hard) && Math.abs(s.lat - B.lat) * k.y < 40 + s.hl + s.hw && Math.abs(s.lng - B.lng) * k.x < 40 + s.hl + s.hw); }
     return B.nbL.filter(o => o.placed !== false); };
+  const giri = npcGiri();
   for (const B of NPC.boats){
+    if (B.x > giri && !B.sink && !B.dead && !B.resc){ if (!B.placed) continue; if (npcNascosto(B)){ B.placed = false; B.g.visible = false; continue; } }
     if (!B.placed){ if (now - (B.tryT || 0) > 2000){ B.tryT = now; npcBoatSpawn(B); } continue; }
     let e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y;
     if (B.isFar && (B.dead || B.sink)) farShow(B, 0);
@@ -4938,6 +5083,8 @@ function bldScan(){ const t0 = performance.now();
     const h = +(f.properties && f.properties.render_height) || 0;
     for (const rings of P){ const r0 = rings[0]; if (!r0 || r0.length < 4) continue;
       const fx = (r0[0][0] - O.lng) * k.x, fy = (r0[0][1] - O.lat) * k.y; if (Math.abs(fx) > R + 80 || Math.abs(fy) > R + 80) continue;
+      const cor = COR.ed(r0); if (cor && cor.d.via) continue;   // tolto da tropss (esplora.js)
+      if (h <= 5.1 && typeof actvPont === "function" && actvPont(r0.map(q => salEN(SAL_O, q[0], q[1])), h)){ const P = SAL.pont || (SAL.pont = new Map()), kp = r0[0].join(); if (!P.has(kp)){ P.set(kp, COR.punto(r0)); BLD.pont = 1; } continue; }   // piattaforma di un imbarcadero ACTV: non è una casa
       if (window.GAR_VIA && garOn() && Math.abs(r0[0][1] - 45.4385) < .0015 && GAR_VIA((Math.min(...r0.map(q => q[0])) + Math.max(...r0.map(q => q[0]))) / 2, (Math.min(...r0.map(q => q[1])) + Math.max(...r0.map(q => q[1]))) / 2)) continue;   // Autorimessa Comunale (garage.js)
       if (window.RIA_VIA && Math.abs(r0[0][1] - 45.43805) < .0008 && Math.abs(r0[0][0] - 12.33593) < .0011 && RIA_VIA((Math.min(...r0.map(q => q[0])) + Math.max(...r0.map(q => q[0]))) / 2, (Math.min(...r0.map(q => q[1])) + Math.max(...r0.map(q => q[1]))) / 2)) continue;   // botteghe del Ponte di Rialto: ci sono le lastre del modello
       if (r0.length < 12 && casVia(r0.reduce((a, q) => a + q[0], 0) / r0.length, r0.reduce((a, q) => a + q[1], 0) / r0.length)) continue;   // qui c'è la casa in affitto
@@ -4947,15 +5094,15 @@ function bldScan(){ const t0 = performance.now();
       const key = Math.round(x0 * 5) + "," + Math.round(y0 * 5) + "," + Math.round(x1 * 5) + "," + Math.round(y1 * 5) + "," + h; if (seen.has(key)) continue; seen.add(key);
       let hB = 0; if (window.SMB_VIA && Math.abs(r0[0][1] - 45.4345) < .001 && Math.abs(r0[0][0] - 12.3397) < .0013){ let A = 0; const q0 = RR[0]; for (let i = 0, j = q0.length - 1; i < q0.length; j = i++) A += q0[j][0] * q0[i][1] - q0[i][0] * q0[j][1];
         const v = SMB_VIA((x0 + x1) / 2 / k.x + O.lng, (y0 + y1) / 2 / k.y + O.lat, Math.abs(A / 2)); if (v === 1) continue; if (v === 2) hB = 10.3; }   // Basilica di San Marco: resta la pianta alta come la terrazza, sopra ci sono le lastre
-      const i = list.push({ R: RR, h: hB || Math.max(3, h || 10), rh: hB || h, bb: [x0, y0, x1, y1] }) - 1;
+      const i = list.push({ R: RR, h: hB || Math.max(3, h || 10), rh: hB || h, bb: [x0, y0, x1, y1], cor: cor ? cor.d : null }) - 1;
       for (let gx = Math.floor(x0 / BG); gx <= Math.floor(x1 / BG); gx++) for (let gy = Math.floor(y0 / BG); gy <= Math.floor(y1 / BG); gy++){ const kk = gx + "," + gy; let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(i); } } }
   // tessere della mappa non ancora arrivate (dopo un teletrasporto): le case mancavano finché non si camminava 40 m. Si rilegge fino a 6 volte, sempre più di rado
   let manca = false; for (let x = Math.floor(me.fx - R / tm); x <= Math.floor(me.fx + R / tm); x++) for (let y = Math.floor(me.fy - R / tm); y <= Math.floor(me.fy + R / tm); y++) if (!viste.has(x + "/" + y)) manca = true;
   const qui = BLD.pO && Math.abs((BLD.pO.lat - O.lat) * 111320) < 40 && Math.abs((BLD.pO.lng - O.lng) * k.x) < 40; if (!qui){ BLD.pO = O; BLD.pn = 0; } BLD.pn = (BLD.pn || 0) + 1; BLD.riT = manca && BLD.pn <= 6 ? performance.now() + 1000 * 1.7 ** BLD.pn : 0;
   if (list.length) casBld(list, grid, O, k, R);
-  bldFloors(list, grid);
+  bldFloors(list, grid); palSegna(list, grid, O, k); for (const b of list) if (b.pal == null && b.cor && b.cor.pi){ b.fl = b.cor.pi; b.h = b.fl * CASA_FL; }
   if (list.length || !BLD.O){ BLD.O = O; BLD.k = k; BLD.list = list; BLD.grid = grid; }
-  BLD.ria = window.RIA_VIA ? !!RIA.fatto + 2 * !!SMB.fatto : 0; BLD.t = performance.now(); slowNote("gioco:bldScan", BLD.t - t0);
+  BLD.ria = window.RIA_VIA ? !!RIA.fatto + 2 * !!SMB.fatto : 0; BLD.sig = zoneSig(); BLD.t = performance.now(); if (BLD.pont){ BLD.pont = 0; try{ salHideBase(); }catch(e){} } slowNote("gioco:bldScan", BLD.t - t0);
 }
 /* piani veri degli edifici (case con gli STILI_CASE): l'altezza della mappa (render_height di OpenMapTiles) viene da height o da
    building:levels × 3,66 m (5 m se non c'è niente). Livelli → piani da 3,2 m; height esplicita → si tiene; niente dati → 3-4 piani
@@ -4979,10 +5126,11 @@ function pip(R, x, y){ let c = false; for (const r of R) for (let i = 0, j = r.l
 function bldFind(p){ if (!bldReady(p) || cavBits(p)) return null; const [x, y] = bldLoc(p), a = BLD.grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)); if (!a) return null;
   let best = null; for (const i of a){ const b = BLD.list[i]; if (x < b.bb[0] || x > b.bb[2] || y < b.bb[1] || y > b.bb[3]) continue; if ((!best || b.h > best.h) && pip(b.R, x, y)) best = b; } return best; }
 // lato di edificio più vicino a un punto (entro rmax m): punto sul muro, normale verso fuori, edificio
-function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p); let best = null;
+function bldEdge(p, rmax, only, dir){ if (!bldReady(p)) return null; const [x, y] = bldLoc(p); let best = null;
   const cells = new Set(); for (let gx = Math.floor((x - rmax) / BG); gx <= Math.floor((x + rmax) / BG); gx++) for (let gy = Math.floor((y - rmax) / BG); gy <= Math.floor((y + rmax) / BG); gy++) (BLD.grid.get(gx + "," + gy) || []).forEach(i => cells.add(i));
   for (const i of cells){ const b = BLD.list[i]; if (only && b !== only) continue; if (x < b.bb[0] - rmax || x > b.bb[2] + rmax || y < b.bb[1] - rmax || y > b.bb[3] + rmax) continue;
     for (const r of b.R) for (let j = 1; j < r.length; j++){ const ax = r[j - 1][0], ay = r[j - 1][1], ex = r[j][0] - ax, ey = r[j][1] - ay, L2 = ex * ex + ey * ey; if (L2 < 1e-4) continue;
+      if (dir !== undefined && L2 < .8 && Math.abs(ex * Math.sin(dir * Math.PI / 180) + ey * Math.cos(dir * Math.PI / 180)) > .64 * Math.sqrt(L2)) continue;   // `dir` = normale del muro a cui si è appesi: le coste corte di traverso non contano
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / L2)), cx = ax + ex * t, cy = ay + ey * t, d = Math.hypot(x - cx, y - cy);
       if (d <= rmax && (!best || d < best.d)) best = { d, cx, cy, ex, ey, b }; } }
   if (!best) return null; const L = Math.hypot(best.ex, best.ey); let nx = -best.ey / L, ny = best.ex / L;   // normale del lato
@@ -5000,10 +5148,40 @@ function bldEdge(p, rmax, only){ if (!bldReady(p)) return null; const [x, y] = b
    delle persiane, alcune chiuse, altana su ~1 casa su 3. Tetto a due falde in coppi sulle piante quasi rettangolari, piano altrove;
    balconi in pietra con balaustri sul fronte, cornicione, camino veneziano. 3 disegni in tutto: muri, tetti, dettagli.
    Esclusi: zone 3D di Naviga (`salAll()`), Cantiere Selva e casa (`GTVH`). Gli edifici nascosti dalla visuale (`OCC`) spariscono anche qui. */
-const CASE = { O: null, walls: null, roofs: null, dets: null, rng: [], key: "", tex: null, t: 0 };
+/* ---------- palazzi del Canal Grande (richiesta di Pietro, dalle sue 4 foto) ----------
+   Facciate in `gtvenice/palazzi.webp` (4 stili, 2048 × 2048; `-s` = 1024 per modalità leggera e Android; `-n` = rilievo), fatte da `strumenti/palazzi/palazzi.py`: tavola di 17,4 m con 4 ordini (PAL.Y)
+   e colonne di riquadri (PAL.C). `palFronte` compone ogni lato sull'acqua: spigoli, finestre, muri ornati e polifore col portale sotto; sugli altri lati finestre semplici. Alfa del disegno:
+   1 = pietra, 0,75 = intonaco che prende il colore del palazzo, 0,5 = vetro. Quali sono palazzi: `gtvenice/palazzi.json` (nomi di OpenStreetMap) o lo stile scelto da tropss in «Correggi mappa». */
+const PAL = { L: null, st: 0, t: null, n: null, m: null, S: 17.4, Y: [0, 4.2, 9.4, 14.2, 17.4], C: { Q: [0, .6], P: [.6, 1.4], S: [1.4, 4], D: [4, 5.8], C: [5.8, 11], T: [11, 13.6], F: [13.6, 16.2] }, N: ["palFiorito", "palMattoni", "palMarmo", "palBianco"],
+  T: [["#d9a045", "#cf8a4c", "#c9775a", "#d8b77a", "#b9563f", "#d99b86"], null, null, ["#ebe5d8", "#e4d6b8", "#dcd2c2", "#e2bfa0", "#e8dfd0"]] };
+fetch("gtvenice/palazzi.json?v=1").then(r => r.json()).then(L => { PAL.L = L; BLD.t = 0; }).catch(e => console.warn("palazzi", e));
+function palCarica(){ if (PAL.st) return PAL.st === 2; PAL.st = 1; const picc = ANDR || !!LEGG, l = new THREE.TextureLoader(), an = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  Promise.all([l.loadAsync("gtvenice/palazzi" + (picc ? "-s" : "") + ".webp?v=1"), picc ? null : l.loadAsync("gtvenice/palazzi-n.webp?v=1")]).then(([t, n]) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = an; if (n) n.anisotropy = an; PAL.t = t; PAL.n = n; PAL.st = 2; CASE.bldT = -1; }).catch(e => { console.warn("palazzi", e); setTimeout(() => { PAL.st = 0; CASE.bldT = -1; }, 20000); }); return false; }
+// quali edifici sono palazzi, e quanto sono alti (tre ordini sotto i 14 m, altrimenti quattro)
+function palSegna(list, grid, O, k){ const seg = (b, st) => { if (b.casa || b.pal != null) return; b.pal = st; const r = b.R[0]; let A = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) A += r[j][0] * r[i][1] - r[i][0] * r[j][1]; A = Math.abs(A / 2); const rh = b.rh > 5.5 ? b.rh : 0, pi = b.cor && b.cor.pi;
+    const q = pi ? pi >= 4 : rh ? rh > 13.5 : A > 230; b.fl = q ? 4 : 3; b.h = pi ? (q ? 17.4 : 12.6) : rh && Math.abs(rh - Math.round(rh / 3.66) * 3.66) > .1 && rh < 30 ? Math.max(q ? 15.4 : 11.4, Math.min(q ? 23 : 14.4, rh)) : q ? 16.6 + Math.min(2.2, A / 500) : 12.6; };
+  for (const b of list){ const i = b.cor && b.cor.st ? PAL.N.indexOf(b.cor.st) : -1; if (i >= 0) seg(b, i); }
+  for (const [la, lo, st] of PAL.L || []){ const x = (lo - O.lng) * k.x, y = (la - O.lat) * k.y; for (const i of grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)) || []){ const b = list[i]; if (!(b.cor && b.cor.st) && pip(b.R, x, y)) seg(b, st); } } }
+// riquadri da sinistra a destra per un fronte largo L: [colonna, larghezza]
+function palFronte(L, st, R){ const W = { S: 2.6, D: 1.8, C: 5.2, T: 2.6 }, bor = L > 5 ? .6 : 0, A = L - 2 * bor, sx = [], dx = [], me = []; let nc = A >= 23.5 ? 2 : A >= 5 ? 1 : 0, r = A - nc * 5.2, k = 0; const fin = () => R() < .4 ? "T" : "S";
+  if (!nc){ const n = Math.max(1, Math.round(A / 2.5)); for (let i = 0; i < n; i++) me.push("S"); } else { me.push("C"); if (nc > 1) me.push("C"); }
+  if (nc) while (r > 1.75){ const c = r >= 4.3 && (st === 2 || k % 3 === 2) ? "DS" : r >= 2.5 ? "S" : "D"; for (const q of c){ const e = q === "S" ? fin() : q; if (nc > 1 && k % 3 === 1){ me.splice(me.length >> 1, 0, e); } else (k % 2 ? sx : dx)[k % 2 ? "unshift" : "push"](e); r -= W[q]; } if (++k > 14) break; }
+  const cel = [...sx, ...me, ...dx], tot = cel.reduce((a, c) => a + W[c], 0), f = Math.max(.72, Math.min(1.13, A / tot)), g = Math.max(0, (A - tot * f) / (cel.length + 1)), O = []; if (bor) O.push(["Q", bor]); if (g > .02) O.push(["P", g]);
+  for (const c of cel){ O.push([c, W[c] * f]); if (g > .02) O.push(["P", g]); } if (bor) O.push(["R", bor]); return O; }
+const palTratti = L => { const n = L < 2.4 ? 0 : Math.max(1, Math.floor(L / 4.1)), g = n ? (L - n * 2.6 * Math.min(1, L / 2.6)) / (n + 1) : L, O = [["P", g]]; for (let i = 0; i < n; i++) O.push(["F", 2.6 * Math.min(1, L / 2.6)], ["P", g]); return O.filter(o => o[1] > .02); };
+const CASE = { O: null, walls: null, roofs: null, dets: null, pal: null, rng: [], key: "", tex: null, t: 0 };
+/* zone che rifanno solo alcuni edifici del loro riquadro (ponti grandi, Casinò, stazione, imbarcaderi, caserme): perde la facciata solo chi è rifatto davvero, cioè contiene un punto nascosto
+   della zona (`hide`) o sta sotto il ponte. Prima la perdevano tutti quelli del riquadro (all'Accademia ~30 case non si vedevano) */
+const ZPARZ = /^(accademia|calatrava|scalzi|casino|stazione|actv_|pol|mil)/, ZPONTE = /^(accademia|calatrava|scalzi)/;
+function zonaRifa(z, lng, lat, R, dentro){ const st = SAL.site && SAL.site[z.id]; if (/^actv_/.test(z.id)) return false;   // le cabine le riconosce actvCab
+  if (ZPONTE.test(z.id)) return !!(st && (st.shapes || []).some(g => pip(g.coordinates, lng, lat))); if (!st || !st.hide) return dentro;
+  return !!R && st.hide.some(q => pip(R, (q[0] - BLD.O.lng) * BLD.k.x, (q[1] - BLD.O.lat) * BLD.k.y)); }
+// quante di quelle zone vicine sono già costruite: se cambia, gli edifici si rileggono
+function zoneSig(){ let n = 0; try{ for (const z of salAll()) if (/^(casino|stazione|pol|mil)/.test(z.id) && z.box && Math.abs((z.box[1] + z.box[3]) / 2 - S.lat) < .003 && Math.abs((z.box[0] + z.box[2]) / 2 - S.lng) < .004 && SAL.site && SAL.site[z.id] && SAL.site[z.id].hide) n++; }catch(e){} return n; }
 function caseExcluded(cx, cy, R){   // centro in metri da BLD.O
   const lng = BLD.O.lng + cx / BLD.k.x, lat = BLD.O.lat + cy / BLD.k.y;
-  try{ if (typeof salAll === "function") for (const z of salAll()){ if (z.casa){ if (z.fp && pip([z.fp], lng, lat)) return true; if (R && z.casa.some(q => pip(R, (q[0] - BLD.O.lng) * BLD.k.x, (q[1] - BLD.O.lat) * BLD.k.y))) return true; continue; } const b = z.box; if (b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]) return true; } }catch(e){}
+  try{ if (typeof salAll === "function") for (const z of salAll()){ if (z.casa){ if (z.fp && pip([z.fp], lng, lat)) return true; if (R && z.casa.some(q => pip(R, (q[0] - BLD.O.lng) * BLD.k.x, (q[1] - BLD.O.lat) * BLD.k.y))) return true; continue; } const b = z.box, dentro = b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]; if (ZPARZ.test(z.id)){ if (b && lng > b[0] - .001 && lng < b[2] + .001 && lat > b[1] - .001 && lat < b[3] + .001 && zonaRifa(z, lng, lat, R, dentro)) return true; continue; } if (dentro) return true; }
+    if (R && typeof actvCab === "function" && SAL_O && actvCab(R[0].map(q => salEN(SAL_O, BLD.O.lng + q[0] / BLD.k.x, BLD.O.lat + q[1] / BLD.k.y))) >= 0) return true; }catch(e){}
   for (const k in GTVH){ const L = GTVH[k]; if (!L) continue; for (const gj of L){ const R = gj.coordinates && gj.coordinates[0]; if (R && pip([R], lng, lat)) return true; } }
   return false;
 }
@@ -5014,46 +5192,65 @@ const hexRGB = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const CASA_NEU = hexRGB(CASA_NEUTRO);
 /* falde del tetto di una casa (null = piano o casa non rivestita): la stessa forma per il disegno e per chi ci cammina sopra */
 function bldGab(b){ if (b.gab !== undefined) return b.gab; b.gab = null; b.gabH = 0; if (/[?&]nocase=1/.test(location.search)) return null;
-  const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } if (caseExcluded(cx / r0.length, cy / r0.length, b.R)){ b.exc = true; return null; }
+  const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } if (!b.cor && caseExcluded(cx / r0.length, cy / r0.length, b.R)){ b.exc = true; return null; }
   if (!HOME.casa){ const q = gmOff(HOME, (HOME.out + 180) % 360, 1.5); if (pip(b.R, (q.lng - BLD.O.lng) * BLD.k.x, (q.lat - BLD.O.lat) * BLD.k.y)){ b.exc = true; return null; } }
   const ring = r0, n = ring.length; let lg = null; for (let i = 0; i < n - 1; i++){ const L = Math.hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]); if (!lg || L > lg.L) lg = { L, ux: (ring[i + 1][0] - ring[i][0]) / L, uy: (ring[i + 1][1] - ring[i][1]) / L }; }
   let gab = null;
-  if (b.R.length === 1 && n <= 12 && lg){ let ux = lg.ux, uy = lg.uy, s0 = 1e9, s1 = -1e9, q0 = 1e9, q1 = -1e9; for (const [px, py] of ring){ const s = px * ux + py * uy, q = -px * uy + py * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); q0 = Math.min(q0, q); q1 = Math.max(q1, q); }
+  if (b.cor && b.cor.tet === "p") return null; const falde = (b.cor && b.cor.tet === "f") || b.pal != null;   // tetto scelto da tropss
+  if (b.R.length === 1 && n <= (falde ? 40 : 12) && lg){ let ux = lg.ux, uy = lg.uy, s0 = 1e9, s1 = -1e9, q0 = 1e9, q1 = -1e9; for (const [px, py] of ring){ const s = px * ux + py * uy, q = -px * uy + py * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); q0 = Math.min(q0, q); q1 = Math.max(q1, q); }
       let Ap = 0; for (let i = 0, j = n - 1; i < n; j = i++) Ap += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; Ap = Math.abs(Ap / 2);
-      if (Ap / ((s1 - s0) * (q1 - q0)) > .9){ if (s1 - s0 < q1 - q0){ [ux, uy] = [-uy, ux]; [s0, s1, q0, q1] = [q0, q1, -s1, -s0]; }
-        if (q1 - q0 >= 3 && q1 - q0 <= 14) gab = { ux, uy, vx: -uy, vy: ux, s0, s1, q0, q1 }; } }
+      if (Ap / ((s1 - s0) * (q1 - q0)) > (falde ? .7 : .9)){ if (s1 - s0 < q1 - q0){ [ux, uy] = [-uy, ux]; [s0, s1, q0, q1] = [q0, q1, -s1, -s0]; }
+        if (q1 - q0 >= 3 && q1 - q0 <= (falde ? 26 : 14)) gab = { ux, uy, vx: -uy, vy: ux, s0, s1, q0, q1 }; } }
   if (gab) b.gabH = (gab.q1 - gab.q0) / 2 * GAB_T; return b.gab = gab; }
 const GAB_T = Math.tan(22 * Math.PI / 180);
 // quota del tetto in un punto (metri dal centro di BLD): sulle falde sale verso il colmo
-function bldTop(b, p){ const g = bldGab(b); if (!g) return b.h; const [x, y] = bldLoc(p), q = -x * g.uy + y * g.ux; return b.h + Math.max(0, (g.q1 - g.q0) / 2 - Math.abs(q - (g.q0 + g.q1) / 2)) * GAB_T; }
+function bldTop(b, p){ const g = bldGab(b); if (!g) return b.h; const [x, y] = bldLoc(p), q = -x * g.uy + y * g.ux; const m = Math.max(0, (g.q1 - g.q0) / 2 - Math.abs(q - (g.q0 + g.q1) / 2)), t = x * g.ux + y * g.uy; return b.h + (b.pal != null ? Math.max(0, Math.min(m, t - g.s0, g.s1 - t)) : m) * GAB_T; }   // i palazzi hanno il tetto a padiglione
 function caseBuild(){ CASE.job = null; for (const _ of caseGen()); }
 // a pezzi: qualche millisecondo per fotogramma, intanto restano le case di prima. `BLD` può cambiare nel frattempo: si rimette quello di partenza mentre si lavora
 function caseStep(ms){ const J = CASE.job, keep = { O: BLD.O, k: BLD.k, list: BLD.list, grid: BLD.grid, t: BLD.t }, t0 = performance.now(); Object.assign(BLD, J.B);
   try{ while (performance.now() - t0 < ms) if (J.it.next().done){ CASE.job = null; break; } }catch(e){ CASE.job = null; CASE.bldT = J.B.t; console.warn("case", e); }finally{ Object.assign(BLD, keep); } }
+/* pianta intera e parti dello stesso palazzo (chiese, Accademia, San Vidal…) hanno muri nello stesso punto: i disegni si mischiavano a macchie. La più alta sta fuori di 5 cm per ogni pianta che copre */
+function caseStrato(b){ if (b.sov !== undefined) return b.sov; const ib = BLD.list.indexOf(b), r = b.R[0], S0 = new Set(); let A = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) A += r[j][0] * r[i][1] - r[i][0] * r[j][1]; const g = A > 0 ? 1 : -1;
+  for (let i = 1; i < r.length; i++){ const [ax, ay] = r[i - 1], [bx, by] = r[i], L = Math.hypot(bx - ax, by - ay); if (L < 1) continue; const x = (ax + bx) / 2 - (by - ay) / L * .4 * g, y = (ay + by) / 2 + (bx - ax) / L * .4 * g;
+    for (const j of BLD.grid.get(Math.floor(x / BG) + "," + Math.floor(y / BG)) || []){ const o = BLD.list[j]; if (j === ib || S0.has(j) || o.h > b.h || (o.h === b.h && j > ib) || !pip(o.R, x, y)) continue; S0.add(j); } }
+  return b.sov = Math.min(5, S0.size); }
+const BLO_L = 88;   // lato dei quadrati di case, in metri
+/* elenchi che crescono senza passare dagli elenchi di JavaScript (8 byte a numero): alla fine vanno così come sono alla scheda grafica (10.7) */
+class Fila { constructor(T, n){ this.T = T; this.a = new T(n); this.length = 0; }
+  posto(k){ if (this.length + k > this.a.length){ const b = new this.T(Math.ceil((this.length + k) * 1.4)); b.set(this.a.subarray(0, this.length)); this.a = b; } }
+  push(){ const k = arguments.length; if (this.length + k > this.a.length) this.posto(k); const a = this.a; let j = this.length; for (let i = 0; i < k; i++) a[j++] = arguments[i]; this.length = j; }
+  fine(){ return this.a.subarray(0, this.length); } }
+const CASV = { P: 0, D: 0, R: 0, X: 0 };   // quanto serviva l'ultima volta: gli elenchi nascono già della misura giusta
 function* caseGen(){
   if (!BLD.O || !BLD.list.length) return; const t0 = performance.now();
   if (!CASE.tex){ const A = caseAtlante(), t = new THREE.CanvasTexture(A.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4; CASE.tex = t; CASE.A = A;
     const mt = new THREE.CanvasTexture(A.mask); mt.anisotropy = t.anisotropy; CASE.mtex = mt;
-    const r = new THREE.CanvasTexture(coppiCanvas()); r.colorSpace = THREE.SRGBColorSpace; r.wrapS = r.wrapT = THREE.RepeatWrapping; r.anisotropy = t.anisotropy; CASE.rtex = r; }
+    const r = new THREE.CanvasTexture(coppiCanvas()); r.colorSpace = THREE.SRGBColorSpace; r.wrapS = r.wrapT = THREE.RepeatWrapping; r.anisotropy = t.anisotropy; CASE.rtex = r;
+    if (SNELLA) for (const x of [t, mt]) x.onUpdate = () => { x.onUpdate = null; const c = x.source.data; x.source.data = { width: c.width, height: c.height, via: 1 }; c.width = c.height = 1; };   // la tela dopo il passaggio alla scheda grafica non serve più
+    if (!CASE.ctx && EMB){ CASE.ctx = 1; map.getCanvas().addEventListener("webglcontextrestored", () => { CASE.tex = CASE.wmat = CASE.rmat = null; CASE.bldT = null; }); } }
   const A = CASE.A, AW = A.cols * A.cw, AH = A.rows * A.ch, PAD = 2;
-  const P = [], N = [], U = [], C = [], RP = [], RU = [], RC = [], DP = [], DC = [], rng = [];
+  const fl32 = n => new Fila(Float32Array, n), ui = n => new Fila(Uint32Array, n), nP = Math.ceil((CASV.P || 20000) * 1.06), nD = Math.ceil((CASV.D || 40000) * 1.06), nR = Math.ceil((CASV.R || 8000) * 1.06), nX = Math.ceil(CASV.X * 1.06) + 60;
+  // punti a quattro per rettangolo con l'indice (PI, DI, XI); normali in un byte a numero
+  const P = fl32(nP * 3), N = new Fila(Int8Array, nP * 4), U = fl32(nP * 2), C = fl32(nP * 3), LU = fl32(nP), PI = ui(nP * 1.5), RP = fl32(nR * 3), RU = fl32(nR * 2), RC = fl32(nR * 3), RI = ui(nR), DP = fl32(nD * 3), DC = fl32(nD * 3), DI = ui(nD * 1.5), rng = [], LN = [], XP = fl32(nX * 3), XN = new Fila(Int8Array, nX * 4), XU = fl32(nX * 2), XC = fl32(nX * 3), XA = fl32(nX), XI = ui(nX * 1.5), palOk = BLD.list.some(b => b.pal != null) && palCarica();
   const uvOf = i => { const c = i % A.cols, r = Math.floor(i / A.cols); return [(c * A.cw + PAD) / AW, ((c + 1) * A.cw - PAD) / AW, 1 - ((r + 1) * A.ch - PAD) / AH, 1 - (r * A.ch + PAD) / AH]; };
   let tint = [1, 1, 1], rtint = [1, 1, 1];
   // muro: da (ax,ay) a (bx,by) in metri (x est, y nord), scena z = −nord; f0..f1 = parte del riquadro in larghezza
   const quad = (ax, ay, bx, by, y0, y1, nx, ny, ci, f0 = 0, f1 = 1) => { const [u0, u1, v0, v1] = uvOf(ci), ua = u0 + (u1 - u0) * f0, ub = u0 + (u1 - u0) * f1;
-    P.push(ax, y0, -ay, bx, y0, -by, bx, y1, -by, ax, y0, -ay, bx, y1, -by, ax, y1, -ay); for (let i = 0; i < 6; i++){ N.push(nx, 0, -ny); C.push(tint[0], tint[1], tint[2]); }
-    U.push(ua, v0, ub, v0, ub, v1, ua, v0, ub, v1, ua, v1); };
-  const rtri = (a, b, c, ua, ub, uc) => { RP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); RU.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]); const t = rtint; RC.push(t[0], t[1], t[2], t[0], t[1], t[2], t[0], t[1], t[2]); };
-  const dtri = (a, b, c, col) => { DP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); DC.push(col[0], col[1], col[2], col[0], col[1], col[2], col[0], col[1], col[2]); };
+    const v = P.length / 3; P.push(ax, y0, -ay, bx, y0, -by, bx, y1, -by, ax, y1, -ay); PI.push(v, v + 1, v + 2, v, v + 2, v + 3); const n0 = Math.round(nx * 127), n1 = Math.round(-ny * 127); for (let i = 0; i < 4; i++){ N.push(n0, 0, n1, 0); C.push(tint[0], tint[1], tint[2]); }
+    U.push(ua, v0, ub, v0, ub, v1, ua, v1);
+    { const h = Math.abs(Math.sin((BLD.O.lng * BLD.k.x + ax) * 7.13 + (BLD.O.lat * BLD.k.y + ay) * 3.71 + y0 * 5.3) * 43758.5453) % 1, l = h < .34 ? .55 + h * 1.3 : 0; LU.push(l, l, l, l); } };   // finestra accesa di notte: circa una su tre, sempre le stesse
+  const rtri = (a, b, c, ua, ub, uc) => { const v = RP.length / 3; RI.push(v, v + 1, v + 2); RP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); RU.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]); const t = rtint; RC.push(t[0], t[1], t[2], t[0], t[1], t[2], t[0], t[1], t[2]); };
+  const dtri = (a, b, c, col) => { const v = DP.length / 3; DI.push(v, v + 1, v + 2); DP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); DC.push(col[0], col[1], col[2], col[0], col[1], col[2], col[0], col[1], col[2]); };
+  const dquad = (a, b, c, d, col) => { const v = DP.length / 3; DI.push(v, v + 1, v + 2, v, v + 2, v + 3); DP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]); for (let i = 0; i < 4; i++) DC.push(col[0], col[1], col[2]); };
   const W3 = (x, y, h) => [x, h, -y];
   // scatola in un riferimento (o + u·s + v·d), s0..s1, d0..d1, quota y0..y1
   const fbox = (ox, oy, ux, uy, vx, vy, s0, s1, d0, d1, y0, y1, col) => { const pt = (s, d) => [ox + ux * s + vx * d, oy + uy * s + vy * d];
     const c = [pt(s0, d0), pt(s1, d0), pt(s1, d1), pt(s0, d1)], bt = c.map(p => W3(p[0], p[1], y0)), tp = c.map(p => W3(p[0], p[1], y1));
-    dtri(tp[0], tp[1], tp[2], col); dtri(tp[0], tp[2], tp[3], col); const cb = col.map(v => v * .72); dtri(bt[0], bt[2], bt[1], cb); dtri(bt[0], bt[3], bt[2], cb);
-    for (let i = 0; i < 4; i++){ const j = (i + 1) % 4, cs = col.map(v => v * (.8 + .08 * (i % 2))); dtri(bt[i], bt[j], tp[j], cs); dtri(bt[i], tp[j], tp[i], cs); } };
-  const frust = (cx, cy, y0, y1, r0, r1, col, n = 6) => { for (let i = 0; i < n; i++){ const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, cs = col.map(v => v * (.78 + .22 * Math.abs(Math.cos(a0 + .6))));
+    dquad(tp[0], tp[1], tp[2], tp[3], col); dquad(bt[0], bt[3], bt[2], bt[1], col.map(v => v * .72));
+    for (let i = 0; i < 4; i++){ const j = (i + 1) % 4, cs = col.map(v => v * (.8 + .08 * (i % 2))); dquad(bt[i], bt[j], tp[j], tp[i], cs); } };
+  const frust = (cx, cy, y0, y1, r0, r1, col, n = 6, cap = true) => { for (let i = 0; i < n; i++){ const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, cs = col.map(v => v * (.78 + .22 * Math.abs(Math.cos(a0 + .6))));
     const p0 = W3(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0, y0), p1 = W3(cx + Math.cos(a1) * r0, cy + Math.sin(a1) * r0, y0), q0 = W3(cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1, y1), q1 = W3(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1, y1);
-    dtri(p0, p1, q1, cs); dtri(p0, q1, q0, cs); dtri(W3(cx, cy, y1), q0, q1, col); } };
+    dquad(p0, p1, q1, q0, cs); if (cap) dtri(W3(cx, cy, y1), q0, q1, col); } };
   const STONE = [.9, .88, .84], WOOD = [.46, .34, .23], BRICK = [.6, .31, .21], BELL = [.9, .87, .82];
   const chimney = (cx, cy, yb, yt) => { fbox(cx, cy, 1, 0, 0, 1, -.22, .22, -.22, .22, yb, yt, BRICK); frust(cx, cy, yt, yt + .75, .26, .5, BELL); frust(cx, cy, yt + .75, yt + .85, .52, .52, BELL.map(v => v * .92)); frust(cx, cy, yt + .85, yt + 1.12, .3, .02, [.55, .3, .2]); };
   const altana = (ox, oy, ux, uy, aw, ad, yp, ybot) => { const vx = -uy, vy = ux;
@@ -5063,24 +5260,45 @@ function* caseGen(){
     for (const d of [-1, 1]){ const dd = d * (ad / 2 - .04); fbox(ox, oy, ux, uy, vx, vy, -aw / 2, aw / 2, dd - .04, dd + .04, yp + 1.05, yp + 1.12, rail); fbox(ox, oy, ux, uy, vx, vy, -aw / 2, aw / 2, dd - .03, dd + .03, yp + .3, yp + .35, rail);
       for (let s = -aw / 2 + .04; s <= aw / 2; s += aw / 6) fbox(ox, oy, ux, uy, vx, vy, s - .03, s + .03, dd - .03, dd + .03, yp + .12, yp + 1.05, rail); }
     for (const s of [-1, 1]){ const ss = s * (aw / 2 - .04); fbox(ox, oy, ux, uy, vx, vy, ss - .04, ss + .04, -ad / 2, ad / 2, yp + 1.05, yp + 1.12, rail); fbox(ox, oy, ux, uy, vx, vy, ss - .03, ss + .03, -ad / 2, ad / 2, yp + .3, yp + .35, rail); } };
+  // un riquadro di palazzo: colonna c dello stile st, ordine o, da a a b in pianta
+  const pquad = (a, b, y0, y1, e, st, c, o, col, acc) => { const sp = c === "R", [x0, x1] = PAL.C[sp ? "Q" : c], K = .5 / PAL.S, p = .012, bu = (st % 2) * .5, bv = 1 - (st >> 1) * .5; let ua = bu + (x0 + p) * K, ub = bu + (x1 - p) * K; if (sp) [ua, ub] = [ub, ua]; const va = bv - .5 + (PAL.Y[o] + (o ? 0 : .01)) * K, vb = bv - .5 + (PAL.Y[o + 1] - (o === 3 ? .02 : 0)) * K;
+    const v = XP.length / 3; XI.push(v, v + 1, v + 2, v, v + 2, v + 3); XP.push(a[0], y0, -a[1], b[0], y0, -b[1], b[0], y1, -b[1], a[0], y1, -a[1]); XU.push(ua, va, ub, va, ub, vb, ua, vb); for (let i = 0; i < 4; i++){ XN.push(Math.round(e.nx * 127), 0, Math.round(-e.ny * 127), 0); XC.push(col[0], col[1], col[2]); XA.push(acc); } };
+  const PALI = [["#b3202a", "#f1ece0"], ["#1f3f8a", "#f1ece0"], ["#1d6a45", "#f1ece0"], ["#c9971f", "#8f1f22"], ["#20262e", "#d9b23a"]].map(q => q.map(hexRGB));
+  // balcone lungo quanto la finestra o la polifora, con balaustri e mensole
+  const pbalc = (e, s0, s1, y, dep, vic) => { const B = (a, b, c, d, y0, y1, k = 1) => fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, a, b, c, d, y0, y1, k === 1 ? STONE : STONE.map(v => v * k)); B(s0, s1, 0, dep, y - .14, y); B(s0, s1, dep - .17, dep - .01, y + .72, y + .82); const n = Math.max(1, Math.round((s1 - s0) / 1.3));
+    for (let i = 0; i <= n; i++){ const c = s0 + .08 + (s1 - s0 - .16) * i / n; B(c - .08, c + .08, dep - .18, dep, y, y + .82); B(c - .09, c + .09, 0, dep * .8, y - .42, y - .14, .9); } for (const c of [s0, s1 - .14]) B(c, c + .14, 0, dep - .16, y + .72, y + .82);
+    if (!vic) return B(s0, s1, dep - .11, dep - .08, y, y + .72, .8);   // oltre 110 m una lastra al posto dei balaustri
+    for (let c = s0 + .2; c < s1 - .12; c += .18) frust(e.Ax + e.tx * c + e.nx * (dep - .09), e.Ay + e.ty * c + e.ny * (dep - .09), y, y + .72, .062, .04, STONE, 3, false); };
+  const palazzo = (b, E, H, R, far) => { const vic = E.some(e => Math.hypot((e.Ax + e.Bx) / 2, (e.Ay + e.By) / 2) < 110), st = b.pal, ord = b.fl === 3 ? [0, 1, 3] : [0, 1, 2, 3], tot = ord.reduce((a, o) => a + PAL.Y[o + 1] - PAL.Y[o], 0), T = PAL.T[st], lum = .94 + R() * .12, scelto = b.cor && b.cor.col, hex = T ? scelto || T[Math.floor(R() * T.length) % T.length] : st === 1 ? "#a97a58" : "#ddd6c5", neu = hexRGB(st ? "#d2cec6" : "#cfcac2"), col = T ? hexRGB(hex).map((v, i) => v / neu[i] * lum) : [lum, lum, lum];
+    b.rgb = hex; b.stile = PAL.N[st]; const wet = E.filter(e => e.wet && e.wid >= 6 && e.L > 4).sort((a, c) => c.L - a.L), riva = e => { if (e.inner || e.L < 6) return 0; const mx = (e.Ax + e.Bx) / 2, my = (e.Ay + e.By) / 2; for (let d = 3; d < 17; d += 2) if (caseWet(mx + e.nx * d, my + e.ny * d) && caseWet(mx + e.nx * (d + 7), my + e.ny * (d + 7))) return e.L; return 0; }, sec = wet.length ? null : E.filter(riva).sort((a, c) => c.L - a.L)[0],   // sulla fondamenta: il lato che guarda l'acqua vicina
+      fr = wet[0] || sec || E.filter(e => !e.inner).sort((a, c) => c.L - a.L)[0], pk = PALI[Math.floor(R() * PALI.length) % PALI.length];
+    for (const e of E){ const nob = e === fr || (wet.includes(e) && e.L > fr.L * .5), O = nob ? palFronte(e.L, st, R) : palTratti(e.L), n = O.length; let s = 0, y0 = 0; const at = q => [e.Ax + e.tx * q, e.Ay + e.ty * q];
+      O.forEach(([c, w], i) => { const a = at(i ? s : -e.x0), d = at(i < n - 1 ? s + w : e.L + e.x1); y0 = 0; for (const o of ord){ const h = (PAL.Y[o + 1] - PAL.Y[o]) / tot * H, ac = R(); pquad(a, d, y0, y0 + h, e, st, c, o, col, ac < .42 ? .55 + ac : 0);
+          if (nob && !far && (c === "C" || ((c === "S" || c === "T") && o === 1)) && (o === 1 || (o === 2 && st !== 1))) pbalc(e, s + (c === "C" ? .02 : w * .16), s + w - (c === "C" ? .02 : w * .16), y0 + .2, c === "C" ? .8 : .58, vic);
+          y0 += h; }
+        if (nob && c === "C" && e.wet && !far) for (const q of [-3.1, -1.55, 1.55, 3.1]){ const m = s + w / 2 + q, d2 = 1.05 + (Math.abs(q) > 2 ? .25 : 0), x = e.Ax + e.tx * m + e.nx * d2, y = e.Ay + e.ty * m + e.ny * d2; if (m < .3 || m > e.L - .3 || !caseWet(x, y)) continue; const top = 2.5 + R() * .5; for (let i = 0; i < 9; i++){ const h = (top + 1.4) / 9; frust(x, y, -1.4 + h * i, -1.4 + h * (i + 1), .085, .085, pk[i % 2], vic ? 6 : 3, false); } frust(x, y, top, top + .1, .12, .12, [.75, .55, .16], 7); frust(x, y, top + .1, top + .3, .1, .02, [.75, .55, .16], 7); }   // pali da ormeggio a strisce
+        s += w; });
+      if (!e.inner && e.L > 1){ fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, -.2, e.L + .2, -.02, .42, H - .2, H, STONE); if (!far){ y0 = 0; for (const o of ord.slice(0, -1)){ y0 += (PAL.Y[o + 1] - PAL.Y[o]) / tot * H; fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, -.08, e.L + .08, -.02, .13, y0 - .09, y0 + .08, STONE); } } } } };
   const hx = !HOME.casa ? (() => { const q = gmOff(HOME, (HOME.out + 180) % 360, 1.5); return [(q.lng - BLD.O.lng) * BLD.k.x, (q.lat - BLD.O.lat) * BLD.k.y]; })() : null;
-  const one = b => {
+  let ib = 0; const one = b => {
     const r0 = b.R[0]; let cx = 0, cy = 0; for (const [px, py] of r0){ cx += px; cy += py; } cx /= r0.length; cy /= r0.length;
-    if (caseExcluded(cx, cy, b.R) || (hx && pip(b.R, hx[0], hx[1]))){ rng.push(null); return; }
-    const w0 = P.length / 3, rr0 = RP.length / 3, d0i = DP.length / 3, H = b.h, fl = Math.max(1, b.fl || Math.round(H / CASA_FL)), fh = H / fl;
+    if (!b.cor && caseExcluded(cx, cy, b.R) || (hx && pip(b.R, hx[0], hx[1]))){ rng[ib] = null; return; }
+    const isP = palOk && b.pal != null, x0i = XI.length, w0 = PI.length, rr0 = RI.length, d0i = DI.length, H = b.h, fl = Math.max(1, b.fl || Math.round(H / CASA_FL)), fh = H / fl;
     const R = caseRnd(BLD.O.lat + cy / BLD.k.y, BLD.O.lng + cx / BLD.k.x);
     // lati: lunghezza, direzione, normale verso fuori, acqua davanti
-    const E = [], far = Math.hypot(cx, cy) > Q.det;   // lontano (Android): niente balconi, cornicioni, camini e altane
+    const FU = (isP ? .18 : .06) + .05 * caseStrato(b), E = [], far = Math.hypot(cx, cy) > Q.det;   // lontano (Android): niente balconi, cornicioni, camini e altane
     // i muri stanno 6 cm fuori dalla pianta: sugli spigoli si allungano (x0, x1) fino a incontrarsi, e i lati corti si fanno anche loro (prima restava una fessura aperta)
     for (let ri = 0; ri < b.R.length; ri++){ const ring = []; for (const q of b.R[ri]) if (!ring.length || Math.hypot(q[0] - ring[ring.length - 1][0], q[1] - ring[ring.length - 1][1]) > .03) ring.push(q);
-      while (ring.length > 1 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) <= .03) ring.pop(); if (ring.length < 3) continue; const n = ring.length; ring.push(ring[0]);
+      while (ring.length > 1 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) <= .03) ring.pop();
+      if (isP) for (let i = 0; i < ring.length && ring.length > 4;){ const a = ring[(i + ring.length - 1) % ring.length], q = ring[i], c = ring[(i + 1) % ring.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; if (Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0])) / l < .14 && (q[0] - a[0]) * (c[0] - a[0]) + (q[1] - a[1]) * (c[1] - a[1]) > 0) ring.splice(i, 1); else i++; }   // facciata dritta anche se la pianta ha punti in mezzo
+      if (ring.length < 3) continue; const n = ring.length; ring.push(ring[0]);
       let Ar = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) Ar += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
       const outRight = ri === 0 ? Ar > 0 : Ar < 0;
       const lun = i => { const a = ring[(i + n) % n], c = ring[(i + n) % n + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); return [(c[0] - a[0]) / l, (c[1] - a[1]) / l]; };
-      const spig = i => { const p = lun(i - 1), q = lun(i % n), cr = (p[0] * q[1] - p[1] * q[0]) * (outRight ? 1 : -1), co = p[0] * q[0] + p[1] * q[1]; return cr <= 0 ? 0 : Math.min(.25, .06 * cr / Math.max(.05, 1 + co)); };   // angolo in fuori: 6 cm × tangente di metà angolo
+      const spig = i => { const p = lun(i - 1), q = lun(i % n), cr = (p[0] * q[1] - p[1] * q[0]) * (outRight ? 1 : -1), co = p[0] * q[0] + p[1] * q[1]; return cr <= 0 ? 0 : Math.min(.25, FU * cr / Math.max(.05, 1 + co)); };   // angolo in fuori: 6 cm × tangente di metà angolo
       for (let i = 0; i < n; i++){ const [ax, ay] = ring[i], [bx, by] = ring[i + 1], L = Math.hypot(bx - ax, by - ay);
         let nx = (by - ay) / L, ny = -(bx - ax) / L; if (!outRight){ nx = -nx; ny = -ny; }
-        const o = .06; let Ax = ax + nx * o, Ay = ay + ny * o, Bx = bx + nx * o, By = by + ny * o; if (!outRight){ [Ax, Bx] = [Bx, Ax]; [Ay, By] = [By, Ay]; }
+        const o = FU; let Ax = ax + nx * o, Ay = ay + ny * o, Bx = bx + nx * o, By = by + ny * o; if (!outRight){ [Ax, Bx] = [Bx, Ax]; [Ay, By] = [By, Ay]; }
         const e = { Ax, Ay, Bx, By, L, nx, ny, tx: (Bx - Ax) / L, ty: (By - Ay) / L, wet: false, wid: 0, inner: ri > 0, x0: spig(outRight ? i : i + 1), x1: spig(outRight ? i + 1 : i) };
         if (L >= 2 && ri === 0){ let w = 0; for (const t of [.25, .5, .75]) if (caseWet(Ax + (Bx - Ax) * t + nx * 2, Ay + (By - Ay) * t + ny * 2)) w++;
           if (w >= 2){ e.wet = true; const mx = (Ax + Bx) / 2, my = (Ay + By) / 2; let d = 2; while (d < 60 && caseWet(mx + nx * (d + 2), my + ny * (d + 2))) d += 2; e.wid = d; } }
@@ -5090,13 +5308,14 @@ function* caseGen(){
     if (wetE.length){ const f = wetE[0]; st = f.wid >= 16 && f.L >= 8 ? (R() < .55 ? "palazzettoCanale" : "mattoniGotico") : f.L < 6.5 ? "casaStretta" : "rioStretto"; }
     b.stile = st;
     // colore dell'intonaco: uno dei colori veneziani dello stile (seme fisso della casa), le case semplici a volte a mattoni a vista
-    if (st === "casaSemplice" && R() < .2) st = "casaSempliceMattoni";
+    if (st === "casaSemplice" && R() < .2) st = "casaSempliceMattoni"; if (b.cor && CASA_STILE[b.cor.st]) st = b.cor.st;
     const sp = CASA_STILE[st], cid = A.idx[st], shV = R() < .5 ? 0 : 1, brick = !!sp.brick;
-    const pal = CASA_PAL[st], pcol = pal ? pal[Math.floor(R() * pal.length) % pal.length] : null, lum = .95 + R() * .1;
+    const pal = CASA_PAL[st], pcol0 = pal ? pal[Math.floor(R() * pal.length) % pal.length] : null, pcol = b.cor && b.cor.col && !CASA_STILE[st].brick ? b.cor.col : pcol0, lum = .95 + R() * .1;
+    b.rgb = pcol || (brick ? "#a95c3e" : null);   // colore per il riflesso nell'acqua (`acqCase`)
     if (pcol){ const t = hexRGB(pcol); tint = t.map((v, i) => v / CASA_NEU[i] * lum); } else tint = [1, 1, 1];
     const rl = .84 + R() * .26; rtint = [rl, rl * (.94 + R() * .1), rl * (.9 + R() * .14)];
     const balFl = sp.noBal || fl < 3 ? [] : (st === "palazzettoCanale" || st === "mattoniGotico") && fl >= 4 ? [1, 2] : [1];
-    for (const e of E){
+    if (isP) palazzo(b, E, H, R, far); else for (const e of E){
       const nb = Math.floor(e.L / CASA_BAY), m = (e.L - nb * CASA_BAY) / 2, mid = Math.floor((nb - 1) / 2);
       const door = e.wet ? (e === wetE[0] && nb >= 1 ? "W" : null) : (!e.inner && e.L > 5 && nb >= 2 ? "D" : null);
       const at = s => [e.Ax + e.tx * s, e.Ay + e.ty * s];
@@ -5117,6 +5336,9 @@ function* caseGen(){
             fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc - bw / 2, sc + bw / 2, dep - .16, dep - .02, yb + .58, yb + .66, STONE);
             for (const sd of [-1, 1]) fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, sc + sd * bw / 2 - .07, sc + sd * bw / 2 + .07, 0, dep - .02, yb, yb + .66, STONE);
             for (let s = sc - bw / 2 + .2; s < sc + bw / 2 - .1; s += .19) fbox(ox, oy, e.tx, e.ty, e.nx, e.ny, s - .035, s + .035, dep - .12, dep - .05, yb, yb + .58, STONE); } } }
+      if (!e.inner && e.L > 5 && !far && (!e.wet || e.L > 9)) for (let s = e.L / 2 - Math.floor((e.L - 5) / 17) * 8.5; s < e.L - 1; s += 17){ const h = Math.abs(Math.sin((e.Ax + BLD.O.lng * BLD.k.x) * 1.7 + (e.Ay + BLD.O.lat * BLD.k.y) * 2.9 + s) * 9631.7) % 1; if (h > (e.wet ? .3 : .62)) continue;   // lanterna a braccio sul muro
+        const c = [.09, .1, .1], q = (Math.floor(s / CASA_BAY) + .02) * CASA_BAY + m; if (q < .4 || q > e.L - .4) continue; const F = (a, b2, d0, d1, y0, y1, k) => fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, q + a, q + b2, d0, d1, y0, y1, k);
+        F(-.02, .02, 0, .62, 3.18, 3.22, c); F(-.02, .02, 0, .04, 2.85, 3.22, c); F(-.1, .1, .42, .62, 2.72, 3.02, [3.2, 2.6, 1.7]); F(-.14, .14, .38, .66, 3.02, 3.08, c); F(-.07, .07, .45, .59, 2.67, 2.72, c); LN.push([e.Ax + e.tx * q + e.nx * .75, e.Ay + e.ty * q + e.ny * .75]); }
       if (!e.inner && e.L > 1 && !far) fbox(e.Ax, e.Ay, e.tx, e.ty, e.nx, e.ny, -.05, e.L + .05, -.02, .2, H - .24, H, STONE);   // cornicione
     }
     // tetto: a due falde sulle piante quasi rettangolari (colmo sul lato lungo), piano altrove
@@ -5127,11 +5349,14 @@ function* caseGen(){
     if (gab){ const { ux, uy, vx, vy, s0, s1, q0, q1 } = gab, o = .22, qm = (q0 + q1) / 2, hw = (q1 - q0) / 2, rh = hw * tp; ridge = H + rh;
       const pt = (s, q, y) => W3(ux * s + vx * q, uy * s + vy * q, y), yE = H - o * tp, sl = (hw + o) / Math.cos(22 * Math.PI / 180) / 1.6;
       const S0 = s0 - .15, S1 = s1 + .15;
-      for (const sd of [1, -1]){ const qe = sd > 0 ? q1 + o : q0 - o, a = pt(S0, qe, yE), c = pt(S1, qe, yE), d = pt(S1, qm, ridge), e2 = pt(S0, qm, ridge), uA = [S0 / 1.6, 0], uC = [S1 / 1.6, 0], uD = [S1 / 1.6, sl], uE = [S0 / 1.6, sl];
+      if (isP){ const h = Math.min(hw, (s1 - s0) / 2), a0 = pt(s0 - o - .3, q0 - o - .3, H), a1 = pt(s1 + o + .3, q0 - o - .3, H), a2 = pt(s1 + o + .3, q1 + o + .3, H), a3 = pt(s0 - o - .3, q1 + o + .3, H), r0 = pt(s0 + h, qm, ridge), r1 = pt(s1 - h, qm, ridge), u0 = s0 / 1.6, u1 = s1 / 1.6, v = sl;
+        rtri(a0, a1, r1, [u0, 0], [u1, 0], [u1 - h / 1.6, v]); rtri(a0, r1, r0, [u0, 0], [u1 - h / 1.6, v], [u0 + h / 1.6, v]); rtri(a2, a3, r0, [u1, 0], [u0, 0], [u0 + h / 1.6, v]); rtri(a2, r0, r1, [u1, 0], [u0 + h / 1.6, v], [u1 - h / 1.6, v]);
+        rtri(a3, a0, r0, [q1 / 1.6, 0], [q0 / 1.6, 0], [qm / 1.6, v]); rtri(a1, a2, r1, [q0 / 1.6, 0], [q1 / 1.6, 0], [qm / 1.6, v]); }
+      else for (const sd of [1, -1]){ const qe = sd > 0 ? q1 + o : q0 - o, a = pt(S0, qe, yE), c = pt(S1, qe, yE), d = pt(S1, qm, ridge), e2 = pt(S0, qm, ridge), uA = [S0 / 1.6, 0], uC = [S1 / 1.6, 0], uD = [S1 / 1.6, sl], uE = [S0 / 1.6, sl];
         if (sd > 0){ rtri(a, d, c, uA, uD, uC); rtri(a, e2, d, uA, uE, uD); } else { rtri(a, c, d, uA, uC, uD); rtri(a, d, e2, uA, uD, uE); } }
-      const gcol = (brick ? hexRGB(sp.brick) : hexRGB(pcol || sp.col)).map(v => v * lum * .92);
-      for (const s of [s0 - .06, s1 + .06]){ const a = pt(s, q0, H), c = pt(s, q1, H), d = pt(s, qm, ridge); dtri(a, c, d, gcol); }
-      roofY = (s, q) => H + Math.max(0, hw - Math.abs(q - qm)) * tp; }
+      const gcol = (isP ? hexRGB(b.rgb) : brick ? hexRGB(sp.brick) : hexRGB(pcol || sp.col)).map(v => v * lum * .92);
+      for (const s of isP ? [] : [s0 - .06, s1 + .06]){ const a = pt(s, q0, H), c = pt(s, q1, H), d = pt(s, qm, ridge); dtri(a, c, d, gcol); }
+      roofY = (s, q) => H + Math.max(0, isP ? Math.min(hw - Math.abs(q - qm), s - s0, s1 - s) : hw - Math.abs(q - qm)) * tp; }
     else try{ const sh = new THREE.Shape(r0.map(([px, py]) => new THREE.Vector2(px, py))); b.R.slice(1).forEach(rr => sh.holes.push(new THREE.Path(rr.map(([px, py]) => new THREE.Vector2(px, py)))));
       const g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position.array;
       for (let i = 0; i < p.length; i += 9){ const a = [p[i], H + .04, -p[i + 1]], bb = [p[i + 3], H + .04, -p[i + 4]], cc = [p[i + 6], H + .04, -p[i + 7]]; rtri(a, cc, bb, [p[i] / 1.6, p[i + 1] / 1.6], [p[i + 6] / 1.6, p[i + 7] / 1.6], [p[i + 3] / 1.6, p[i + 4] / 1.6]); } g.dispose(); }catch(e){}
@@ -5140,47 +5365,74 @@ function* caseGen(){
     if (area > 40 && !far){ let px, py, yb;
       if (gab){ const s = gab.s0 + (gab.s1 - gab.s0) * (.2 + R() * .15), q = (gab.q0 + gab.q1) / 2 + (gab.q1 - gab.q0) * .22; px = gab.ux * s + gab.vx * q; py = gab.uy * s + gab.vy * q; yb = roofY(s, q) - .25; }
       else { px = cx + (R() - .5) * 2; py = cy + (R() - .5) * 2; yb = H; }
-      if (pip(b.R, px, py)) chimney(px, py, yb, Math.max(yb + 1.1, ridge + .9)); }
-    if (fl >= 2 && area > 35 && !far && R() < .34 && !belIn(b)){ /* la casa bella ha la sua altana */ const aw = 2.6, ad = 2.1;
+      if (!(b.cor && b.cor.cam === 0) && !rmpDi(b) && pip(b.R, px, py)) chimney(px, py, yb, Math.max(yb + 1.1, ridge + .9)); }
+    const altR = R() < .34; if (fl >= 2 && area > 35 && !far && (b.cor && b.cor.alt != null ? !!b.cor.alt : altR && !isP) && !belIn(b) && !rmpDi(b)){ /* la casa bella ha la sua altana */ const aw = 2.6, ad = 2.1;
       if (gab){ const s = gab.s0 + (gab.s1 - gab.s0) * .7, q = (gab.q0 + gab.q1) / 2, ox = gab.ux * s + gab.vx * q, oy = gab.uy * s + gab.vy * q;
         if (gab.s1 - gab.s0 > aw + 1 && gab.q1 - gab.q0 > ad + .4) altana(ox, oy, gab.ux, gab.uy, aw, ad, ridge + .8, (sd, dd) => roofY(s + sd, q + dd)); }
       else if (lg){ const vx = -lg.uy, vy = lg.ux, ok = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, c]) => pip(b.R, cx + lg.ux * a * aw / 2 + vx * c * ad / 2, cy + lg.uy * a * aw / 2 + vy * c * ad / 2));
         if (ok) altana(cx, cy, lg.ux, lg.uy, aw, ad, H + 1.0, () => H); } }
-    rng.push([w0, P.length / 3 - w0, rr0, RP.length / 3 - rr0, d0i, DP.length / 3 - d0i]);
+    rng[ib] = [w0, PI.length - w0, rr0, RI.length - rr0, d0i, DI.length - d0i, x0i, XI.length - x0i];
   };
-  for (const b of BLD.list){ one(b); yield; }
-  const olds = [CASE.walls, CASE.roofs, CASE.dets];
-  const mk = (pos, ex, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ex(g);
-    const idx = new Uint32Array(pos.length / 3); for (let i = 0; i < idx.length; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; };
+  // case in ordine di quadrato (BLO_L metri, righe a serpentina): ogni quadrato è un pezzo di fila dei disegni, `caseTaglia` salta quelli fuori dallo schermo
+  const BLK = [], ord = BLD.list.map((b, i) => { let x = 0, y = 0; const r = b.R[0]; for (const q of r){ x += q[0]; y += q[1]; } const c = Math.floor(x / r.length / BLO_L + .5), d = Math.floor(y / r.length / BLO_L + .5); return [d * 1000 + (d & 1 ? -c : c), i]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let qk = null; for (const [k, i] of ord){ if (k !== qk){ qk = k; BLK.push([PI.length, RI.length, DI.length, XI.length]); } ib = i; one(BLD.list[i]); yield; }
+  const olds = [CASE.walls, CASE.roofs, CASE.dets, CASE.pal];
+  CASV.P = P.length / 3; CASV.D = DP.length / 3; CASV.R = RP.length / 3; CASV.X = XP.length / 3;
+  // dopo il passaggio alla scheda grafica la copia di qui si butta (resta l'indice, che serve a `caseHide`)
+  const via = a => a.onUpload(function(){ this.array = new this.array.constructor(0); }), mk = (P0, I0, ex, mat, qi) => { const g = new THREE.BufferGeometry(), pos = P0.fine(), idx = I0.a.slice(0, I0.length); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); ex(g);
+    const no = g.attributes.normal; if (no.array instanceof Float32Array){ const a = no.array, n = a.length / 3, q = new Int8Array(n * 4); for (let i = 0; i < n; i++){ q[i * 4] = Math.round(a[i * 3] * 127); q[i * 4 + 1] = Math.round(a[i * 3 + 1] * 127); q[i * 4 + 2] = Math.round(a[i * 3 + 2] * 127); } g.setAttribute("normal", new THREE.BufferAttribute(q, 4, true)); }
+    for (const k in g.attributes) via(g.attributes[k]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 500);
+    const m = new THREE.Mesh(g, [mat]); m.frustumCulled = false; const n = idx.length; m.userData.blo = BLK.map((q, j) => { const a = q[qi], z = j + 1 < BLK.length ? BLK[j + 1][qi] : n, B = new THREE.Box3(); B.makeEmpty();
+      const mn = B.min, mx = B.max; for (let i = a; i < z; i++){ const v = idx[i] * 3, x = pos[v], y = pos[v + 1], w = pos[v + 2]; if (x < mn.x) mn.x = x; if (x > mx.x) mx.x = x; if (y < mn.y) mn.y = y; if (y > mx.y) mx.y = y; if (w < mn.z) mn.z = w; if (w > mx.z) mx.z = w; } return { a, n: z - a, B }; }).filter(q => q.n);
+    g.addGroup(0, n, 0); return m; }, at = (g, k, F, z, no) => g.setAttribute(k, new THREE.BufferAttribute(F.fine(), z, !!no));
   // muri: l'intonaco (maschera CASE.mtex) prende il colore della casa dai vertici, il resto del disegno resta com'è
-  if (!CASE.wmat){ const m = new THREE.MeshLambertMaterial({ map: CASE.tex, vertexColors: true });
-    m.onBeforeCompile = sh => { sh.uniforms.plMask = { value: CASE.mtex };
-      sh.fragmentShader = "uniform sampler2D plMask;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#ifdef USE_COLOR\n  diffuseColor.rgb *= mix(vec3(1.0), vColor, texture2D(plMask, vMapUv).r);\n#endif"); };
-    m.customProgramCacheKey = () => "casePlaster"; CASE.wmat = m; }
+  const muro = pz => { const m = new THREE.MeshLambertMaterial(pz ? { map: PAL.t, vertexColors: true } : { map: CASE.tex, vertexColors: true }); if (pz && PAL.n){ m.normalMap = PAL.n; m.normalScale.set(.9, .9); }
+    m.onBeforeCompile = (sh, R) => { ombShader(sh, R); if (!pz) sh.uniforms.plMask = { value: CASE.mtex }; riflU(sh); const lucidi = lucOn();
+      sh.vertexShader = "attribute float acc;\nvarying float vAcc; varying vec3 vPw, vNw;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvAcc = acc; vPw = (modelMatrix * vec4(transformed, 1.)).xyz; vNw = objectNormal;");
+      sh.fragmentShader = RIFL + LUM_GLSL.replace("uniform float uNo;", "").replace("uniform vec3 uLq; uniform float uNo;", "uniform vec3 uLq;") + "varying float vAcc; varying vec3 vPw, vNw;\n" + (pz ? "" : "uniform sampler2D plMask;\n") + sh.fragmentShader.replace("#include <opaque_fragment>", `{ ${pz ? "float vt = 1. - smoothstep(.54, .68, texture2D(map, vMapUv).a);" : "vec3 tx = texture2D(map, vMapUv).rgb; float vt = smoothstep(1.02, 1.3, tx.b / max(tx.r, .002)) * (1. - smoothstep(.10, .22, tx.g));"}
+          ${lucidi ? `if (vt > .02){ vec3 V = normalize(vPw - uLc), n = normalize(vNw), R = reflect(V, normalize(n + vec3(sin(vPw.y * 1.9 + vPw.x) * .012, sin(vPw.x * 2.3 + vPw.z * 2.1) * .014, 0.))); float f = .16 + .84 * pow(1. - max(0., dot(-V, n)), 4.); outgoingLight = mix(outgoingLight, rifl(R), vt * f * .85 * (1. - uNo * step(.01, vAcc))) + uSo * omb * solR(R, 500.) * vt * 6.; }   // il vetro riflette cielo e case di fronte` : ""}
+          if (uNo > .01){   // il vetro è l'unica parte scura e bluastra del disegno
+          outgoingLight += uNo * vt * (vAcc > 0. ? mix(vec3(1., .52, .17), vec3(1., .72, .42), fract(vAcc * 7.)) * vAcc * .95 : vec3(.004, .008, .016));
+          float dy = (vPw.y - 2.5) / 2.3; outgoingLight += diffuseColor.rgb * ${LUM_C} * lume(vPw.xz + vNw.xz * .7) * exp(-dy * dy) * 1.35; } }
+        #include <opaque_fragment>`).replace("#include <color_fragment>", pz ? "{ float pa = texture2D(map, vMapUv).a; diffuseColor.rgb *= mix(vec3(1.0), vColor, smoothstep(.60, .72, pa) * (1. - smoothstep(.80, .94, pa))); }" : "#ifdef USE_COLOR\n  diffuseColor.rgb *= mix(vec3(1.0), vColor, texture2D(plMask, vMapUv).r);\n#endif"); };
+    m.customProgramCacheKey = () => (pz ? "palazzi1" : "casePlaster3") + lucOn(); LUC.L.push(m); return m; };
+  if (!CASE.wmat) CASE.wmat = muro(false); if (palOk && !PAL.m) PAL.m = muro(true);
   CASE.rmat = CASE.rmat || new THREE.MeshLambertMaterial({ map: CASE.rtex, vertexColors: true, side: THREE.DoubleSide });
-  CASE.dmat = CASE.dmat || new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const nw = mk(P, g => { g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); }, CASE.wmat); yield;
-  const nr = mk(RP, g => { g.setAttribute("uv", new THREE.Float32BufferAttribute(RU, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(RC, 3)); g.computeVertexNormals(); }, CASE.rmat); yield;
-  const nd = mk(DP, g => { g.setAttribute("color", new THREE.Float32BufferAttribute(DC, 3)); g.computeVertexNormals(); }, CASE.dmat); yield;
-  olds.forEach(o => { if (o){ scene.remove(o); o.geometry.dispose(); } }); CASE.walls = nw; CASE.roofs = nr; CASE.dets = nd; scene.add(nw, nr, nd);
-  CASE.rng = rng; CASE.O = BLD.O; CASE.bldT = BLD.t; CASE.key = ""; CASE.n = rng.filter(Boolean).length;
+  if (!CASE.dmat){ const m = CASE.dmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => "caseDet2";   // colore oltre 1,5 = vetro di una lanterna
+    m.onBeforeCompile = (sh, R) => { ombShader(sh, R); sh.uniforms.uNo = CIEL.L.uNo; sh.fragmentShader = "uniform float uNo;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "if (vColor.r > 1.5) outgoingLight = mix(vec3(.55, .55, .5), vec3(1.6, 1.15, .62), uNo);\n#include <opaque_fragment>"); }; }
+  const nw = mk(P, PI, g => { at(g, "normal", N, 4, true); at(g, "uv", U, 2); at(g, "color", C, 3); at(g, "acc", LU, 1); }, CASE.wmat, 0); yield;
+  const nr = mk(RP, RI, g => { at(g, "uv", RU, 2); at(g, "color", RC, 3); g.computeVertexNormals(); }, CASE.rmat, 1); yield;
+  const nd = mk(DP, DI, g => { at(g, "color", DC, 3); g.computeVertexNormals(); }, CASE.dmat, 2); yield;
+  const np = XP.length ? mk(XP, XI, g => { at(g, "normal", XN, 4, true); at(g, "uv", XU, 2); at(g, "color", XC, 3); at(g, "acc", XA, 1); }, PAL.m, 3) : null; if (!np && CASE.pal && PAL.t){ PAL.t.dispose(); if (PAL.n) PAL.n.dispose(); }   // lontano dai palazzi le immagini lasciano la scheda grafica
+  olds.forEach(o => { if (o){ scene.remove(o); o.geometry.dispose(); } }); CASE.walls = nw; CASE.roofs = nr; CASE.dets = nd; CASE.pal = np; scene.add(nw, nr, nd); if (np) scene.add(np);
+  CASE.lum = LN; CASE.rng = rng; CASE.O = BLD.O; CASE.bldT = BLD.t; CASE.key = ""; CASE.n = rng.filter(Boolean).length;
 }
 // edifici nascosti dalla visuale (OCC) o dentro casa: si tolgono i loro triangoli dagli indici
 function caseHide(set){
   const key = [...set].sort((a, b) => a - b).join(","); if (key === CASE.key || !CASE.walls) return; CASE.key = key;
-  for (const [mesh, ai, ci] of [[CASE.walls, 0, 1], [CASE.roofs, 2, 3], [CASE.dets, 4, 5]]){ const tot = mesh.geometry.attributes.position.count, idx = mesh.geometry.index.array; let w = 0;
-    const cut = []; set.forEach(i => { const r = CASE.rng[i]; if (r) cut.push([r[ai], r[ai] + r[ci]]); }); cut.sort((a, b) => a[0] - b[0]);
-    let c = 0; for (let v = 0; v < tot; v++){ while (c < cut.length && v >= cut[c][1]) c++; if (c < cut.length && v >= cut[c][0]) continue; idx[w++] = v; }
-    mesh.geometry.setDrawRange(0, w); mesh.geometry.index.needsUpdate = true; }
+  for (const [mesh, ai, ci] of [[CASE.walls, 0, 1], [CASE.roofs, 2, 3], [CASE.dets, 4, 5], [CASE.pal, 6, 7]]){ if (!mesh) continue; const idx = mesh.geometry.index.array;
+    // i vertici tolti restano al loro posto (triangoli di grandezza zero): i pezzi dei quadrati non si spostano
+    const U = mesh.userData; let mosso = false; for (const r of U.tolti || []) idx.set(r[2], r[0]), mosso = true;
+    U.tolti = []; set.forEach(i => { const r = CASE.rng[i]; if (r && r[ci]) U.tolti.push([r[ai], r[ai] + r[ci], idx.slice(r[ai], r[ai] + r[ci])]); });
+    for (const r of U.tolti){ mosso = true; idx.fill(idx[r[0]], r[0], r[1]); } if (mosso) mesh.geometry.index.needsUpdate = true; }
+}
+/* quadrati di case fuori dallo schermo: non si disegnano (10.5, richiesta di Pietro). Un disegno solo per ogni fila di quadrati in vista, stessa memoria di prima. `?blocchi=0` lo spegne */
+const BLO = { on: !/[?&]blocchi=0/.test(location.search), F: new THREE.Frustum(), M: new THREE.Matrix4(), B: new THREE.Box3(), n: 0, tri: 0 };
+function caseTaglia(){
+  if (!CASE.walls) return; BLO.F.setFromProjectionMatrix(cam.projectionMatrix); BLO.n = BLO.tri = 0; const p = CASE.walls.position, pl = BLO.F.planes, B = BLO.B;
+  for (const m of [CASE.walls, CASE.roofs, CASE.dets, CASE.pal]){ if (!m || !m.visible || !m.userData.blo) continue; const G = m.geometry.groups; G.length = 0; let u = null;
+    for (const q of m.userData.blo){ let ok = true;
+      if (BLO.on){ B.copy(q.B).translate(p); for (let i = 0; i < 4 && ok; i++){ const N = pl[i].normal; if (N.x * (N.x > 0 ? B.max.x : B.min.x) + N.y * (N.y > 0 ? B.max.y : B.min.y) + N.z * (N.z > 0 ? B.max.z : B.min.z) + pl[i].constant < 0) ok = false; } }   // solo i quattro lati dello schermo
+      if (!ok) continue; if (u && q.a - (u.start + u.count) < 1500) u.count = q.a + q.n - u.start; else G.push(u = { start: q.a, count: q.n, materialIndex: 0 }); }
+    BLO.n += G.length; for (const g of G) BLO.tri += g.count / 3; }
 }
 function caseTick(){
   if (/[?&]nocase=1/.test(location.search)) return;
   if (BLD.O && !CASE.job && BLD.t !== CASE.bldT && performance.now() - CASE.t > 600){ CASE.t = performance.now(); CASE.job = { it: caseGen(), B: { O: BLD.O, k: BLD.k, list: BLD.list, grid: BLD.grid, t: BLD.t } }; }
   if (CASE.job) caseStep(CASE.walls ? 4 : 12);
   if (!CASE.walls || !CASE.O) return; const k = gmM(S.lat), x = (CASE.O.lng - S.lng) * k.x, z = -(CASE.O.lat - S.lat) * k.y;
-  for (const m of [CASE.walls, CASE.roofs, CASE.dets]) m.position.set(x, 0, z);
-  const vis = !HOUSE.in; CASE.walls.visible = CASE.roofs.visible = CASE.dets.visible = vis;
+  for (const m of [CASE.walls, CASE.roofs, CASE.dets, CASE.pal]) if (m) m.position.set(x, 0, z);
+  const vis = !HOUSE.in; CASE.walls.visible = CASE.roofs.visible = CASE.dets.visible = vis; if (CASE.pal) CASE.pal.visible = vis;
   const set = new Set(); if (OCC.key && OCC.key.split("@")[1] === (CASE.O.lat).toFixed(5)) OCC.key.split("@")[0].split(",").forEach(s => { if (s !== "") set.add(+s); });
   caseHide(set);
 }
@@ -5476,7 +5728,7 @@ function sirCede(B){ for (const F of SIR.F){ if (F === B) continue; const k = gm
    decisa da tropss negli Strumenti); oltre `pol_d1` nessun limite. Superandolo di `pol_toll` per 0,8 s sei ricercato: le pattuglie escono dall'acqua più vicina alla polizia
    e inseguono la barca. Affiancato e fermo per 2 s = multa; lontano da tutte (o fuori dalla barca) per `pol_tempo` secondi = seminate. Speronando frenano, non affondano. */
 const RIC = { armi: false, ag: [], on: false, cops: [], pool: [], T: 0, d: 1e9, lim: null, su: 0, perso: 0, fermo: 0, urto: 0, via: 0 };
-const ricNo = () => NOST || !playing || MIS.on || CRO.on || SKY.on || ELI.on || VITA.ko || S.pass || (RESC.st && !RIC.armi);
+const ricNo = () => NOST || !playing || MIS.on || CRO.on || SKY.on || ELI.on || VITA.ko || (S.pass && !OSP.B) || (RESC.st && !RIC.armi);
 function polDist(p){ const k = gmM(p.lat); let d = 1e9; const f = (la, lo) => { const q = Math.hypot((la - p.lat) * k.y, (lo - p.lng) * k.x); if (q < d) d = q; };
   for (const [la, lo] of POLIZIA) f(la, lo); for (const n of NPC.peds) if (n.kind === "cop" && n.placed && n.alive) f(n.lat, n.lng);
   for (const B of NPC.boats) if (B.placed && !B.sink && !B.dead && /polizia|finanza/i.test(((B.spec && B.spec.name) || ""))) f(B.lat, B.lng); return d; }
@@ -5495,7 +5747,7 @@ function copFuori(C, dt, now){ if (!C.sink && !C.dead) return false; const k = g
 function polVel(A, B){ const a = A.h * Math.PI / 180, b = B.h * Math.PI / 180; return Math.hypot((A.v || 0) * Math.sin(a) - (B.v || 0) * Math.sin(b), (A.v || 0) * Math.cos(a) - (B.v || 0) * Math.cos(b)) * 3.6; }
 function polAffonda(C, chi){ if (C.sink) return; C.sink = { t0: performance.now() }; C.v = 0; lootMetti(C); if (chi) hint(chi, 3000); }
 function polUrto(C, B, now){ if (now - (C.urtoT || 0) < 1300 || B.sink || C.sink) return false; C.urtoT = now; const kb = scafoKg(B), kc = scafoKg(C), rel = polVel(C, B); if (navigator.vibrate) try{ navigator.vibrate(70); }catch(e){}
-  if (rel > 18 && kb > kc){ ricOffesaUrto(C); polAffonda(C, "Hai affondato la polizia! Prendi soldi e arma"); B.v *= .7; return true; }
+  if (rel > 18 && kb > kc){ ricOffesaUrto(C); polAffonda(C, "Hai affondato la polizia! Prendi soldi e arma"); affondaUrto(B, C); return true; }
   if (kb > kc || !(Math.abs(B.v) > 2 || rel > 18)) { B.v *= .8; return false; }
   if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = rel > 18 && kb < kc ? 0 : Math.max(0, B.hp - 40); B.v *= .55; try{ hurt(.12); }catch(e){}
   if (B.hp > 0){ hint("Ti speronano! Scafo al " + Math.round(B.hp / BOAT_HP * 100) + "%", 1600); return false; }
@@ -5536,6 +5788,7 @@ function ricTick(dt, now){ const E = $("#limP"), W = $("#ricP"), B = S.boat, no 
     const v = B ? Math.abs(B.v) * 3.6 : 0, L = RIC.lim == null ? null : Math.max(5, Math.round(RIC.lim / 5) * 5), over = L != null && v > L + regV("pol_toll");
     RIC.su = over && now > (RIC.pace || 0) ? RIC.su + q : 0; if (!RIC.on && RIC.su > .8) ricStart();
     if (L !== RIC.vL){ RIC.vL = L; E.style.display = L == null ? "none" : "grid"; if (L != null) E.textContent = L; } E.classList.toggle("su", over); W.style.display = RIC.on ? "flex" : "none"; W.classList.toggle("perso", RIC.perso > .5); }
+  for (const C of RIC.pool) if (C.g.visible && !(C.placed && RIC.cops.includes(C))) C.placed = C.g.visible = false;   // una pattuglia che nessuno muove più non deve restare sullo schermo
   if (!RIC.cops.length) return;
   if (!RIC.on && now - RIC.via > 9000) for (const C of RIC.cops) if (!C.dead && !C.sink) C.g.visible = C.placed = false;
   if (RIC.cops.some(C => !C.placed)){ RIC.cops = RIC.cops.filter(C => C.placed); }
@@ -5614,8 +5867,8 @@ function gondUomo(){ if (GONV.vic || GONV.no) return GONV.vic; if (!PS.ok){ GONV
     const W = new THREE.Group(); W.add(new THREE.Mesh(g, GONV.mat)); GONV.lon = lodGeo(W, .16); GONV.vic = g; }catch(e){ console.warn("gondoliere", e); GONV.no = true; } return GONV.vic; }
 function gondModel(men, tipo){
   if (typeof GON === "undefined" || !GON.N) return gondModelVecchia(men);
-  const out = new THREE.Group(), M = (n, g, m) => { const o = new THREE.Mesh(g, m); o.name = n; return o; }; tipo = tipo || "rosso"; gondForma(THREE, tipo);
-  const lon = M("lontana", gondForma(THREE, tipo, true), GON.mat); lon.visible = false; out.add(M("vicina", gondForma(THREE, tipo), GON.mat), lon);
+  const out = new THREE.Group(), M = (n, g, m) => { const o = new THREE.Mesh(g, m); o.name = n; return o; }; tipo = tipo || "rosso"; gondForma(THREE, tipo); const lac = GONV.lac || (GONV.lac = lucidoMat(GON.mat.clone(), .5));   // prima gondForma: crea lei il materiale
+  const lon = M("lontana", gondForma(THREE, tipo, true), GON.mat); lon.visible = false; out.add(M("vicina", gondForma(THREE, tipo), lac), lon);
   const R = M("remo", GON.N.remo, GON.mat); R.position.copy(GON.N.punto_forcola); remoPosa(R, 0, 0); R.visible = !!men; out.add(R);
   if (men){ const g = gondUomo(); let pil; if (g){ pil = new THREE.Group(); pil.add(M("uomo", g, GONV.mat)); pil.position.copy(GONV.pos); pil.userData.box = new THREE.Box3().setFromObject(pil); }
     else { const o = gondModelVecchia(1); pil = o && o.getObjectByName("pilot"); if (pil){ pil.position.y = .24; pil.userData.box.translate(new THREE.Vector3(0, .24, 0)); } }
@@ -5648,8 +5901,8 @@ function gondModelVecchia(men){
 const GOND_SPEC = { name: "Gondola", bbCat: "Gondola", oar: true };
 function gondNpcBuild(){
   if (/[?&]nonpc=1/.test(location.search)) return;
-  for (let i = 0; i < 10; i++){ const m = gondModel(1, i % 2 ? "rosso" : "damasco"); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
-    NPC.boats.push({ spec: GOND_SPEC, g, m, L: 10.8 * BOAT_K, Bw: 1.4 * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 1.5, cruise: 1.2 + (i % 4) * .2, ph: i * 1.7, placed: false, dec: 0, want: 0, npc: true, gond: true }); }
+  for (let i = 0; i < (window.CV_ON ? 10 : 30); i++){ const m = gondModel(1, i % 2 ? "rosso" : "damasco"); if (!m) return; m.scale.setScalar(BOAT_K); const g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
+    NPC.boats.push({ spec: GOND_SPEC, g, m, L: 10.8 * BOAT_K, Bw: 1.4 * BOAT_K, lat: 0, lng: 0, h: 0, v: 0, vt: 1.5, cruise: 1.2 + (i % 4) * .2, ph: i * 1.7, placed: false, dec: 0, want: 0, npc: true, gond: true, x: Math.floor(i / 10) }); }
 }
 // 5 gondole ormeggiate di fianco al pontile di bordo della darsena, lato laguna
 function gondDarsena(){
@@ -5746,16 +5999,18 @@ function aliPrepare(now){
   if (++ALI.i >= ALI_WP.length){ const P = [].concat(...ALI.legs).map(q => [+(+q[0]).toFixed(6), +(+q[1]).toFixed(6)]); store.set("ln_gtv_ali", { v: 1, P }); aliStart(P); }
 }
 function aliStart(P){
-  if (ALI.list.length) return; ALI.path = misPath({ pts: P }); if (!ALI.path) return; const tpl = aliModel();
+  if (ALI.list.some(F => !F.atv)) return; ALI.path = misPath({ pts: P }); if (!ALI.path) return; const tpl = aliModel();
   for (let i = 0; i < 10; i++){ const m = i ? tpl.clone(true) : tpl, g = new THREE.Group(); g.add(m); g.visible = false; WGRP.add(g);
     ALI.list.push({ g, off: ALI.path.len * i / 10, dir: i % 2 ? -1 : 1, L: 16 * BOAT_K, Bw: 3.6 * BOAT_K, lat: 0, lng: 0, h: 0 }); }
 }
 function aliTick(dt, now){
   if (NOST) return;
-  aliPrepare(now); if (!ALI.path) return; const P = ALI.path, k = gmM(S.lat), t = now / 1000;
-  for (const F of ALI.list){
+  aliPrepare(now); atvTick(dt, now); if (!ALI.path) return; const P = ALI.path, k = gmM(S.lat), t = now / 1000;
+  for (const F of ALI.list){ if (F.atv) continue;
     let s = ((F.off + F.dir * t * ALI.V) % P.len + P.len) % P.len; const a = misAt(P, s); F.lat = a.lat; F.lng = a.lng; F.h = F.dir > 0 ? a.h : (a.h + 180) % 360;
     { let g = 0; for (const Z of SIR.F){ const e = (F.lng - Z.lng) * k.x, n = (F.lat - Z.lat) * k.y, r = Z.h * Math.PI / 180, av = e * Math.sin(r) + n * Math.cos(r), la = e * Math.cos(r) - n * Math.sin(r); if (av < -12 || av > 130 || Math.abs(la) > 10) continue; for (const s of la >= 0 ? [1, -1] : [-1, 1]) if (waterOk(gmOff(F, Z.h + 90, s * 11))){ const q = angDiff(F.h, Z.h + 90); g = s * 9 * (Math.abs(q) < 90 ? 1 : -1); break; } }   // si sposta dalla rotta della sirena
+      if (!g) for (const Z of ALI.list){ if (!Z.atv) continue; const e = (Z.lng - F.lng) * k.x, n = (Z.lat - F.lat) * k.y; if (Math.abs(e) > 95 || Math.abs(n) > 95) continue; const r = F.h * Math.PI / 180, av = e * Math.sin(r) + n * Math.cos(r), la = e * Math.cos(r) - n * Math.sin(r) + (F.sc || 0);   // e supera largo i mezzi ACTV
+        if (av < -25 || av > 90 || Math.abs(la) > 9) continue; for (const s of la >= 0 ? [-1, 1] : [1, -1]) if (waterOk(gmOff(F, F.h + 90, s * 13))){ g = s * 10; break; } if (g) break; }
       F.sc = (F.sc || 0) + Math.max(-4 * dt, Math.min(4 * dt, g - (F.sc || 0))); if (Math.abs(F.sc) > .05){ const q = gmOff(F, F.h + 90, F.sc); F.lat = q.lat; F.lng = q.lng; } }
     const e = (F.lng - S.lng) * k.x, n = (F.lat - S.lat) * k.y, d = Math.hypot(e, n); F.g.visible = d < 600;
     if (!F.g.visible) continue;
@@ -5764,6 +6019,26 @@ function aliTick(dt, now){
       if (B && !B.sink && boatDistP(F, B) < Math.max(.4, B.Bw * .45)){ B.sink = { t0: performance.now() }; B.v = 0; try{ hurt(.35); }catch(e){} hint("Ti ha preso in pieno un Alilaguna!", 2600); if (navigator.vibrate) try{ navigator.vibrate([90, 40, 140]); }catch(e){} }
       else if (S.swim && boatDistP(F, S) < .3 && now - (F.hitT || 0) > 1500){ F.hitT = now; try{ hurt(.25); }catch(e){} } }
   }
+}
+/* ---------- mezzi ACTV (`mezzi-actv.js`; richiesta di Pietro, 28/12/2026) ---------- vaporetti solo in Canal Grande, bacino e canale della Giudecca; battelli e motonavi in laguna.
+   Stanno in `ALI.list` (campo `atv` = tipo) per avere motore, onde e traffico come gli Alilaguna. Sopra 18 km/h di differenza la tua barca affonda, piano ti spostano e basta. */
+const ATV = { on: 0, n: 0 };
+const atvPont = id => { try{ const A = ACTV_P[id]; if (!A || !A.P) return null; const q = salLL(SAL_O, A.c[0], A.c[1]); return { lng: q[0], lat: q[1], b: 90 - A.P.rotation.y * 180 / Math.PI }; }catch(e){ return null; } };
+function atvTick(dt, now){
+  if (!ATV.on){ if (/[?&]nonpc=1/.test(location.search) || now < (ATV.t || 0)) return; ATV.on = 1;
+    atvFlotta(BOAT_K).then(L => { for (const F of L){ F.g = new THREE.Group(); F.g.visible = false; WGRP.add(F.g); ALI.list.push(F); } ATV.n = L.length; }).catch(e => { console.warn("mezzi ACTV", e); ATV.on = 0; ATV.t = now + 30000; }); return; }
+  if (!ATV.n) return; const k = gmM(S.lat), T = Date.now(), R = Math.max(380, Q.brc * 1.15), o = { K: BOAT_K, lucido: lucidoMat, notte: !!BRI.night, vicino: Q.l ? 32 : LEGG ? 48 : 75 };
+  for (const F of ALI.list){ if (!F.atv) continue; atvPosa(F, T);
+    let e = (F.lng - S.lng) * k.x, n = (F.lat - S.lat) * k.y, d = Math.hypot(e, n); if (d < 260){ atvAccosta(F, atvPont); e = (F.lng - S.lng) * k.x; n = (F.lat - S.lat) * k.y; d = Math.hypot(e, n); }
+    F.g.visible = d < R && atvVesti(F, d, dt, o); if (d > R) continue;
+    const t = now / 1000; F.g.position.set(e, Math.sin(t * .9 + F.ph) * .03 + .03, -n); F.g.rotation.set(Math.sin(t * .7 + F.ph) * .012, (90 - F.h) * Math.PI / 180, Math.sin(t * .6 + F.ph) * .004, "YXZ");
+    if (d < 45 && S.boat && !S.boat.sink && !S.boat.croL && boatDistP(F, S.boat) < S.boat.L){ const B = S.boat, b = scafi(B, B, F);
+      if (b.s < 0){ const A = { h: F.h, v: F.v }, piu = scafoKg(B) > 30000;
+        if (!piu && F.v > 1 && polVel(B, A) > 18){ B.sink = { t0: performance.now() }; B.v = 0; try{ hurt(.3); }catch(x){} hint(F.atv === "motonave" ? "Hai preso in pieno una motonave!" : F.atv === "battello" ? "Hai preso in pieno un battello!" : "Hai preso in pieno un vaporetto!", 2600); if (navigator.vibrate) try{ navigator.vibrate([90, 40, 140]); }catch(x){} }
+        else { const m = -b.s + .02, q = { lat: B.lat + b.n * m / k.y, lng: B.lng + b.e * m / k.x }; if (waterOk(q)){ B.lat = q.lat; B.lng = q.lng; } B.v *= Math.max(0, 1 - 3 * dt); } } }
+    else if (S.swim && d < 30 && boatDistP(F, S) < .3 && F.v > .6 && now - (F.hitT || 0) > 1500){ F.hitT = now; try{ hurt(.2); }catch(x){} }
+    if (F.v > .3) for (const B of NPC.boats){ if (!B.placed || B.sink || Math.abs(B.lat - F.lat) * k.y > 30 || Math.abs(B.lng - F.lng) * k.x > 30) continue; const b = scafi(B, B, F); if (b.s >= .3) continue;   // le barche del traffico si fanno da parte
+      const m = Math.min(.3 - b.s, (F.v + 2) * dt), q = { lat: B.lat + b.n * m / k.y, lng: B.lng + b.e * m / k.x }; if (waterOk(q)){ B.lat = q.lat; B.lng = q.lng; } } }
 }
 function bldH(p){ if (!bldReady(p)) return undefined; const b = bldFind(p); if (b) return b.h; const e = bldEdge(p, 1.6); return e ? e.b.h : 10; }
 // altezza dell'arco dei ponti 3D in questo punto (lastre `br` che app.js mette in SAL_SLABS), 0 altrove: per gli NPC a piedi
@@ -5835,12 +6110,34 @@ function bldBlock(p, Z, b){
         return true; } }
   return false;
 }
+// il muro che si ha davanti andando in direzione `h`: tre raggi (centro e spalle) contro le piante vere. Non il muro più vicino: in una calle o in un angolo
+// era spesso quello di fianco. A pari distanza vince il lato più lungo e più di fronte, così non ci si attacca alla costa di uno spigolo
+function muroDavanti(h, dist, Z){ if (!bldReady(S)) return null; const [x, y] = bldLoc(S), a = h * Math.PI / 180, ux = Math.sin(a), uy = Math.cos(a), L = [], seen = new Set(), R = dist + .5;
+  for (let gx = Math.floor((x - R) / BG); gx <= Math.floor((x + R) / BG); gx++) for (let gy = Math.floor((y - R) / BG); gy <= Math.floor((y + R) / BG); gy++) for (const i of BLD.grid.get(gx + "," + gy) || []) seen.add(i);
+  for (const i of seen){ const b = BLD.list[i]; if (b.h <= Z + STEP) continue;
+    for (const r of b.R) for (let j = 1; j < r.length; j++){ const ax = r[j - 1][0], ay = r[j - 1][1], ex = r[j][0] - ax, ey = r[j][1] - ay, l = Math.hypot(ex, ey), D = ux * ey - uy * ex; if (l < .05 || Math.abs(D) < .3 * l) continue;   // muri quasi di taglio: no
+      for (const o of [0, .22, -.22]){ const px = ax - x - uy * o, py = ay - y + ux * o, t = (px * ey - py * ex) / D, q = (px * uy - py * ux) / D; if (t < -.05 || t > dist || q < 0 || q > 1) continue;
+        L.push({ t: t + (o ? .04 : 0), l, q, ax, ay, ex, ey, b, f: Math.abs(D) / l }); } } }
+  if (!L.length) return null; const m = Math.min(...L.map(w => w.t)), w = L.filter(w => w.t < m + .35).sort((p, q) => Math.min(q.l, 1.2) * q.f - Math.min(p.l, 1.2) * p.f || p.t - q.t)[0];
+  const k = w.l > .7 ? Math.max(.3 / w.l, Math.min(1 - .3 / w.l, w.q)) : .5; let nx = -w.ey / w.l, ny = w.ex / w.l; if (nx * ux + ny * uy > 0){ nx = -nx; ny = -ny; }   // verso chi guarda; mani sul muro, non oltre lo spigolo
+  return { C: { lat: BLD.O.lat + (w.ay + w.ey * k) / BLD.k.y, lng: BLD.O.lng + (w.ax + w.ex * k) / BLD.k.x }, nb: (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360, b: w.b, d: w.t }; }
+/* mai incastrati (segnalazione di Pietro): dentro un muro, o in una fessura da cui non si esce in nessuna direzione. `fuoriMuro` a ogni fotogramma a piedi:
+   su un tetto che la mappa ha rifatto più alto si torna sulle tegole; altrimenti, nel posto libero più vicino da cui si possa davvero andare via */
+const INC = { t: 0, lat: 0, lng: 0, n: 0 };
+function siEsce(p, Z){ const k = gmM(p.lat); for (let a = 0; a < 360; a += 22.5){ let q = p; for (let i = 0; i < 12; i++){ const v = vecMove(gmOff(q, a, .14), Z); if (!v) break; q = v; } if (Math.hypot((q.lat - p.lat) * k.y, (q.lng - p.lng) * k.x) > 1) return true; } return false; }
+function fuoriMuro(now, mag){
+  if (S.cl || S.boat || S.car || S.pass || S.swim || SK.gr || POS || NOST && !DU || !playing || VITA.ko || SKY.on || ELI.on || CRO.on || wlIn() || LOC.sit || garIn(S, 1.5) || !bldReady(S) || bits(S) === null){ INC.t = 0; return; }
+  const Z = feetZ(); let chiuso = false; const b = bldFind(S);
+  if (b && b.h > Z + STEP && blockedAt(S, Z)){ const h = bldTop(b, S); if (S.fl > 2 && h - Z < 5){ S.fl = h; S.y = Math.max(0, S.y); return; } chiuso = true; }
+  if (!chiuso){ if (mag < .3 || S.y > .02 || distOf(S, INC) > .12 || !INC.t){ INC.t = now; INC.lat = S.lat; INC.lng = S.lng; return; } if (now - INC.t < 700) return; INC.t = 0; if (siEsce(S, Z)) return; }
+  for (let r = .3; r < 30; r += r < 4 ? .2 : .6) for (let a = 0; a < 360; a += Math.max(8, 26 / r)){ const q = gmOff(S, S.hdg + 180 + a, r); if (bits(q) === null || blockedAt(q, Z) || (Z < 2 && inWater(q)) || !siEsce(q, Z)) continue;
+    S.lat = q.lat; S.lng = q.lng; S.v = 0; INC.t = 0; INC.n++; return; } }
 // cosa c'è davanti: cima, tipo di arrampicata, muro (punto, direzione verso fuori), dove si arriva in cima
 function obstacle(Z){
-  for (const d of [.55 * CK + .15, .85 * CK + .2]){ const p = gmOff(S, S.hdg, d);
+  for (const d of [.55 * CK + .15, .85 * CK + .2]){ const p = gmOff(S, skDir(), d);
     for (const s of SLABS){ if (!(s.bot < Z + BODY && s.top > Z + STEP && inRect(s, p))) continue;
       const k = gmM(s.lat), e = (S.lng - s.lng) * k.x, n = (S.lat - s.lat) * k.y, r = s.out * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
-      let nb, off; if (Math.abs(u) / s.hl > Math.abs(w) / s.hw){ nb = u > 0 ? s.out : (s.out + 180) % 360; off = { u: Math.sign(u) * s.hl, w: Math.max(-s.hw, Math.min(s.hw, w)) }; }
+      let nb, off; if (s.climb ? Math.abs(u) / s.hl > Math.abs(w) / s.hw : Math.abs(u) - s.hl > Math.abs(w) - s.hw){ nb = u > 0 ? s.out : (s.out + 180) % 360; off = { u: Math.sign(u) * s.hl, w: Math.max(-s.hw, Math.min(s.hw, w)) }; }
       else { nb = (s.out + (w > 0 ? 90 : 270)) % 360; off = { u: Math.max(-s.hl, Math.min(s.hl, u)), w: Math.sign(w) * s.hw }; }
       if (s.climb) off = Math.abs(off.u) === s.hl ? { u: off.u, w: 0 } : { u: 0, w: off.w };   // scala e pali: ci si attacca al centro della faccia
       const C = gmOff(gmOff(s, s.out, off.u), (s.out + 90) % 360, off.w);
@@ -5848,7 +6145,7 @@ function obstacle(Z){
       return { top: s.top, climb: s.climb || "wall", C, nb, land, slab: s }; }
     const b = bits(p); if (b === null || !(b & 2) || (b & 4)) continue;
     const h = bldH(p); if (h === undefined || h <= Z + STEP) continue;
-    const e = bldEdge(S, 2.5) || bldEdge(p, 2.5);
+    const e = muroDavanti(skDir(), d + 1, Z) || bldEdge(S, 2.5) || bldEdge(p, 2.5);
     let C, nb; if (e){ C = e.C; nb = e.nb; } else { nb = (S.hdg + 180) % 360; C = p; for (let t = 0; t < d; t += .1){ const q = gmOff(S, S.hdg, t), bq = bits(q); if (bq !== null && (bq & 2) && !(bq & 4)){ C = q; break; } } }
     return { top: h, climb: "wall", C, nb, land: gmOff(C, (nb + 180) % 360, .9), b: e && e.b }; }
   return null;
@@ -5902,7 +6199,7 @@ function climbTick(dt, ix, iy){
     if (iy < -.55){ if (c.c - FLOOR >= FLOOR - .01) clStart("climb", o, { Zb: c.Zb, Zt: c.c - FLOOR - HANG, c: c.c - FLOOR, dir: -1 }); else clDrop(); return; }
     if (Math.abs(ix) > .45 && o.climb === "wall"){   // di lato lungo il muro, sotto il cornicione
       const side = (S.hdg + (ix > 0 ? 90 : 270)) % 360, C2 = gmOff(o.C, side, 1.1 * dt * Math.min(1, Math.abs(ix) * 1.4)), inner = gmOff(C2, S.hdg, .3), b = bits(inner);
-      const h = bldH(inner), e = bldEdge(gmOff(C2, o.nb, DW), 1.5);
+      const h = bldH(inner), e = bldEdge(gmOff(C2, o.nb, DW), 1.5, null, o.nb);
       if (b !== null && (b & 2) && h !== undefined && h >= c.c + .5 && e){ o.C = e.C; o.nb = e.nb; o.land = gmOff(e.C, (e.nb + 180) % 360, .9); o.top = h; clAttach(o); c.side = ix; }
       else c.side = 0;
     } else c.side = 0;
@@ -5998,7 +6295,7 @@ function skModel(){
     for (const x of [-.085, .085]){ const w = add(new THREE.CylinderGeometry(.03, .03, .036, 14).rotateZ(Math.PI / 2), 0xf3ead2, x, .03, z); add(new THREE.CylinderGeometry(.011, .011, .04, 8).rotateZ(Math.PI / 2), 0x3a3d42, x, .03, z); } }
   F.traverse(o => { o.frustumCulled = false; }); const T = new THREE.Group(); F.position.y = -.1; T.position.y = .1; T.add(F); G.add(T); SK.fl = T; SK.g = G; man.add(G); G.visible = false; }
 function skVia(){ if (SK.B) Object.values(SK.B).forEach(b => skRotW(b, 0)); SK.w = 0; SK.dy = 0; if (SK.g) SK.g.visible = false; model.rotation.order = "XYZ"; model.rotation.y = 0; model.position.z = 0; }
-function skSet(on){ if (on === SK.on || (on && POS) || (on && skNo())) return; if (on && !SK.g) skModel(); SK.on = on; $("#bSk").classList.toggle("on", on); SK.pt = SK.since = 9; SK.dy = 0; SK.flip = 0; SK.air = false; SK.grad = 0; skRoll();
+function skSet(on){ if (on === SK.on || (on && POS) || (on && skNo())) return; if (on && !SK.g) skModel(); SK.on = on; SK.rev = false; SK.gr = null; $("#bSk").classList.toggle("on", on); SK.pt = SK.since = 9; SK.dy = 0; SK.flip = 0; SK.air = false; SK.grad = 0; skRoll();
   if (on){ SK.drop = 0; if (S.v > 1) S.v += 1.5; skClack(.5); } else { S.v = Math.min(S.v, rig.VJ * SPD); if (skNo()) skVia(); } if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} }
 const skBtn = $("#bSk"); skBtn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); skSet(!SK.on); });
 addEventListener("keydown", e => { if (e.code === "KeyK" && !e.repeat && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) skSet(!SK.on); });
@@ -6007,7 +6304,33 @@ function skRoll(){ const c = SND.ctx; if (!SK.on || !c || !SND.noise){ if (SK.sg
   if (!SK.sg){ const s = c.createBufferSource(); s.buffer = SND.noise; s.loop = true; const lp = SK.sf = c.createBiquadFilter(); lp.type = "bandpass"; lp.frequency.value = 420; lp.Q.value = .7; SK.sg = c.createGain(); SK.sg.gain.value = 0; s.connect(lp); lp.connect(SK.sg); SK.sg.connect(SND.bus || c.destination); s.start(); } }
 function skClack(v, f = 900){ const out = stepFx(); if (!out || !SND.on || !SND.noise) return; const c = SND.ctx, t = c.currentTime, s = c.createBufferSource(); s.buffer = SND.noise; const b = c.createBiquadFilter(); b.type = "bandpass"; b.frequency.value = f; b.Q.value = 1.6; const g = c.createGain(); g.gain.setValueAtTime(v * 1.6, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); s.connect(b); b.connect(g); g.connect(out); s.start(t, Math.random() * 1.5, .08); }
 // ---- movimento: velocità e direzione (la posizione la sposta il ciclo del gioco, con gli stessi muri di quando cammini)
+// retro (richiesta di Pietro): levetta indietro = si frena e poi si va all'indietro senza girarsi (`SK.rev`); S.v resta positiva, la direzione vera è `skDir()`
+const SK_VR = 5.5, skDir = () => SK.on ? SK.rev ? (S.hdg + 180) % 360 : S.hdg : STR.on && STR.m ? STR.h : S.hdg;
+/* mira all'indietro (richiesta di Pietro, 28/12/2026): metà davanti = l'avatar guarda avanti, metà dietro = si gira di 180°, a piedi e in skate.
+   In skate la corsa non cambia: si scambiano `S.hdg` (dove guarda) e `SK.rev` (va al contrario di dove guarda). Conta solo la visuale girata col dito o coi tasti. */
+const GMEZ = { s: 0, k: 0 };
+/* a piedi con un'arma da fuoco in mano (richiesta di Pietro): il corpo guarda sempre dove mira (`S.hdg` = visuale) e ci si sposta nella direzione della levetta (`STR.h`), anche di lato e all'indietro.
+   Correndo col tasto Corri ci si gira dove si va, sparando si torna a guardare il mirino. `corpoMira`: le gambe vanno dalla parte del movimento, il busto resta sulla mira. */
+const STR = { on: false, m: false, h: 0, off: 0, back: false };
+const visPiedi = () => playing && !FP.on && !S.boat && !S.car && !S.pass && !S.cl && !S.swim && !SKY.on && !ELI.on && !LOC.sit && !VITA.ko && !HOUSE.in && !BIA.in && !PON.in && !(POS && POSG.lib);   // a piedi con la visuale alle spalle
+function corpoMira(dt){ if (SK.on || SK.w > .03){ STR.off = 0; rig.dir = 1; return; } let t = 0; rig.dir = 1;
+  if (STR.on && STR.m && S.v > .15){ const r = angDiff(S.hdg, STR.h), a = Math.abs(r); STR.back = a > (STR.back ? 82 : 100); if (STR.back){ rig.dir = -1; t = r - 180 * Math.sign(r); } else t = r; t = Math.max(-85, Math.min(85, t)); } else STR.back = false;
+  STR.off += (t - STR.off) * Math.min(1, dt * 11); const o = Math.abs(STR.off) < .6 && !t ? STR.off = 0 : STR.off * Math.PI / 180; if (!o && !STR.w) return; STR.w = o !== 0;
+  model.rotation.y = -o; if (!STR.B){ STR.B = []; model.traverse(b => { if (b.isBone && /CC_Base_(Waist|Spine01|Spine02)_\d*$/.test(b.name)) STR.B.push(b); }); } for (const b of STR.B) skRotW(b, o / STR.B.length); }
+function giraMe(d){ GMEZ.s = d > 0 ? 1 : -1; GMEZ.k = 1; S.hdg = (S.hdg + 180) % 360;
+  if (SK.on){ SK.rev = S.v > .8 && !SK.rev; SK.mir = SK.rev; SK.grad *= -1; SK.pitch = -(SK.pitch || 0); SK.lean = 0; SK.pt = 9; } else S.v *= .2; }
+function giraMira(dt, now, ix, iy, mag){ GMEZ.k = Math.max(0, GMEZ.k - dt / .3);
+  if (!playing || S.boat || S.car || S.pass || S.cl || SKY.on || ELI.on || LOC.sit || VITA.ko || (POS && POSG.lib) || (FP.on && !SK.on) || now - (S.camT || 0) > 250) return;
+  if (!SK.on && visPiedi()) return;   // a piedi il corpo segue la mira da solo (`STR`)
+  if (mag >= .12){ if (!SK.on) return; const lev = Math.abs(Math.atan2(ix, iy) * 180 / Math.PI); if (lev > 60 && lev < 125) return; }   // a piedi camminando si va già dove si guarda; in skate la levetta di lato sta curvando
+  const d = angDiff(S.hdg, S.yaw); if (Math.abs(d) > 95) giraMe(d); }
+// sparando ci si gira verso il bersaglio; in skate solo mezzo giro, se serve: la tavola non cambia strada
+function guarda(h){ if (!SK.on){ S.hdg = h; return; } const d = angDiff(S.hdg, h); if (Math.abs(d) > 95) giraMe(d); }
 function skMove(dt, ix, iy, mag, running){
+  const lev = mag >= .12 ? Math.abs(Math.atan2(ix, iy) * 180 / Math.PI) : 0, giu = lev > (SK.rev ? 80 : 125), terra = S.y <= .02 && S.vy <= 0;
+  if (terra && !SK.rev && giu && S.v < .8) SK.rev = true; else if (SK.rev && terra && !giu && S.v < .8) SK.rev = false;
+  if (!SK.rev) SK.mir = false;
+  if (SK.rev || giu) return skRetro(dt, ix, iy, mag, giu, !terra, running);
   const air = S.y > .02 || S.vy > 0, dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = mag >= .12 ? angDiff(S.hdg, dir) : 0;
   const tgt = mag < .12 ? 0 : (running ? SK.VB : 3 + (SK.V - 3) * Math.min(1, mag / .8)) * ciboV("skate") * (1 - .3 * Math.min(1, S.folla || 0)); let v = S.v; SK.brake = false;
   if (!air){
@@ -6021,6 +6344,31 @@ function skMove(dt, ix, iy, mag, running){
   SK.pt += dt; SK.since += dt; if (!air && !SK.brake && tgt > 1 && SK.pt > .75 && (S.v < tgt * .9 || SK.since > 2.8)){ SK.pt = 0; SK.since = 0; }
   // pendenza sotto la tavola (ponti)
   const Z = feetZ(); let g = 0; if (!air){ const a = floorAt(gmOff(S, S.hdg, .45), Z + .1), b = floorAt(gmOff(S, (S.hdg + 180) % 360, .45), Z + .1); if (a !== undefined && b !== undefined && Math.abs(a - b) < .8) g = (a - b) / .9; } SK.grad += (g - SK.grad) * Math.min(1, dt * 7); }
+/* ---------- scivolare sulle ringhiere dei ponti (richiesta di Pietro) ----------
+   `window.SAL_RINGH` (app.js, `ptRing`) = corrimano e parapetti di ponticelli, ponti grandi, Accademia, Scalzi e Costituzione. Ci si sale SOLO atterrandoci sopra (in discesa, coi piedi alla sua quota,
+   più o meno nella sua direzione); altrimenti il ponte si fa come sempre. Si scivola fino in fondo; Salta = giù, dalla parte della levetta. `SK.gr` = { r, i, t, d } ringhiera, tratto, metri nel tratto, verso. */
+function rgSale(dt){ if (!SK.on || SK.gr || S.vy > 0 || S.v < 1.8 || performance.now() < (SK.grT || 0) || !window.SAL_RINGH) return false; const k = gmM(S.lat), Z = feetZ(), giu = Z + S.vy * dt * MAN_K * 1.5, h = skDir() * Math.PI / 180, sx = Math.sin(h), sy = Math.cos(h); let m = null;
+  for (const r of window.SAL_RINGH){ const P = r.P, c = P[P.length >> 1]; if (Math.abs(c[0] - S.lat) * k.y > 60 || Math.abs(c[1] - S.lng) * k.x > 60) continue;
+    for (let i = 0; i < P.length - 1; i++){ const ax = (P[i][1] - S.lng) * k.x, ay = (P[i][0] - S.lat) * k.y; if (ax * ax + ay * ay > 4) continue; const bx = (P[i + 1][1] - S.lng) * k.x - ax, by = (P[i + 1][0] - S.lat) * k.y - ay, L = Math.hypot(bx, by), t = -(ax * bx + ay * by) / L; if (t < -.05 || t > L + .05) continue;
+      const q = Math.abs(ax * by - ay * bx) / L, y = P[i][2] + (P[i + 1][2] - P[i][2]) * t / L, co = (bx * sx + by * sy) / L; if (q > .5 || Math.abs(co) < .55 || Z < y - .34 || (S.y > .02 ? giu : Z) > y + (S.y > .02 ? .04 : .2) || (m && q > m.q)) continue; m = { q, r, i, t, d: Math.sign(co) }; } }
+  if (!m) return false; SK.gr = m; S.y = 0; S.vy = 0; S.fallTop = null; SK.fT = 0; SK.flip = 0; SK.sq = .8; SK.gs = 0; skClack(1.1, m.r.fe ? 2600 : 1500); if (navigator.vibrate) try{ navigator.vibrate(22); }catch(e){} return true; }
+function rgVia(){ SK.gr = null; SK.grT = performance.now() + 380; SK.grad = 0; }
+function rgVa(dt, ix, iy, mag){ const g = SK.gr, P = g.r.P, k = gmM(S.lat); SK.pt = 9; SK.since = 0; SK.brake = false;
+  if (S.vy > 0){ if (mag > .2){ const d = angDiff(skDir(), (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360); if (Math.abs(d) < 120) S.hdg = (S.hdg + Math.max(-40, Math.min(40, d)) + 360) % 360; } rgVia(); return; }   // salto giù
+  const lun = i => Math.hypot((P[i + 1][1] - P[i][1]) * k.x, (P[i + 1][0] - P[i][0]) * k.y); let L = lun(g.i), sl = (P[g.i + 1][2] - P[g.i][2]) / L * g.d;
+  S.v = Math.max(2.6, Math.min(SK.VX, S.v - (9.8 * sl * .45 + .5) * dt)); g.t += S.v * dt * g.d; let fine = false;
+  while (g.t < 0 || g.t > L){ if (g.t < 0){ if (!g.i){ g.t = 0; fine = true; break; } g.i--; L = lun(g.i); g.t += L; } else { if (g.i >= P.length - 2){ g.t = L; fine = true; break; } g.t -= L; g.i++; L = lun(g.i); } }
+  const a = P[g.i], b = P[g.i + 1], u = g.t / L; S.lat = a[0] + (b[0] - a[0]) * u; S.lng = a[1] + (b[1] - a[1]) * u; S.fl = a[2] + (b[2] - a[2]) * u; S.y = 0; S.vy = 0;
+  let h = Math.atan2((b[1] - a[1]) * k.x, (b[0] - a[0]) * k.y) * 180 / Math.PI + (g.d < 0 ? 180 : 0) + (SK.rev ? 180 : 0); S.hdg = (S.hdg + angDiff(S.hdg, (h + 720) % 360) * Math.min(1, dt * 16) + 360) % 360; SK.grad = (b[2] - a[2]) / L * g.d * (SK.rev ? -1 : 1);
+  SK.gs += dt; if (SK.gs > .07){ SK.gs = 0; skClack(.22 + Math.random() * .1, g.r.fe ? 2300 + Math.random() * 900 : 1100 + Math.random() * 400); if (g.r.fe && !ANDR){ const q = (h + 180) * Math.PI / 180; try{ scintille({ lat: S.lat, lng: S.lng, y: S.fl + .05 }, [Math.sin(q), Math.cos(q)], { fe: Math.sin(q), fn: Math.cos(q) }, S.v * .5, 3); }catch(e){} } }
+  if (fine) rgVia(); }
+function skRetro(dt, ix, iy, mag, giu, air, running){ const m = SK.rev ? 1 : -1; SK.brake = false; SK.pt += dt; SK.since += dt;
+  if (!air){ if (SK.rev && giu){ const t = (SK.mir ? running ? SK.VB : 3 + (SK.V - 3) * Math.min(1, mag / .8) : SK_VR * Math.min(1, mag / .8)) * ciboV("skate"); S.v = S.v < t ? Math.min(t, S.v + 5 * dt) : Math.max(t, S.v - 3 * dt); if (SK.pt > .9 && SK.since > 1.8){ SK.pt = 0; SK.since = 0; } }
+    else if (giu || mag >= .12){ S.v = Math.max(0, S.v - 11 * dt); SK.brake = S.v > 1.5; } else S.v = Math.max(0, S.v - (.9 + .02 * S.v * S.v) * dt);
+    S.v = Math.max(0, S.v + 9.8 * SK.grad * .75 * m * dt); if (mag < .12 && S.v < .15) S.v = 0; }
+  // in retro la levetta di lato fa girare piano la tavola: si va dalla parte dove si spinge
+  if (SK.rev && giu){ const x = Math.max(-1, Math.min(1, ix / Math.max(.2, mag))); if (Math.abs(x) > .15) S.hdg = (S.hdg - x * 75 * Math.min(1, S.v / 2) * dt + 360) % 360; }
+  const Z = feetZ(); let g = 0; if (!air){ const a = floorAt(gmOff(S, S.hdg, .45), Z + .1), b = floorAt(gmOff(S, (S.hdg + 180) % 360, .45), Z + .1); if (a !== undefined && b !== undefined && Math.abs(a - b) < .8) g = (a - b) / .9; } SK.grad += (g - SK.grad) * Math.min(1, dt * 7); }
 /* salto caricato (richiesta di Pietro): si prepara tenendo premuto Salta e si salta lasciando. Tocco = salto di sempre, 2 s = +150% di altezza (la velocità sale con la radice) */
 const SK_T = 2000, skCar = () => SK.ct ? Math.min(1, Math.max(0, performance.now() - SK.ct - 120) / (SK_T - 120)) : 0;
 function skGiu(){ if (S.y > .001) return SK.on ? skJump() : undefined; if (!SK.ct){ SK.ct = performance.now(); SK.ck = 0; SK.cs = SK.on; } }
@@ -6030,7 +6378,7 @@ function skSu(salta = true){ if (!SK.ct) return; const k = skCar(); SK.ct = 0; s
 // a ogni fotogramma: anello attorno al tasto e gambe piegate (`SK.cw`; a piedi con la posa dell'atterraggio, `rig.carica`)
 function saltoTick(dt){ if (SK.ct){ if (saltoNo()) skSu(false); else { const k = skCar(); skBarra(Math.round(k * 100) / 100); if (k >= 1 && !SK.ck){ SK.ck = 1; if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} } } } SK.cw = (SK.cw || 0) + ((SK.ct && S.y <= .001 ? .35 + .65 * skCar() : 0) - (SK.cw || 0)) * Math.min(1, dt * 12); if (rig) rig.carica = SK.on || FP.on ? 0 : SK.cw; }
 function skBarra(k){ const b = $("#bJump"); if (k === SK.bk) return; SK.bk = k; b.style.setProperty("--car", k); b.classList.toggle("car", k > 0); b.classList.toggle("pieno", k >= 1); }
-function skJump(h = 1){ if (S.y <= .001){ S.vy = JUMP * .92 * Math.sqrt(h); SK.flip = 0; SK.fT = 0; skClack(.8, 1100); return; } if (!SK.fT && S.y > .05){ SK.fT = 1e-3; } }
+function skJump(h = 1){ if (S.y <= .001){ S.vy = JUMP * .92 * Math.sqrt(h); if (RMP.su){ rmpLancio(RMP.su, S.vy); RMP.su = null; } SK.flip = 0; SK.fT = 0; skClack(.8, 1100); return; } if (!SK.fT && S.y > .05){ SK.fT = 1e-3; } }
 // ---- posa e tavola (dopo le animazioni, prima del disegno)
 // l'animazione non riscrive un osso che non cambia: prima di girarlo si riparte dalla sua posa, se no la rotazione si somma a ogni fotogramma
 function skRotW(b, ang){ if (!b) return; const u = b.userData; if (u.skA && b.quaternion.equals(u.skA)) b.quaternion.copy(u.skB); if (!ang){ u.skA = null; return; } u.skB = (u.skB || new THREE.Quaternion()).copy(b.quaternion); b.updateMatrixWorld(true); const q = LIMB.q.setFromAxisAngle(LIMB.v[0].set(0, 1, 0), ang); b.getWorldQuaternion(LIMB.q2); const pq = new THREE.Quaternion(); b.parent.getWorldQuaternion(pq); b.quaternion.copy(pq.invert().multiply(q.multiply(LIMB.q2))); u.skA = (u.skA || new THREE.Quaternion()).copy(b.quaternion); b.updateMatrixWorld(true); }
@@ -6042,23 +6390,23 @@ function skTick(dt){
     SK.cl = (SK.cl || 0) + S.v * dt; if (v > .1 && SK.cl > .62){ SK.cl = 0; skClack(.10 + .12 * v, 700 + Math.random() * 300); } }
   const air = S.y > .02, ez = (a, b, k) => a + (b - a) * Math.min(1, dt * k); if (SK.air && !air){ skClack(1, 800); SK.sq = 1; if (S.vy === 0 && navigator.vibrate) try{ navigator.vibrate(10); }catch(e){} } SK.air = air; SK.sq = ez(SK.sq || 0, 0, 7);
   SK.drop = Math.min(1, SK.drop + dt / .18); if (SK.fT > 0){ SK.fT = Math.min(1, SK.fT + dt / .42); SK.flip = smooth(SK.fT) * Math.PI * 2; if (SK.fT >= 1 && !air){ SK.fT = 0; SK.flip = 0; } } if (!air && SK.fT){ SK.fT = 0; SK.flip = 0; }
-  const push = SK.pt < .7 && !air ? SK.pt / .7 : -1, gun = !!S.gun, W = SK.w, lean = Math.max(-.3, Math.min(.3, (S.turn || 0) * S.v * .00035));
+  const push = SK.pt < .7 && !air ? SK.pt / .7 : -1, gun = !!S.gun, mr = gun && !FP.on ? Math.max(-1.6, Math.min(1.6, angDiff(S.hdg, S.yaw) * Math.PI / 180)) : 0, W = SK.w, lean = Math.max(-.3, Math.min(.3, (S.turn || 0) * S.v * .00035));
   SK.lean = ez(SK.lean || 0, lean, 7); SK.pitch = ez(SK.pitch, air ? Math.max(-.35, Math.min(.5, S.vy / JUMP * .55)) : SK.brake ? .22 : Math.atan(SK.grad), air ? 16 : 10);
-  SK.yaw = ez(SK.yaw, push >= 0 ? -.45 : gun ? -.5 : SK.brake ? -1.45 : -1.12, 7); SK.dy *= Math.exp(-dt * 11); if (Math.abs(SK.dy) < .002) SK.dy = 0;
+  SK.yaw = ez(SK.yaw, push >= 0 ? -.45 : gun ? -.5 - .5 * mr : SK.brake ? -1.45 : -1.12, 7); SK.dy *= Math.exp(-dt * 11); if (Math.abs(SK.dy) < .002) SK.dy = 0;
   man.position.y += SK.dy; if (blob) blob.position.y += 0;
   const G = SK.g; G.visible = !FP.on; G.position.y = S.y + (1 - SK.drop) * .5; G.rotation.set(-SK.pitch, 0, 0); SK.fl.rotation.set(0, 0, SK.flip + SK.lean * .55); SK.fl.position.y = .1 + (SK.fT > 0 ? .12 * Math.sin(Math.PI * SK.fT) : 0); if (!SK.on) G.position.y -= 0, G.visible = G.visible && W > .5;
   // corpo di lato, ginocchia piegate, peso nella curva
-  const cr = .1 + .05 * Math.min(1, S.v / 10) + .16 * SK.sq + .24 * SK.cw + (air ? .10 : 0) + (push >= 0 ? .06 * Math.sin(Math.PI * push) : 0) + (running0() ? .03 : 0);
+  const cr = .1 + .05 * Math.min(1, S.v / 10) + .16 * SK.sq + .24 * SK.cw + (air ? .10 : 0) + (push >= 0 ? .06 * Math.sin(Math.PI * push) : 0) + (running0() ? .03 : 0) + (SK.gr ? .13 : 0);
   model.rotation.order = "ZYX"; model.rotation.set(0, SK.yaw * W, (SK.lean * .8) * W); model.position.y = S.y + rig.lift * (1 - W) + (.1 - cr) * W; model.position.z = -.02 * W;
   const L = limbs(), Bn = skBones(); man.updateMatrixWorld(true); if (!SK.am){ const p = L.fL.h.getWorldPosition(new THREE.Vector3()); man.worldToLocal(p); SK.am = Math.max(.06, Math.min(.16, p.y - model.position.y)); }
   const A = SK.am, up = SK.fT > 0 ? .16 * Math.sin(Math.PI * SK.fT) : 0, on = (x, z) => G.localToWorld(new THREE.Vector3(x, .115 + A + up, z)), lo = (x, y, z) => man.localToWorld(new THREE.Vector3(x, y, z)), dirL = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(man.matrixWorld);
   let R = on(.03, -.20);   // piede dietro: sulla coda, oppure a terra che spinge da davanti a dietro
-  if (push >= 0){ const t = push, a = t < .22 ? smooth(t / .22) : t > .74 ? 1 - smooth((t - .74) / .26) : 1, s = Math.max(0, Math.min(1, (t - .18) / .5)), q = lo(-.2, S.y + A + (t > .62 ? .16 * Math.sin(Math.PI * Math.min(1, (t - .62) / .38)) : t < .22 ? .05 : 0), .16 - .62 * s); R.lerp(q, a); }
+  if (push >= 0){ const t = push, a = t < .22 ? smooth(t / .22) : t > .74 ? 1 - smooth((t - .74) / .26) : 1, s0 = Math.max(0, Math.min(1, (t - .18) / .5)), s = SK.rev ? 1 - s0 : s0, q = lo(-.2, S.y + A + (t > .62 ? .16 * Math.sin(Math.PI * Math.min(1, (t - .62) / .38)) : t < .22 ? .05 : 0), .16 - .62 * s); R.lerp(q, a); }
   const kn = dirL(-1, .1, 0); limbIK(L.fL, on(.03, .19), kn.clone().add(dirL(0, 0, .55)), W); limbIK(L.fR, R, push >= 0 ? dirL(-.4, .1, 1) : kn.clone().add(dirL(0, 0, -.35)), W);
   // braccia larghe per l'equilibrio (non con un'arma in mano), testa verso dove si va
   if (!gun && rig.punch < .05){ const sw = Math.sin(performance.now() / 420) * .03, k = (push >= 0 ? .55 : .85) * W, h = model.position.y, e = dirL(0, -1, 0);
     limbIK(L.hL, lo(-.14 - SK.lean * .5, h + 1.16 + sw + (air ? .16 : 0) + SK.lean * .5, .50), e.clone().add(dirL(.4, 0, 0)), k); limbIK(L.hR, lo(-.10 + SK.lean * .5, h + 1.10 - sw + (air ? .20 : 0) - SK.lean * .5, -.52), e.clone().add(dirL(.4, 0, 0)), k); }
-  const hy = -SK.yaw * W; skRotW(Bn.sp, hy * (gun ? .7 : .22)); skRotW(Bn.nk, hy * (gun ? .15 : .33)); skRotW(Bn.hd, hy * (gun ? .15 : .36)); }
+  const hy = Math.max(-1.6, Math.min(1.6, -SK.yaw - mr)) * W; skRotW(Bn.sp, hy * (gun ? .7 : .22)); skRotW(Bn.nk, hy * (gun ? .15 : .33)); skRotW(Bn.hd, hy * (gun ? .15 : .36)); }
 const running0 = () => S.runBtn || S.keys.run;
 /* ---------- gru edile vicino alla darsena: base in cemento, torre a traliccio con la scala, braccio e controbraccio percorribili ---------- */
 const CRANE = { g: null, built: false };
@@ -6141,7 +6489,7 @@ const TW = (() => {
     const E = g.getImageData(0, 0, S, S).data; for (let i = 0, j = 3; i < m.length; i++, j += 4) if (E[j] > 90) m[i] |= 8;
     postMessage({ k, m }, [m.buffer]); };`;
   let W = null; try{ if (typeof OffscreenCanvas !== "undefined") W = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); }catch(e){ W = null; }
-  if (W) W.onmessage = e => { const { k, m } = e.data; GMT.set(k, m); GMISS.delete(k); TC.put(k, m); RLAST = null; };
+  if (W) W.onmessage = e => { const { k, m } = e.data; GMT.set(k, corTes(k, m)); GMISS.delete(k); TC.put(k, m); RLAST = null; };
   const geoOf = f => ({ type: f.geometry.type, coordinates: f.geometry.coordinates });
   return { send(k, t){
     const msg = { k, x: t.x, y: t.y, S: GMT_S, Z: GMT_Z, w: t.w, b: t.b, l: t.l, s: t.s };
@@ -6158,7 +6506,7 @@ const TW = (() => {
     for (let i = 0, j = 0; i < m.length; i++, j += 4) m[i] = (D[j] > 110 ? 1 : 0) | (D[j + 1] > 110 ? 2 : 0) | (D[j + 2] > 110 ? 4 : 0);
     g.clearRect(0, 0, GMT_S, GMT_S); g.lineWidth = 2; fill(t.s || [], "#000"); (t.s || []).forEach(geo => (/Polygon/.test(geo.type) ? [] : geo.type === "LineString" ? [geo.coordinates] : geo.coordinates).forEach(q => { g.beginPath(); q.forEach(([lo, la], i) => i ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }));
     const E = g.getImageData(0, 0, GMT_S, GMT_S).data; for (let i = 0, j = 3; i < m.length; i++, j += 4) if (E[j] > 90) m[i] |= 8;
-    GMT.set(k, m); GMISS.delete(k); TC.put(k, m); c.width = c.height = 1; }, geoOf };
+    GMT.set(k, corTes(k, m)); GMISS.delete(k); TC.put(k, m); c.width = c.height = 1; }, geoOf };
 })();
 const TC = (() => {
   const V = "v2", MAXAGE = 30 * 864e5; let dbp = null; const checked = new Set();
@@ -6179,12 +6527,13 @@ function tilesBuild_(){
   if (S.boat) [0, 40, -40].forEach(a => add(gmOff(S, (S.hdg + a + 360) % 360, 600)));   // in barca solo davanti (a piedi bastano 300 m)
   // memoria: si tengono tutte le tessere che servono adesso (a piedi ~4, in barca fino a ~12) più qualcuna; mai scartare una che serve,
   // se no si ricostruisce subito e si entra in un giro continuo (era il rallentamento a 2 fps in barca)
-  if (GMT.size > Math.max(10, need.size + 3)){ const me = tileOf(S.lat, S.lng);
+  const tieni = LEGG && !ANDR ? need.size + 2 : Math.max(10, need.size + 3);   // 2,4 MB l'una
+  if (GMT.size > tieni){ const me = tileOf(S.lat, S.lng);
     [...GMT.keys()].filter(k => !need.has(k)).map(k => { const [x, y] = k.split("/").map(Number); return [k, Math.abs(x - me.tx) + Math.abs(y - me.ty)]; })
-      .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - Math.max(10, need.size + 3)).forEach(([k]) => { GMT.delete(k); TC.checked.delete(k); }); }
+      .sort((a, b) => b[1] - a[1]).slice(0, GMT.size - tieni).forEach(([k]) => { GMT.delete(k); TC.checked.delete(k); }); }
   let want = new Set([...need].filter(k => !GMT.has(k) && !(GMISS.get(k)?.t > now)));
   // prima si guarda se la tessera è già salvata sul telefono
-  want.forEach(k => { if (TC.checked.has(k)) return; TC.checked.add(k); GMISS.set(k, { n: 0, t: now + 5000 }); TC.get(k).then(m => { if (m) { GMT.set(k, m); GMISS.delete(k); } else GMISS.delete(k); }); });
+  want.forEach(k => { if (TC.checked.has(k)) return; TC.checked.add(k); GMISS.set(k, { n: 0, t: now + 5000 }); TC.get(k).then(m => { if (m) { GMT.set(k, corTes(k, m)); GMISS.delete(k); } else GMISS.delete(k); }); });
   want = new Set([...want].filter(k => !(GMISS.get(k)?.t > now)));
   if (!want.size || !map.getSource("openmaptiles")) return;
   const T = new Map(), get = f => { const v = f._vectorTileFeature || {}, z = f._z ?? v._z, x = f._x ?? v._x, y = f._y ?? v._y;
@@ -6206,7 +6555,7 @@ setInterval(() => { if (styled) tilesBuild();
   // case e altezze attorno: a piedi ogni 40 m, in barca ogni 60 m e al massimo ogni 1,2 s (prima in barca non si rileggevano e le case nuove non comparivano)
   const bD = S.boat ? 60 : 40;
   if (DU){ if (styled && !BLD.list.length && bits(DU.F) !== null) bldScan(); }   // duello: gli stessi edifici, letti una volta sola attorno al centro del campo, a ogni livello di qualità
-  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || (window.RIA_VIA && BLD.ria !== !!RIA.fatto + 2 * !!SMB.fatto) || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000) || (BLD.riT && performance.now() > BLD.riT))) bldScan();
+  else if (styled && (!S.boat || performance.now() - BLD.t > 1200) && (!BLD.O || (window.RIA_VIA && BLD.ria !== !!RIA.fatto + 2 * !!SMB.fatto) || Math.abs((S.lat - BLD.O.lat) * 111320) > bD || Math.abs((S.lng - BLD.O.lng) * BLD.k.x) > bD || (!BLD.list.length && performance.now() - BLD.t > 3000) || (BLD.riT && performance.now() > BLD.riT) || (performance.now() - (BLD.sT || 0) > 1500 && (BLD.sT = performance.now(), zoneSig() !== BLD.sig)))) bldScan();
   if (S.moored && !CRANE.built && !NOST) craneBuild();
   if (S.placed && (typeof BRIC !== "undefined") && BRIC.length && BRI.g && (BRI.n !== BRIC.length || BRI.na !== (window.ARS_BRIC || []).length || Math.abs((S.lat - BRI.lat) * 111320) > 40 || Math.abs((S.lng - BRI.lng) * 78000) > 40)){ const t0 = performance.now(); briRefresh(); slowNote("gioco:bricole", performance.now() - t0); } if (!S.placed && bits(S) !== null && (!BR.on || BR.ready)){ S.placed = true; if (!walkable(S) && !BR.on && !CRO.on) unstick(); }
   if (S.placed && !DOCK_A) DOCK_A = { lat: S.lat, lng: S.lng };
@@ -6238,7 +6587,7 @@ const muovi = e => {
   } else if (T.look && T.look.id === e.pointerId){
     const vs = MPV.vista / 100, k = (e.pointerType === "mouse" ? .22 : .32) * vs * (FP.on ? Math.max(.12, FP.fov / 60) : 1);
     S.yaw = (S.yaw + (e.clientX - T.look.x) * k + 360) % 360;
-    if (!FP.on){ if (S.boat || S.car || S.pass || ELI.on || HOUSE.in || BIA.in || SHIP.in || PON.in) S.pitch = Math.max(52, Math.min(S.drv ? 110 : 82, S.pitch - (e.clientY - T.look.y) * .12 * vs)); else S.tpA = Math.max(-34, Math.min(20, (S.tpA ?? -2) - (e.clientY - T.look.y) * .12 * vs)); }
+    if (!FP.on){ if (S.boat || S.car || S.pass || ELI.on || HOUSE.in || BIA.in || SHIP.in || PON.in) S.pitch = Math.max(52, Math.min(S.drv || bFp() ? 110 : 82, S.pitch - (e.clientY - T.look.y) * .12 * vs)); else S.tpA = Math.max(-34, Math.min(20, (S.tpA ?? -2) - (e.clientY - T.look.y) * .12 * vs)); }
     else FP.aim = Math.max(-28, Math.min(22, FP.aim - (e.clientY - T.look.y) * .12 * vs * Math.max(.12, FP.fov / 60)));
     T.look.x = e.clientX; T.look.y = e.clientY; S.camT = performance.now();
   }
@@ -6272,7 +6621,7 @@ for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { if (S
 addEventListener("keyup", e => { if (e.code === "Space") skSu(); }); document.addEventListener("visibilitychange", () => { if (document.hidden) skSu(false); });
 $("#bJump").addEventListener("contextmenu", e => e.preventDefault());
 const punchNow = () => { if (playing && rig && !(DU && (DU.fermo || rig.punchT < 1)) && S.y <= 0 && !S.cl){ rig.dancing = false; rig.doPunch(); setTimeout(npcPunch, 260); } };
-$("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); if (FP.on) S.hdg = S.yaw; punchNow(); });
+$("#bPunch").addEventListener("pointerdown", e => { e.preventDefault(); if (FP.on) guarda(S.yaw); punchNow(); });
 $("#bShoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); shoot(); });
 addEventListener("keydown", e => { if (e.code === "KeyX") GUN.keyF = true; if (e.code === "KeyX" || e.code === "Enter" && FP.on) shoot(); if (e.code === "KeyR" && !S.boat) gunReload(); if (e.code === "KeyZ" && S.gun) aimToggle(); });
 addEventListener("mousedown", e => { if (FP.on && S.gun && e.button === 2 && e.target && e.target.tagName === "CANVAS"){ GUN.adsOn = true; e.preventDefault(); } });
@@ -6303,13 +6652,13 @@ addEventListener("keydown", e => { if (e.target && e.target.tagName === "INPUT")
 addEventListener("keyup", e => { if (e.target && e.target.tagName === "INPUT") e.stopImmediatePropagation(); }, true);
 addEventListener("keydown", e => { if (e.code === "KeyF") punchNow(); });
 S.bview = store.get("ln_gtv_bview2", 0); $("#camB").classList.toggle("on", !!S.bview);   // in barca e in macchina: 0 = vicina come GTA, 1 = più lontana
-$("#camB").addEventListener("click", () => { S.bview = S.bview ? 0 : 1; store.set("ln_gtv_bview2", S.bview); $("#camB").classList.toggle("on", !!S.bview); hint(S.bview ? "Visuale lontana" : "Visuale da vicino", 1600); });
+$("#camB").addEventListener("click", () => { S.bview = (S.bview + 1) % (S.boat || OSP.B ? 3 : 2); store.set("ln_gtv_bview2", S.bview); $("#camB").classList.toggle("on", !!S.bview); hint(["Visuale da vicino", "Visuale lontana", "Prima persona"][S.bview], 1600); });
 $("#sirB").addEventListener("click", e => { e.stopPropagation(); sirSet(!SIR.on); });
 addEventListener("keydown", e => { if (e.code === "KeyN" && sirBoat(S.boat)) sirSet(!SIR.on); });
 $("#cam").addEventListener("click", () => { S.view = (S.view + 1) % VIEWS.length; const V = VIEWS[S.view].fp ? VIEWS[0] : VIEWS[S.view]; S.zoom = V.z; S.pitch = V.p; store.set("ln_gtv_view3", S.view);
   if (VIEWS[S.view].fp) hint(S.gun ? "Prima persona · trascina per mirare, tocca lo schermo per sparare" : "Prima persona · prendi la pistola a un vigile per sparare", 2400); });
 $("#bInfo").addEventListener("click", e => { e.stopPropagation(); $("#info").style.display = "flex"; });
-$("#bExit").addEventListener("click", () => { try{ saveGame(); }catch(e){} });
+$("#bExit").addEventListener("click", () => { try{ saveGame(); RIP.salva(); const R = store.get("ln_gtv_ripresa", null); if (R){ R.esci = 1; store.set("ln_gtv_ripresa", R); } RIP.salva = () => {}; }catch(e){} });   // uscendo apposta si torna al menu, dove c'è «Continua»
 const MPI = mappaInit({ volume: v => { try{ if (SND.out) SND.out.gain.value = .95 * v; }catch(e){} }, radio: v => { if (RADIO.g) RADIO.g.gain.value = .32 * v; else if (RADIO.a) RADIO.a.volume = .32 * v; } });
 const audLab = () => { const b = $("#bAud"); b.classList.toggle("off", !SND.on); b.setAttribute("aria-label", SND.on ? "Suoni accesi: tocca per spegnere" : "Suoni spenti: tocca per accendere");
   b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/>' + (SND.on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>') + '</svg>'; };
@@ -6344,7 +6693,7 @@ $("#bClose").addEventListener("click", () => { $("#info").style.display = "none"
 const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
 addEventListener("keydown", e => { if (KEYMAP[e.code]){ S.keys[KEYMAP[e.code]] = 1; e.preventDefault(); }
   if (e.key === "Shift") S.keys.run = 1; if (e.code === "Space"){ if (!e.repeat) jump(); e.preventDefault(); }
-  if (e.code === "KeyQ") S.yaw = (S.yaw - 6 + 360) % 360; if (e.code === "KeyE") S.yaw = (S.yaw + 6) % 360;
+  if (e.code === "KeyQ" || e.code === "KeyE"){ S.yaw = (S.yaw + (e.code === "KeyQ" ? 354 : 6)) % 360; S.camT = performance.now(); }
 });
 addEventListener("keyup", e => { if (KEYMAP[e.code]) S.keys[KEYMAP[e.code]] = 0; if (e.key === "Shift") S.keys.run = 0; });
 addEventListener("blur", () => { S.keys = {}; if (!T.move){ S.jx = S.jy = 0; runOn(false); } });   // col dito sulla levetta si continua a camminare
@@ -6357,7 +6706,7 @@ function hint(t, ms){ const h = $("#hint"); h.textContent = t; h.style.opacity =
    (al massimo zoom 21, oltre la mappa di base sul telefono non si disegna: su schermi bassi gli occhi stanno un po' più su).
    Il mirino sta sulla linea orizzontale degli occhi (5° sopra il centro dello schermo). Non vale in barca né arrampicandosi. */
 const FP = { fov: 60, eye: 1.62, shotT: 0, aim: -4, NPC_H: 1.76 };   // aim = mira in gradi sopra (+) o sotto (−) l'orizzonte; altezza degli NPC × MAN_K
-const fpActive = () => !!(((VIEWS[S.view] && VIEWS[S.view].fp) || (PON.in && !PON.trip) || BEL.can) && !S.boat && !S.car && !S.cl);   // negli imbarcaderi sempre (richiesta di Pietro)
+const fpActive = () => !!(((VIEWS[S.view] && VIEWS[S.view].fp) || (PON.in && !PON.trip) || BEL.can) && !S.boat && !S.car && !OSP.B && !S.cl);   // negli imbarcaderi sempre (richiesta di Pietro)
 function fpSet(on){
   if (on === FP.on) return; FP.on = on; document.documentElement.classList.toggle("gtvFP", on); if (!on){ GUN.adsOn = false; GUN.ads = 0; FP.fov = 60; }
   if (VIEWS[S.view] && VIEWS[S.view].fp){ S.zoom = VIEWS[0].z; S.pitch = VIEWS[0].p; }   // in barca o arrampicandosi la prima persona lascia la visuale normale
@@ -6439,7 +6788,7 @@ const ARM = () => ARMI[curW()];
 const dmgAt = (A, t) => { const F = A.fall; if (!F || t <= F[0][0]) return A.dmg; for (let i = 1; i < F.length; i++) if (t < F[i][0]) return A.dmg * (F[i - 1][1] + (F[i][1] - F[i - 1][1]) * (t - F[i - 1][0]) / (F[i][0] - F[i - 1][0])); return A.dmg * F[F.length - 1][1]; };
 const GUN = { glb: null, get cap(){ return ARM().cap; }, get RL(){ return ARM().RL; }, get mag(){ return ARM().mag; }, set mag(v){ ARM().mag = v; }, get res(){ return ARM().res; }, set res(v){ ARM().res = v; }, rl: 0, bloom: 0, kick: 0, slide: 0, ads: 0, adsOn: false, shotT: 0, last: 0, fx: [], hand: null, vm: null };
 const VM = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(54, 1, .01, 20) };
-VM.scene.add(new THREE.HemisphereLight(0xfff6ea, 0x40362e, 1.5)); { const l = new THREE.DirectionalLight(0xffffff, 1.6); l.position.set(-.6, 1, .5); VM.scene.add(l); }
+VM.L = [new THREE.HemisphereLight(0xfff6ea, 0x40362e, 1.5), new THREE.DirectionalLight(0xffffff, 1.6)]; VM.L[1].position.set(-.6, 1, .5); VM.L.forEach(l => { l.i0 = l.intensity; VM.scene.add(l); });
 VM.flashL = new THREE.PointLight(0xffb84a, 0, 2, 2); VM.scene.add(VM.flashL);
 const gunFlashTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d");
   const g = x.createRadialGradient(64, 64, 2, 64, 64, 60); g.addColorStop(0, "rgba(255,255,230,1)"); g.addColorStop(.25, "rgba(255,200,90,.9)"); g.addColorStop(1, "rgba(255,120,20,0)");
@@ -6651,7 +7000,9 @@ function gunTrace(o, d, maxD){ const k = gmM(S.lat), H = FP.NPC_H * MAN_K, GENTE
     let solid = false; for (const s of slabAt(ll)) if (y >= s.bot && y <= s.top){ solid = true; break; }
     if (solid){ hit = { t, kind: "muro" }; break; }
     const b = bits(ll);
-    if (b !== null && (b & 2)){ const h = bldH(ll), hh = h === undefined ? 10 : h; if ((b & 4) ? (y > 2.6 && y < hh) : y < hh){ hit = { t, kind: "muro" }; break; } }
+    // vicino: piante vere degli edifici, le stesse che si vedono. La griglia delle tessere (1,1 m, con edifici che non si disegnano) fermava i colpi su muri invisibili alti 10 m
+    if (bldReady(ll)){ const c = bldFind(ll); if (c && y < bldTop(c, ll) && !((b & 4) && y <= 2.6)){ hit = { t, kind: "muro" }; break; } }
+    else if (b !== null && (b & 2)){ const h = bldH(ll), hh = h === undefined ? 10 : h; if ((b & 4) ? (y > 2.6 && y < hh) : y < hh){ hit = { t, kind: "muro" }; break; } }
     if (y < .02){ hit = { t, kind: inWater(ll) ? "acqua" : "terra" }; break; } }
   if (hit) return { t: hit.t, kind: hit.kind, boat: hit.boat, eng: hit.eng };
   if (best) return { t: bt, npc: best, head };
@@ -6667,7 +7018,7 @@ function gunAssist(o){ const k = gmM(S.lat); let best = null, bs = 1e9;
    saltando il tratto fino al personaggio; poi il colpo parte dal petto verso il punto trovato (così i muri tra te e il bersaglio fermano il colpo). */
 function tpAimDir(o){ const r = gunScreenRay(.5, TP.yS ?? .5); if (!r) return null;
   const P = mirPunto(r, o), d = P.sub(o); if (!(d.lengthSq() > 1e-6)) return null; d.normalize();
-  S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; return d; }
+  guarda((Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360); return d; }
 /* punto del mondo sotto il mirino. Bersagli vicinissimi: prima si cercano le persone già da accanto al petto (la telecamera sta 0,5 m a destra), poi tutto il resto da mezzo metro più avanti;
    il punto è quello vero anche a pochi centimetri: prima si mirava sempre ad almeno 2 m e da vicino il colpo passava di fianco (segnalazione di Pietro) */
 function mirPunto(r, o){ const c = Math.max(0, o.clone().sub(r.o).dot(r.d)), a = r.o.clone().addScaledVector(r.d, Math.max(0, c - .1)), v = gunTrace(a, r.d, 1.5); if (v.npc || v.pilot) return a.addScaledVector(r.d, Math.max(.12, v.t));
@@ -6795,7 +7146,7 @@ function snipeShoot(){ const now = performance.now();
   let o, d, mz;
   if (FP.on){ const r = gunScreenRay(.5, FP.yS ?? .45); if (r){ o = r.o; d = r.d; } else { const ar = FP.aim * Math.PI / 180; o = new THREE.Vector3(0, FP.alt ?? base + FP.eye * MAN_K, 0); d = new THREE.Vector3(Math.sin(yr) * Math.cos(ar), Math.sin(ar), -Math.cos(yr) * Math.cos(ar)); }
     mz = o.clone().addScaledVector(d, scoped ? .9 : .8).add(new THREE.Vector3(0, scoped ? -.06 : -.14, 0)); }
-  else { o = S.drv ? drvFrom() : new THREE.Vector3(0, base + 1.35 * MAN_K, 0); const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; } else d = new THREE.Vector3(Math.sin(yr), 0, -Math.cos(yr));
+  else { o = S.drv ? drvFrom() : new THREE.Vector3(0, base + 1.35 * MAN_K, 0); const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; guarda((Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360); } else d = new THREE.Vector3(Math.sin(yr), 0, -Math.cos(yr));
     mz = o.clone().addScaledVector(d, 1); gunWFlash.position.copy(mz); gunWFlash.visible = true; GUN.aimT = now; }
   // dispersione: minima col cannocchiale, larga dal fianco e camminando
   { const sp = (scoped ? .015 : FP.on ? 1.2 : .6) * (1 + Math.min(2, S.v * .5)) * Math.PI / 180, ax = new THREE.Vector3(Math.cos(yr), 0, Math.sin(yr));
@@ -6869,23 +7220,23 @@ function snipeTick(dt, now, on){
    In basso un solo riquadro con l'arma in uso: toccandolo si passa alla prossima. Il braccio destro punta il mirino mentre miri o spari. */
 const DRV = { prev: null, L: null };
 const drvGuns = () => Object.keys(ARMI).filter(w => owns(w) && !ARMI[w].melee);
-function drvTick(){ const B = S.boat, on = !!(playing && !BEL.gru && ((B && !B.croL && !B.sink) || S.car) && (S.gun || S.gunOwn) && !SKY.on && !ELI.on && !BIA.in && drvGuns().length);
+function drvTick(){ const B = S.boat, on = !!(playing && !BEL.gru && ((B && !B.croL && !B.sink) || S.car || OSP.B) && (S.gun || S.gunOwn) && !SKY.on && !ELI.on && !BIA.in && drvGuns().length);
   if (on === !!S.drv) return; S.drv = on; document.documentElement.classList.toggle("gtvDrv", on); GUN.adsOn = false; if (T.look) T.look.chk = true;
   if (on){ DRV.prev = !S.gun ? "pugni" : ARM().melee ? curW() : null; if (DRV.prev){ S.gun = S.gunOwn = true; if (ARMI[S.wpn] && !ARMI[S.wpn].melee && owns(S.wpn)) wpnVis(); else wpnSet(drvGuns()[0], true); } gunHud(); }
   else { if (DRV.prev === "pugni") S.gun = false; else if (DRV.prev) wpnSet(DRV.prev, true); DRV.prev = null; wpnVis(); } }
 function drvLimb(){ if (DRV.L || !model) return DRV.L; const L = {}; model.traverse(o => { if (!o.isBone) return; if (/R_Upperarm_\d+$/.test(o.name)) L.u = o; else if (/R_Forearm_\d+$/.test(o.name)) L.f = o; else if (/R_Hand_\d+$/.test(o.name)) L.h = o; }); return DRV.L = L.u && L.f && L.h ? L : null; }
 // da dove parte il colpo: la spalla destra di chi guida (in macchina il personaggio non si vede: il finestrino)
-function drvFrom(){ const L = S.boat && drvLimb(); if (!L) return new THREE.Vector3(0, 1.05, 0); L.u.updateWorldMatrix(true, false); const o = new THREE.Vector3(); L.u.getWorldPosition(o); o.y = Math.max(o.y + .1, WL + 1.4); return o; }   // almeno sopra la sponda delle barche accanto
+function drvFrom(){ const L = (S.boat || OSP.B) && drvLimb(); if (!L) return new THREE.Vector3(0, 1.05, 0); L.u.updateWorldMatrix(true, false); const o = new THREE.Vector3(); L.u.getWorldPosition(o); o.y = Math.max(o.y + .1, WL + 1.4); return o; }   // almeno sopra la sponda delle barche accanto
 // dopo l'animazione e la posizione della barca: braccio teso verso il mirino e arma in linea; quando non miri l'arma sparisce e la mano torna dov'era
 function drvArm(now){ const w = curW(), H = w === "pistola" ? GUN.hand : w === "cecchino" ? SNIPE.hand : ARMI[w].hand, aim = now - GUN.last < 2200 || (now - (S.camT || 0) < 1500 && S.camT > 0);
-  if (H) H.visible = aim; const L = aim && drvLimb(); if (!L) return; S.boat.g.updateMatrixWorld(true);
+  if (H) H.visible = aim; const L = aim && drvLimb(); if (!L) return; (S.boat || OSP.B).g.updateMatrixWorld(true);
   const y = S.yaw * Math.PI / 180, a = (S.pitch - 90) * Math.PI / 180, d = new THREE.Vector3(Math.sin(y) * Math.cos(a), Math.sin(a), -Math.cos(y) * Math.cos(a)), t = new THREE.Vector3(); L.u.getWorldPosition(t);
   limbIK(L, t.addScaledVector(d, .52 * MAN_K), new THREE.Vector3(0, -1, 0), 1);
   if (!H || !H.parent) return; H.parent.updateWorldMatrix(true, false); H.parent.getWorldQuaternion(HQ[0]).invert(); HQ[1].setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - y); H.quaternion.copy(HQ[0]).multiply(HQ[1]);
   if (w !== "pistola") H.quaternion.multiply(HQ[2].set(0, 1, 0, 0)).multiply(HQ[2].setFromAxisAngle(HX, a)); else H.quaternion.multiply(HQ[2].setFromAxisAngle(HX, -a)); impugna(model, H, w, 1); }
 function tapAction(e){ if (PES.mano && playing){ if (S.boat ? Math.abs(S.boat.v || 0) < .7 : S.v < .2) pesTocca(); return; }
   if (playing && e && e.clientX !== undefined && !SKY.on && !ELI.on && !S.pass && !RESC.st) try{ if (tapWorld(e)) return; }catch(err){ console.warn("tocco", err); }
-  if (BEL.can || BEL.gru) return; if (!playing || SKY.on || ELI.on || ((S.boat || S.car) && !S.drv) || S.pass || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) S.hdg = S.yaw; punchNow(); } }
+  if (BEL.can || BEL.gru) return; if (!playing || SKY.on || ELI.on || ((S.boat || S.car || OSP.B) && !S.drv) || (S.pass && !OSP.B) || RESC.st === "ask" || RESC.st === "ride") return; if (S.gun) shoot(); else { if (FP.on) guarda(S.yaw); punchNow(); } }
 /* colpito qualcosa: danno, numero, sangue o schegge */
 function hitTarget(r, dmg, P, d){ const back = d.clone().negate(); dmg = Math.round(dmg);
   if (r.npc){ const dead = r.npc.du ? DU.colpisci(curW(), dmg, r.head) : r.npc.on ? ON.colpisci(r.npc.on, curW(), dmg, r.head ? 1 : 0) : npcDamage(r.npc, dmg); if (!r.npc.du && !r.npc.on) rispondi(r.npc); gunBurst(P, "sangue", back); hitMark(dead); dmgNum(P, dmg, r.head); if (navigator.vibrate) try{ navigator.vibrate([10, 20, 30]); }catch(e){} }
@@ -6893,12 +7244,12 @@ function hitTarget(r, dmg, P, d){ const back = d.clone().negate(); dmg = Math.ro
   else if (r.kind){ gunBurst(P.addScaledVector(d, -.05), r.kind, back); if (r.boat && dmg > 0){ const v = r.eng ? 200 : dmg; dmgNum(P, v); boatShot(r.boat, r.eng, v); } } }
 function shoot(){
   if (!playing || VITA.ko || (DU && DU.fermo)) return;
-  if (((S.boat || S.car) && !S.drv) || S.cl || RESC.st === "ride") return;
+  if (((S.boat || S.car || OSP.B) && !S.drv) || S.cl || RESC.st === "ride") return;
   if (!S.gun){ if (FP.on) hint("Ti serve un'arma: cercala sui tetti, nelle calli e nelle piazze", 2400); return; }
   if (snipOn()) return snipeShoot();
   const now = performance.now(), w = curW(), A = ARMI[w]; if (!owns(w)) return;
   if (now - GUN.shotT < 1000 / A.rate - 8 || GUN.rl > 0) return;
-  if (A.melee){ if (S.y > 0) return; GUN.shotT = now; if (FP.on) S.hdg = S.yaw; punchNow(); return; }
+  if (A.melee){ if (S.y > 0) return; GUN.shotT = now; if (FP.on) guarda(S.yaw); punchNow(); return; }
   if (GUN.inf) GUN.mag = GUN.cap; if (GUN.mag <= 0){ GUN.shotT = now; gunSnd("dry"); if (GUN.res) gunReload(); else hint("Caricatore vuoto", 1200); return; }
   GUN.shotT = now; GUN.last = now; if (!GUN.inf) GUN.mag--; gunHud(); if (DU) DU.sparato(w); if (ON) ON.spari = (ON.spari + 1) % 100000;
   if (w !== "razzi"){ wpnSnd(w); gunSnd("shell"); } if (w === "pompa") setTimeout(() => gunSnd("rack"), 450); if (navigator.vibrate) try{ navigator.vibrate(28); }catch(e){}
@@ -6917,9 +7268,9 @@ function shoot(){
     if (w !== "pistola"){ const V = MIR.lv[w]; if (V){ V.fl.visible = true; V.fl.material.rotation = Math.random() * 6; VM.flashL.intensity = 3; } } else if (GUN.vm){ GUN.vm.fl.visible = true; GUN.vm.fl.material.rotation = Math.random() * 6; VM.flashL.intensity = 3; const sh = GUN.vm.shell; sh.visible = true; GUN.vm.sh = { t: 0 }; }
   } else {
     o = S.drv ? drvFrom() : new THREE.Vector3(0, base + 1.3 * MAN_K, 0);
-    const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; S.hdg = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360; }
+    const ta = tpAimDir(o), as = ta ? null : gunAssist(o); if (ta) d = ta; else if (as){ d = as.d; guarda((Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360); }
     else d = new THREE.Vector3(Math.sin(yr), 0, -Math.cos(yr));
-    const sp = A.pal ? 0 : (ta ? (GUN.adsOn ? .25 : .7 + Math.min(1.2, S.v * .3)) : as ? .6 : 1.5) * A.sp * (1 + GUN.bloom) * Math.PI / 180; d.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp); d.y += (Math.random() - .5) * sp; d.normalize(); GUN.bloom = Math.min(2, GUN.bloom + .22);
+    const sp = A.pal ? 0 : (ta ? (GUN.adsOn ? .15 : .25 + Math.min(.5, S.v * .1)) : as ? .6 : 1.5) * A.sp * (1 + GUN.bloom) * Math.PI / 180; d.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - .5) * sp); d.y += (Math.random() - .5) * sp; d.normalize(); GUN.bloom = Math.min(2, GUN.bloom + .22);
     mz = null; const HD = w === "pistola" ? GUN.hand : A.hand, m = !S.drv && HD && HD.getObjectByName("muzzle"); if (m){ man.updateMatrixWorld(true); mz = new THREE.Vector3(); m.getWorldPosition(mz); }
     if (!mz) mz = o.clone().addScaledVector(d, .6);
     gunWFlash.position.copy(mz); gunWFlash.visible = true; GUN.aimT = now; }
@@ -6953,7 +7304,7 @@ function npcSteal(B){ const spec = Object.assign({}, B.spec, { noAvatar: true, c
   const NB = addBoat(spec, at, h, null, { noSave: true }); if (!NB) return null; if (NB.m.userData.moto) NB.moto = true; else if (/polizia/i.test(spec.name || "")) try{ boatEnsure(NB); NB.lights = copLivrea(NB.g, NB.m, NB.L, NB.Bw); }catch(e){ console.warn("livrea", e); }
   NB.pier = gmOff(at, (h + 90) % 360, 3); NB.home = { lat: at.lat, lng: at.lng, h }; return NB; }
 function boatHitAt(ll, y, skip){ const k = gmM(S.lat);
-  const test = B => { if (!B || B === S.boat || B === skip || B.sink || B.gone || B.placed === false || !B.lat || !B.L) return null;
+  const test = B => { if (!B || B === S.boat || B === OSP.B || B === skip || B.sink || B.gone || B.placed === false || !B.lat || !B.L) return null;
     const e = (ll.lng - B.lng) * k.x, n = (ll.lat - B.lat) * k.y, r = B.h * Math.PI / 180, u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
     const L2 = B.L / 2, W2 = B.Bw / 2, inb = B.moto || /taxi|vizianello|entro/i.test((B.name || "") + " " + ((B.spec && B.spec.engType) || ""));
     if (Math.abs(u) <= L2 && Math.abs(w) <= W2 && y - WL < 1.25 * BOAT_K + .3){ return { B, eng: inb && !B.moto && u < -L2 + 1.8 * BOAT_K && Math.abs(w) < .9 * BOAT_K }; }
@@ -6980,8 +7331,8 @@ function gunTick(dt, now){
   handAim(dt);
   // raffica: si tiene premuto lo schermo (fermi per 0,18 s), un secondo dito a destra, X o il tasto del mouse
   GUN.bloom = Math.max(0, GUN.bloom - dt * 1.6);
-  if (S.gun && (S.drv || (!S.boat && !S.car)) && ARM().auto){ const L = T.look; if (L && !L.chk && now - L.t0 > 180){ L.chk = true; L.fire = Math.hypot(L.x - L.x0, L.y - L.y0) < 12; } if ((L && L.fire) || T.fire || GUN.keyF) shoot(); }
-  if (rig) rig.aiming = !!S.gun && !ARM().melee && !FP.on && !S.boat && !S.swim && !S.cl && (S.v < 4.5 || now - GUN.last < 2500);
+  if (S.gun && (S.drv || (!S.boat && !S.car && !OSP.B)) && ARM().auto){ const L = T.look; if (L && !L.chk && now - L.t0 > 180){ L.chk = true; L.fire = Math.hypot(L.x - L.x0, L.y - L.y0) < 12; } if ((L && L.fire) || T.fire || GUN.keyF) shoot(); }
+  if (rig) rig.aiming = !!S.gun && !ARM().melee && !FP.on && !S.boat && !OSP.B && !S.swim && !S.cl && (S.v < 4.5 || STR.on || now - GUN.last < 2500);
   if (GUN.rl > 0){ GUN.rl -= dt; if (GUN.rl <= 0){ const n = Math.min(GUN.cap - GUN.mag, GUN.res); GUN.mag += n; GUN.res -= n; GUN.rl = 0; if (MIR.torna === curW() && S.gun && !GUN.adsOn){ MIR.torna = false; aimToggle(); } } gunHud(); }
   const on = FP.on && S.gun; document.documentElement.classList.toggle("gtvAds", on && GUN.adsOn);
   const sn = snipOn(), mk = on && !sn ? mirOf(curW()) : null; if (FP.on && !sn && VIEWS[S.view] && VIEWS[S.view].fp && !GUN.adsOn) fpEsci();   // abbassato il mirino si torna alle spalle
@@ -7020,10 +7371,20 @@ const CAM_P0 = { top: 0, bottom: 0, left: 0, right: 0 }, TP = { yS: .5 };
    La mappa non va oltre zoom 21: la distanza vera si ottiene col campo visivo (fov 40-75°); se servirebbe più stretto si scende di zoom,
    se servirebbe più largo di ~84° in orizzontale (max 95° in verticale) si allontana un po' tutto. Il centro della mappa è dove lo sguardo tocca terra, davanti al personaggio. */
 const CHASE = { foot: { th: 1.25, R: () => 2.8, p: 81 },   // a piedi come lo screenshot di Fortnite: testa a ~40% dall'alto, piedi al bordo in basso (in orizzontale)
-  near: { th: 1.4, R: L => 3.4 + 1.1 * L, p: 78 }, far: { th: 2.4, R: L => 8 + 2.1 * L, p: 72 } };
+  near: { th: 1.4, R: L => 3.4 + 1.1 * L, p: 78 }, far: { th: 2.4, R: L => 8 + 2.1 * L, p: 72 }, occhi: { th: 1, R: () => 0, p: 86 } };
+/* terza visuale in barca (richiesta di Pietro): gli occhi di chi guida. La testa del personaggio si rimpicciolisce a zero (mani e corpo si vedono), la visuale gira con la barca e segue un po' la prua che sale */
+const bFp = () => S.bview === 2 && (OSP.B ? true : !!S.boat && !S.boat.bel && !(S.boat.croL) && !S.pass) && !BEL.gru, BFP = { b: null, v: new THREE.Vector3(), y: null, on: false };
+function bFpTesta(){ const on = bFp(); if (!on && !BFP.on) return; if (!BFP.b) BFP.b = skBones().hd; if (!BFP.b) return; BFP.on = on; BFP.b.scale.setScalar(on ? .001 : 1); if (!on) BFP.y = null; }
+function bFpCam(H, cl){ const d2r = Math.PI / 180, B = S.boat || OSP.B; B.g.updateWorldMatrix(true, false); if (BFP.b){ BFP.b.updateWorldMatrix(true, false); BFP.b.getWorldPosition(BFP.v); } else BFP.v.set(0, 1, 0);
+  const y = Math.max(.35, BFP.v.y + .12), h = BFP.y = BFP.y === null ? y : BFP.y + (y - BFP.y) * .35, fov = 62, tf = Math.tan(fov / 2 * d2r), eA = 10 * d2r, z = Math.min(24, Math.log2(H / 2 / (tf * h / Math.sin(eA)) * 40075016.7 * cl / 512));
+  if (Math.abs((S.chF || 0) - fov) > .05){ S.chF = fov; try{ const tr = map.transform; tr._fov = fov * d2r; tr._calcMatrices(); }catch(e){} } if (z > map.getMaxZoom()) try{ map.setMaxZoom(24); }catch(e){}
+  const o = { lat: S.lat - BFP.v.z / 111320, lng: S.lng + BFP.v.x / gmM(S.lat).x }, q = gmOff(o, S.yaw, h / Math.tan(eA) + .1), a = Math.max(-34, Math.min(22, S.pitch - 90 + (B.pitch || 0) / d2r * .4)), f = H / 2 / tf, t = f * Math.tan((10 + a) * d2r), off = Math.max(-H / 2 + 1, Math.min(H / 2 - 1, t)), yS = (H / 2 + off - t) / H;
+  if (Math.abs(yS - (TP.yS ?? -1)) > .001){ TP.yS = yS; $("#xhair").style.top = (yS * 100).toFixed(2) + "%"; }
+  return { center: [q.lng, q.lat], bearing: S.yaw, pitch: 80, zoom: z, padding: off >= 0 ? { top: 2 * off, bottom: 0, left: 0, right: 0 } : { top: 0, bottom: -2 * off, left: 0, right: 0 } }; }
 function chaseCam(){
-  const veh = S.boat || S.car, mode = veh || S.pass ? (S.bview ? "far" : "near") : "foot", C = CHASE[mode];
+  const veh = S.boat || S.car || OSP.B, mode = bFp() ? "occhi" : veh || S.pass ? (S.bview ? "far" : "near") : "foot", C = CHASE[mode];
   if (S.chMode !== mode){ S.chMode = mode; S.pitch = C.p; S.zoom = 21; }
+  if (mode === "occhi") return bFpCam(map.transform.height || innerHeight, Math.cos(S.lat * Math.PI / 180));
   const L = Math.max(3, Math.min(12, (veh && veh.L) || (S.pass ? 6 : 5)));
   let R = C.R(L) * 2 ** Math.max(-.6, Math.min(1.6, 21 - S.zoom)) * 2 ** (-S.cam.z), th = C.th + (veh ? (S.boat && S.boat.croY) || (S.car && S.car.z) || 0 : S.camE || 0);
   const foot = mode === "foot", tpA = S.tpA ?? -2;   // a piedi: tpA = gradi sopra l'orizzonte del mirino
@@ -7084,9 +7445,9 @@ function footCam(R, th, tpA){
   const y = (H / 2 + off - f * Math.tan(tp)) / H; if (Math.abs(y - (TP.yS ?? -1)) > .001){ TP.yS = y; if (!FP.on) $("#xhair").style.top = (y * 100).toFixed(2) + "%"; }
   return o;
 }
-function camSet(o, now){
+function camSet(o, now){ o = tremaCam(o, now);
   const tr = map.transform;
-  try{ window.GTV_UP = !SKY.on && (FP.on || (S.camE || 0) > 3 || CRO.on || ELI.on || MIC.in || TAB.in || CAS.in || (PON.in && !PON.trip) || !!(S.boat && S.boat.croY > 3));
+  try{ window.GTV_UP = !SKY.on && (FP.on || bFp() || (S.camE || 0) > 3 || CRO.on || ELI.on || MIC.in || TAB.in || CAS.in || (PON.in && !PON.trip) || !!(S.boat && S.boat.croY > 3));
     // in quota serve l'inclinazione vera (85°): con gli 80° di Naviga la telecamera finiva al doppio dell'altezza e il personaggio spariva. A terra resta com'è
     if (EMB){ const mp = window.GTV_UP ? 85 : 80; if (map.getMaxPitch() !== mp) map.setMaxPitch(mp); }
     tr.center = maplibregl.LngLat.convert(o.center); tr.zoom = o.zoom; tr.bearing = o.bearing; tr.pitch = o.pitch;
@@ -7107,6 +7468,32 @@ let last = performance.now(), saveT = 0, bumpT = 0;
    Ogni lettura del GPS dà una meta: il posto libero più vicino (terra a piedi, acqua in barca). Se la linea dritta è chiusa si cerca il cammino tra le calli (`cammino`, griglia di 1 m),
    quindi non si attraversano le case; se la meta è lontana o non ci si arriva si salta lì. In acqua lontano dalla riva per qualche secondo si passa in barca da soli (copia della tua, mai salvata).
    Negli interni la levetta torna a funzionare e il GPS aspetta. Fermi, il personaggio guarda dove punta il telefono (bussola di app.js). */
+/* ---------- «Correggi mappa» (esplora.js, solo tropss; richiesta di Pietro): il gioco si ferma, il personaggio resta dov'è e la mappa si sposta con le dita ----------
+   `S` segue il centro della mappa, così case, acqua, ponti e zone 3D si costruiscono attorno a dove si guarda; uscendo torna tutto com'era. In Online la partita continua con la posizione vera. */
+const ESP = { on: false, q: null, hid: new Map() }, ESP_K = ["lat", "lng", "fl", "y", "vy", "v", "hdg", "yaw", "camE", "pitch", "zoom"];
+function espNo(){ return !playing ? "Aspetta che il gioco sia partito" : DU ? "Non durante il duello" : SKY.on || ELI.on ? "Prima atterra" : CRO.on && ON ? "Prima scendi dallo yacht" : wlIn() || PON.trip ? "Prima esci all'aperto" : S.pass || MIS.on || BEL.gru || BEL.can || S.cl || LOC.sit ? "Aspetta un momento" : VITA.ko ? "Aspetta di rialzarti" : null; }
+function espEntra(){ const no = espNo(); if (no) return no; ESP.q = {}; ESP_K.forEach(k => { ESP.q[k] = S[k]; }); ESP.on = window.ESP_ON = true; fpSet(false); GUN.adsOn = false; S.cruise = null; document.documentElement.classList.add("gtvEsp"); try{ if (S.boat) SND.stop(); }catch(e){}
+  const tr = map.transform; tr.fov = 36.87; tr.padding = { top: 0, bottom: 0, left: 0, right: 0 }; map.setMaxPitch(75); for (const h of ["dragPan", "scrollZoom", "touchZoomRotate", "touchPitch", "dragRotate", "doubleClickZoom"]) if (map[h]) map[h].enable();
+  map.jumpTo({ center: [S.lng, S.lat], zoom: 18.6, pitch: 50, bearing: S.yaw, padding: { top: 0, bottom: 0, left: 0, right: 0 } }); return null; }
+function espEsci(){ if (!ESP.on) return; map.stop(); for (const h of ["dragPan", "scrollZoom", "touchZoomRotate", "touchPitch", "dragRotate", "doubleClickZoom"]) if (map[h]) map[h].disable(); ESP.on = window.ESP_ON = false; Object.assign(S, ESP.q); S.chMode = S.chF = null; ESP.hid.forEach((v, o) => { o.visible = v; }); ESP.hid.clear(); if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } WATER.lat = 1e3; WATER.tried = false; RLAST = null; document.documentElement.classList.remove("gtvEsp"); if (S.boat && !S.boat.gond) try{ SND.start(S.boat).catch(() => {}); }catch(e){} map.jumpTo({ center: [S.lng, S.lat], zoom: S.zoom, pitch: Math.min(75, S.pitch), bearing: S.yaw }); }
+function espTick(dt, now){ if (VITA.ko && window.ESP_FINE) return void window.ESP_FINE();
+  if (ON){ const c = { lat: S.lat, lng: S.lng }; S.lat = ESP.q.lat; S.lng = ESP.q.lng; try{ onlFrame(dt, now); }catch(e){ console.warn("online", e); } S.lat = c.lat; S.lng = c.lng; }
+  const c = map.getCenter(); S.lat = c.lat; S.lng = c.lng; S.yaw = S.hdg = (map.getBearing() + 360) % 360; S.fl = S.y = S.vy = S.v = 0; const si = new Set([CASE.walls, CASE.roofs, CASE.dets, CASE.pal]);
+  try{ cielTick(); }catch(e){}
+  const nave = CRO.on; CRO.on = false;   // aperto dallo yacht: i muri dello yacht qui non contano
+  try{ caseTick(); waterTick(); rmpTick(now); solTick(0, now); locFuori(0, now); tabTick(0, now); supTick(0, now); craneTick(); }catch(e){ if (!ESP.err){ ESP.err = 1; console.warn("esplora", e); } }
+  CRO.on = nave;
+  si.add(RMP.m); si.add(WATER.g); si.add(CRANE.g); si.add(PLAT.G); for (const L of [TAB.pool, SUP.pool, ...Object.values(SOL.pool), Object.values(LOC.F || {})]) (L || []).forEach(G => si.add(G));
+  for (const o of scene.children) if (!o.isLight && !si.has(o)){ if (!ESP.hid.has(o)) ESP.hid.set(o, o.visible); o.visible = false; } map.triggerRepaint(); }
+// una correzione è cambiata (app.js, `corApplica`): si rileggono edifici, collisioni, rampe e facciate dei negozi
+window.GTV_COR = R => { const ed = R.filter(q => q.t === "ed"), ng = R.filter(q => q.t === "neg"); for (const q of ed){ const t = tileOf(q.lat, q.lng); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++){ const k = (t.tx + i) + "/" + (t.ty + j); if (GMT.has(k)){ GMT.delete(k); TC.checked.delete(k); GMISS.delete(k); } } }
+  if (ed.length || R.some(q => q.t === "rampa" || q.t === "zona")){ BLD.riT = 1; BLD.pn = 0; RMP.t = -1; } if (ed.length){ WATER.lat = 1e3; WATER.tried = false; }
+  if (ed.length || ng.length) for (const L of [TAB.L, SUP.L, SOL.L, LOC.L]) for (const t of L || []) if (ng.some(q => distOf(q, t) < 2) || ed.some(q => distOf(q, t) < 45)){ t.f = null; t.bt = 0; t.n0 = 0; t.no = 0; } TAB.t = SUP.t = SOL.t = LOC.t = 0; RLAST = null; };
+if (EMB && typeof isTropss === "function" && isTropss() && typeof rpc === "function") import("./esplora.js?v=2").then(m => m.espInit({ map, rpc, gioco: true, avviso: t => { try{ hint(t, 2600); }catch(e){} }, cerca: async q => [...await civicoSearch(q).catch(() => []), ...localSearch(q)], box: document.querySelector(".gtvUI") || document.body, entra: espEntra, esci: espEsci,
+  // edifici come li vede il gioco: pianta, altezza, stile
+  case: () => BLD.O ? BLD.list.filter(b => !b.casa).map(b => ({ r: b.R.map(r => r.map(q => [BLD.O.lng + q[0] / BLD.k.x, BLD.O.lat + q[1] / BLD.k.y])), h: b.h + (b.gabH || 0) * .5, pi: b.fl, exc: b.exc, st: b.stile })) : [],
+  rampe: () => RMP.list.map(r => ({ ...gmOff(r, (r.h + 180) % 360, RMP.L / 2), id: { lat: r.lat, lng: r.lng }, b: r.h, L: RMP.L, W: RMP.W, y0: r.y - .5, y1: r.y + RMP.H })),
+  negozi: () => [[TAB.V, "Tabaccheria", 3.6], [SUP.V, "Supermercato", 6.6], ...Object.entries(SOL.V || {}).map(([k, V]) => [V, k, 5]), ...Object.entries(LOC.V || {}).map(([k, V]) => [V, k, 5])].flatMap(([V, n, w]) => (V || []).filter(t => t.f).map(t => ({ ...gmOff(t.f.C, t.f.out, .2), id: { lat: t.lat, lng: t.lng }, n, b: (t.f.out + 90) % 360, L: w * t.f.s, W: .7, y0: 0, y1: 3.2 }))) })).catch(e => console.warn("correggi mappa", e));
 const POSG = { lib: false, n: -1, t: 0, P: [], w: 0, B: null, O: null, C: new Map(), bl: null, no: 0, el: null, nul: 0 };
 const posLibera = () => !(HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || CRO.on || SKY.on || ELI.on || S.car || S.pass || VITA.ko || BEL.gru || BEL.can || S.cl || !playing) && !(S.boat && !S.boat.pos);
 const posIJ = q => { const O = POSG.O; return [Math.round((q.lng - O.lng) * O.kx), Math.round((q.lat - O.lat) * O.ky)]; }, posLL = (i, j) => { const O = POSG.O; return { lat: O.lat + j / O.ky, lng: O.lng + i / O.kx }; };
@@ -7125,7 +7512,7 @@ function posBarca(on){ const C = document.documentElement.classList, G = POSG; G
   if (on){ if (S.boat) return; const M = myBoat(), sp = Object.assign({}, M && M.spec && !M.gond && !M.moto && !M.noEng ? M.spec : FLEET[0], { noAvatar: true, crew: false }), B = G.B || (G.B = addBoat(sp, S, S.hdg, null, { noSave: true, pos: 1 })); if (!B) return; if (!boats.includes(B)){ boats.push(B); WGRP.add(B.g); }
     if (SK.on) skSet(false); B.lat = S.lat; B.lng = S.lng; B.h = S.hdg; B.v = B.thr = B.steer = 0; B.fuel = B.tank; B.pier = null; S.boat = B; S.v = S.y = S.vy = S.fl = 0; S.swim = false; seatMan(B); C.add("gtvBoat"); try{ SND.start(B).catch(() => {}); }catch(e){} radioBoard(true); hint("In barca", 1600); }
   else { const B = S.boat; if (!B || !B.pos) return; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); C.remove("gtvBoat", "gtvOar", "gtvDisl"); WGRP.remove(B.g); const i = boats.indexOf(B); if (i >= 0) boats.splice(i, 1); hint("A piedi", 1600); }
-  boardShown = ""; }
+  boardShown = null; }
 function posMira(now){ const G = POSG, F = POS.f, nuova = F.n !== G.n; G.n = F.n; G.t = now; if (nuova) posInfo();
   if (!G.O || distOf(G.O, S) > 1500){ const k = gmM(S.lat); G.O = { lat: S.lat, lng: S.lng, kx: k.x, ky: k.y }; G.C.clear(); } if (G.bl !== BLD.list){ G.bl = BLD.list; G.C.clear(); } if (G.C.size > 60000) G.C.clear();
   if (distOf(S, F) > (S.boat ? 220 : 90)) return posSalta(F);
@@ -7159,6 +7546,8 @@ function frame(now){
 function step(now){
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (!model || !rig) return;
+  if (ESP.on){ CRO.last = now; return espTick(dt, now); }
+  if (OSP.B) ospSegui();
   if (CRO.g && playing) try{ croTick(Math.min(.25, CRO.last ? (now - CRO.last) / 1000 : 0)); }catch(e){ console.warn("yacht", e); } CRO.last = now; if (!ELI.on && playing && CRO.g) eliDraw(dt);
   // ingresso: levetta o tasti, relativo alla visuale
   let ix = S.jx, iy = S.jy;
@@ -7177,8 +7566,10 @@ function step(now){
   const mag = playing && !SKY.on && !ELI.on && !S.boat && !S.car && !S.pass ? Math.min(1, Math.hypot(ix, iy)) : 0, running = (S.runBtn || S.keys.run) && mag > .2;
   // levetta poco spinta = cammina, tutta spinta = corsa, tasto Corri = scatto (tastiera: cammina, Maiusc = scatto)
   const keyb = S.keys.f || S.keys.b || S.keys.l || S.keys.r;
+  giraMira(dt, now, ix, iy, mag);
   const h0 = S.hdg;
-  if (POS && POSG.lib){ if (!S.boat) posMuovi(dt, now); } else if (SK.on) skMove(dt, ix, iy, mag, running); else {
+  if (S.cl){ S.v = 0; STR.on = STR.m = false; }   // arrampicandosi la levetta non gira il personaggio (dava il profilo al muro): la direzione la dà il muro, in climbTick
+  else if (POS && POSG.lib){ if (!S.boat) posMuovi(dt, now); } else if (SK.on && (SK.gr || rgSale(dt))) rgVa(dt, ix, iy, mag); else if (SK.on) skMove(dt, ix, iy, mag, running); else {
   let want = mag < .12 ? 0 : running ? rig.VS * 1.2 : keyb ? rig.VJ : mag < .6 ? rig.VW * Math.max(.5, mag / .6) : rig.VW + (rig.VJ - rig.VW) * Math.min(1, (mag - .6) / .3);
   if (want > rig.VW) want *= ciboV("corsa");
   want *= SPD * (1 - .4 * Math.min(1, (S.folla || 0) * 1.4));   // tra la gente si va più piano, mai fermi
@@ -7186,33 +7577,39 @@ function step(now){
   if (rig.punchT < .8) want = Math.min(want, rig.VW * .6);
   const acc = want > S.v ? (S.v < rig.VW * SPD ? 16 : 10) : 18;   // partenza decisa, frenata ancora più decisa
   S.v = want > S.v ? Math.min(want, S.v + acc * dt) : Math.max(want, S.v - acc * dt);
-  if (mag >= .12 && FP.on && !S.swim) S.hdg = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360;
+  { const vp = visPiedi(); STR.on = vp && !!S.gun && !ARM().melee && (!running || GUN.adsOn || now - GUN.last < 1200);
+    if (STR.on){ if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360; if (!STR.m || S.v < .6) STR.h = dir; else { const d = angDiff(STR.h, dir), x = 900 * dt; STR.h = (STR.h + Math.max(-x, Math.min(x, d)) + 360) % 360; } STR.m = true; } else if (S.v < .05) STR.m = false; }
+    else { if (STR.m) S.hdg = STR.h; STR.m = false; }
+    if (STR.on || (vp && mag < .12 && S.v < .4 && now - (S.camT || 0) < 1500 && S.camT > 0)) S.hdg = (S.hdg + angDiff(S.hdg, S.yaw) * Math.min(1, dt * 14) + 360) % 360; }
+  if (STR.on){} else if (mag >= .12 && FP.on && !S.swim) S.hdg = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360;
   else if (mag >= .12){ const dir = (S.yaw + Math.atan2(ix, iy) * 180 / Math.PI + 360) % 360, d = angDiff(S.hdg, dir), maxT = (S.v > rig.VJ ? 300 : 620) * dt;
     S.hdg = (S.hdg + Math.max(-maxT, Math.min(maxT, d * Math.min(1, dt * 12))) + 360) % 360; } }
-  S.turn = (S.turn || 0) + ((angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
+  S.turn = (S.turn || 0) + ((STR.on ? 0 : angDiff(h0, S.hdg) / Math.max(dt, 1e-3)) - (S.turn || 0)) * Math.min(1, dt * 8);
   const Zf = feetZ(), air = S.y > .02 || S.vy > 0, go = q => !blockedAt(q, Zf);
-  if (S.cl){ S.v = 0; climbTick(dt, ix, iy); }
-  else if (S.v > .05 && !(POS && POSG.lib)){
-    const step = S.v * dt, nx = gmOff(S, S.hdg, step), look = gmOff(S, S.hdg, step + .5);
+  if (S.cl){ S.v = 0; climbTick(dt, ix, iy); if (S.cl && S.cl.o.nb !== undefined) S.hdg = (S.cl.o.nb + 180) % 360; }
+  else if (S.v > .05 && !SK.gr && !(POS && POSG.lib)){
+    const step = S.v * dt, mh = skDir(), nx = gmOff(S, mh, step), look = gmOff(S, mh, step + .5);
     // con le piante vere degli edifici: passo e poi il cerchio del corpo spinto fuori dai muri (scivola lungo i muri, entra nelle calli strette)
     const vm = !air && !CRO.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in && !garIn(S, 1.5) && bldReady(S) ? vecMove(nx, Zf) : null, vd = vm ? distOf(S, vm) : 0;
     if (vm && vd > step * .15){ S.lat = vm.lat; S.lng = vm.lng; if (SK.on && vd < step * .8) S.v = Math.max(1, S.v - 16 * dt); }
     else if (go(nx) && go(look)){ S.lat = nx.lat; S.lng = nx.lng; }
-    else if ((air || S.swim) && tryGrab(S.swim)){}   // saltando (o nuotando verso un palo) contro una superficie: ci si aggrappa da soli
+    else if ((air || S.swim) && !(SK.on && SK.rev) && tryGrab(S.swim)){}   // saltando (o nuotando verso un palo) contro una superficie: ci si aggrappa da soli
     else {   // scivola lungo il muro o la riva
       let ok = false;
-      for (const a of [35, -35, 70, -70]){ const h = S.hdg + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (go(q) && go(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
+      for (const a of [35, -35, 70, -70]){ const h = mh + a, q = gmOff(S, h, step * Math.cos(a * Math.PI / 180)); if (go(q) && go(gmOff(q, h, .3))){ S.lat = q.lat; S.lng = q.lng; ok = true; break; } }
       if (!ok){ if (S.v > 6.5 && !S.swim) hurt((S.v / ciboV(SK.on ? "skate" : "corsa") * 3.6 - 22) / (SK.on ? 60 : 30), "muro"); S.v *= .3; if (now - bumpT > 2500 && !air && !CRO.on && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in){ bumpT = now; hint(S.fl > .5 ? "Salta per arrampicarti" : "Di qua non si passa · salta per arrampicarti"); } }
     }
   }
+  try{ fuoriMuro(now, mag); }catch(e){ console.warn("incastro", e); }
   if (!S.cl && air && S.grabT > now) tryGrab(false);   // salto da fermo davanti al muro
+  if (!NOST && !S.cl && !SK.gr) rmpVola();   // bordo di una rampa da skate: si vola
   // il piano sotto i piedi (tetti, gru, bricole): se manca si cade, se è più su si sale
-  if (!S.cl && !S.boat && !S.car && !S.pass && !ELI.on){ const Z = feetZ(), f = floorAt(S, Z);
+  if (!S.cl && !S.boat && !S.car && !S.pass && !ELI.on && !SK.gr){ const Z = feetZ(), f = floorAt(S, Z);
     if (SK.on && f !== undefined && Math.abs(f - S.fl) > 1e-3 && Math.abs(f - S.fl) < .5 && S.y <= 0 && S.vy <= 0){ SK.dy += S.fl - f; S.fl = f; }   // in skate: su e giù per i ponti senza saltellare
     else if (f !== undefined && f < S.fl && S.fl - f < .3 && S.y <= 0 && S.vy <= 0 && (f > 2 || garIn(S) || CRO.on || CMP.in || MIC.in || TAB.in || CAS.in)) S.fl = f;   // giù per le tegole senza saltellare
     else if (f !== undefined && Math.abs(f - S.fl) > 1e-3){ S.y = Math.max(0, (Z - f) / MAN_K); S.fl = f; } }
   // telecamera sempre alle spalle: segue la direzione del personaggio (più svelta quando ti muovi); se trascini la visuale, dopo 0,8 s torna dietro
-  if (!FP.on && !T.look && now - (S.camT || 0) > (S.drv ? 1500 : 800) && !(S.drv && now - GUN.last < 2500)) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
+  if (!FP.on && !T.look && !(visPiedi() && !SK.on && (S.gun || S.v < .4)) && now - (S.camT || 0) > (S.drv ? 1500 : 800) && !((S.drv || (SK.on && S.gun)) && now - GUN.last < 2500)) S.yaw = (S.yaw + angDiff(S.yaw, S.hdg) * Math.min(1, dt * (bFp() ? 16 : S.v > .3 ? 4.5 : 2.5)) + 360) % 360;
   // in acqua si nuota (non sulle passerelle, sui ponti o a bordo)
   { const was = S.swim; S.swim = !POS && !SKY.on && !ELI.on && !CRO.on && !S.boat && !S.car && !S.pass && !S.cl && S.y <= 0 && S.fl < .2 && inWater(S);
     if (S.swim !== was){ GUN.adsOn = false; try{ wpnVis(); gunHud(); }catch(e){} }
@@ -7220,9 +7617,9 @@ function step(now){
   // salto
   if (S.y > 0 || S.vy > 0){ S.vy -= GRAV * dt; S.y = Math.max(0, S.y + S.vy * dt); S.fallTop = Math.max(S.fallTop ?? -1e9, feetZ());
     if (S.y === 0){ S.vy = 0; rig.landed(); const drop = (S.fallTop ?? S.fl) - S.fl; S.fallTop = null;
-      if (drop > 4) hurt(S.fl < .2 && inWater(S) ? (drop - 12) / 30 : (drop - 4) / 14, "caduta"); } }
+      const gr = S.rmpV ? 9 : 4; S.rmpV = 0; if (drop > gr) hurt(S.fl < .2 && inWater(S) ? (drop - 12) / 30 : (drop - gr) / 14, "caduta"); } }
   else S.fallTop = null;
-  if (S.boat && !S.boat.croL && !S.boat.bel){ if (S.boat.pos) posNaviga(S.boat, dt, now); else boatDrive(S.boat, dt, ix, iy); S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
+  if (S.boat && !S.boat.croL && !S.boat.bel){ if (S.boat.pos) posNaviga(S.boat, dt, now); else { const L = gasLevetta(ix, iy, keyb); boatDrive(S.boat, dt, L[0], L[1]); } S.v = 0; try{ SND.tick(dt, S.boat); }catch(e){} }
   if (S.car){ carDrive(S.car, dt, ix, iy); if (!S.car.bici) try{ SND.tick(dt, S.car); }catch(e){} }
   if (!DU) try{ roadTick(); carTick(dt); }catch(e){ console.warn("auto", e); }
   try{ wakeTick(dt); }catch(e){ console.warn("scia", e); }
@@ -7230,23 +7627,24 @@ function step(now){
   if (S.boat || ROO.g) try{ rooTick(dt); }catch(e){ console.warn("colonna", e); }
   routeTick(now);
   // personaggio: si inclina in curva come in un gioco vero
-  if (!S.boat && !S.car) man.rotation.y = Math.PI - S.hdg * Math.PI / 180;
+  if (!S.boat && !S.car && !OSP.B) man.rotation.y = Math.PI - S.hdg * Math.PI / 180 + (GMEZ.k ? GMEZ.s * Math.PI * smooth(GMEZ.k) : 0);
   S.lean = (S.lean || 0) + (Math.max(-.22, Math.min(.22, S.turn * S.v * .00055)) - (S.lean || 0)) * Math.min(1, dt * 6);
-  model.rotation.z = S.boat ? 0 : S.lean;
-  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, S.cl ? !!(S.cl.yac && S.cl.yac.giu) : !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : S.boat.gond ? null : "manetta") : LOC.sit || (S.car && S.car.t === 11) ? "manetta" : null, S.cl && !(S.cl.yac && S.cl.yac.giu) ? (S.cl.st === "vault" ? "vault" : "ik") : null);
-  model.position.y = S.y + rig.lift;
+  model.rotation.z = S.boat || OSP.B ? 0 : S.lean;
+  if (SKY.on) rig.update(dt, 0, SKY.chute < .5, SPD, false, SKY.chute >= .5 ? "manetta" : null, null); else rig.update(dt, S.cl || SK.on ? 0 : S.y > 0 ? S.v * .5 : S.v, S.cl ? !!(S.cl.yac && S.cl.yac.giu) : !SK.on && S.y > .05, SPD, S.swim, S.boat ? (S.boat.helm && S.boat.helm.type === "volante" ? "volante" : S.boat.gond ? null : "manetta") : OSP.B || LOC.sit || (S.car && S.car.t === 11) ? "manetta" : null, S.cl && !(S.cl.yac && S.cl.yac.giu) ? (S.cl.st === "vault" ? "vault" : "ik") : null);
+  model.position.y = S.y + rig.lift; corpoMira(dt);
   S.swimY = (S.swimY || 0) + ((S.swim ? WL + SWIM_Y : 0) - (S.swimY || 0)) * Math.min(1, dt * 6);
-  if (!S.boat){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy + (LOC.sit ? LOC_Y : 0);
+  if (!S.boat && !OSP.B){ const gy = S.cl ? 0 : S.fl > .2 ? .04 : onPier(S) ? .1 : S.swimY + (S.swim ? Math.sin(now / 420) * .03 : 0); man.position.y = S.fl + gy + (LOC.sit ? LOC_Y : 0);
     blob.position.y = .03 + Math.max(0, gy) + (S.cl ? floorAt(S, S.fl) || 0 : S.fl); }
   saltoTick(dt); if (!DU) skTick(dt);
   drvTick(); fpSet(fpActive()); document.documentElement.classList.toggle("gtvArmed", !!S.gun); wbarUpd();
-  blob.visible = !SKY.on && !ELI.on && !FP.on && !S.boat && !S.car && !S.swim && !(S.cl && S.cl.st !== "vault");
+  blob.visible = !SKY.on && !ELI.on && !FP.on && !S.boat && !OSP.B && !S.car && !S.swim && !(S.cl && S.cl.st !== "vault");
   if (DU){ if (model) climbPose(dt); stepTick(); shopTick(dt, now); occTick(now); occPos(); bloodTick(dt); gunTick(dt, now); caseTick(); try{ ambTick(dt, now); duFrame(dt, now); }catch(e){ console.warn("duello", e); } }
   else {
   if (model) climbPose(dt); craneTick(); lodTick(now); lodPos(); try{ parkTick(now); }catch(e){ console.warn("ormeggi", e); } stepTick(); try{ ambTick(dt, now); }catch(e){} taxiTick(dt, now); lootTick(); sinkTick(now); shopTick(dt, now); if (RADIO.track && (!S.boat || !SND.on)) radioStop(); if (now - (S.fuelT || 0) > 400){ S.fuelT = now; fuelShow(); }
-  { const T0 = performance.now(); wlTick(now); npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
+  { const T0 = performance.now(); wlTick(now); try{ rmpTick(now); }catch(e){ if (!RMP.err){ RMP.err = 1; console.warn('rampe', e); } } try{ monTick(now); }catch(e){ if (!MON.err){ MON.err = 1; console.warn('monete', e); } } npcTick(dt, now); const T1 = performance.now(); npcBoatTick(dt, now); const T2 = performance.now(); occTick(now); occPos(); const T3 = performance.now();
     const tm = TM; tm.n++; tm.npc += T1 - T0; tm.nb += T2 - T1; tm.occ += T3 - T2; } briTick(); rispTick(dt, now); try{ if (!POS) ricTick(dt, now); }catch(e){ console.warn('limite', e); } sirTick(now); try{ navLightsTick(now); targaTick(now); }catch(e){} txTick(dt, now); bloodTick(dt); gunTick(dt, now); caseTick(); misTick(dt, now); rescTick(dt, now); aliTick(dt, now); }
   blob.scale.setScalar(MAN_K * Math.max(.5, 1 - S.y * .3));
+  bFpTesta(); try{ cielTick(); }catch(e){ if (!CIEL.err){ CIEL.err = 1; console.warn('cielo', e); } }
   // telecamera
   // telecamera a molla: segue con un filo di ritardo e si allarga quando corri
   if (!S.cam) S.cam = { lat: S.lat, lng: S.lng, z: 0 };
@@ -7254,7 +7652,7 @@ function step(now){
   S.cam.z += ((S.boat ? -.4 - .3 * Math.min(1, Math.abs(S.boat.v) / S.boat.vmax) : S.car ? -.35 - .45 * Math.min(1, Math.abs(S.car.v) / 60) : SK.on ? -.5 * Math.min(1, S.v / 12) : -.16 * rig.jogW - .38 * rig.sprintW) - S.cam.z) * Math.min(1, dt * 2.5);
   { const fz = feetZ(), falling = !S.boat && !S.car && !S.cl && S.y * MAN_K > 2, tgt = S.boat ? 0 : S.car ? S.car.z || 0 : falling ? fz : S.fl;   // cadendo dall'alto la telecamera scende insieme al personaggio
     S.camE = (S.camE || 0) + (tgt - (S.camE || 0)) * Math.min(1, dt * (falling ? 14 : 4)); }
-  { const tp = !SKY.on && !ELI.on && !FP.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && !S.pass && !S.cl && (S.drv || (!S.boat && !S.car)); { const am = !!(GUN.adsOn && S.gun && !FP.on); if (am !== !!S.amOn){ S.amOn = am; document.documentElement.classList.toggle("gtvAimTP", am); } }
+  { const tp = !SKY.on && !ELI.on && !FP.on && !HOUSE.in && !BIA.in && !SHIP.in && !PON.in && (!S.pass || OSP.B) && !S.cl && (S.drv || (!S.boat && !S.car)); { const am = !!(GUN.adsOn && S.gun && !FP.on); if (am !== !!S.amOn){ S.amOn = am; document.documentElement.classList.toggle("gtvAimTP", am); } }
     if (tp !== !!S.tpOn){ S.tpOn = tp; document.documentElement.classList.toggle("gtvTP", tp); if (tp) $("#xhair").style.top = ((TP.yS ?? .5) * 100).toFixed(2) + "%"; } }
   if (ELI.on){ eliTick(dt, ix, iy); eliDraw(dt); camSet(eliCam(), now); }
   else if (SKY.on){ skyTick(dt, ix, iy); if (SKY.on) camSet(skyCam(), now); else camSet(chaseCam(), now); }
@@ -7267,7 +7665,7 @@ function step(now){
       z -= Math.log2(1 + S.camE / (Math.cos(pr) * D0)); }
     camSet({ center: c, bearing: S.yaw, pitch: S.pitch, zoom: z }, now); }
   map.triggerRepaint();
-  if (DU) waterTick(); else { boatsTick(now / 1000); if (ON) try{ onlFrame(dt, now); }catch(e){ console.warn('online', e); } if (BEL.gru) belFrame(dt, now); if (BEL.int) belInt(dt); bucoTick(now); waterTick(); boardTick(); }
+  if (DU) waterTick(); else { boatsTick(now / 1000); if (ON) try{ onlFrame(dt, now); }catch(e){ console.warn('online', e); } if (BEL.gru) belFrame(dt, now); if (BEL.int) belInt(dt); bucoTick(now); waterTick(); boardTick(); try{ ospTick(dt, now); legaTick(dt, now); }catch(e){ if (!ORM.er){ ORM.er = 1; console.warn("ospite", e); } } }
   // destinazione: colonna viola nel mondo e distanza
   if (S.wp){ const k = gmM(S.lat), e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y, d = Math.hypot(e, n);
     beam.visible = d > 6 && !S.wp.taxi; beam.position.set(e, 0, -n);
@@ -7277,17 +7675,17 @@ function step(now){
   if (now - S.radT > 250){ S.radT = now; radarTick(); }
   // indicatori
   let kmh = Math.round(S.v * 3.6);
-  if (S.boat) kmh = Math.round(Math.abs(S.boat.v) * 3.6);
+  if (S.boat || OSP.B) kmh = Math.round(Math.abs((S.boat || OSP.B).v) * 3.6);
   if (S.car) kmh = Math.round(Math.abs(S.car.v) * 3.6);
   if (ELI.on) kmh = Math.round(Math.abs(ELI.v) * 3.6);
   if (kmh !== S.kmh){ S.kmh = kmh; $("#sp").firstChild.nodeValue = kmh + " km/h"; }
-  { const md = ELI.on ? (ELI.terra ? "A TERRA" : "IN VOLO") : S.boat ? "A BORDO" : S.car ? S.car.bici ? S.car.t === 11 ? "IN BICI" : "MONOPATTINO" : "IN AUTO" : S.cl ? CL_LBL[S.cl.st] : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : SK.on ? (kmh < 1 ? "FERMO" : "SKATE") : S.y > 0 ? (S.vy < -6 ? "CADUTA" : "SALTO") : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
+  { const md = ELI.on ? (ELI.terra ? "A TERRA" : "IN VOLO") : S.boat || OSP.B ? "A BORDO" : S.car ? S.car.bici ? S.car.t === 11 ? "IN BICI" : "MONOPATTINO" : "IN AUTO" : S.cl ? CL_LBL[S.cl.st] : S.swim ? (kmh < 1 ? "A GALLA" : "NUOTA") : SK.on ? (kmh < 1 ? "FERMO" : "SKATE") : S.y > 0 ? (S.vy < -6 ? "CADUTA" : "SALTO") : kmh < 1 ? "FERMO" : S.v > rig.VS * SPD ? "SCATTO" : S.v > 3 ? "CORSA" : "CAMMINA"; if (md !== S.md){ S.md = md; $("#mode").textContent = md; } }
   // fotogrammi al secondo (per misurare la fluidità)
   S.fpsN = (S.fpsN || 0) + 1; if (now - (S.fpsT || 0) > 1000){ const fps = Math.round(S.fpsN * 1000 / (now - (S.fpsT || now - 1000))), q = v => Math.round(v / Math.max(1, S.fpsN));
     $("#fps").textContent = fps + " fps"; $("#perf").textContent = `mappa ${q(PERF.map - PERF.me - PERF.d3)} · 3D ${q(PERF.d3)} · tu ${q(PERF.me)} · gioco ${q(PERF.js)} · app ${Math.round(PERF.long)} ms` + (SLOW.ms && now - SLOW.t < 10000 ? ` · lento: ${SLOW.n} ${Math.round(SLOW.ms)}` : "");
     S.fpsLast = fps; LOG.acc = LOG.acc || { n: 0, f: 0, min: 999, map: 0, d3: 0, me: 0, js: 0, app: 0 }; const A = LOG.acc;
     A.n++; A.f += fps; A.min = Math.min(A.min, fps); A.map += q(PERF.map - PERF.me - PERF.d3); A.d3 += q(PERF.d3); A.me += q(PERF.me); A.js += q(PERF.js); A.app += PERF.long;
-    if (A.n >= 10){ logRow("riassunto 10 s", A.app / A.n, { fps: Math.round(A.f / A.n), fpsMin: A.min, mappa: Math.round(A.map / A.n), d3: Math.round(A.d3 / A.n), tu: Math.round(A.me / A.n), gioco: Math.round(A.js / A.n), pr: PR, q: Q.l, gpu: gpuName(), cpu: navigator.hardwareConcurrency || null, ua: /Android[^;)]*/.exec(navigator.userAgent)?.[0] }); LOG.acc = null; }
+    if (A.n >= 10){ logRow("riassunto 10 s", A.app / A.n, { fps: Math.round(A.f / A.n), fpsMin: A.min, mappa: Math.round(A.map / A.n), d3: Math.round(A.d3 / A.n), tu: Math.round(A.me / A.n), gioco: Math.round(A.js / A.n), pr: PR, mem: window.GMEM ? Math.round(GMEM.mb() + MEMO.cpu) : null, omb: Math.round((OMB.ms || 0) * 10) / 10, ombP: OMB.poco || 0, q: Q.l, gpu: gpuName(), cpu: navigator.hardwareConcurrency || null, ua: /Android[^;)]*/.exec(navigator.userAgent)?.[0] }); LOG.acc = null; }
     for (const k in PERF) PERF[k] = 0; S.fpsN = 0; S.fpsT = now; perfWrap3d(); slowWrap();
     if (playing && now - (S.resT || 0) > 2500){ S.resT = now; autoRes(fps); } }
 }
@@ -7299,14 +7697,39 @@ window.GTV = { S, map, walkable, bits };   // per le prove
 /* ---------- radar e mappa grande (come GTA) ----------
    Il radar piccolo è disegnato a mano su un canvas con le stesse tessere delle collisioni (acqua, case, ponti): costa quasi niente.
    La mappa grande (MapLibre) si crea solo la prima volta che la apri e quando è chiusa non disegna. */
-const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d", { willReadFrequently: true }), RN = 96, RR = 210;   // 96×96 campioni, raggio 210 m (richiesta di Pietro: mappa più lontana, come Fortnite)
+const RAD = $("#radar"), RCV = $("#rcv"), RG = RCV.getContext("2d", { willReadFrequently: true }), RR = 210;   // raggio 210 m (richiesta di Pietro: mappa più lontana, come Fortnite)
 // il radar è un rettangolo (come la mappa di Fortnite): si disegna il quadrato e se ne vede la fascia centrale (altezza/larghezza = RV)
 const RV = () => Math.min(1, (RAD.clientHeight || 1) / (RAD.clientWidth || 1));
 const rOut = (u, v) => Math.abs(u) > .9 || Math.abs(v) > .9 * RV();
 function rClamp(u, v){ const f = Math.min(1, .9 / Math.max(1e-6, Math.abs(u)), .9 * RV() / Math.max(1e-6, Math.abs(v))); return [u * f, v * f]; }
-const RIMG = RG.createImageData(RN, RN), RTMP = document.createElement("canvas"); RTMP.width = RTMP.height = RN; const RTG = RTMP.getContext("2d", { willReadFrequently: true });
-let RLAST = null;
-const RCOL = { u: [44, 47, 52], g: [61, 65, 72], b: [108, 114, 124], w: [59, 111, 166], p: [154, 160, 168] };
+let RLAST = null;   // null = il fondo del radar è da rifare (tessere nuove, teletrasporto)
+/* mappa piccola coi colori di VeniceMaps (9.0): un riquadro di 620 m disegnato una volta sola col nord in alto dalle tessere delle collisioni (contorno delle case e prati compresi) e poi solo girato; si rifà dopo 45 m, a tessere nuove o quando fa sera */
+const mapPal = () => { let k = "classica"; try{ if (localStorage.getItem("ln_stilemappa") === '"illustrata"') k = "illustrata"; }catch(e){} let n = false; try{ n = !!NIGHT; }catch(e){} const Z = STILI_MAPPA[k], C = Z[n ? "night" : "day"]; return { k: k + n, C, prato: Z.prato[0], notte: n,
+  case: C.brick2 ? ["match", ["round", ["to-number", ["get", "render_height"], 5]], [4, 8, 11, 14, 17, 21], C.brick2, [3, 7, 10, 13, 16, 19], C.brick3, C.brick] : C.brick }; };
+// carta fissa del gioco (strumenti/carta/carta.py): imbarcaderi, canali, bricole e secca con la marea sempre a 20 cm. Mai dal server
+const CARTA = { d: null, img: null }; (async () => { try{ const d = await (await fetch("gtvenice/carta.json?v=1")).json(), i = new Image(); i.src = "gtvenice/secca.png?v=1"; await i.decode().catch(() => {}); CARTA.img = i.naturalWidth ? i : null; CARTA.d = d; RB.F = null; RB.at = null; if (radar && radK) radarPaint(); }catch(e){ console.warn("carta", e); } })();
+const fermate = () => { try{ return CARTA.d ? CARTA.d.f.map(f => [f[1] / 1e5, f[0] / 1e5, f[2]]) : ACTV_F ? ACTV_F.map(f => [f[3], f[2], String(f[1]).replace(/\s*"[A-Z]"\s*$/, "")]) : []; }catch(e){ return []; } };
+const imbIco = () => { try{ return pontileIcon(); }catch(e){ return null; } };
+const RB = { M: 310, N: 512, c: null, d: null, at: null, k: "", n: -1, t: 0, ico: null };
+const hx = h => { const n = parseInt(h.slice(1), 16); return (255 << 24 | (n & 255) << 16 | (n >> 8 & 255) << 8 | n >> 16) >>> 0; };
+function radBase(){ const k = gmM(S.lat), P = mapPal(), now = performance.now(), A = RB.at, nuove = (RLAST === null || RB.n !== GMT.size) && now - RB.t > 700;
+  if (A && !nuove && RB.k === P.k && Math.hypot((S.lat - A.lat) * k.y, (S.lng - A.lng) * k.x) < 45) return RB;
+  const N = RB.N, M = RB.M; if (!RB.c){ RB.c = document.createElement("canvas"); RB.d = document.createElement("canvas"); RB.c.width = RB.c.height = RB.d.width = RB.d.height = N; RB.i = new ImageData(N, N); RB.u = new Uint32Array(RB.i.data.buffer); RB.i2 = new ImageData(N, N); RB.u2 = new Uint32Array(RB.i2.data.buffer); }
+  const O = { lat: S.lat, lng: S.lng }, U = RB.u2, T = RB.u, C = P.C, cT = hx(C.land), cB = hx(C.brick), cL = hx(C.brickLine), t0 = tileOf(O.lat, O.lng), q = (1 << GMT_Z) / 360 / k.x, X = new Int32Array(N), XT = new Int32Array(N), st = 2 * M / N;
+  for (let i = 0; i < N; i++){ const fx = t0.fx + (-M + (i + .5) * st) * q, tx = Math.floor(fx); XT[i] = tx; X[i] = Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S)); }
+  const BB = BASIN ? { e: (O.lng - BASIN.lng) * BASIN.kx, n: (O.lat - BASIN.lat) * BASIN.ky, b: BASIN.bb } : null, W = RB.w || (RB.w = new Uint8Array(N * N));
+  for (let j = 0; j < N; j++){ const n = M - (j + .5) * st, fy = t0.fy - n * q, ty = Math.floor(fy), row = Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S, y = BB ? n + BB.n : 0, by = BB && y >= BB.b[1] && y <= BB.b[3]; let ot = null, m = null;
+    for (let i = 0; i < N; i++){ if (XT[i] !== ot){ ot = XT[i]; m = GMT.get(ot + "/" + ty) || null; } const b = m ? m[row + X[i]] : 0, o = j * N + i; let v = b & 4 ? 0 : b & 1 ? 1 : b & 2 ? 2 : 0;
+      if (by){ const x = -M + (i + .5) * st + BB.e; if (x >= BB.b[0] && x <= BB.b[2] && pip([BASIN.P], x, y)) v = 1; }
+      W[o] = v; T[o] = v === 1 ? 0 : cT; U[o] = v === 2 ? cB : 0; if (i && j){ if (v === 2 ? W[o - 1] !== 2 || W[o - N] !== 2 : 0) U[o] = cL; else { if (W[o - 1] === 2 && v !== 2) U[o - 1] = cL; if (W[o - N] === 2 && v !== 2) U[o - N] = cL; } } } }
+  const g = RB.c.getContext("2d"), h = RB.d.getContext("2d"), K = CARTA.d, X5 = b => (b / 1e5 - O.lng) * k.x / st + N / 2, Y5 = a => N / 2 - (a / 1e5 - O.lat) * k.y / st; g.fillStyle = C.water; g.fillRect(0, 0, N, N);
+  if (K){ const Q = K.secca, I = CARTA.img; if (I){ const ux = I.naturalWidth / (Q.lng1 - Q.lng0), uy = I.naturalHeight / (Q.lat0 - Q.lat1), dx = M / k.x, dy = M / k.y; g.globalAlpha = P.notte ? .5 : .85; g.imageSmoothingEnabled = true; g.drawImage(I, (O.lng - dx - Q.lng0) * ux, (Q.lat0 - O.lat - dy) * uy, 2 * dx * ux, 2 * dy * uy, 0, 0, N, N); g.globalAlpha = 1; }
+    g.strokeStyle = C.canal; g.globalAlpha = P.notte ? .35 : .42; g.lineWidth = 1.3; g.lineJoin = "round"; g.beginPath(); for (const [, L] of K.c){ let on = false; for (let i = 0; i < L.length; i += 2){ const x = X5(L[i + 1]), y = Y5(L[i]), v = x > -900 && x < N + 900 && y > -900 && y < N + 900; if (v || on) on ? g.lineTo(x, y) : g.moveTo(x, y); on = v; } } g.stroke(); g.globalAlpha = 1; }
+  h.putImageData(RB.i, 0, 0); g.drawImage(RB.d, 0, 0);
+  try{ const V = window.VERDE_NEAR && window.VERDE_NEAR(O.lat, O.lng, M); if (V && V.length){ g.fillStyle = P.prato; g.globalAlpha = P.notte ? .3 : .7; g.beginPath(); for (const R of V) for (const r of R) r.forEach(([x, y], i) => { const a = ((x - O.lng) * k.x + M) / st, b = (M - (y - O.lat) * k.y) / st; i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.fill("evenodd"); g.globalAlpha = 1; } }catch(e){}
+  h.putImageData(RB.i2, 0, 0); g.drawImage(RB.d, 0, 0);
+  if (K){ g.fillStyle = "#ffc42e"; g.strokeStyle = "#12304a"; g.lineWidth = 1; g.beginPath(); for (const [a, b] of K.b){ const x = X5(b), y = Y5(a); if (x > 0 && x < N && y > 0 && y < N){ g.moveTo(x + 2.6, y); g.arc(x, y, 2.6, 0, 7); } } g.fill(); g.stroke(); }
+  RB.at = O; RB.k = P.k; RB.n = GMT.size; RB.t = now; RLAST = O; RB.C = C; return RB; }
 // la N scorre lungo la cornice della mappa piccola, dalla parte del nord (richiesta di Pietro: sulla cornice, non dentro)
 function nordCornice(){ const w = RAD.offsetWidth / 2 - 1, h = RAD.offsetHeight / 2 - 1; if (w < 5) return; const a = -S.yaw * Math.PI / 180, x = Math.sin(a), y = -Math.cos(a), k = Math.min(w / Math.max(1e-6, Math.abs(x)), h / Math.max(1e-6, Math.abs(y)));
   $("#rnorth b").style.transform = `translate(${(x * k).toFixed(1)}px,${(y * k + h).toFixed(1)}px)`; }
@@ -7314,28 +7737,13 @@ function drawRadar(){ const _t0 = performance.now(); try{ return drawRadar_(); }
 function drawRadar_(){
   const W = RCV.clientWidth || 122, dpr = Math.min(2, devicePixelRatio || 1);
   if (RCV.width !== Math.round(W * dpr)){ RCV.width = RCV.height = Math.round(W * dpr); }
-  const k = gmM(S.lat), yr = S.yaw * Math.PI / 180, cy = Math.cos(yr), sy = Math.sin(yr), D = RIMG.data;
-  // il fondo (acqua, case, ponti) si ricalcola solo se ti sei spostato di 2 m, hai girato la visuale di 2° o sono arrivate tessere nuove
-  const moved = !RLAST || Math.hypot((S.lat - RLAST.lat) * k.y, (S.lng - RLAST.lng) * k.x) > 2 || Math.abs(((S.yaw - RLAST.yaw) % 360 + 540) % 360 - 180) > 2 || RLAST.n !== GMT.size;
-  if (moved){ RLAST = { lat: S.lat, lng: S.lng, yaw: S.yaw, n: GMT.size };
-  // conversione locale (piana) dei metri in pixel di tessera: niente log e tan per ogni campione
-  const t0 = tileOf(S.lat, S.lng), n2 = 1 << GMT_Z, dfx = n2 / 360 / k.x, dfy = -n2 / 360 / k.x;
-  let key = "", m = null;
-  const BB0 = BASIN ? { e: (S.lng - BASIN.lng) * BASIN.kx, n: (S.lat - BASIN.lat) * BASIN.ky } : null;
-  for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++){
-    const u = (i + .5) / RN * 2 - 1, v = 1 - (j + .5) / RN * 2;   // u a destra, v in avanti (verso dove guarda la telecamera)
-    const e = (u * cy + v * sy) * RR, nn = (v * cy - u * sy) * RR;
-    const fx = t0.fx + e * dfx, fy = t0.fy + nn * dfy, tx = Math.floor(fx), ty = Math.floor(fy), kk = tx + "/" + ty;
-    if (kk !== key){ key = kk; m = GMT.get(kk) || null; }
-    let b = m ? m[Math.min(GMT_S - 1, Math.floor((fy - ty) * GMT_S)) * GMT_S + Math.min(GMT_S - 1, Math.floor((fx - tx) * GMT_S))] : null;
-    if (BB0){ const x = e + BB0.e, y = nn + BB0.n, bb = BASIN.bb; if (x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] && pip([BASIN.P], x, y)) b = 1; }
-    const c = b === null ? RCOL.u : (b & 4) ? RCOL.p : (b & 1) ? RCOL.w : (b & 2) ? RCOL.b : RCOL.g, o = (j * RN + i) * 4;
-    D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
-  }
-  RTG.putImageData(RIMG, 0, 0); }
-  const s = RCV.width; RG.imageSmoothingEnabled = true; RG.drawImage(RTMP, 0, 0, s, s);
+  const k = gmM(S.lat), yr = S.yaw * Math.PI / 180, cy = Math.cos(yr), sy = Math.sin(yr), s = RCV.width, B0 = radBase();
+  document.documentElement.classList.toggle("gmN", B0.k.endsWith("true")); RG.fillStyle = B0.C.land; RG.fillRect(0, 0, s, s); RG.save(); RG.imageSmoothingEnabled = true; RG.translate(s / 2, s / 2); RG.rotate(-yr); { const q = s / 2 / RR, x = (B0.at.lng - S.lng) * k.x * q, y = -(B0.at.lat - S.lat) * k.y * q, z = RB.M * q; RG.drawImage(B0.c, x - z, y - z, 2 * z, 2 * z); } RG.restore();
+  // imbarcaderi
+  if (!RB.ico){ const I = imbIco(); if (I){ RB.ico = I; if (I instanceof ImageData || !(I instanceof HTMLCanvasElement)){ const c = document.createElement("canvas"); c.width = I.width; c.height = I.height; c.getContext("2d").putImageData(I instanceof ImageData ? I : new ImageData(new Uint8ClampedArray(I.data), I.width, I.height), 0, 0); RB.ico = c; } } }
+  if (RB.ico) for (const [lo, la] of (RB.F && RB.F.length ? RB.F : (RB.F = fermate()))){ const e = (lo - S.lng) * k.x, n = (la - S.lat) * k.y; if (Math.abs(e) > RR * 1.2 || Math.abs(n) > RR * 1.2) continue; const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR, z = s / 9; RG.drawImage(RB.ico, (u + 1) / 2 * s - z / 2, (1 - v) / 2 * s - z / 2, z, z * RB.ico.height / RB.ico.width); }
   // percorso del navigatore: linea viola (come il GPS di GTA)
-  if (S.route && S.route.length > 1){ RG.save(); RG.strokeStyle = "#c13cff"; RG.lineWidth = s / 26; RG.lineJoin = RG.lineCap = "round"; RG.globalAlpha = .95; RG.beginPath();
+  if (S.route && S.route.length > 1){ RG.save(); RG.strokeStyle = "#ef5a4c"; RG.lineWidth = s / 26; RG.lineJoin = RG.lineCap = "round"; RG.globalAlpha = .95; RG.beginPath();
     let on = false; for (let i = Math.max(0, (S.routeI || 0) - 1); i < S.route.length; i++){ const p = i === Math.max(0, (S.routeI || 0) - 1) ? S : S.route[i];
       const e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y; if (Math.hypot(e, n) > RR * 1.6 && on) break;
       const u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR, x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; on ? RG.lineTo(x, y) : RG.moveTo(x, y); on = true; }
@@ -7344,33 +7752,33 @@ function drawRadar_(){
   // destinazione: dentro il radar la bandierina, fuori una freccia sul bordo (come GTA)
   if (S.wp){ const e = (S.wp.lng - S.lng) * k.x, n = (S.wp.lat - S.lat) * k.y;
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; const edge = rOut(u, v); if (edge) [u, v] = rClamp(u, v);
-    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; RG.fillStyle = "#c13cff"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 60;
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s; RG.fillStyle = "#ef5a4c"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 60;
     RG.beginPath(); RG.arc(x, y, s / (edge ? 22 : 18), 0, 7); RG.fill(); RG.stroke(); }
   // cantieri: quadratino giallo con la C (sul bordo se lontani)
   for (const sh of DU ? [] : SHOPS){ const e = (sh.lng - S.lng) * k.x, n = (sh.lat - S.lat) * k.y; if (Math.hypot(e, n) > 3000) continue;
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
-    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 14; RG.fillStyle = "#ffc400"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.fillRect(x - z, y - z, 2 * z, 2 * z); RG.strokeRect(x - z, y - z, 2 * z, 2 * z);
-    RG.fillStyle = "#111"; RG.font = `900 ${Math.round(z * 1.5)}px system-ui`; RG.textAlign = "center"; RG.textBaseline = "middle"; RG.fillText("C", x, y + z * .1); }
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 14; RG.fillStyle = "#ffc42e"; RG.strokeStyle = "#12304a"; RG.lineWidth = s / 90; RG.fillRect(x - z, y - z, 2 * z, 2 * z); RG.strokeRect(x - z, y - z, 2 * z, 2 * z);
+    RG.fillStyle = "#12304a"; RG.font = `900 ${Math.round(z * 1.5)}px system-ui`; RG.textAlign = "center"; RG.textBaseline = "middle"; RG.fillText("C", x, y + z * .1); }
   // distributori: goccia verde con la pompa (solo entro 1,5 km; sul bordo se fuori dal radar)
   for (const P of (PUMP.L || [])){ const e = (P.lng - S.lng) * k.x, n = (P.lat - S.lat) * k.y; if (Math.hypot(e, n) > 1500) continue;
     let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
-    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#12A361"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
-    RG.fillStyle = "#111"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 16; RG.fillStyle = "#12304a"; RG.strokeStyle = "#12304a"; RG.lineWidth = s / 90; RG.beginPath(); RG.arc(x, y, z, 0, 7); RG.fill(); RG.stroke();
+    RG.fillStyle = "#fff"; RG.fillRect(x - z * .38, y - z * .45, z * .5, z * .9); RG.fillRect(x + z * .12, y - z * .2, z * .32, z * .12); }
   // le tue barche in acqua: barchetta bianca e azzurra (sul bordo se lontane entro 3 km); niente armi né tabaccherie sul radar (richiesta di Pietro)
   for (const B of DU || BR.on ? [] : boats){ if (!B.hullId || B === S.boat || B.sink || B.gone || !B.lat) continue; const e = (B.lng - S.lng) * k.x, n = (B.lat - S.lat) * k.y; if (Math.hypot(e, n) > 3000) continue; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
-    const z = s / 17; RG.save(); RG.translate((u + 1) / 2 * s, (1 - v) / 2 * s); RG.fillStyle = "#37b6ff"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 80; RG.beginPath(); RG.moveTo(-z * 1.15, -z * .1); RG.lineTo(z * 1.15, -z * .1); RG.lineTo(z * .7, z * .75); RG.lineTo(-z * .7, z * .75); RG.closePath(); RG.fill(); RG.stroke(); RG.beginPath(); RG.moveTo(0, -z * .25); RG.lineTo(0, -z * 1.1); RG.lineTo(z * .7, -z * .3); RG.closePath(); RG.fillStyle = "#fff"; RG.fill(); RG.restore(); }
+    const z = s / 17; RG.save(); RG.translate((u + 1) / 2 * s, (1 - v) / 2 * s); RG.fillStyle = "#14808a"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 80; RG.beginPath(); RG.moveTo(-z * 1.15, -z * .1); RG.lineTo(z * 1.15, -z * .1); RG.lineTo(z * .7, z * .75); RG.lineTo(-z * .7, z * .75); RG.closePath(); RG.fill(); RG.stroke(); RG.beginPath(); RG.moveTo(0, -z * .25); RG.lineTo(0, -z * 1.1); RG.lineTo(z * .7, -z * .3); RG.closePath(); RG.fillStyle = "#fff"; RG.fill(); RG.restore(); }
   // casa (livello 2): casetta bianca
   if (!DU) for (const H of radCase()){ const e = (H.lng - S.lng) * k.x, n = (H.lat - S.lat) * k.y; let u = (e * cy - n * sy) / RR, v = (e * sy + n * cy) / RR; [u, v] = rClamp(u, v);
-    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
+    const x = (u + 1) / 2 * s, y = (1 - v) / 2 * s, z = s / 15; RG.fillStyle = "#ef5a4c"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 70; RG.beginPath(); RG.moveTo(x, y - z); RG.lineTo(x + z, y); RG.lineTo(x + z * .7, y); RG.lineTo(x + z * .7, y + z); RG.lineTo(x - z * .7, y + z); RG.lineTo(x - z * .7, y); RG.lineTo(x - z, y); RG.closePath(); RG.fill(); RG.stroke(); }
   // io al centro: freccia bianca nella direzione del personaggio rispetto alla visuale
   RG.save(); RG.translate(s / 2, s / 2); RG.rotate((S.hdg - S.yaw) * Math.PI / 180); const a = s / 13;
-  RG.fillStyle = "#fff"; RG.strokeStyle = "#111"; RG.lineWidth = s / 90; RG.beginPath(); RG.moveTo(0, -a); RG.lineTo(a * .7, a * .8); RG.lineTo(0, a * .4); RG.lineTo(-a * .7, a * .8); RG.closePath(); RG.fill(); RG.stroke(); RG.restore();
+  RG.fillStyle = "#12304a"; RG.strokeStyle = "#fff"; RG.lineWidth = s / 55; RG.beginPath(); RG.moveTo(0, -a); RG.lineTo(a * .7, a * .8); RG.lineTo(0, a * .4); RG.lineTo(-a * .7, a * .8); RG.closePath(); RG.fill(); RG.stroke(); RG.restore();
 }
 // casa principale e altre case comprate
 function radCase(){ const L = [HOME]; for (const c of new Set([...(AFF.own || []), AFF.k, AFF.b.k])){ const p = c && casC(c); if (p && isFinite(p.lat) && Math.abs(p.lat - HOME.lat) + Math.abs(p.lng - HOME.lng) > 1e-5) L.push(p); } return L; }
 let radar = null, meMk = null, meMt = null, casMk = [], wpMk = null, big = false;
 const wpEl = document.createElement("div"); wpEl.className = "wp"; wpEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-3 4 3 4H6"/></svg>';
-function radarPaint(){ mappaStile(radar); }
+let radK = "", radOk = false; function radarPaint(){ const P = mapPal(); radK = P.k; mappaStile(radar, Object.assign(P, { F: fermate(), icona: imbIco(), K: CARTA.d })); if (!radOk){ radOk = true; radar.on("idle", () => { if (CARTA.d) mappaSecca(radar, CARTA.d, CARTA.img); }); } }
 function bigMap(){
   if (radar) return radar;
   radar = new maplibregl.Map({ container: "rmap", style: STYLE_VECTOR, center: [S.lng, S.lat], zoom: 15.2, bearing: 0, pitch: 0, pixelRatio: 1,
@@ -7386,7 +7794,8 @@ function bigMap(){
   meMt = new maplibregl.Marker({ element: meT, offset: [0, 34] }).setLngLat([S.lng, S.lat]).addTo(radar); meMk = new maplibregl.Marker({ element: meEl, rotationAlignment: "map" }).setLngLat([S.lng, S.lat]).addTo(radar);
   const lont = () => RAD.classList.toggle("lontano", radar.getZoom() < 14.2); radar.on("zoom", lont); lont();
   radar.on("click", e => {
-    setDest({ lat: e.lngLat.lat, lng: e.lngLat.lng, name: "" });
+    let f = null; try{ const q = e.point; f = radar.getLayer("mp-imb") && radar.queryRenderedFeatures([[q.x - 12, q.y - 12], [q.x + 12, q.y + 12]], { layers: ["mp-imb"] })[0]; }catch(x){}
+    if (f) setDest({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], name: f.properties.n }); else setDest({ lat: e.lngLat.lat, lng: e.lngLat.lng, name: "" });
     setTimeout(closeBig, 350);
   });
   radarWp();
@@ -7405,7 +7814,7 @@ function radarTick(){
 function mpDest(){ const w = S.wp, E = $("#mpDe"); $("#mpCo").textContent = S.lat.toFixed(4).replace(".", ",") + "° N  " + S.lng.toFixed(4).replace(".", ",") + "° E"; E.classList.toggle("on", !!w); if (!w) return; const k = gmM(S.lat), d = Math.hypot((w.lat - S.lat) * k.y, (w.lng - S.lng) * k.x); E.children[1].textContent = w.name || ""; E.children[2].textContent = d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(1).replace(".", ",") + " km"; }
 // si apre su tutta Venezia (se sei in città), altrimenti su di te
 function openBig(){ document.documentElement.classList.add("gtvBig"); big = true; RAD.classList.add("big"); S.jx = S.jy = 0; S.keys = {};
-  const r = bigMap(); requestAnimationFrame(() => { r.resize(); const L = innerWidth > innerHeight, citta = S.lat > 45.422 && S.lat < 45.451 && S.lng > 12.300 && S.lng < 12.372; if (citta) r.fitBounds([[12.303, 45.4245], [12.3685, 45.4475]], { padding: L ? { top: 66, bottom: 40, left: 10, right: 40 } : { top: 130, bottom: 60, left: 8, right: 50 }, animate: false }); else r.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 14 });
+  document.documentElement.classList.toggle("gmN", mapPal().notte); const nuova = !radar, r = bigMap(); if (!nuova && radK && (radK !== mapPal().k || !r.getSource("mp-imb"))) try{ radarPaint(); }catch(e){} requestAnimationFrame(() => { r.resize(); const L = innerWidth > innerHeight, citta = S.lat > 45.422 && S.lat < 45.451 && S.lng > 12.300 && S.lng < 12.372; if (citta) r.fitBounds([[12.303, 45.4245], [12.3685, 45.4475]], { padding: L ? { top: 66, bottom: 40, left: 10, right: 40 } : { top: 130, bottom: 60, left: 8, right: 50 }, animate: false }); else r.jumpTo({ center: [S.lng, S.lat], bearing: 0, zoom: 14 });
     meMk.setLngLat([S.lng, S.lat]); meMt.setLngLat([S.lng, S.lat]); meMk.setRotation(S.hdg); mpDest(); casMk.forEach(m => m.remove()); casMk = radCase().slice(1).map(c => new maplibregl.Marker({ element: mappaSegno("casa altra", ""), anchor: "bottom" }).setLngLat([c.lng, c.lat]).addTo(r)); });
 }
 function closeBig(){ big = false; MPI.chiudi(); RAD.classList.remove("big"); document.documentElement.classList.remove("gtvBig"); radarTick(); }
@@ -7438,10 +7847,10 @@ function memStima(){ if (performance.now() - MEMO.t < 5000 && MEMO.v) return MEM
   const giro = (r, on, vis) => { const v = vis && !(on && !r.visible), m = r.material, q = r.geometry; if (q){ const nuovo = !g2.has(q), nv = v && !g.has(q); if (nuovo || nv){ let n = 0; for (const k in q.attributes){ const a = q.attributes[k].array; if (a) n += a.byteLength; } if (q.index && q.index.array) n += q.index.array.byteLength; if (nuovo){ g2.add(q); cb += n; } if (nv){ g.add(q); gb += n; } } }
     if (m) for (const u of Array.isArray(m) ? m : [m]) for (const t of matTex(u)){ const i = t.image; if (!i || !i.width) continue; const n = i.width * i.height; if (!x2.has(t.source)){ x2.add(t.source); if (!i.via) cb += n * 4; } if (v && !x.has(t.source)){ x.add(t.source); tb += n * 5.33; } }
     for (const c of r.children) giro(c, on, v); };
-  giro(scene, false, true); const sd = typeof SAL !== "undefined" && SAL.scene; if (sd) giro(sd, true, true); const I = renderer ? renderer.info.memory : {}, J = typeof SAL !== "undefined" && SAL.r ? SAL.r.info.memory : {}, gpu = window.GMEM ? GMEM.mb() : tb / 1e6 + gb / 1e6; MEMO.cpu = cb / 1e6;
+  giro(scene, false, true); const sd = typeof SAL !== "undefined" && SAL.scene; if (sd) giro(sd, true, true); const I = renderer ? renderer.info.memory : {}, J = typeof SAL !== "undefined" && SAL.r ? SAL.r.info.memory : {}, gpu = window.GMEM ? GMEM.mb() : tb / 1e6 + gb / 1e6; try{ cb += (PONTI.mb || 0) * 1e6; }catch(e){} cb += GMT.size * GMT_S * GMT_S; MEMO.cpu = cb / 1e6;   // anche ponti conservati e tessere delle collisioni
   return MEMO.v = { mod: Math.round(gb / 1e6), img: Math.round(tb / 1e6), geo: (I.geometries || 0) + (J.geometries || 0), tex: (I.textures || 0) + (J.textures || 0), cpu: Math.round(cb / 1e6), gpu: Math.round(gpu), tot: Math.round(gpu + cb / 1e6), st: MT.st, js: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null }; }
 /* Tetto (solo `LEGG`): sopra `MT.max` MB si butta subito tutto ciò che non si vede e la distanza dei palazzi 3D scende un passo ogni 3 s (fino a 240 m); sotto l'88% per 20 s risale (440 MB scelti il 25/12/2026 dal giro di prova: senza gente prima ~510, dopo ~300; con gente e barche in giro ~370-390; tararlo con `mem.tot` delle chiusure in `gtv_log`). */
-const MT = { st: 0, max: LEGG && !ANDR ? 440 : 0, giu: 0, t: 0 };
+const MT = { st: 0, max: LEGG && !ANDR ? 400 : 0, giu: 0, t: 0 };
 function memTetto(){ const now = performance.now(), m = window.GMEM ? GMEM.mb() + MEMO.cpu : 0, el = $("#ram"); if (now - MEMO.t > 5000) memStima();
   if (el){ const T = MT.max || 900, q = m / T, tx = Math.round(m) + " MB"; if (el.textContent !== tx) el.textContent = tx; el.className = q > 1 ? "r" : q > .92 ? "g" : ""; }
   if (!MT.max || now - MT.t < 3000 || !playing) return; MT.t = now; if (!MT.cull) MT.cull = QL[0].cull;
@@ -7596,7 +8005,7 @@ function boatModel(b){
     if (typeof MB !== "undefined") MB.selva = gen;
     const m = mbModel(THREE, Object.assign({ id: "gtv" + Math.random(), bb: 1 }, bb)); if (gen) selvaCowl(m);
     // sulla mappa niente riflessi né vernice lucida (venivano neri), come in Naviga
-    m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if ("clearcoat" in x) x.clearcoat = 0;
+    m.traverse(o => { const mt = o.material; if (!mt || o.isSprite) return; (Array.isArray(mt) ? mt : [mt]).forEach(x => { x.envMap = null; if (x.userData.glo === undefined) x.userData.glo = [Math.max((x.clearcoat || 0) * .75, Math.pow(1 - Math.min(1, x.roughness ?? 1), 1.5)) * (x.map ? .6 : 1), x.metalness || 0]; if ("clearcoat" in x) x.clearcoat = 0;
       if (x.metalness > .5){ x.metalness = .5; x.roughness = Math.max(x.roughness, .3); } x.needsUpdate = true; }); });
     const box = new THREE.Box3().setFromObject(m), helm = m.userData.helm || null;
     // il fuoribordo si stacca e si fonde a parte, appeso al suo perno sullo specchio di poppa: così si inclina col trim e gira con lo sterzo
@@ -7619,30 +8028,40 @@ function boatModel(b){
 }
 // vernice lucida (`userData.lucido` 0-1 sui materiali di app.js, per ora il motore Yamaha): riflesso di cielo, case, acqua e sole calcolato nello shader, col colore dell'ora (`SC.U`);
 // la posizione della telecamera si ricava dalla matrice della mappa, una volta per fotogramma
-const LUC = { cam: { value: new THREE.Vector3(0, 3, 5) }, col: { value: new THREE.Vector3(.96, .985, 1) }, I: new THREE.Matrix4(), v: new THREE.Vector4() };
-function lucidoMat(m, k){
-  m.onBeforeRender = (R, s, c) => { const v = LUC.v.set(0, 0, 1, 0).applyMatrix4(LUC.I.copy(c.projectionMatrix).invert()); LUC.cam.value.set(v.x / v.w, v.y / v.w, v.z / v.w); };
-  m.customProgramCacheKey = () => "lucido";
-  m.onBeforeCompile = h => { Object.assign(h.uniforms, { uLc: LUC.cam, uLk: { value: k }, uCol: LUC.col, uSole: SC.U.uSole });
-    h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn;").replace("#include <project_vertex>", "#include <project_vertex>\nvLp = (modelMatrix * vec4(transformed, 1.)).xyz; vLn = mat3(modelMatrix) * objectNormal;");
-    h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn; uniform vec3 uLc, uCol; uniform vec4 uSole; uniform float uLk;").replace("#include <opaque_fragment>", `#include <opaque_fragment>
-      { vec3 V = normalize(vLp - uLc), N = normalize(vLn); if (dot(V, N) > 0.) N = -N; vec3 R = reflect(V, N); float a = atan(R.z, R.x), f = .05 + .95 * pow(1. - max(0., dot(-V, N)), 5.);
-        float ca = .16 + .05 * sin(a * 7.) + .035 * sin(a * 17. + 1.3);   // profilo delle case all'orizzonte
-        vec3 cielo = mix(vec3(.92, .95, .98), vec3(.34, .50, .74), smoothstep(.05, .85, R.y)), casa = vec3(.34, .25, .19) * (.8 + .3 * sin(a * 23.)), acqua = mix(vec3(.13, .18, .19), vec3(.03, .05, .06), smoothstep(0., -.6, R.y));
-        vec3 E = mix(acqua, mix(casa, cielo, smoothstep(ca - .03, ca + .03, R.y)), smoothstep(-.02, .02, R.y));
-        gl_FragColor.rgb += (E * (f + .02) + vec3(1., .95, .86) * uSole.w * 5. * pow(max(0., dot(R, uSole.xyz)), 260.)) * uCol * uLk; }`); };
+const LUC = { cam: { value: new THREE.Vector3(0, 3, 5) }, col: { value: new THREE.Vector3(.96, .985, 1) }, I: new THREE.Matrix4(), v: new THREE.Vector4(), L: [] };
+/* Materiali (richiesta di Pietro, terzo passo della grafica): `RIFL` = cosa si vede riflesso in una direzione: cielo e orizzonte dell'ora (`CIEL`), profilo delle case, di notte qualche finestra,
+   acqua sotto. Lo usano vernici e metalli (`lucidoMat`), vetri delle case e pietra umida (caseGen, waterBuild). `LUC.cam` = telecamera in metri dal personaggio, calcolata una volta per
+   fotogramma prima di disegnare. Con `glo` (attributo nei vertici: x = lucido, y = metallo, da `bake`) ogni pezzo della barca riflette secondo il suo materiale vero.
+   Impostazioni gioco → «Riflessi su barche e vetri»; spento da solo sul livello più basso degli Android; `?lucidi=0` per le prove. */
+const lucOn = () => MPV.lucidi !== false && !/[?&]lucidi=0/.test(location.search) && Q.l < 3;
+const RIFL = `uniform vec3 uLc, uHo, uZe, uSo, uSd; uniform float uLu, uNo; float rfF = 1.;
+  vec3 rifl(vec3 R){ float a = atan(R.z, R.x), ca = .15 + .05 * sin(a * 7.) + .035 * sin(a * 17. + 1.3);
+    vec3 cielo = mix(uHo, uZe, pow(smoothstep(0., .62, R.y), .62)), casa = vec3(.34, .23, .16) * (.8 + .3 * sin(a * 23.)) * (.1 + .9 * uLu) + vec3(.55, .3, .11) * uNo * rfF * step(.86, fract(sin(floor(a * 26.) * 12.9 + floor(R.y * 38.) * 78.2) * 437.5)) * step(.02, R.y);
+    vec3 acqua = mix(uHo * vec3(.35, .5, .45), vec3(.03, .11, .09) * uLu, smoothstep(0., -.6, R.y));
+    return mix(acqua, mix(casa, cielo, smoothstep(ca - .03, ca + .03, R.y)), smoothstep(-.02, .02, R.y)); }
+  float solR(vec3 R, float e){ return pow(max(0., dot(R, uSd)), e) * mix(1., .25, uNo); }\n`;
+const riflU = h => Object.assign(h.uniforms, { uLc: LUC.cam, uHo: CIEL.U.uHo, uZe: CIEL.U.uZe, uSo: CIEL.U.uSo, uSd: { value: CIEL.sd } }, CIEL.L);
+function lucidoMat(m, k, glo){
+  m.customProgramCacheKey = () => (glo ? "lucidoG" : "lucido") + lucOn(); LUC.L.push(m);
+  m.onBeforeCompile = (h, R) => { ombShader(h, R); if (!lucOn()) return; riflU(h); h.uniforms.uLk = { value: k };
+    h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn;" + (glo ? " attribute vec2 glo; varying vec2 vGl;" : "")).replace("#include <project_vertex>", "#include <project_vertex>\nvLp = (modelMatrix * vec4(transformed, 1.)).xyz; vLn = mat3(modelMatrix) * objectNormal;" + (glo ? " vGl = glo;" : ""));
+    h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLp, vLn; uniform float uLk;" + (glo ? " varying vec2 vGl;" : "") + RIFL).replace("#include <opaque_fragment>", `
+      { vec2 g = ${glo ? "vGl" : "vec2(uLk * 1.6, 0.)"}; if (g.x + g.y > .03){ vec3 V = normalize(vLp - uLc), N = normalize(vLn); if (dot(V, N) > 0.) N = -N; vec3 R = reflect(V, N); float c = max(0., dot(-V, N)), f = pow(1. - c, 5.);
+        vec3 E = rifl(R); { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); E *= mix(vec3(1.), diffuseColor.rgb / max(mx, .001), .8 * (1. - g.y) * smoothstep(.02, .08, mx)); } vec3 F0 = mix(vec3(.05), diffuseColor.rgb * .9 + .05, g.y), F = (F0 + (1. - F0) * min(f, .5) * mix(.42, 1., g.y)) * g.x;   // sulle vernici meno del vero: il mogano perdeva il colore
+        outgoingLight = outgoingLight * (1. - g.y * .75 * g.x) * (1. - .3 * f * g.x) + E * F + uSo * omb * solR(R, mix(40., 420., g.x)) * g.x * mix(1.4, 3., g.x) * mix(vec3(1.), diffuseColor.rgb, g.y); } }
+      #include <opaque_fragment>`); };
   return m; }
 // una barca ferma è fatta di centinaia di pezzi: si fondono in un pezzo per materiale (da centinaia di disegni a pochi per fotogramma)
 function bake(root){
   // tutti i pezzi a tinta unita diventano una sola geometria con il colore nei vertici e un solo materiale leggero (Lambert);
   // i pezzi con immagine o trasparenti si fondono per immagine/opacità
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), keep = [], cc = new THREE.Color();
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), keep = [], cc = new THREE.Color(); let lucidi = false;
   root.traverse(o => {
     if (o.isSprite || o.isPoints || o.isLine){ keep.push(o); return; }
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.visible) return;
     const mt = Array.isArray(o.material) ? o.material[0] : o.material; if (!mt || mt.visible === false) return;
-    let geo = o.geometry.clone(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    let geo = window.GTV_SFUSA ? window.GTV_SFUSA(THREE, o.geometry.clone()) : o.geometry.clone(); geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     if (geo.index) geo = geo.toNonIndexed();
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const tex = mt.map || null, tr = !!mt.transparent && (mt.opacity ?? 1) < .99, lu = mt.userData && mt.userData.lucido ? (tex ? mt.userData.lucido : .5) : 0;
@@ -7652,15 +8071,16 @@ function bake(root){
     if (key.startsWith("vc") || lu){ if (tex) cc.set(0x0b0c0f); else cc.copy(mt.color || cc.set(0xffffff)); if (mt.emissive && mt.emissiveIntensity) cc.add(mt.emissive.clone().multiplyScalar(Math.min(1, mt.emissiveIntensity) * .6));
       const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++){ a[k * 3] = cc.r; a[k * 3 + 1] = cc.g; a[k * 3 + 2] = cc.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(a, 3)); }
+    if (key === "vc"){ const q = mt.userData.glo || [0, 0], n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let k = 0; k < n; k++){ a[k * 2] = q[0]; a[k * 2 + 1] = q[1]; } geo.setAttribute("glo", new THREE.BufferAttribute(a, 2)); if (q[0] + q[1] > .06) lucidi = true; }   // lucido e metallo di ogni pezzo
     if (!groups.has(key)) groups.set(key, { mt, tex, tr, lu, geos: [] }); groups.get(key).geos.push(geo);
   });
   const G = new THREE.Group();
   groups.forEach(({ mt, tex, tr, lu, geos }, key) => {
     const mat = key.startsWith("vc") ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
       : new THREE.MeshLambertMaterial({ map: tex, color: mt.color ? mt.color.clone() : 0xffffff, transparent: tr, opacity: tr ? mt.opacity : 1, side: THREE.DoubleSide, depthWrite: !tr });
-    if (lu) lucidoMat(mat, lu);
+    if (lu) lucidoMat(mat, lu); else if (key === "vc" && lucidi) lucidoMat(mat, 1, true); else if (tr && !tex) lucidoMat(mat, .55); else if (tex && !tr && mt.userData && mt.userData.glo && mt.userData.glo[0] > .15) lucidoMat(mat, mt.userData.glo[0] * .6);
     const merged = mergeGeometries(geos, false);
-    if (merged) G.add(new THREE.Mesh(merged, mat)); else geos.forEach(x => G.add(new THREE.Mesh(x, mat)));
+    if (merged) G.add(new THREE.Mesh(window.GTV_STRINGI ? window.GTV_STRINGI(THREE, merged) : merged, mat)); else geos.forEach(x => G.add(new THREE.Mesh(x, mat)));
   });
   keep.forEach(o => { const c = o.clone(); c.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); G.add(c); });
   return G;
@@ -7684,13 +8104,13 @@ const distOf = (a, b) => { const k = gmM(a.lat); return Math.hypot((b.lng - a.ln
 // copia leggera di un modello di barca: tutte le parti a tinta unita fuse e semplificate
 function lodGeo(tpl, q){
   try{ if (!MeshoptSimplifier.supported) return null; tpl.updateMatrixWorld(true); const inv = tpl.matrixWorld.clone().invert(), parts = [];
-    tpl.traverse(o => { if (!o.isMesh || !o.geometry.attributes.color) return; const g = o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    tpl.traverse(o => { if (!o.isMesh || !o.geometry.attributes.color) return; const g = window.GTV_SFUSA ? window.GTV_SFUSA(THREE, o.geometry.clone()) : o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
       Object.keys(g.attributes).forEach(a => { if (a !== "position" && a !== "color") g.deleteAttribute(a); }); parts.push(g.index ? g.toNonIndexed() : g); });
     if (!parts.length) return null; let g = mergeGeometries(parts, false); g = mergeVertices(g, 1e-3);
     const idx = new Uint32Array(g.index.array), pos = new Float32Array(g.attributes.position.array);
     const tgt = Math.min(idx.length, 3 * Math.round(Math.max(450, idx.length * (q || .045)) / 3));
     const [out] = MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, tgt, .06);
-    g.setIndex(new THREE.BufferAttribute(out, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+    g.setIndex(new THREE.BufferAttribute(out, 1)); g.computeVertexNormals(); if (window.GTV_STRINGI) g = window.GTV_STRINGI(THREE, g.toNonIndexed()); g.computeBoundingSphere(); return g;
   }catch(e){ console.warn("lod", e); return null; }
 }
 // barche lontane (NPC, gondole, taxi) come copia leggera, solo coi livelli Android: il modello pieno (17-40 mila triangoli) solo entro FAR_R
@@ -7799,12 +8219,109 @@ WATER.mat.polygonOffset = true; WATER.mat.polygonOffsetFactor = -1;
 /* niente acqua dentro le barche (richiesta di Pietro): il pagliolo sta pochi centimetri sopra l'acqua e da lontano o di sbieco l'acqua lo copriva. Il piano dell'acqua
    non si disegna dentro la pianta degli scafi vicini (al massimo 6): [x, z del centro, rotta in radianti, alta sull'acqua sì/no] e [mezza lunghezza, mezza larghezza]. */
 const BUCO = { a: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 0, 0)) }, b: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector2()) }, t: 0, L: [] };
-WATER.mat.customProgramCacheKey = () => "buco";
-WATER.mat.onBeforeCompile = h => { h.uniforms.uBa = BUCO.a; h.uniforms.uBb = BUCO.b;
-  h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu;").replace("#include <project_vertex>", "#include <project_vertex>\nvBu = (modelMatrix * vec4(transformed, 1.)).xz;");
-  h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu; uniform vec4 uBa[6]; uniform vec2 uBb[6];").replace("void main() {", `void main() {
+/* ---------- Acqua che riflette (`ACQ`, richiesta di Pietro: grafica più realistica) ----------
+   Un solo disegno, lo stesso piano di prima. Onde fini dalla tela `acqOnde` (pendenze, ripetuta ogni 48 m), riflesso secondo l'angolo (di fronte si vede il verde, di sbieco lo specchio),
+   luccichio del sole (`SC.U.uSole`) e case riflesse: una tela dall'alto (`acqCase`, 256 × 256 su ±112 m: colore dell'intonaco e altezza in alfa) in cui lo shader segue il raggio a passi
+   crescenti. Passi secondo il dispositivo (`acqPassi`: 13, modalità leggera 9, Android 8 / 5 / 0). Al bordo del piano e dall'alto sfuma nel colore dell'acqua della mappa (`acqHex`).
+   Impostazioni gioco → «Acqua con riflessi»; `?acqua=0` la spegne per le prove. */
+const ACQ = { H: 112, N: 256, key: "", t: 0, hex: "", U: { uOn: { value: null }, uCa: { value: null }, uCo: { value: new THREE.Vector3(0, 0, 112) }, uWo: { value: new THREE.Vector2() }, uFar: { value: new THREE.Color() }, uAn: { value: 0 }, uCs: { value: 0 } } };
+const acqOn = () => MPV.acqua !== false && !/[?&]acqua=0/.test(location.search);
+const acqPassi = () => !acqOn() ? -1 : ANDR || QT ? [13, 8, 5, 0][Q.l] : LEGG ? 9 : 13;
+const acqHex = () => !acqOn() ? WATER_HEX : CIEL.on ? CIEL.far : BRI.night ? "#2b4f58" : "#8fb7b1";
+function acqOnde(){ const N = 256, D = new Uint8Array(N * N * 4), W = []; let s = 911; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 34; i++){ const f = 2 + r() * 15, a = r() * 6.283, kx = Math.round(Math.cos(a) * f), ky = Math.round(Math.sin(a) * f), l = Math.hypot(kx, ky) || 1; W.push([kx, ky, r() * 6.283, 1 / Math.pow(l, .75) / l]); }   // onde intere nella tela: si ripete senza cuciture
+  const P = new Float32Array(N * N * 2); let m = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ let x = 0, y = 0; for (const [kx, ky, p, a] of W){ const q = (kx * i + ky * j) / N * 6.28319 + p, c = Math.cos(q) + .35 * Math.cos(2 * q); x += kx * a * c; y += ky * a * c; } const o = (j * N + i) * 2; P[o] = x; P[o + 1] = y; m += x * x + y * y; }
+  m = Math.sqrt(m / N / N) * 2.6; for (let i = 0; i < N * N; i++){ D[i * 4] = 127.5 + 127.5 * Math.max(-1, Math.min(1, P[i * 2] / m)); D[i * 4 + 1] = 127.5 + 127.5 * Math.max(-1, Math.min(1, P[i * 2 + 1] / m)); D[i * 4 + 3] = 255; }
+  const T = new THREE.DataTexture(D, N, N); T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANDR ? 2 : 4; T.needsUpdate = true; return T; }
+function acqCase(){ const N = ACQ.N, H = ACQ.H, B = BLD, C = ACQ.cv || (ACQ.cv = [0, 1].map(() => { const c = document.createElement("canvas"); c.width = c.height = N; return c.getContext("2d", { willReadFrequently: true }); })), s = N / 2 / H;
+  const ox = (B.O.lng - WATER.lng) * B.k.x, oy = (B.O.lat - WATER.lat) * B.k.y, [a, b] = C; a.fillStyle = "#b9a184"; a.fillRect(0, 0, N, N); b.fillStyle = "#000"; b.fillRect(0, 0, N, N); a.lineWidth = 2; let nq = 0;
+  for (const q of B.list.slice().sort((x, y) => x.h - y.h)){ const g = q.bb; if (g[2] + ox < -H || g[0] + ox > H || g[3] + oy < -H || g[1] + oy > H) continue; nq++; const v = Math.min(255, Math.round((q.h + .5) * 4));
+    for (const c of C){ c.beginPath(); for (const R of q.R) R.forEach((p, i) => { const X = (p[0] + ox + H) * s, Y = (H - p[1] - oy) * s; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.fillStyle = c.strokeStyle = c === a ? q.rgb || "#d3c6ae" : `rgb(${v},${v},${v})`; if (c === a) c.stroke(); c.fill("evenodd"); } }
+  const A = a.getImageData(0, 0, N, N).data, h = b.getImageData(0, 0, N, N).data, D = new Uint8Array(A.length); for (let i = 0; i < D.length; i += 4){ D[i] = A[i]; D[i + 1] = A[i + 1]; D[i + 2] = A[i + 2]; D[i + 3] = h[i]; }
+  let T = ACQ.U.uCa.value; if (T && T.image.data.length === D.length) T.image.data.set(D); else { T = new THREE.DataTexture(D, N, N); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; ACQ.U.uCa.value = T; } T.needsUpdate = true; ACQ.U.uCs.value = nq ? 1 : 0; }
+/* ---------- Fondale visto attraverso l'acqua (`FON`; richiesta di Pietro: rifrazione della luce e fondale con la profondità vera, marea fissa) ----------
+   Nessun disegno in più: è lo shader dell'acqua che piega il raggio dello sguardo (Snell, 1 / 1,33, con la pendenza delle onde) e lo segue fino al fondo o al muro della riva.
+   Profondità = `gtvenice/fondali.png` (griglia di 75 m dai punti della mappa del Comune, `strumenti/fondali/fondali.py`) + marea del gioco `FON.T` 0,20 m, come la secca della mappa grande.
+   Nei rii (acqua larga meno di ~14 m) non ci sono misure: 1,8 m sotto lo zero, stima di Claude; tra 14 e 26 m si passa alla griglia. Contro la riva il fondo risale (0,75 m + 0,6 per metro).
+   `fonFai` rifà la tela 256 × 256 (R = radice di profondità / 12, G = metri dalla riva / 8) a ogni nuova maglia dell'acqua. L'acqua torbida mangia la luce: oltre ~3 m resta il verde.
+   Impostazioni gioco → «Fondale visibile»; `?fondale=0`. Livelli Android 1-2 senza riflessi di sole sul fondo, 3 spento. */
+const FON = { T: .20, H: 104, N: 256, z: null, W: 0, HH: 0, la0: 45.6, la1: 45.18, lo0: 12.15, lo1: 12.62, key: null, U: { uFo: { value: null }, uFs: { value: 0 } } };
+const fonOn = () => acqPassi() > 0 && MPV.fondale !== false && !/[?&]fondale=0/.test(location.search);
+(async () => { try{ const i = new Image(); i.src = "gtvenice/fondali.png?v=1"; await i.decode(); const c = document.createElement("canvas"), W = c.width = i.naturalWidth, H = c.height = i.naturalHeight, g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(i, 0, 0);
+  const d = g.getImageData(0, 0, W, H).data, z = new Uint8Array(W * H); for (let k = 0; k < z.length; k++) z[k] = d[k * 4]; c.width = c.height = 0; Object.assign(FON, { z, W, HH: H, key: null }); }catch(e){ console.warn("fondali", e); } })();
+// metri sotto lo zero di Punta Salute (negativo = terra che emerge)
+function fonZ(la, lo){ const F = FON, x = Math.max(0, Math.min(F.W - 1.001, (lo - F.lo0) / (F.lo1 - F.lo0) * (F.W - 1))), y = Math.max(0, Math.min(F.HH - 1.001, (F.la0 - la) / (F.la0 - F.la1) * (F.HH - 1))), i = x | 0, j = y | 0, u = x - i, v = y - j, z = F.z, k = j * F.W + i;
+  return -2 + .05 * ((z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + F.W] * (1 - u) + z[k + F.W + 1] * u) * v); }
+function fonFai(){ const { N, H } = FON, s = N / 2 / H, V = WATER.vec, g = FON.g || (FON.g = Object.assign(document.createElement("canvas"), { width: N, height: N }).getContext("2d", { willReadFrequently: true })), k = gmM(WATER.lat);
+  const d = FON.d || (FON.d = new Float32Array(N * N)), D = FON.D || (FON.D = new Uint8Array(N * N * 4)), q = 1 / s, r = q * Math.SQRT2; d.fill(99);
+  if (V){ g.fillStyle = "#000"; g.fillRect(0, 0, N, N); g.fillStyle = "#fff"; g.beginPath(); for (const p of V.W) for (const R of p.R){ R.forEach((a, i) => { const X = (a[0] + H) * s, Y = (H - a[1]) * s; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); } g.fill("evenodd");
+    const A = g.getImageData(0, 0, N, N).data, b = Math.ceil((H - V.M + 1.5) * s); for (let j = b; j < N - b; j++) for (let i = b; i < N - b; i++) if (A[(j * N + i) * 4] < 128) d[j * N + i] = 0;
+    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++){ const o = j * N + i; d[o] = Math.min(d[o], d[o - 1] + q, d[o - N] + q, d[o - N - 1] + r, d[o - N + 1] + r); }
+    for (let j = N - 2; j > 0; j--) for (let i = N - 2; i > 0; i--){ const o = j * N + i; d[o] = Math.min(d[o], d[o + 1] + q, d[o + N] + q, d[o + N + 1] + r, d[o + N - 1] + r); } }
+  // mezza larghezza dell'acqua attorno: massimo della distanza a quadrati di 8 punti, allargato di uno
+  const n = N / 8, a = new Float32Array(n * n), w = new Float32Array(n * n); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const o = (j >> 3) * n + (i >> 3), v = d[j * N + i]; if (v > a[o]) a[o] = v; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ let m = 0; for (let y = Math.max(0, j - 1); y <= Math.min(n - 1, j + 1); y++) for (let x = Math.max(0, i - 1); x <= Math.min(n - 1, i + 1); x++) m = Math.max(m, a[y * n + x]); w[j * n + i] = m; }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const o = j * N + i, x = Math.max(0, Math.min(n - 1.001, (i + .5) / 8 - .5)), y = Math.max(0, Math.min(n - 1.001, (j + .5) / 8 - .5)), I = x | 0, J = y | 0, u = x - I, v = y - J, K = J * n + I;
+    const m = (w[K] * (1 - u) + w[K + 1] * u) * (1 - v) + (w[K + n] * (1 - u) + w[K + n + 1] * u) * v; let t = Math.max(0, Math.min(1, (m - 7) / 6)); t *= t * (3 - 2 * t);
+    const z = fonZ(WATER.lat + (H - (j + .5) / s) / k.y, WATER.lng + ((i + .5) / s - H) / k.x), h = Math.max(.03, Math.min((V ? z * t + Math.min(z, 1.8) * (1 - t) : z) + FON.T, .75 + d[o] * .6, 12));
+    D[o * 4] = Math.round(Math.sqrt(h / 12) * 255); D[o * 4 + 1] = Math.min(255, d[o] * 31.9); D[o * 4 + 3] = 255; }
+  let T = FON.U.uFo.value; if (!T){ T = FON.U.uFo.value = new THREE.DataTexture(D, N, N); T.magFilter = T.minFilter = THREE.LinearFilter; } T.needsUpdate = true; FON.U.uFs.value = 1; }
+function acqTick(now){ try{ ombTick(now); }catch(e){ OMB.a.value.w = OMB.b.value.w = 0; if (!OMB.er){ OMB.er = 1; console.warn("ombre", e); } } const p = acqPassi(), U = ACQ.U, key = "acqua" + p + fonOn(); if (LUC.on !== lucOn()){ LUC.on = lucOn(); LUC.L.forEach(m => { m.needsUpdate = true; }); } if (ACQ.pk !== key){ ACQ.pk = key; WATER.mat.needsUpdate = true; }
+  if (ACQ.hex !== acqHex()){ ACQ.hex = acqHex(); U.uFar.value.set(ACQ.hex); lite(); } if (p < 0) return;
+  if (!U.uOn.value) U.uOn.value = acqOnde(); const k = gmM(S.lat); U.uAn.value += ((BRI.night ? 1 : 0) - U.uAn.value) * .05;
+  const f = v => ((v % 48) + 48) % 48; U.uWo.value.set(f((S.lng - 12.33) * k.x), f(-(S.lat - 45.43) * k.y));   // punto fermo sull'acqua: le onde non scorrono con la barca
+  U.uCo.value.set((WATER.lng - S.lng) * k.x, -(WATER.lat - S.lat) * k.y, ACQ.H);
+  if (FON.z && WATER.lat && fonOn()){ const q = [WATER.lat, WATER.lng, !!WATER.vec].join(); if (q !== FON.key){ FON.key = q; fonFai(); } }
+  if (p && BLD.O && now - ACQ.t > 700){ const q = [WATER.lat, WATER.lng, BLD.t, CASE.bldT].join(); if (q !== ACQ.key){ ACQ.key = q; ACQ.t = now; acqCase(); } } }
+WATER.mat.customProgramCacheKey = () => "acqua" + acqPassi() + fonOn();
+WATER.mat.onBeforeCompile = h => { const p = acqPassi(); Object.assign(h.uniforms, { uBa: BUCO.a, uBb: BUCO.b }, ACQ.U, FON.U, { uTex: SC.U.uTex, uLc: LUC.cam, uSole: SC.U.uSole, uCol: LUC.col, uT: SC.U.uT, uHo: CIEL.U.uHo, uZe: CIEL.U.uZe, uSo: CIEL.U.uSo, uSd: { value: CIEL.sd }, uOt: OMB.tex, uOc: OMB.a }, CIEL.L);
+  h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBu; varying float vBy;").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 q = modelMatrix * vec4(transformed, 1.); vBu = q.xz; vBy = q.y; }");
+  h.fragmentShader = h.fragmentShader.replace("#include <common>", `#include <common>
+    varying vec2 vBu; varying float vBy; uniform vec4 uBa[6]; uniform vec2 uBb[6]; float scafo = 0.;
+    uniform sampler2D uOn, uCa; uniform vec3 uCo, uLc, uCol, uFar; uniform vec4 uSole; uniform vec2 uWo; uniform float uT, uAn, uCs; uniform vec3 uHo, uZe, uSo, uSd; uniform float uLu; ${LUM_GLSL}${OMB_G.replace("varying vec3 vOm;", "")}
+    uniform sampler2D uFo, uTex; uniform float uFs; vec2 foUv(vec2 p){ return (p - uCo.xy) / ${(2 * FON.H).toFixed(1)} + .5; } float fonH(vec2 p){ float r = textureLod(uFo, foUv(p), 0.).r; return r * r * 12.; }
+    vec2 pend(vec2 p){ return texture2D(uOn, p).xy * 2. - 1.; }
+    vec2 caUv(vec2 p){ return vec2(p.x - uCo.x, p.y - uCo.y) / (2. * uCo.z) + .5; }`).replace("void main() {", `void main() {
     for (int i = 0; i < 6; i++){ if (uBa[i].w < .5) continue; vec2 d = vBu - uBa[i].xy, f = vec2(sin(uBa[i].z), -cos(uBa[i].z)); float u = dot(d, f) / uBb[i].x, w = dot(d, vec2(-f.y, f.x)) / uBb[i].y;
-      if (u > -1. && u < 1. && abs(w) < (u < .1 ? 1. : sqrt(max(0., 1. - pow((u - .1) / .9, 1.8))))) discard; }`); };
+      if (u > -1. && u < 1. && abs(w) < (u < .1 ? 1. : sqrt(max(0., 1. - pow((u - .1) / .9, 1.8))))) discard;
+      vec2 o = max(vec2(abs(u), abs(w)) - 1., 0.) * uBb[i]; scafo = max(scafo, 1. - smoothstep(0., .9, length(o))); }`);
+  if (p < 0) return;
+  h.fragmentShader = h.fragmentShader.replace("#include <opaque_fragment>", `{
+    vec3 P = vec3(vBu.x, vBy, vBu.y), V = P - uLc; float D = length(V); V /= D; vec2 w = vBu + uWo;
+    // tre strati di onde che vanno in direzioni diverse
+    vec2 s = pend(w / 16. + uT * vec2(.011, .006)) * .055 + pend(w.yx / 6. + uT * vec2(-.021, .027)) * .06 + pend(w / 2. + uT * vec2(.05, -.062)) * .05 * (1. - smoothstep(8., 45., D));
+    s *= mix(1., .45, smoothstep(15., 90., D)); vec3 N = normalize(vec3(-s.x, 1., -s.y)), R = reflect(V, N); R.y = max(abs(R.y), .015); R = normalize(R);
+    float cs = max(0., dot(-V, N)), F = min(.86, .035 + .965 * pow(1. - cs, 4.2));
+    ${CIEL.on ? "vec3 cielo = mix(uHo, uZe, pow(smoothstep(0., .62, R.y), .62)) + uSo * (1. - uNo) * .16 * pow(max(0., dot(R, uSole.xyz)), 6.);" : "vec3 cielo = mix(mix(vec3(.66, .80, .90), vec3(.20, .43, .74), smoothstep(.02, .7, R.y)) * uCol, vec3(.012, .022, .045), uAn);"} vec3 E = cielo; float muro = 0.;
+    ${p ? `float t = .5, t0 = 0.; vec4 c = vec4(0.); bool hit = false;
+    for (int i = 0; i < ${p}; i++){ if (uCs < .5 || R.y * t > 34.) break; vec2 q = caUv(vBu + R.xz * t); if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) break; c = textureLod(uCa, q, 0.); if (c.a * 63.75 > 1. && c.a * 63.75 > R.y * t){ hit = true; break; } t0 = t; t *= ${(110 ** (1 / p)).toFixed(3)}; }
+    if (hit){ for (int i = 0; i < 4; i++){ float m = (t0 + t) * .5; vec4 z = textureLod(uCa, caUv(vBu + R.xz * m), 0.); if (z.a * 63.75 > 1. && z.a * 63.75 > R.y * m){ t = m; c = z; } else t0 = m; }
+      float y = R.y * t, l = fract((abs(R.x) > abs(R.z) ? vBu.y + uWo.y + R.z * t : vBu.x + uWo.x + R.x * t) / 2.6);   // file di finestre, ogni 2,6 m e 3,2 m di piano come nelle facciate
+      float fi = smoothstep(.27, .33, l) * (1. - smoothstep(.67, .73, l)), py = fract(max(0., y - .5) / 3.2); fi *= smoothstep(.24, .3, py) * (1. - smoothstep(.72, .78, py));
+      muro = 1. - smoothstep(70., 105., t); vec3 cm = pow(c.rgb, vec3(2.2)) * mix(.72, .16, uNo) * mix(vec3(1.), uSo, .35) * mix(.4, 1., smoothstep(.1, 1.2, y)); vec2 id = floor(vec2((abs(R.x) > abs(R.z) ? vBu.y + uWo.y + R.z * t : vBu.x + uWo.x + R.x * t) / 2.6, max(0., y - .5) / 3.2)); float ac = step(.66, fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5));
+      cm = mix(cm, mix(vec3(.03, .045, .05), vec3(1.1, .62, .24) * ac, uNo), fi * mix(.8, 1., uNo) * (1. - smoothstep(25., 60., t)));
+      cm += pow(c.rgb, vec3(2.2)) * ${LUM_C} * lume(vBu + R.xz * max(0., t - 1.2)) * exp(-pow((y - 3.) / 2.4, 2.)) * 1.3; E = mix(cielo, cm, muro); }` : ""}
+    float chiuso = ${p ? "smoothstep(.02, .16, textureLod(uCa, caUv(vBu), 4.5).a)" : "0."};   // tra le case arriva meno cielo: acqua più scura
+    vec3 fondo = mix(vec3(.040, .165, .135), vec3(.022, .095, .078), chiuso) * uLu * mix(vec3(1.), uSo * 1.1, .4 * (1. - uNo)) * (1. + 2.2 * (s.x + s.y)); float omb = ombra(vec3(vBu.x, vBy, vBu.y), vec3(0.)); fondo *= mix(.58, 1., omb);
+    ${fonOn() ? `if (uFs > .5 && D < 60. && F < .8){   // il fondo: raggio piegato dall'acqua, fino al fango o al muro della riva
+      vec3 T = refract(V, normalize(vec3(N.x * 1.4, N.y, N.z * 1.4)), .752); float h = fonH(vBu), tb = h / -T.y; vec2 q = vBu + T.xz * tb; tb = mix(tb, fonH(q) / -T.y, .7); tb = min(tb, 14.);
+      float tm = tb, sp = 0.; if (D < 40. && textureLod(uFo, foUv(vBu), 0.).g < min(1., tb * .125 + .1)) for (int i = 1; i < 6; i++){ float t = tb * float(i) / 5.; if (textureLod(uFo, foUv(vBu + T.xz * t), 0.).g < .045){ tm = t - tb * .1; sp = 1.; break; } }
+      q = vBu + T.xz * tm; float y = -T.y * tm; vec2 m = q + uWo; vec3 g1 = texture2D(uTex, m / 12.).rgb, g2 = texture2D(uTex, m.yx / 3.).rgb; float nz = g1.b * .6 + g2.b * .4;
+      vec3 fg = mix(vec3(.25, .20, .125), vec3(.50, .42, .27), smoothstep(.25, .75, nz)); fg = mix(fg, vec3(.075, .125, .045), smoothstep(.56, .74, g1.g * .4 + texture2D(uTex, m / 24.).b * .6) * .75);   // fango, sabbia, alghe
+      fg *= .86 + .28 * smoothstep(.3, .7, g2.r) + .5 * pend(m / 9.).x * (1. - smoothstep(8., 25., D));
+      vec2 mu = vec2(abs(T.x) > abs(T.z) ? m.y : m.x, y); vec3 mr = mix(vec3(.21, .13, .085), vec3(.06, .105, .045), smoothstep(.2, 1.1, y + g2.b * .5)) * (.7 + .3 * step(.12, fract(mu.y / .22))); fg = mix(fg, mr, sp);
+      float lz = omb * (1. - uNo);
+      ${p > 5 && Q.l < 1 ? `if (D < 34. && uNo < .5){ vec2 c1 = pend(m / 5. + uT * vec2(.030, .021)), c2 = pend(m.yx / 3.7 + uT * vec2(-.034, .026)); float ca = pow(1. - min(1., abs(c1.x + c1.y) * 1.5), 5.) + pow(1. - min(1., abs(c2.x - c2.y) * 1.5), 5.); fg *= 1. + lz * (1. - smoothstep(18., 34., D)) * smoothstep(.05, .5, y) * exp(-y * .35) * (ca * .95 - .18); }` : ""}
+      vec3 k = exp(-vec3(.74, .52, .84) * (tm + y * .55)); fg *= mix(.55, 1.25, lz) * mix(1., .55, uNo) * uLu * mix(vec3(1.), uSo, .4 * (1. - uNo)) * mix(1., .6, chiuso);
+      fondo = mix(fondo, fg, k * (1. - smoothstep(38., 60., D)) * (1. - smoothstep(.65, .8, F))); }` : ""}
+    vec3 col = mix(fondo, E * mix(vec3(.74, .93, .84), vec3(.95, .95, .88), muro), F);
+    col += omb * vec3(1., .93, .80) * uSo * uCol * uSole.w * (1. - muro) * (1. - uAn) * (7. * pow(max(0., dot(R, uSole.xyz)), 700.) + .35 * pow(max(0., dot(R, uSole.xyz)), 60.) * (1. - .6 * uSole.y));
+    col += omb * vec3(.75, .8, .9) * uNo * (1. - muro) * (1.6 * pow(max(0., dot(R, uSd)), 500.) + .12 * pow(max(0., dot(R, uSd)), 40.));   // luna
+    col *= 1. - .5 * scafo;
+    vec2 e = abs(vBu - uCo.xy); float k = max(smoothstep(68., 100., max(e.x, e.y)), smoothstep(12., 60., uLc.y));
+    outgoingLight = mix(col, uFar, k); diffuseColor.a = mix(.97, 1., k); }
+    #include <opaque_fragment>`); };
 function bucoTick(now){ const k = gmM(S.lat); if (now - BUCO.t > 400){ BUCO.t = now; const L = [], put = B => { if (!B || B.moto || !B.lat || !B.L || (B.gond && !(B.m && B.m.userData.nuova)) || B.sink || B.cap || B.gone || B.placed === false || B.croL || !B.g || !B.g.visible || (B.m && !B.m.visible)) return; const d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x); if (d < 45) L.push([B === S.boat ? -1 : d, B]); };
     boats.forEach(put); NPC.boats.forEach(put); copAttive().forEach(put); ONG.boats.forEach(put); L.sort((a, b) => a[0] - b[0]); BUCO.L = L.slice(0, 6).map(x => x[1]); }
   for (let i = 0; i < 6; i++){ const B = BUCO.L[i], v = BUCO.a.value[i]; if (!B || !B.g.visible || B.sink || B.g.position.y > (B.bel ? .22 : .45)){ v.w = 0; continue; }   // in volo sull'onda l'acqua sotto si vede
@@ -7949,10 +8466,15 @@ function waterBuild_(){
   { if (!WATER.pav){ const t = fnTex("mas"); WATER.pav = new THREE.MeshLambertMaterial({ map: t });
       // ombra di contatto da una piccola tela (un valore ogni 2 m, filtrata): vale anche sui triangoli grandi dei poligoni veri
       WATER.aoU = { aoTex: { value: null }, aoH: { value: 100 }, aoC: { value: 2 }, aoV: { value: 101 } };
-      WATER.pav.onBeforeCompile = sh => { Object.assign(sh.uniforms, WATER.aoU);
-        sh.vertexShader = "uniform float aoH, aoC, aoV;\nvarying vec2 vAoUv;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vAoUv = (vec2(position.x, position.z) + aoH) / aoC / aoV + .5 / aoV;");
-        sh.fragmentShader = "uniform sampler2D aoTex;\nvarying vec2 vAoUv;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= texture2D(aoTex, vAoUv).r;"); };
-      WATER.pav.customProgramCacheKey = () => "pavAO"; }
+      WATER.pav.onBeforeCompile = (sh, R) => { ombShader(sh, R); riflU(sh); Object.assign(sh.uniforms, WATER.aoU, { uTex: SC.U.uTex, uWo: ACQ.U.uWo }); const lucidi = lucOn();
+        sh.vertexShader = "uniform float aoH, aoC, aoV;\nvarying vec2 vAoUv, vPz;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvPz = (modelMatrix * vec4(transformed, 1.)).xz;").replace("#include <begin_vertex>", "#include <begin_vertex>\n  vAoUv = (vec2(position.x, position.z) + aoH) / aoC / aoV + .5 / aoV;");
+        sh.fragmentShader = RIFL + LUM_GLSL.replace("uniform float uNo;", "") + "uniform sampler2D aoTex, uTex; uniform vec2 uWo;\nvarying vec2 vAoUv, vPz;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", `outgoingLight += diffuseColor.rgb * ${LUM_C} * lume(vPz) * 1.1;
+          ${lucidi ? `{ vec3 V = vec3(vPz.x, 0., vPz.y) - uLc; float D = length(V); V /= D; if (D < 60.){ vec2 w = vPz + uWo; float um = smoothstep(.45, .8, texture2D(uTex, w / 11.).b * .6 + texture2D(uTex, w / 3.7).b * .4);   // chiazze di pietra umida, di più la sera e la notte
+            rfF = 0.; um *= mix(.22, 1., 1. - smoothstep(-2., 12., (uLu - .13) * 24. - 8.)) * (1. - smoothstep(35., 60., D)); vec3 N = normalize(vec3((diffuseColor.r - .55) * .10, 1., (diffuseColor.g - .5) * .10)), R = reflect(V, N); R.y = max(R.y, .02); float f = .05 + .95 * pow(1. - max(0., dot(-V, N)), 4.);
+            outgoingLight = outgoingLight * (1. - .3 * um) + (rifl(R) * f * .8 + uSo * omb * solR(R, 90.) * .5) * um; float h = min(2.7 / R.y, 14.); outgoingLight += ${LUM_C} * (lume(vPz + R.xz * h) * .5 + lume(vPz + R.xz * h * .6) * .25) * um * (.12 + f); } }` : ""}
+#include <opaque_fragment>`).replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= texture2D(aoTex, vAoUv).r;"); };
+      WATER.pav.customProgramCacheKey = () => "pavAO3" + lucOn(); }
+    if (!LUC.L.includes(WATER.pav)) LUC.L.push(WATER.pav);
     // ombra di contatto: ai vertici della griglia la quota di celle-edificio attorno, poi interpolata (sfuma su ~2 m dal muro)
     const AO = new Float32Array(V * V);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++){ let a = 0, n = 0; for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++){ const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; n++; a += BL[jj * N + ii]; } AO[j * V + i] = n ? a / n : 0; }
@@ -8063,7 +8585,7 @@ function waterTick(){
   // maglia fatta con la griglia (tessere non pronte): ogni 3 s si riprova coi contorni veri
   if (WATER.g && !WATER.vec && !WATER.tried && !AQW.pend){ WATER.tried = true; const gq = vecGather(k, 100); if (gq) vecRequest(gq); }
   if (WATER.g) WATER.g.position.set((WATER.lng - S.lng) * k.x, 0, -(WATER.lat - S.lat) * k.y);
-  lagTick();
+  lagTick(); try{ acqTick(performance.now()); }catch(e){ if (!ACQ.err){ ACQ.err = 1; console.warn("acqua", e); } }
 }
 setInterval(() => { WATER.tried = false; }, 3000);   // tessere arrivate dopo: si riprova
 /* ---------- salire e scendere dalla barca (la guida della barca arriva dopo: per ora si sta a bordo) ---------- */
@@ -8073,10 +8595,11 @@ function boatDistP(B, p){ const k = gmM(p.lat), e = (p.lng - B.lng) * k.x, n = (
   const r = B.h * Math.PI / 180,
   u = e * Math.sin(r) + n * Math.cos(r), w = e * Math.cos(r) - n * Math.sin(r);
   return Math.hypot(Math.max(0, Math.abs(u) - B.L / 2), Math.max(0, Math.abs(w) - B.Bw / 2)); }
-let boardNear = null, boardShown = "", PASSA = null;   // PASSA = barca o moto a fianco della tua su cui si può passare direttamente (pilota colpito, o moto d'acqua ferma)
+let boardNear = null, boardShown = null, PASSA = null;   // PASSA = barca o moto a fianco della tua su cui si può passare direttamente (pilota colpito, o moto d'acqua ferma)
 function passaTrova(){ const A = S.boat; if (!A || A.sink || A.croL || A.bel || Math.abs(A.v) > 1.5 || BR.on || MIS.on || NOST) return null; let b = null, bd = 2.2;
   for (const B of [...NPC.boats, ...copAttive(), ...boats]){ if (B === A || !B.L || B.sink || B.gone || B.gond || B.croL || Math.abs(B.v) > 2 || !(B.dead ? B.placed : B.moto && !B.npc && !B.on)) continue; const d = scafi(A, A, B).s; if (d < bd){ bd = d; b = B; } } return b; }
 function boardTick(){
+  if (OSP.B){ const lab = playing ? OSP.terra ? "Scendi a terra" : "Tuffati" : ""; if (boardShown !== "osp" + lab){ boardShown = "osp" + lab; boardNear = null; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   if (POS && !S.boat && !S.car){ boardNear = null; if (boardShown !== "pos"){ boardShown = "pos"; BB.style.display = "none"; } return; }   // niente barche né macchine del gioco: ti muovi tu
   if (ELI.on){ const lab = ELI.terra ? "Scendi dall'elicottero" : ""; if (boardShown !== "eli" + lab){ boardShown = "eli" + lab; boardNear = null; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   if (CRO.on){ const lab = !playing || CRO.low ? "" : YM.near ? "Sali sulla moto" : "Scendi col tender";
@@ -8084,19 +8607,20 @@ function boardTick(){
   if (S.car){ const lab = Math.abs(S.car.v) < 2 ? S.car.bici ? S.car.t === 11 ? "Scendi dalla bici" : "Scendi dal monopattino" : "Scendi dalla macchina" : "";
     if (boardShown !== "carOff" + lab){ boardShown = "carOff" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   if (S.boat){ const B = S.boat; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.v = 0; if (B.bel || B.pos){ if (B.pos && boardShown !== "pos"){ boardShown = "pos"; BB.style.display = "none"; } return; }
-    PASSA = B.pos ? null : passaTrova(); if (PASSA){ const i = NPC.boats.indexOf(PASSA), w = "passa" + (i >= 0 ? "n" + i : PASSA.cop ? "c" + PASSA.i : "b" + boats.indexOf(PASSA)); if (boardShown !== w){ boardShown = w; BB.classList.remove("off"); BB.querySelector("span").textContent = PASSA.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = "flex"; } return; }
+    PASSA = B.pos ? null : passaTrova() || ospTrova(); if (PASSA){ const i = NPC.boats.indexOf(PASSA), w = "passa" + (i >= 0 ? "n" + i : PASSA.cop ? "c" + PASSA.i : "b" + boats.indexOf(PASSA)); if (boardShown !== w){ boardShown = w; BB.classList.remove("off"); BB.querySelector("span").textContent = PASSA.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = "flex"; } return; }
     const lab = Math.abs(B.v) < 1.5 ? (B.moto ? "Scendi dalla moto" : "Scendi dalla barca") : "";
     if (boardShown !== "off" + lab){ boardShown = "off" + lab; BB.classList.add("off"); BB.querySelector("span").textContent = lab; BB.style.display = lab ? "flex" : "none"; } return; }
   boardNear = null; let bd = 2;   // a 2 metri dalla barca compare il tasto
   if (playing && !S.cl && S.fl < .5 && !BR.out && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) boats.forEach(B => { if (B.sink || B.gone || B.croL) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   if (playing && !S.cl && S.fl < .5 && !BR.on && !BIA.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) [...NPC.boats, ...copAttive()].forEach(B => { if (!B.dead || !B.placed || B.sink || B.gond) return; const d = boatDist(B); if (d <= bd){ bd = d; boardNear = B; } });
   if (playing && !S.cl && !CRO.on && !BIA.in && !HOUSE.in && !SHIP.in && !PON.in && !CHI.in && !CMP.in && !MIC.in && !TAB.in && !CAS.in) CARS.list.forEach(C => { if (!C.g.visible || Math.abs((C.z || 0) - S.fl) > .6) return; const d = boatDist(C); if (d <= Math.max(bd, 1.5)){ bd = d; boardNear = C; } });
+  OSP.near = boardNear || !playing || S.cl || S.fl > .5 ? null : ospTrova(); if (OSP.near) boardNear = OSP.near;
   const want = boardNear ? (boardNear.car ? "car:" + CARS.list.indexOf(boardNear) : boardNear.cop ? "cop:" + boardNear.i : boardNear.npc ? "npc:" + NPC.boats.indexOf(boardNear) : "on:" + boats.indexOf(boardNear)) : "";
   if (want === boardShown) return; boardShown = want;
   BB.classList.remove("off"); BB.querySelector("span").textContent = boardNear && boardNear.bici ? boardNear.t === 11 ? "Prendi la bici" : "Prendi il monopattino" : boardNear && boardNear.car ? "Sali in macchina" : boardNear && boardNear.moto ? "Sali sulla moto" : "Sali a bordo"; BB.style.display = boardNear ? "flex" : "none";
 }
-function boardToggle(){ if (POS) return; if (BEL.nero && !(boardNear && !S.boat)) return; if (ELI.on) return eliGiu(); if (CRO.on) return YM.near ? ymGo() : croDown(); S.cruise = null;
-  if (S.boat && PASSA){ const T = PASSA, B = S.boat; PASSA = null; if (T !== passaTrova()) return; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); try{ engHome(B); liftHome(B); }catch(e){} B.thr = B.v = B.lift = B.pitch = B.roll = 0; B.planed = false; document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); boardNear = T; } if (S.car) return carExit(); if (boardNear && boardNear.car && !S.boat) return carEnter(boardNear);
+function boardToggle(){ if (POS) return; if (OSP.B) return ospScendi(); if (!S.boat && !S.car && OSP.near && boardNear === OSP.near) return ospSali(OSP.near); if (BEL.nero && !(boardNear && !S.boat)) return; if (ELI.on) return eliGiu(); if (CRO.on) return YM.near ? ymGo() : croDown(); S.cruise = null;
+  if (S.boat && PASSA){ const T = PASSA, B = S.boat; PASSA = null; const viva = T !== passaTrova(); if (viva && T !== ospTrova()) return; try{ SND.stop(); }catch(e){} seatMan(null); S.boat = null; radioBoard(false); try{ engHome(B); liftHome(B); }catch(e){} B.thr = B.v = B.lift = B.pitch = B.roll = 0; B.planed = false; document.documentElement.classList.remove("gtvBoat", "gtvOar", "gtvDisl"); if (viva) return ospSali(T); boardNear = T; } if (S.car) return carExit(); if (boardNear && boardNear.car && !S.boat) return carEnter(boardNear);
   if (boardNear && boardNear.npc && !S.boat){ const NB = npcSteal(boardNear); boardNear = NB; if (NB) hint(NB.moto ? "Moto rubata" : "Barca rubata", 1800); }
   if (boardNear) boatEnsure(boardNear);
   if (S.boat){ const B = S.boat; if (Math.abs(B.v) >= 1.5) return;
@@ -8108,7 +8632,7 @@ function boardToggle(){ if (POS) return; if (BEL.nero && !(boardNear && !S.boat)
     if (!to){ to = gmOff(B, (B.h + 90) % 360, B.Bw / 2 + 1.2); }
     S.lat = to.lat; S.lng = to.lng; S.hdg = S.yaw = home ? (B.h + 180) % 360 : B.h; S.y = S.vy = 0;
     if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
-    hint(inWater(S) ? "Ti sei tuffato dalla barca" : "Sei sceso dalla barca"); boardShown = ""; boardTick(); saveGame(); return; }
+    hint(inWater(S) ? "Ti sei tuffato dalla barca" : "Sei sceso dalla barca"); boardShown = null; boardTick(); saveGame(); return; }
   if (!boardNear) return;
   if (!boardNear.hullId) try{ autoEngine(boardNear); autoLift(boardNear); }catch(e){ console.warn(e); }
   S.boat = boardNear; S.myBoat = boats.indexOf(boardNear); S.myKey = boatKey(boardNear); if (boardNear.noEng) hint("Questa barca non ha motore: montane uno dal magazzino (mappa grande → MAGAZZINO)", 4000); S.y = S.vy = 0; S.v = 0; S.swim = false; S.hdg = S.yaw = S.boat.h;
@@ -8116,9 +8640,78 @@ function boardToggle(){ if (POS) return; if (BEL.nero && !(boardNear && !S.boat)
   seatMan(S.boat); document.documentElement.classList.add("gtvBoat"); try{ SND.start(S.boat).catch(() => {}); }catch(e){} trimShow(); radioBoard(true);
   if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){}
   document.documentElement.classList.toggle("gtvOar", !!S.boat.gond); document.documentElement.classList.toggle("gtvDisl", !!(S.boat.dv && (S.boat.dv.disl || S.boat.dv.moto)));
-  if (S.boat.gond) hint("Ai remi della gondola: levetta su per vogare, ai lati per girare", 3400); else if (S.boat.moto) hint("In sella alla " + S.boat.name.replace("Moto", "moto"), 2200); else hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare", 3000); boardShown = ""; boardTick();
+  if (S.boat.gond) hint("Ai remi della gondola: levetta su per vogare, ai lati per girare", 3400); else if (S.boat.moto) hint("In sella alla " + S.boat.name.replace("Moto", "moto"), 2200); else hint((S.boat.helm && S.boat.helm.type === "volante" ? "Al volante" : "Alla manetta") + " della " + (S.boat.name || "barca") + ": levetta su per accelerare, ai lati per girare", 3000); boardShown = null; boardTick();
 }
 // il personaggio si siede al posto di guida: diventa parte della barca (segue dondolio, beccheggio e virate)
+function seatPosto(B){ const H = B.helm || (B.m && B.m.userData.helm); return !H ? gondPosto(B) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat.clone(); }
+/* ---------- ospite sulla barca di un altro (richiesta di Pietro) ----------
+   Si sale anche col pilota al suo posto: al volante ci si siede di fianco, alla manetta alla sua sinistra, in gondola sul divano. Il pilota continua il suo giro; dalla barca si guarda attorno e si spara.
+   «Ruba barca» butta il pilota in acqua e ti mette alla guida. In Battle Royale si sale anche sulla barca di un compagno (senza rubarla). `S.pass` = la barca, come nel soccorso; `OSP.B` distingue questo caso. */
+function ospPosto(B){ const p = seatPosto(B).clone(), H = B.helm || (B.m && B.m.userData.helm), W = B.Bw / BOAT_K / 2 - .42; if (B.gond) return new THREE.Vector3(OSP_G[0], OSP_G[1] - .5, 0); p.y -= .5;
+  if (H && H.type === "volante"){ const a = p.z + .66, b = p.z - .66; p.z = Math.abs(a) < Math.abs(b) ? a : b; } else p.z -= .62; p.z = Math.max(-W, Math.min(W, p.z)); return p; }
+const OSP_G = [-1.0, .47];   // divano della gondola [x, altezza del cuscino]
+function ospTrova(){ if (NOST || POS || MIS.on || CRO.on || RESC.st || VITA.ko || S.car || SK.on && S.v > 6 || BIA.in || wlIn()) return null; const A = S.boat; if (A && (A.sink || A.croL || A.bel || A.orm || Math.abs(A.v) > 4)) return null; let b = null, bd = A ? 2.6 : 3.5;
+  const L = ON ? NPC.boats.concat(ONG.boats.filter(o => o.placed && ON.pt.compagno(o.on))) : NPC.boats;
+  for (const B of L){ if (!B.placed || !B.L || B.sink || B.dead || B.moto || B.gone || B.resc || Math.abs(B.v) > (B.on ? 5 : 7)) continue; const d = A ? distOf(A, B) > 25 ? 99 : scafi(A, A, B).s : boatDist(B); if (d < bd){ bd = d; b = B; } } return b; }
+function ospSali(B){ if (!B || B.sink || !B.placed) return; if (SK.on) try{ skSet(false); }catch(e){} OSP.B = S.pass = B; OSP.near = null; OSP.ruba = 0; OSP.t = 0; OSP.terra = null; GUN.adsOn = false; S.cruise = null; S.swim = false; S.y = S.vy = S.v = 0; S.fl = 0; if (B.isFar) farShow(B, 0); B.farR0 = 1;
+  const p = ospPosto(B); B.g.add(man); man.scale.setScalar(BOAT_K); man.position.set(p.x * BOAT_K, p.y * BOAT_K, p.z * BOAT_K); man.rotation.set(0, Math.PI / 2, 0); model.rotation.z = 0; ospSegui(); S.yaw = B.h; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; }
+  document.documentElement.classList.add("gtvBoat", "gtvOsp"); const r = !B.on && !B.resc; $("#bRuba").style.display = r ? "flex" : "none"; try{ rig.doPunch && 0; }catch(e){} if (navigator.vibrate) try{ navigator.vibrate(20); }catch(e){} hint(B.on ? "Sei a bordo con il tuo compagno" : B.gond ? "Seduto in gondola" : "Sei a bordo: guida lui", 2400); boardShown = null; boardTick(); }
+function ospSegui(){ const B = OSP.B; S.lat = B.lat; S.lng = B.lng; S.hdg = B.h; S.fl = 0; S.y = S.vy = S.v = 0; S.swim = false; }
+// si lascia la barca: a terra se la riva è a portata di salto, se no in acqua
+function ospVia(){ const B = OSP.B; OSP.B = null; S.pass = null; scene.add(man); man.scale.setScalar(MAN_K); man.position.set(0, 0, 0); man.rotation.set(0, Math.PI - S.hdg * Math.PI / 180, 0); document.documentElement.classList.remove("gtvBoat", "gtvOsp"); $("#bRuba").style.display = "none"; boardShown = null; return B; }
+function ospTerra(B){ for (let r = B.Bw / 2; r <= B.Bw / 2 + 3.6; r += .6) for (let a = 0; a < 360; a += 20){ const q = gmOff(B, a, r); if (boatDistP(B, q) < 3.4 && bits(q) !== null && walkable(q) && !inWater(q) && !blockedAt(q, 0)) return q; } return null; }
+function ospScendi(){ const B = OSP.B; if (!B || OSP.ruba) return; const q = ospTerra(B); ospVia(); const to = q || gmOff(B, (B.h + 270) % 360, B.Bw / 2 + .9); S.lat = to.lat; S.lng = to.lng; S.fl = 0; if (S.cam){ S.cam.lat = S.lat; S.cam.lng = S.lng; } hint(inWater(S) ? "Ti sei tuffato" : "Sei sceso", 1500); boardTick(); }
+function ospTick(dt, now){ for (let i = OSP.L.length - 1; i >= 0; i--) ospVolo(OSP.L[i], now) || (WGRP.remove(OSP.L[i].g), OSP.L.splice(i, 1));
+  const B = OSP.B; if (!B) return; if (now - OSP.t > 350){ OSP.t = now; OSP.terra = ospTerra(B); }
+  if (B.sink || !B.placed || B.gone || (B.on && !ON.P.has(B.on)) || VITA.ko || S.boat || S.car){ const giu = B.sink; ospVia(); if (S.boat || S.car) return; const q = gmOff(B, (B.h + 270) % 360, B.Bw / 2 + 1); S.lat = q.lat; S.lng = q.lng; if (giu){ S.sankT = now; hint("La barca affonda: sei in acqua", 2600); } return; }
+  // prima di lanciarlo lo si afferra: il braccio destro va verso di lui
+  if (OSP.ruba){ const P = pilotOf(B), t = (now - OSP.ruba) / 420, L = drvLimb(); if (P && L && P.userData.box){ const b = P.userData.box, v = new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y + (b.max.y - b.min.y) * .7, (b.min.z + b.max.z) / 2); B.g.updateMatrixWorld(true); B.m.localToWorld(v); limbIK(L, v, new THREE.Vector3(0, -1, 0), Math.min(1, t * 1.6)); } if (t >= 1) ospPrendi(); } }
+function ospRuba(){ const B = OSP.B; if (!B || B.on || OSP.ruba) return; OSP.ruba = performance.now(); if (B.dead || !pilotOf(B)) ospPrendi(); }
+function ospPrendi(){ const B = OSP.B; OSP.ruba = 0; if (!B) return; const P = pilotOf(B), viva = P && P.visible && !B.dead; if (viva) try{ ospLancia(B, P); }catch(e){ console.warn("lancio", e); } if (navigator.vibrate) try{ navigator.vibrate([25, 40, 25]); }catch(e){}
+  ricOffesa(B); ospVia(); let NB = null;
+  if (B.gond){ const at = { lat: B.lat, lng: B.lng }, m = gondModel(0), dv = Object.assign({}, GOND_DRIVE); B.placed = false; B.g.visible = false; B.tryT = performance.now() + 20000; pilotRevive(B); if (m) NB = addBoat(GOND_SPEC, at, B.h, null, { tplCro: m, gond: true, full: true, noSave: true, deck: .5 * BOAT_K, spec0: GOND_SPEC, dv0: dv, tank: 1, fuel: 1 }); if (NB) NB.home = { lat: at.lat, lng: at.lng, h: B.h }; }
+  else NB = npcSteal(B);
+  if (!NB) return; NB.v = B.v * .7; boardNear = NB; boardToggle(); hint(viva ? B.gond ? "Gondoliere in acqua: la gondola è tua" : "Pilota in acqua: la barca è tua" : "La barca è tua", 2600); }
+// il pilota vola fuori bordo dalla parte opposta alla tua, tonfo, poi resta a galla qualche secondo
+function ospLancia(B, P){ const b = P.userData.box, c = new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2), g = new THREE.Group(), q = P.clone(true), k = gmM(S.lat); q.visible = true; q.position.sub(c); const s = new THREE.Group(); s.scale.setScalar(BOAT_K); s.add(q); g.add(s); g.rotation.order = "YXZ"; B.g.updateMatrixWorld(true); const w = B.m.localToWorld(c.clone()); g.position.set(w.x, w.y - WL, w.z); g.rotation.y = (90 - B.h) * Math.PI / 180; WGRP.add(g);
+  const l = ospPosto(B).z <= c.z ? 90 : 270; OSP.L.push({ g, A: { lat: S.lat - w.z / k.y, lng: S.lng + w.x / k.x }, dir: B.h + l, y0: w.y - WL, h: (b.max.y - b.min.y) * BOAT_K, D: B.Bw / 2 + 1.7, sg: l === 90 ? 1 : -1, t0: performance.now(), sp: false }); }
+function ospVolo(O, now){ const t = (now - O.t0) / 1000, T = .8, u = Math.min(1, t / T), p = gmOff(O.A, O.dir, O.D * u), k = gmM(S.lat), e = (p.lng - S.lng) * k.x, n = (p.lat - S.lat) * k.y, gal = -O.h * .5 + .42 * MAN_K, fine = Math.max(0, t - 9);
+  if (t > 11 || Math.hypot(e, n) > 200) return false; let y = u < 1 ? O.y0 + (gal - O.y0) * u + 3.4 * u * (1 - u) : gal - Math.max(0, .5 - (t - T)) * 1.1 + Math.sin(t * 2.6) * .05 - fine * .7; O.g.position.set(e, y, -n); O.g.rotation.x = u < 1 ? O.sg * u * Math.PI * 2 : Math.sin(t * 1.9) * .12; O.g.rotation.z = u < 1 ? 0 : Math.sin(t * 1.4) * .1;
+  if (u >= 1 && !O.sp){ O.sp = true; for (let i = 0; i < 3; i++) gunBurst(new THREE.Vector3(e, WL + .05, -n), "acqua"); try{ ambSlap && bottoSnd(3, .7); }catch(x){} } return true; }
+/* ---------- barche legate alla riva (richiesta di Pietro) ----------
+   Quasi ferma e a meno di 3 m da una riva o da un pontile: «Lega la barca». Si accosta da sola di fianco (se c'è posto), due cime dalle bitte a terra. Legata non riparte finché non si slega;
+   le barche proprie restano lì anche alla partita dopo (`H.orm`), invece di tornare davanti a casa. */
+function legaLati(B){ const L = [], k = gmM(B.lat), V = WATER.vec, R = rivaLati(B); if (R){ const x = (B.lng - V.lng) * V.kx, y = (B.lat - V.lat) * V.ky; for (const q of R) if (!libera({ lat: V.lat + (q[1] + q[3]) / 2 / V.ky, lng: V.lng + (q[0] + q[2]) / 2 / V.kx })) L.push([q[0] - x, q[1] - y, q[2] - x, q[3] - y]); }
+  for (const P of PIERS){ const e = (P.lng - B.lng) * k.x, n = (P.lat - B.lat) * k.y; if (Math.hypot(e, n) > P.hl + P.hw + 14) continue; const A = assi(P.out), c = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [e + A.fe * P.hl * a + A.se * P.hw * b, n + A.fn * P.hl * a + A.sn * P.hw * b]); for (let i = 0; i < 4; i++) L.push([...c[i], ...c[(i + 1) % 4]]); } return L; }
+function legaVic(L, x, y){ let b = null, m = 1e9; for (const [ax, ay, bx, by] of L){ const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), e = ax + dx * t, n = ay + dy * t, d = Math.hypot(e - x, n - y); if (d < m){ m = d; b = { e, n, d, dx, dy }; } } return b; }
+function legaTrova(B){ if (!B || B.sink || B.croL || B.bel || B.pos || B.cap || B.moto && 0 || NOST || MIS.on || BIA.in || Math.abs(B.v) > 1.5) return null; const k = gmM(B.lat), L = legaLati(B); if (!L.length) return null; const Q = legaVic(L, 0, 0); if (!Q || Q.d < .05) return null; const LL = (e, n) => ({ lat: B.lat + n / k.y, lng: B.lng + e / k.x }); if (boatDistP(B, LL(Q.e, Q.n)) > 3) return null; return { Q, L, LL }; }
+function legaFai(B){ const F = legaTrova(B); if (!F) return false; const { Q, L, LL } = F; let c = 0, s = 0;   // direzione della riva: media dei lati vicini
+  for (const [ax, ay, bx, by] of L){ const l = Math.hypot(bx - ax, by - ay), v = legaVic([[ax, ay, bx, by]], Q.e, Q.n); if (l < .05 || v.d > B.L / 2) continue; const a = 2 * Math.atan2(bx - ax, by - ay), w = Math.min(l, B.L) / (1 + v.d * 2); c += Math.cos(a) * w; s += Math.sin(a) * w; }
+  let h = Math.atan2(s, c) * 90 / Math.PI; if (Math.abs(angDiff(B.h, h)) > 90) h += 180; h = (h + 360) % 360; const A = assi(h); let lato = Math.sign(-(Q.e * A.se + Q.n * A.sn)) || 1; const n = [A.se * lato, A.sn * lato], cop = o => o !== B && !o.sink && !o.gone && o.placed !== false && o.L && distOf(o, B) < 25, alt = [...boats, ...NPC.boats, ...ONG.boats, ...copAttive()].filter(cop); let P = null;
+  for (const sl of [0, 1.2, -1.2, 2.5, -2.5, 4, -4]){ let e = Q.e + n[0] * (B.Bw / 2 + .22) + A.fe * sl, m = Q.n + n[1] * (B.Bw / 2 + .22) + A.fn * sl, ok = false; const H = { h, L: B.L, Bw: B.Bw };
+    for (let g = 0; g < 10 && !ok; g++){ let d = 0; for (const [l, w] of GIRO){ const p = LL(e + A.fe * l * B.L + A.se * w * B.Bw / 2, m + A.fn * l * B.L + A.sn * w * B.Bw / 2), t = muroRiva(p, B); if (t) d = Math.max(d, t.d); else if (onPier(p)) d = Math.max(d, .2); } if (d < .04) ok = true; else { e += n[0] * (d + .03); m += n[1] * (d + .03); } }
+    if (!ok || Math.hypot(e, m) > B.L / 2 + 4 || alt.some(o => scafi(H, LL(e, m), o).s < .08) || SLABS.some(z => (z.climb === "pole" || z.hard) && GIRO.some(([l, w]) => inRect(z, LL(e + A.fe * l * B.L + A.se * w * B.Bw / 2, m + A.fn * l * B.L + A.sn * w * B.Bw / 2))))) continue; P = Object.assign(LL(e, m), { h }); break; }
+  if (!P) P = { lat: B.lat, lng: B.lng, h: B.h }; const k = gmM(B.lat), X = assi(P.h), pe = (P.lng - B.lng) * k.x, pn = (P.lat - B.lat) * k.y; lato = Math.sign((Q.e - pe) * X.se + (Q.n - pn) * X.sn) || 1;
+  const a = [1, -1].map(d => { const u = d * B.L * .34, w = lato * B.Bw * .42, v = legaVic(L, pe + X.fe * (u + d * 1.1) + X.se * (w + lato * .3), pn + X.fn * (u + d * 1.1) + X.sn * (w + lato * .3)), z = Math.hypot(v.e - pe, v.n - pn) || 1, i = LL(v.e + X.se * lato * .32, v.n + X.sn * lato * .32), t = inWater(i) ? LL(v.e, v.n) : i; return { lat: t.lat, lng: t.lng, u, w }; });
+  B.orm = { P, a, k: 0, da: { lat: B.lat, lng: B.lng, h: B.h } }; B.v = B.vs = B.wz = B.thr = 0; const H = B.hullId && INV.hulls.find(q => q.id === B.hullId); if (H){ H.orm = { P, a }; invSave(); } return true; }
+function legaVia(B){ if (!B || !B.orm) return; delete B.orm; const H = B.hullId && INV.hulls.find(q => q.id === B.hullId); if (H && H.orm){ delete H.orm; invSave(); } }
+function legaTocca(){ const B = S.boat; if (!B) return; if (B.orm){ legaVia(B); hint("Cime mollate", 1600); } else if (legaFai(B)) hint(B.hullId ? "Barca legata: la ritrovi qui" : "Barca legata", 2200); else return; ORM.t = 0; if (navigator.vibrate) try{ navigator.vibrate([15, 30, 15]); }catch(e){} }
+addEventListener("keydown", e => { if (e.code === "KeyL" && playing && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) legaTocca(); });
+const ORM_N = 8, ORM_V = { a: new THREE.Vector3(), b: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Vector3(), m: new THREE.Matrix4(), r: new THREE.Quaternion(), s: new THREE.Vector3(), y: new THREE.Vector3(0, 1, 0) };
+function legaTick(dt, now){
+  if (now - ORM.t > 250){ ORM.t = now; const B = S.boat, st = !playing || !B ? "" : B.orm ? "si" : legaTrova(B) ? "no" : ""; if (st !== ORM.k){ ORM.k = st; const el = $("#bLega"); el.style.display = st ? "flex" : "none"; el.classList.toggle("si", st === "si"); el.querySelector("span").textContent = st === "si" ? "Slega la barca" : "Lega la barca"; } }
+  let n = 0, z = 0; const M = ORM.m, V = ORM_V, k = gmM(S.lat);
+  for (const B of boats){ const O = B.orm; if (!O) continue; if (B.sink || B.gone){ legaVia(B); continue; }
+    if (O.k < 1){ O.k = Math.min(1, O.k + dt / 1.5); const f = O.k * O.k * (3 - 2 * O.k); B.lat = O.da.lat + (O.P.lat - O.da.lat) * f; B.lng = O.da.lng + (O.P.lng - O.da.lng) * f; B.h = (O.da.h + angDiff(O.da.h, O.P.h) * f + 360) % 360; }
+    else if (distOf(B, O.P) > 1){ legaVia(B); continue; }   // spostata da altro (magazzino, casa)
+    if (distOf(B, S) > 130 || !B.g.visible || !B.m || n > 118) continue;
+    if (!ORM.m){ const g = new THREE.CylinderGeometry(.024, .024, 1, 5, 1, true), h = new THREE.CylinderGeometry(.075, .095, .26, 8); ORM.m = [new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xd9c9a0 }), 128), new THREE.InstancedMesh(h, new THREE.MeshLambertMaterial({ color: 0x2b2d2f }), 32)]; ORM.m.forEach(o => { o.frustumCulled = false; o.count = 0; scene.add(o); }); return; }
+    B.g.updateMatrixWorld(true);
+    for (const a of O.a){ if (a.yM !== B.m){ a.yM = B.m; a.y = legaAlto(B, a); }   // altezza del bordo dove passa la cima
+      V.a.set(a.u, a.y, a.w); B.g.localToWorld(V.a); const alto = onPier(a) ? .14 : .03; V.b.set((a.lng - S.lng) * k.x, alto + .2, -(a.lat - S.lat) * k.y); if (z < 32){ V.m.makeTranslation(V.b.x, alto + .13, V.b.z); M[1].setMatrixAt(z++, V.m); } const l = V.a.distanceTo(V.b), sag = Math.min(.35, l * .1);
+      for (let i = 0; i < ORM_N; i++){ const f = j => { const t = j / ORM_N; return [t, 4 * t * (1 - t) * sag]; }, [t0, s0] = f(i), [t1, s1] = f(i + 1); V.p.lerpVectors(V.a, V.b, t0); V.p.y -= s0; V.q.lerpVectors(V.a, V.b, t1); V.q.y -= s1; const d = V.p.distanceTo(V.q); V.s.subVectors(V.q, V.p).normalize(); V.r.setFromUnitVectors(V.y, V.s); V.p.add(V.q).multiplyScalar(.5); V.m.compose(V.p, V.r, V.s.set(1, d * 1.04, 1)); M[0].setMatrixAt(n++, V.m); } } }
+  if (M){ M[0].count = n; M[1].count = z; if (n){ M[0].instanceMatrix.needsUpdate = M[1].instanceMatrix.needsUpdate = true; } } }
+function legaAlto(B, a){ try{ const r = new THREE.Raycaster(), o = B.g.localToWorld(new THREE.Vector3(a.u, 4, a.w)), d = new THREE.Vector3(0, -1, 0); r.set(o, d); const h = rcHits(r, B.m).filter(q => { const y = B.g.worldToLocal(q.point.clone()).y; return y > .1 && y < 1.6; }); if (h.length) return B.g.worldToLocal(h[0].point.clone()).y + .03; }catch(e){} return .55 * BOAT_K; }
 function seatMan(B){ boatEnsure(B);
   if (B){ B.g.add(man); const H = B.helm;
     // manetta: sedile come in meBarca, di fianco al motore; volante: mezzo metro dietro il volante, in asse con lui
@@ -8294,7 +8887,7 @@ function cantTick(now){ if (now - CANT.t < 200) return; const dt = Math.min(.5, 
   if (on && CANT.on !== on && on.hp < BOAT_HP) hint("Riparazione in corso: resta fermo", 1800); CANT.on = on; }
 // scintille dal punto toccato: schizzano lungo il muro, nel verso in cui struscia la barca. n = normale [est, nord], A = assi(rotta)
 function scintille(p, n, A, v, quante){ const k = gmM(S.lat), e = (p.lng - S.lng) * k.x, m = (p.lat - S.lat) * k.y; if (Math.hypot(e, m) > 120) return; const ve = A.fe * v, vn = A.fn * v, c = ve * n[0] + vn * n[1], te = (ve - c * n[0]) * .55, tn = (vn - c * n[1]) * .55, C = [0xfff6d8, 0xffd27a, 0xffa53a, 0xff7a1f], O = { lat: S.lat, lng: S.lng };
-  for (let i = 0; i < quante * 1.4 && PART.length < PART_N; i++){ const f = 1 + Math.random() * 3.4, z = (Math.random() - .5) * 5, u = .4 + Math.random() * .9; PART.push({ a: O, f: WL + .02, p: new THREE.Vector3(e + n[0] * .08, WL + .3 + Math.random() * .25, -(m + n[1] * .08)), v: new THREE.Vector3(te * u + n[0] * f - n[1] * z, .8 + Math.random() * 3.6, -(tn * u + n[1] * f + n[0] * z)), life: .28 + Math.random() * .5, t: 0, s: .045 + Math.random() * .05, c: new THREE.Color(C[i % 4]), g: 9.8 }); } }
+  for (let i = 0; i < quante * 1.4 && PART.length < PART_N; i++){ const f = 1 + Math.random() * 3.4, z = (Math.random() - .5) * 5, u = .4 + Math.random() * .9; PART.push({ a: O, f: p.y === undefined ? WL + .02 : p.y - 1, p: new THREE.Vector3(e + n[0] * .08, (p.y === undefined ? WL + .3 : p.y) + Math.random() * .25, -(m + n[1] * .08)), v: new THREE.Vector3(te * u + n[0] * f - n[1] * z, .8 + Math.random() * 3.6, -(tn * u + n[1] * f + n[0] * z)), life: .28 + Math.random() * .5, t: 0, s: .045 + Math.random() * .05, c: new THREE.Color(C[i % 4]), g: 9.8 }); } }
 function rimbalzo(B, dt, rate){ const n = Math.max(1, Math.min(6, Math.ceil((Math.abs(B.v) + Math.abs(B.vs || 0)) * dt / .22))); for (let i = 0; i < n; i++) rimPasso(B, dt / n, rate); }   // veloci: più passi, così il muro non si salta
 // scontro con una barca più leggera: chi pesa di più non perde salute (richiesta di Pietro)
 const piuLeggera = (o, B) => !!o && !BR.on && Math.round(scafoKg(o)) < Math.round(scafoKg(B));
@@ -8330,8 +8923,14 @@ function urtoRiva(C, u){ const A = assi(C.h), r = [A.fe * u, A.fn * u], k = gmM(
   const c = urto(C, [r[0] + A.se * lo, r[1] + A.sn * lo], T.n), forza = v0 >= BTZ_V; if (forza && c > .45){ const p = { lat: C.lat + r[1] / k.y, lng: C.lng + r[0] / k.x }; scintille(p, T.n, A, va, 6 + c * 3); scafoDanno(C, c, C.cop ? .5 : 1); } const m = Math.min(T.d, .2), q = { lat: C.lat + T.n[1] * m / k.y, lng: C.lng + T.n[0] * m / k.x }; if (waterOk(q)){ C.lat = q.lat; C.lng = q.lng; } if (c > 1){ const d = distOf(C, S); if (d < 40) bottoSnd(c, 1 - d / 40, forza); } return true; }
 // scarroccio e giro rimasti dopo un urto
 function scarroccia(C, dt){ if (!C.vs && !C.wz) return; gira(C, dt); if (C.vs){ const q = gmOff(C, C.h + 90, C.vs * dt), z = gmOff(q, C.h + 90, Math.sign(C.vs) * C.Bw / 2); if (waterOk(z)){ C.lat = q.lat; C.lng = q.lng; } else C.vs *= -.4; } }
+/* levetta in barca (richiesta di Pietro): il gas è quanto la spingi, in qualunque direzione, la parte di lato gira il motore; tutta di lato = gas pieno col motore girato.
+   Retro solo tirandola indietro: oltre 118° dalla prua, e per tornare avanti sotto i 104° (così al confine non balla). La tastiera ha già gas e timone separati */
+const LEV = { r: false };
+function gasLevetta(ix, iy, tasti){ const m = Math.min(1, Math.hypot(ix, iy)); if (tasti || m < .08){ LEV.r = false; return [ix, iy]; }
+  const a = Math.abs(Math.atan2(ix, iy)) * 180 / Math.PI; LEV.r = a > (LEV.r ? 104 : 118); return [ix, LEV.r ? -m : m]; }
 function boatDrive(B, dt, ix, iy){
   if (B.sink){ ix = 0; iy = 0; }
+  if (B.orm){ B.v = B.vs = B.wz = B.thr = 0; B.planed = B.rosa = false; B.ing = 0; B.steer *= .9; B.pitch *= .94; B.roll *= .94; B.lift *= .94; if (B.eng) B.eng.rotation.y = B.steer * .45; if (Math.abs(iy) > .6 && performance.now() - (ORM.hT || 0) > 4000){ ORM.hT = performance.now(); hint("Sei legato alla riva: prima slega la barca", 2200); } return; }
   fuelTick(B, dt); if (B.fuel <= 0 || B.noEng) iy = 0;   // a secco (o senza motore) non tira
   const D = B.dv, vmax = B.vmax, opt = D.trim, disl = !!D.disl, moto = !!D.moto; if (disl || moto) B.trim = opt;
   // trim: sotto l'ottimo la prua è giù e frena (al minimo -10%), all'ottimo velocità piena, sopra la prua sale troppo e la barca saltella
@@ -8341,6 +8940,8 @@ function boatDrive(B, dt, ix, iy){
   // trim alto in partenza: la prua si alza, la poppa affonda e la barca non sale sull'onda (s'ingavona). Il trim si alza solo in planata
   const tGo = TRIM_GO(opt), ing = !B.planed && B.thr > .3 && B.trim > tGo ? Math.min(1, (B.trim - tGo) / 3) : 0; B.ing = ing;
   if (ing > 0 && B === S.boat){ B.ingT = (B.ingT || 0) + dt; } else B.ingT = 0;
+  // trim al massimo da ferma: l'elica butta l'acqua in aria e basta («ROSA», richiesta di Pietro). Finisce abbassando il trim o lasciando il gas
+  B.rosa = !disl && !moto && !B.gond && !B.sink && B.trim >= TRIM_MAX && B.thr > .25 && iy > .08 && (B.rosa || (!B.planed && Math.abs(B.v) < 1.6));
   // power lift: fino a +10% all'altezza giusta, sopra l'elica pesca aria e cavita (la barca rallenta); in partenza il lift alto fa slittare l'elica
   const JP = B.gond ? null : liftOf(B), jh = JP ? (B.jpH || 0) : 0, jd = jh - LIFT_OPT;
   const EL = B.gond ? null : eliOf(B); let lf = 1, jVent = 0, jAcc = 1;
@@ -8350,8 +8951,8 @@ function boatDrive(B, dt, ix, iy){
   B.thr += ((iy > .08 ? iy : iy < -.08 ? iy : 0) - B.thr) * Math.min(1, dt * (Math.abs(iy) > .08 ? 2.2 : 4.4));   // la manetta si apre e si chiude con dolcezza
   const acc = 1.3 * (.8 + 12 * D.hp / (B.kgNow || D.kg)) * jAcc * (1 - .35 * ing) * (B.air ? 0 : 1) * (disl ? .5 : moto ? 1.6 : 1);   // in volo l'elica non spinge   // m/s² a tutto gas (+30% richiesto da Pietro): più CV e meno peso = più spunto
   let vt = B.thr >= 0 ? vmax * B.thr * tf * lf : 2.2 * B.thr;
-  if (ing > 0) vt = Math.min(vt, vr * (.45 - .1 * ing));   // ingavonata: resta sotto la velocità di planata   // in retro al massimo ~8 km/h
-  if (B.thr > .02 && B.v < vt) B.v += acc * Math.max(.3, 1 - B.v / Math.max(vt, .1)) * dt;
+  if (B.rosa) vt = 0; else if (ing > 0) vt = Math.min(vt, vr * (.45 - .1 * ing));   // ingavonata: resta sotto la velocità di planata   // in retro al massimo ~8 km/h
+  if (B.rosa) B.v -= Math.sign(B.v) * Math.min(Math.abs(B.v), 2.4 * dt); else if (B.thr > .02 && B.v < vt) B.v += acc * Math.max(.3, 1 - B.v / Math.max(vt, .1)) * dt;
   else if (B.thr < -.02 && B.v > vt) B.v -= 1.6 * dt;
   // lasciando il gas la barca frena al doppio di prima (richiesta di Pietro)
   else if (!B.air) B.v -= Math.sign(B.v) * Math.min(Math.abs(B.v), (.35 + .045 * Math.abs(B.v)) * dt * 4.4);   // senza gas l'acqua frena
@@ -8384,6 +8985,7 @@ function boatAssetto(B, dt, iy, sv, vr, vmax, disl, moto, ing, opt, jVent, jh, J
   const trimDeg = B.trim <= opt ? -1.2 + 5.6 * B.trim / opt : 4.4 + .7 * (B.trim - opt);
   B.vent = B.trim >= opt + 2 && pl > .5 && Math.sin(B.porp) < -.35 ? Math.min(1, (B.trim - opt - 1) / 3) : 0;   // elica fuori dall'acqua
   if (jVent > 0 && B.thr > .2) B.vent = Math.max(B.vent, jVent * (.75 + .25 * Math.sin(B.porp * 2.3)));   // lift troppo alto: l'elica cavita
+  if (B.rosa) B.vent = Math.max(B.vent, .55 + .35 * Math.sin(B.porp * 1.9));
   B.porp += dt * 8.2; const porp = B.trim > opt ? Math.sin(B.porp) * .9 * (B.trim - opt) * pl : 0;   // sopra l'ottimo: la prua sale e scende (delfinamento)
   const pt = (hump + trimDeg * pl + porp) * Math.PI / 180;
   B.pitch += (pt - B.pitch) * Math.min(1, dt * (B.trim > opt ? 9 : 3));
@@ -8402,9 +9004,9 @@ function boatAssetto(B, dt, iy, sv, vr, vmax, disl, moto, ing, opt, jVent, jh, J
    IN ASSETTO, PLANATA (per 2,5 s appena entra in planata) */
 function assettoBanner(B, ok, ing, jd, JP, opt, jVent){ const now = performance.now();
   if (B.planed && !B.wasPl) B.plT = now; B.wasPl = B.planed;
-  const fg = (B.planed && (B.trim > opt || (JP && jd > 0))) || jVent > .2, st = fg ? "fg" : ing > 0 && B.thr > .3 && (B.ingT || 0) > .8 ? "ing" : ok ? "ass" : B.planed && now - (B.plT || 0) < 2500 ? "pla" : "";
+  const fg = (B.planed && (B.trim > opt || (JP && jd > 0))) || jVent > .2, st = B.rosa ? "rosa" : fg ? "fg" : ing > 0 && B.thr > .3 && (B.ingT || 0) > .8 ? "ing" : ok ? "ass" : B.planed && now - (B.plT || 0) < 2500 ? "pla" : "";
   if (st === B.bnr) return; B.bnr = st; const el = $("#assetto"); el.className = st ? "on " + st : "";
-  if (st) el.textContent = { fg: "Fuori giri", ing: "Ingavonato", ass: "In assetto", pla: "Planata" }[st];
+  if (st) el.textContent = { rosa: "ROSA", fg: "Fuori giri", ing: "Ingavonato", ass: "In assetto", pla: "Planata" }[st];
   if (st === "ass" && navigator.vibrate) try{ navigator.vibrate([10, 40, 10]); }catch(e){} }
 // mano sulla manetta: braccio sinistro (due ossa) puntato sulla manopola, ricalcolato a ogni fotogramma dopo l'animazione
 const IK = { v: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
@@ -8424,6 +9026,7 @@ function armIK(target){
 }
 BB.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); boardToggle(); });
 $("#bGun").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeGun(); });
+$("#bRuba").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); ospRuba(); }); $("#bLega").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); legaTocca(); });
 $("#bLoot").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); takeLoot(); });
 $("#bTalk").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (SHOP_NEAR && SHOP_NEAR.yac){ yacTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.cas){ casTalk(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.squ){ squOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.gar){ garOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.sup){ supTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.neg){ negTocca(SHOP_NEAR); return; } if (SHOP_NEAR && SHOP_NEAR.pes){ pesTocca(); return; } if (SHOP_NEAR && SHOP_NEAR.tab){ SHOP_NEAR.tab === "in" ? tabEnter(TAB.near) : SHOP_NEAR.tab === "out" ? tabExit() : tabOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.mic){ SHOP_NEAR.mic === "in" ? micEnter() : micExit(); return; } if (SHOP_NEAR && SHOP_NEAR.cmp){ SHOP_NEAR.cmp === "in" ? cmpEnter() : SHOP_NEAR.cmp === "out" ? cmpExit() : cmpLift(); return; } if (SHOP_NEAR && SHOP_NEAR.chi){ SHOP_NEAR.chi === "in" ? chiEnter(SHOP_NEAR.c) : chiExit(); return; } if (SHOP_NEAR && SHOP_NEAR.pon){ SHOP_NEAR.pon === "in" ? ponEnter(PON.near, true) : SHOP_NEAR.pon === "out" ? ponExit() : ponOpen(); return; } if (SHOP_NEAR && SHOP_NEAR.house){ SHOP_NEAR.house === "in" ? houseEnter() : houseExit(); return; } if (SHOP_NEAR && SHOP_NEAR.bia){ SHOP_NEAR.bia === "shop" ? shopOpen(BIA_SHOP) : SHOP_NEAR.bia === "out" ? biaExit() : SHOP_NEAR.bia === "board" ? biaBoard() : biaEnter(SHOP_NEAR.bia); return; } if (SHOP_NEAR === SELVA) selvaEnter(); else if (SHOP_NEAR && SHOP_NEAR.pump) pumpOpen(SHOP_NEAR.P); else if (SHOP_NEAR) shopOpen(SHOP_NEAR); });
 negozio({ $, map, schei: () => S.schei, pesci: n => { const F = PES_F.find(x => x[1] === n); return F ? "pesci/foto/" + F[0] + ".webp" : null; } });
@@ -8445,6 +9048,122 @@ $("#radio").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPro
 const SC = { t: 0, f: 0, O: null, die: 0, U: { uT: { value: 0 }, uTex: { value: null }, uCol: { value: new THREE.Vector3(.96, .985, 1) }, uSole: { value: new THREE.Vector4(0, 1, 0, 0) },
   uOff: { value: new THREE.Vector2() }, uFine: { value: 1 } } };
 const LUCE = { t: -1e9, alt: 30 };
+/* ---------- Luce dell'ora, cielo, foschia e notte (`CIEL`, richiesta di Pietro: grafica più realistica, secondo passo) ----------
+   Tutto dipende dall'altezza vera del sole (`LUCE.alt`, luceTick): colori in `CKO` (gradi, zenit, orizzonte, sole, forza, cielo che illumina, forza). `cielTick` li dà alle luci del gioco e a quelle dei
+   3D di app.js (`SAL.hemi`, `SAL.sun`), al cielo, alla foschia e all'acqua. Il cielo è un disegno a tutto schermo dietro a tutto; la foschia sono sei cilindri trasparenti a distanza crescente:
+   valgono anche per i palazzi e il terreno della mappa, senza toccare i materiali. Di notte (`CIEL.nt` 0-1, dal tramonto) si accendono finestre a caso e le lanterne sui muri: la loro luce sta
+   in una tela dall'alto (`lumDisegna`) letta da muri, pavimento e acqua. Al chiuso restano le luci di sempre. `?alt=<gradi>` fissa il sole per le prove, `?cielo=0` spegne tutto. */
+const CKO = [[-11, "#070d20", "#16243f", "#8fb0ff", .55, "#6480bc", .78], [-6, "#17234a", "#4f5270", "#8fa6e0", .4, "#7285ba", .84], [-2, "#3d5080", "#e0936a", "#ff8a4a", .7, "#a08fb4", .98], [2, "#4e6ba6", "#f2b27c", "#ff9c52", 1.9, "#b9a8b8", 1.15], [7, "#568acb", "#ecd6ba", "#ffcf96", 2.5, "#cfd2da", 1.35], [14, "#4d8fd6", "#d3e3ee", "#fff0d8", 2.7, "#e2ecf6", 1.5], [60, "#4488d4", "#d3e6f3", "#fff8ea", 2.8, "#e6f0fa", 1.55]].map(r => r.map((v, i) => typeof v === "string" ? new THREE.Color(v) : v));
+const CIEL = { sd: new THREE.Vector3(0, 1, 0), on: !/[?&]cielo=0/.test(location.search), alt: 1e9, nt: 0, f: 1, ko: "", ho: new THREE.Color("#d3e3ee"), ze: new THREE.Color("#4d8fd6"), so: new THREE.Color(1, 1, 1), am: new THREE.Color(1, 1, 1), far: "#8fb7b1", cam: new THREE.Camera(), sky: new THREE.Scene(), neb: new THREE.Scene(),
+  U: { uHo: { value: null }, uZe: { value: null }, uSo: { value: null }, uIv: { value: new THREE.Matrix4() }, uNo: { value: 0 }, uOmb: { value: 0 } },
+  L: { uLm: { value: null }, uLu: { value: 1 }, uLq: { value: new THREE.Vector3(0, 0, 120) }, uNo: { value: 0 } }, lk: "", lt: 0 };
+CIEL.U.uHo.value = CIEL.ho; CIEL.U.uZe.value = CIEL.ze; CIEL.U.uSo.value = CIEL.so; CIEL.U.uNo = CIEL.L.uNo;
+const CIEL_N = `float cN(vec2 p){ return texture2D(uTex, p).b; }`;
+function cielInit(){
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: Object.assign({ uSole: SC.U.uSole, uT: SC.U.uT, uTex: SC.U.uTex, uSd: { value: CIEL.sd } }, CIEL.U), depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    vertexShader: `uniform mat4 uIv; varying vec3 vA, vB; void main(){ vec4 a = uIv * vec4(position.xy, -1., 1.), b = uIv * vec4(position.xy, 1., 1.); vA = a.xyz / a.w; vB = b.xyz / b.w; gl_Position = vec4(position.xy, 1., 1.); }`,
+    fragmentShader: `uniform vec3 uHo, uZe, uSo, uSd; uniform float uT, uNo; uniform sampler2D uTex; varying vec3 vA, vB; ${CIEL_N}
+      void main(){ vec3 d = normalize(vB - vA); if (d.y < -.004) discard; float h = max(d.y, 0.), s = max(0., dot(d, uSd));
+        vec3 c = mix(uHo, uZe, pow(smoothstep(0., .62, h), .62));
+        c += uSo * (1. - uNo) * (.16 * pow(s, 6.) + .35 * pow(s, 60.)) * (1. - .5 * h);
+        float nu = 0.; if (h > .015){ vec2 p = d.xz / (h + .14); nu = cN(p * .055 + uT * .0011) * .62 + cN(p * .16 - uT * .0016) * .38; nu = smoothstep(.5, .86, nu) * smoothstep(.015, .16, h) * .62; }
+        c = mix(c, mix(mix(uHo, vec3(1.), .45 * (1. - uNo)) + uSo * .18 * (1. - uNo), uHo * 1.5, uNo), nu);
+        if (uNo > .4){ vec3 q = floor(d * 170.); float r = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); vec3 v = fract(d * 170.) - .5; c += step(.9975, r) * (1. - smoothstep(.12, .42, length(v))) * (.35 + r * 40. - 39.7) * smoothstep(.05, .3, h) * (1. - nu) * uNo;
+          c += vec3(.95, .93, .82) * smoothstep(.99935, .9995, s) * uNo * .95 + vec3(.25, .3, .42) * pow(s, 220.) * uNo * .5; }
+        else c += uSo * smoothstep(.9994, .9998, s) * 3. * (1. - nu * .8);
+        gl_FragColor = vec4(c, 1.); #include <colorspace_fragment>
+      }`.replace("gl_FragColor = vec4(c, 1.); #", "gl_FragColor = vec4(c, 1.);\n#") }));
+  m.frustumCulled = false; CIEL.sky.add(m);
+  const n = 40, R = [[1500, .22], [950, .17], [620, .13], [400, .1], [260, .075], [160, .05]];
+  R.forEach(([r, a], j) => { const p = [], ix = []; for (let i = 0; i <= n; i++){ const t = i / n * Math.PI * 2, x = Math.cos(t) * r, z = Math.sin(t) * r; p.push(x, -.6, z, x, r * .26, z); if (i < n){ const q = i * 2; ix.push(q, q + 2, q + 3, q, q + 3, q + 1); } }
+    const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); G.setIndex(ix);
+    const M = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uHo: CIEL.U.uHo, uA: { value: a }, uH: { value: r * .26 }, uOmb: CIEL.U.uOmb },
+      vertexShader: "varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "uniform vec3 uHo; uniform float uA, uH, uOmb; varying float vY; void main(){ float k = 1. - clamp(vY / uH, 0., 1.); gl_FragColor = vec4(uHo, uA * k * k * uOmb);\n#include <colorspace_fragment>\n}" })); M.frustumCulled = false; M.renderOrder = j; CIEL.neb.add(M); }); }
+const cielDentro = () => !!(wlIn() || HOUSE.in || PON.in || CHI.in || TAB.in || CAS.in);
+function cielTick(){ if (!CIEL.on) return; try{ luceTick(); }catch(e){} const alt = LUCE.alt; if (alt === undefined) return;
+  if (!CIEL.sky.children.length) cielInit();
+  if (Math.abs(alt - CIEL.alt) > .05){ CIEL.alt = alt; let i = 0; while (i < CKO.length - 2 && alt > CKO[i + 1][0]) i++; const a = CKO[i], b = CKO[i + 1], t = Math.max(0, Math.min(1, (alt - a[0]) / (b[0] - a[0]))), mx = (o, j) => o.copy(a[j]).lerp(b[j], t);
+    mx(CIEL.ze, 1); mx(CIEL.ho, 2); mx(CIEL.so, 3); mx(CIEL.am, 5); CIEL.is = a[4] + (b[4] - a[4]) * t; CIEL.ia = a[6] + (b[6] - a[6]) * t; CIEL.nt = 1 - scS(-7, -1.5, alt); CIEL.L.uNo.value = CIEL.nt; CIEL.L.uLu.value = .13 + .87 * scS(-8, 13, alt); CIEL.U.uOmb.value = 1 + .5 * scS(9, 0, alt) * (1 - CIEL.nt);
+    const nott = alt < -6, az = (LUCE.az ?? 180) + (nott ? 180 : 0), e = (nott ? 38 : Math.max(alt, 0)) * Math.PI / 180, el = (nott ? 38 : Math.max(alt, 9) + 20 * scS(4, 16, alt) * (1 - scS(35, 60, alt))) * Math.PI / 180 /* ombre: di giorno il sole un po' più alto del vero, se no d'inverno calli e campi sono sempre in ombra */, A = az * Math.PI / 180;
+    CIEL.sd.set(Math.sin(A) * Math.cos(e), Math.sin(e), -Math.cos(A) * Math.cos(e)); CIEL.dir = new THREE.Vector3(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el));
+    CIEL.far = "#" + new THREE.Color(CIEL.ho.r * .42, CIEL.ho.g * .59, CIEL.ho.b * .5).getHexString(); CIEL.ko = "";
+    const q = (h, v) => { const c = new THREE.Color(h), f = j => CIEL.am[j] * CIEL.ia / 1.55 * v + CIEL.so[j] * CIEL.is / 2.8 * .3; return "#" + c.setRGB(Math.min(1, c.r * f("r")), Math.min(1, c.g * f("g")), Math.min(1, c.b * f("b"))).getHexString(); };
+    CIEL.casa = q("#c58a6c", .8 - .35 * CIEL.nt); CIEL.terra = q("#d9d3c6", .8 - .35 * CIEL.nt); CIEL.ml = true; }
+  if (CIEL.ml && EMB){ CIEL.ml = false; lite(); }
+  const dn = cielDentro(), ko = dn + ""; if (CIEL.ko !== ko){ CIEL.ko = ko;
+    if (dn){ hemi.color.set(0xfff4e6); hemi.groundColor.set(0x5a4a40); hemi.intensity = 1.6; sun.color.set(0xffffff); sun.intensity = 2.2; sun.position.set(-3, 6, 4); }
+    else { hemi.color.copy(CIEL.am); hemi.groundColor.copy(CIEL.am).multiply(CIEL.gr || (CIEL.gr = new THREE.Color(.62, .55, .48))); hemi.intensity = CIEL.ia * 1.12; sun.color.copy(CIEL.so); sun.intensity = CIEL.is; sun.position.copy(CIEL.dir).multiplyScalar(8); }
+    VM.L.forEach(l => { l.intensity = l.i0 * (dn ? 1 : .35 + .65 * CIEL.ia / 1.55); });
+    if (typeof SAL !== "undefined" && SAL.hemi){ SAL.hemi.color.copy(CIEL.am); SAL.hemi.intensity = 1.8 * CIEL.ia; SAL.sun.color.copy(CIEL.so); SAL.sun.intensity = CIEL.is * .95; SAL.sun.position.copy(CIEL.dir).multiplyScalar(100); SAL.s2.intensity = .6 * CIEL.ia; SAL.espo = .95 - .5 * CIEL.nt; } else CIEL.ko = ""; }
+  if (CIEL.nt > 0 && CASE.lum && CIEL.lk !== CASE.bldT && performance.now() - CIEL.lt > 500){ CIEL.lk = CASE.bldT; CIEL.lt = performance.now(); lumDisegna(); }
+  if (CASE.O){ const k = gmM(S.lat); CIEL.L.uLq.value.set((CASE.O.lng - S.lng) * k.x, -(CASE.O.lat - S.lat) * k.y, 120); } }
+// luce delle lanterne vista dall'alto: macchie morbide attorno a ogni lanterna, spente dentro le case (niente luce che attraversa i muri)
+function lumDisegna(){ const N = 256, H = 120, s = N / 2 / H, c = CIEL.cv || (CIEL.cv = (() => { const q = document.createElement("canvas"); q.width = q.height = N; return q.getContext("2d"); })()); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, N, N); c.globalCompositeOperation = "lighter";
+  for (const [x, y] of CASE.lum){ if (Math.abs(x) > H || Math.abs(y) > H) continue; const X = (x + H) * s, Y = (H - y) * s, r = 8.5 * s, g = c.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, "rgb(235,235,235)"); g.addColorStop(.25, "rgb(130,130,130)"); g.addColorStop(.6, "rgb(34,34,34)"); g.addColorStop(1, "#000"); c.fillStyle = g; c.fillRect(X - r, Y - r, 2 * r, 2 * r); }
+  c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; for (const b of BLD.list){ const g = b.bb; if (g[2] < -H || g[0] > H || g[3] < -H || g[1] > H) continue; c.beginPath(); for (const R of b.R) R.forEach((p, i) => { const X = (p[0] + H) * s, Y = (H - p[1]) * s; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.fill("evenodd"); }
+  let T = CIEL.L.uLm.value; if (!T){ T = CIEL.L.uLm.value = new THREE.CanvasTexture(c.canvas); T.flipY = false; T.generateMipmaps = false; T.minFilter = THREE.LinearFilter; } T.needsUpdate = true; }
+const LUM_GLSL = `uniform sampler2D uLm; uniform vec3 uLq; uniform float uNo;
+  float lume(vec2 p){ vec2 q = (p - uLq.xy) / (2. * uLq.z) + .5; vec2 e = step(vec2(0.), q) * step(q, vec2(1.)); return texture2D(uLm, q).r * e.x * e.y * uNo; }\n`;
+const LUM_C = "vec3(1., .62, .27)";
+/* Ombre del sole (quarto passo della grafica, richiesta di Pietro). Due pezzi, nessuna «shadow map» (cambiare tela a metà fotogramma costa troppo sugli iPad vecchi):
+   1) case: `ombCalcola` parte dalle altezze degli edifici viste dall'alto (± 112 m) e calcola UNA volta, per ogni punto, fino a che quota arriva l'ombra (`uOt`); ogni materiale illuminato
+      legge quel numero (una lettura per punto) e toglie il sole. Si rifà ogni 40 m, a case nuove o quando il sole si è spostato di mezzo grado.
+   2) personaggio, passanti, barche e macchine vicine: gli stessi modelli schiacciati a terra o sull'acqua nella direzione del sole (`ombProietta`), con lo stencil perché non si sommino.
+   Il codice entra in tutti i materiali con luci tramite `Material.prototype.onBeforeCompile` (anche i 3D di app.js: stesso three.js); chi ha un `onBeforeCompile` suo deve chiamare `ombShader(sh, R)`. */
+const OMB = { N: Q.l || LEGG ? 256 : 512, H: 112, O: null, k: "", t: 0, a: { value: new THREE.Vector4(0, 0, 112, 0) }, b: { value: new THREE.Vector4(0, 0, 112, 0) }, tex: { value: null }, L: [], T: 0, d: { value: new THREE.Vector3(0, 1, 0) }, y: { value: 0 } };
+const ombOn = () => MPV.ombre !== false && !/[?&]ombre=0/.test(location.search) && Q.l < 3 && CIEL.on;
+const OMB_G = `uniform sampler2D uOt; uniform vec4 uOc; varying vec3 vOm;
+  float ombra(vec3 p, vec3 n){ if (uOc.w < .01) return 1.; vec2 q = (p.xz + n.xz * .9 - uOc.xy) / uOc.z, e = abs(q); float b = max(e.x, e.y); if (b > .985) return 1.;
+    return 1. - uOc.w * smoothstep(.1, .8, texture2D(uOt, q * .5 + .5).r - p.y) * (1. - smoothstep(.86, .98, b)); }\n`;
+function ombShader(h, R){ const sal = typeof SAL !== "undefined" && R === SAL.r; if ((R !== renderer && !sal) || !h.fragmentShader.includes("#include <lights_fragment_end>") || !h.vertexShader.includes("#include <project_vertex>")) return;
+  h.uniforms.uOt = OMB.tex; h.uniforms.uOc = sal ? OMB.b : OMB.a;
+  h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOm;").replace("#include <project_vertex>", `#include <project_vertex>
+    { vec4 qO = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      qO = instanceMatrix * qO;
+    #endif
+    vOm = (modelMatrix * qO).xyz; }`);
+  h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\n" + OMB_G).replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nfloat omb = ombra(vOm, normal); reflectedLight.directDiffuse *= omb; reflectedLight.directSpecular *= omb;"); }
+THREE.Material.prototype.onBeforeCompile = function(h, R){ ombShader(h, R); };
+THREE.Material.prototype.customProgramCacheKey = () => "omb";
+function ombCalcola(){ const N = OMB.N, H = OMB.H, B = BLD, s = N / 2 / H, c = OMB.cv || (OMB.cv = (() => { const q = document.createElement("canvas"); q.width = q.height = N; return q.getContext("2d", { willReadFrequently: true }); })());
+  const ox = (B.O.lng - OMB.O.lng) * B.k.x, oy = (B.O.lat - OMB.O.lat) * B.k.y; c.fillStyle = "#000"; c.fillRect(0, 0, N, N);
+  for (const q of B.list.slice().sort((x, y) => x.h - y.h)){ const g = q.bb; if (g[2] + ox < -H || g[0] + ox > H || g[3] + oy < -H || g[1] + oy > H) continue; const v = Math.min(255, Math.round(q.h * 2.5));
+    c.beginPath(); for (const R of q.R) R.forEach((p, i) => { const X = (p[0] + ox + H) * s, Y = (H - p[1] - oy) * s; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.fillStyle = `rgb(${v},${v},${v})`; c.fill("evenodd"); }
+  const A = c.getImageData(0, 0, N, N).data, V = OMB.V || (OMB.V = new Float32Array(N * N)), D = OMB.D || (OMB.D = new Uint16Array(N * N)), F = OMB.F || (OMB.F = Uint16Array.from({ length: 2048 }, (_, i) => THREE.DataUtils.toHalfFloat(i / 16 - 20)));
+  // dalla parte del sole verso l'altra: quota dell'ombra = la più alta tra casa e ombra del punto prima, meno quanto scende il raggio in un passo
+  const d = CIEL.dir, m = Math.hypot(d.x, d.z) || 1, sx = d.x / m, sz = d.z / m, el = Math.max(d.y / m, .25), vert = Math.abs(sz) >= Math.abs(sx), M = vert ? sz : sx, lato = (vert ? sx : sz) / Math.abs(M), giu = el / s / Math.abs(M), P = vert ? N : 1, I = vert ? 1 : N, st = M > 0 ? 1 : -1;
+  for (let r = M > 0 ? N - 1 : 0, n = 0; n < N; n++, r -= st) for (let i = 0; i < N; i++){ const o = r * P + i * I; let h = -20;
+    if (n){ const f = i + lato, a = Math.floor(f), t = f - a, u = (r + st) * P, v0 = a >= 0 && a < N ? V[u + a * I] : -20, v1 = a + 1 >= 0 && a + 1 < N ? V[u + (a + 1) * I] : -20; h = Math.max(-20, v0 + (v1 - v0) * t - giu); }
+    D[o] = F[Math.min(2047, Math.max(0, Math.round((h + 20) * 16)))]; const q = A[o * 4] / 2.5; V[o] = q > .3 && q > h ? q : h; }
+  if (!OMB.tex.value){ const T = OMB.tex.value = new THREE.DataTexture(D, N, N, THREE.RedFormat, THREE.HalfFloatType); T.magFilter = T.minFilter = THREE.LinearFilter; T.generateMipmaps = false; } OMB.tex.value.needsUpdate = true; }
+function ombTick(now){ const on = ombOn() && !cielDentro() && CIEL.dir && BLD.O && BLD.list.length;
+  if (on && now - OMB.t > 700){ const k = gmM(S.lat), O = OMB.O; if (!O || Math.hypot((O.lat - S.lat) * k.y, (O.lng - S.lng) * k.x) > 40) OMB.O = { lat: S.lat, lng: S.lng }; const d = CIEL.dir, q = [OMB.O.lat, OMB.O.lng, BLD.t, Math.round(Math.atan2(d.x, d.z) * 115), Math.round(d.y * 115)].join();
+    if (q !== OMB.k){ OMB.k = q; OMB.t = now; ombCalcola(); if (!OMB.sal && typeof SAL !== "undefined" && SAL.scene){ OMB.sal = 1; SAL.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(x => { x.needsUpdate = true; }); }); } } }
+  const w = on && OMB.tex.value ? 1 : 0; OMB.a.value.w = w; OMB.b.value.w = w * .85;
+  if (w){ const k = gmM(S.lat), O = OMB.O; OMB.a.value.x = (O.lng - S.lng) * k.x; OMB.a.value.y = -(O.lat - S.lat) * k.y; if (typeof SAL !== "undefined" && SAL.O){ OMB.b.value.x = (O.lng - SAL.O.lng) * 111320 * Math.cos(SAL.O.lat * Math.PI / 180); OMB.b.value.y = -(O.lat - SAL.O.lat) * 111320; } } }
+/* Chi fa ombra: ogni 0,4 s si rifà l'elenco e ogni pezzo ha una copia (`p`: stessa geometria, stesse ossa, stessa posizione dell'originale) in una scena sua, `OMB.sc`.
+   Prima si ridisegnava tutta la scena con un materiale unico (`overrideMaterial`): passando da pezzi con le ossa a pezzi senza, three.js ricontrollava il programma ogni volta e sull'iPad costava 11 ms a fotogramma. */
+function ombMat(acqua){ const m = new THREE.MeshBasicMaterial({ color: 0x05070c, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 255, stencilZPass: THREE.ReplaceStencilOp }), y = m.userData.y = { value: 0 };
+  m.customProgramCacheKey = () => "ombP"; m.onBeforeCompile = h => { h.uniforms.uOt = OMB.tex; h.uniforms.uOc = OMB.a; h.uniforms.uPd = OMB.d; h.uniforms.uPy = y;
+    h.vertexShader = h.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uPd; uniform float uPy; varying vec3 vOm;").replace("#include <project_vertex>", "vec4 mvPosition = modelMatrix * vec4(transformed, 1.); mvPosition.xyz -= uPd * (max(0., mvPosition.y - uPy) / uPd.y); mvPosition.y = uPy; vOm = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;");
+    h.fragmentShader = h.fragmentShader.replace("#include <common>", "#include <common>\n" + OMB_G).replace("#include <opaque_fragment>", "diffuseColor.a *= ombra(vOm, vec3(0.)) * (1. - smoothstep(18., 28., length(vOm.xz)));\n#include <opaque_fragment>"); };
+  return m; }
+function ombChi(now){ if (now - OMB.T < 400) return; OMB.T = now; if (!OMB.sc){ OMB.sc = new THREE.Scene(); OMB.sc.matrixWorldAutoUpdate = false; OMB.M = [0, 1, 2, 3].map(i => ombMat(i > 1)); OMB.C = new WeakMap(); }
+  OMB.sc.children.length = 0; OMB.L.length = 0; const R = Q.l || LEGG ? 14 : 28, k = gmM(S.lat), vic = q => q.lat && Math.hypot((q.lat - S.lat) * k.y, (q.lng - S.lng) * k.x) < R;
+  const met = (r, acq) => r && r.traverseVisible(o => { if (!o.isMesh || o.isInstancedMesh || !o.material || o.material.transparent) return; let p = OMB.C.get(o); const sk = !!o.isSkinnedMesh;
+    if (!p || p.geometry !== o.geometry){ if (sk){ p = new THREE.SkinnedMesh(o.geometry); p.bindMode = o.bindMode; } else p = new THREE.Mesh(o.geometry); p.matrixAutoUpdate = false; p.matrixWorldAutoUpdate = false; OMB.C.set(o, p); }
+    if (sk){ p.skeleton = o.skeleton; p.bindMatrix = o.bindMatrix; p.bindMatrixInverse = o.bindMatrixInverse; p.boundingSphere = o.boundingSphere; } p.matrixWorld = o.matrixWorld; p.frustumCulled = o.frustumCulled; const i = acq * 2 + sk; p.material = OMB.M[i]; p.renderOrder = i; p.parent = OMB.sc; OMB.sc.children.push(p); OMB.L.push(o, r, p); });
+  if (!S.boat && !S.car) met(man, +!!S.swim); if (OMB.poco){ if (S.boat && S.boat.g) met(S.boat.g, 1); return; } for (const B of [...boats, ...NPC.boats]) if (B.g && B.g.visible && !B.croL && !B.sink && vic(B)) met(B.g, 1);
+  for (const n of NPC.peds) if (n.placed && n.root.visible && vic(n) && Math.abs((n.y || 0) - S.fl) < .5) met(n.root, 0); for (const C of CARS.list) if (C.g.visible && vic(C) && Math.abs((C.z || 0) - S.fl) < .5) met(C.g, 0); }
+// protezione: media del tempo speso per le sagome; se supera 3 ms prima resta solo l'ombra tua e della tua barca (`OMB.poco` 1), poi nessuna sagoma (2). Il valore finisce nel registro (`omb`)
+function ombPeso(v){ OMB.ms = (OMB.ms || 0) * .97 + v * .03; OMB.nf = (OMB.nf || 0) + 1; if (OMB.nf > 240 && OMB.ms > 3 && (OMB.poco || 0) < 2){ OMB.poco = (OMB.poco || 0) + 1; OMB.nf = 0; OMB.ms = 0; OMB.T = 0; } if (window.GTV_DBG) window.GTV_DBG.OMBT = { v, n: OMB.L.length / 3 }; }
+function ombProietta(){ if (OMB.poco > 1) return;  if (!OMB.a.value.w || SKY.on || ELI.on || CRO.on || FP.on || S.cl) return; const d = CIEL.dir, L = c => .3 * c.r + .59 * c.g + .11 * c.b, su = CIEL.is * d.y * L(CIEL.so), a = su / (su + CIEL.ia * 1.12 * L(CIEL.am)); if (a < .06) return; ombChi(performance.now());
+  for (let i = 0; i < OMB.L.length; i += 3) OMB.L[i + 2].visible = OMB.L[i].visible && OMB.L[i + 1].visible && !!OMB.L[i + 1].parent; if (!OMB.L.length) return;
+  OMB.d.value.set(d.x, Math.max(d.y, .34 * Math.hypot(d.x, d.z)), d.z); const al = 1 - Math.pow(1 - a, .4545); OMB.M.forEach((m, i) => { m.opacity = al * (i > 1 ? .8 : 1); m.userData.y.value = i > 1 ? WL + .05 : S.fl + .02; });
+  renderer.render(OMB.sc, cam); }   // mai pulire lo stencil qui: a metà fotogramma su iPad e iPhone spezza il disegno in due passate. 255 = già scurito; MapLibre lo azzera a inizio fotogramma
 const scS = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // R = trina di schiuma (filamenti e buchi), G = bollicine, B = chiazze larghe; valori distribuiti in modo uniforme: soglia = quanta acqua è coperta
 function scTex(){
@@ -8482,10 +9201,12 @@ function scBlob(){
 function luceTick(){
   const now = performance.now(); if (now - LUCE.t < 5000) return; LUCE.t = now;
   let alt = 30, az = 180; try{ const d = new Date(); alt = sunAlt(d); const h = d.getTime() / 36e5 % 24 + 12.335 / 15; az = 180 + (h - 12) * 15; }catch(e){}   // rotta del sole: 180 a mezzogiorno vero, 15° l'ora (basta per il controluce)
-  if (/[?&]notte=1/.test(location.search) || BRI.night || (typeof NIGHT !== "undefined" && NIGHT)) alt = Math.min(alt, -14); else if (alt < -6) alt = 25;   // notte spenta nelle impostazioni = luce di giorno
+  { const nt = /[?&]notte=1/.test(location.search) || BRI.night || (typeof NIGHT !== "undefined" && NIGHT), fx = /[?&]alt=(-?[\d.]+)/.exec(location.search);   // il tramonto passa da solo da giorno a notte; notte o giorno scelti a mano = luce piena di quell'ora
+    if (fx) alt = +fx[1]; else if (nt && alt > -5.5) alt = -14; else if (!nt && (alt < -6.5 || window.GTV_ORA === "giorno" && alt < 12)){ alt = 24; az = 200; } } LUCE.az = /[?&]az=(\d+)/.test(location.search) ? +RegExp.$1 : az;
   LUCE.alt = alt; const nt = 1 - scS(-8, -1, alt), tr = Math.exp(-Math.pow((alt - 1.5) / 5, 2)) * (1 - nt), g = 1 - nt, C = SC.U.uCol.value;
   C.set(.965 * (1 - tr) + tr, .985 * (1 - tr) + .89 * tr, 1 - .23 * tr);   // di notte la schiuma resta bianca come di giorno (richiesta di Pietro)
   LUC.col.value.set(C.x * g + .16 * nt, C.y * g + .2 * nt, C.z * g + .27 * nt);   // la vernice lucida invece di notte riflette un cielo scuro
+  if (CIEL.on) CIEL.alt = 1e9;
   const a = az * Math.PI / 180, e = Math.max(0, alt) * Math.PI / 180; SC.U.uSole.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e), scS(-4, 2, alt) * .55);
 }
 const scLoc = p => { const O = SC.O || (SC.O = { lat: S.lat, lng: S.lng, k: Object.assign({}, gmM(S.lat)) }); return [(p.lng - O.lng) * O.k.x, -(p.lat - O.lat) * O.k.y]; };
@@ -8624,10 +9345,15 @@ function rooCade(vy, y0){ const K = ROO.K, G = ROO.G; let t = Math.max(.05, 2 * 
 function rooNuova(O, cap, P, V, vita, M){ const i = O.i = (O.i + 1) % cap; if (O.end[i] > SC.t) return false;   // posto ancora in aria: non si ruba mai
   const o = i * 4; O.p.array.set([P[0], P[1], P[2], SC.t], o); O.v.array.set([V[0], V[1], V[2], vita], o); O.m.array.set(M, o); for (const a of [O.p, O.v, O.m]) scUp(a, o, 4);
   O.end[i] = SC.t + vita + .5; O.die = Math.max(O.die, O.end[i]); O.mesh.geometry.instanceCount = Math.max(O.mesh.geometry.instanceCount, i + 1); return true; }
+/* la colonna d'acqua affonda al primo colpo la barca su cui cade (richiesta di Pietro): si guarda dove ricade dietro la poppa, stessi conti delle gocce. Le tue barche ferme no */
+function rooColpo(B, pow, up, back){ const now = performance.now(); if (now - (ROO.ct || 0) < 120 || pow < .3) return; ROO.ct = now; const T = rooCade(up * .85, .05), D = .25 * MAN_K + B.L / 2 + back * T * .8, P = [D * .75 + B.L * .125, D, D + 1].map(d => gmOff(B, (B.h + 180) % 360, d));
+  const L = boats.filter(o => o !== B && !o.hullId && !o.mis && !o.croL).concat(NPC.boats.filter(o => o.placed), copAttive(), ONG.boats.filter(o => o.placed)); for (const o of L){ if (o.sink || o.gone || Math.abs(o.lat - B.lat) > 3e-4 || !P.some(p => boatDistP(o, p) < .35)) continue;
+    if (o.on){ if (now - (o.rooT || 0) > 3600){ o.rooT = now; boatShot(o, false, 300, "razzi"); } continue; }
+    boatShot(o, false, 1e4); trema(.3); hint("Affondata con la colonna d'acqua!", 2000); if (navigator.vibrate) try{ navigator.vibrate([60, 40, 110]); }catch(e){} } }
 function rooTick(dt){
   const B = S.boat, rn = Math.random;
   // forza come prima: da trim 3 in su, cresce col trim (motore inclinato) e con la velocità
-  const kT = B ? Math.max(0, Math.min(1, (B.trim - 2) / 8)) : 0, kV = B ? Math.max(0, Math.min(1, (Math.abs(B.v) - 3) / (B.vmax * .5))) : 0, pow = kT * kV * (B && B.v > 0 && !B.sink && !B.cap && !B.gone ? 1 : 0); ROO.pow = pow;
+  const kT = B ? Math.max(0, Math.min(1, (B.trim - 2) / 8)) : 0, kV = B ? Math.max(0, Math.min(1, (Math.abs(B.v) - 3) / (B.vmax * .5))) : 0, pow = B && B.rosa && !B.cap && !B.gone ? .62 + .3 * Math.min(1, B.thr) : kT * kV * (B && B.v > 0 && !B.sink && !B.cap && !B.gone ? 1 : 0); ROO.pow = pow;
   if (B){ const w = ROO.hB === B ? angDiff(ROO.h, B.h) / Math.max(dt, .001) * Math.PI / 180 : 0; ROO.h = B.h; ROO.hB = B; ROO.om += (Math.max(-1.5, Math.min(1.5, w)) - ROO.om) * Math.min(1, dt * 6); }
   if (!ROO.g){ if (pow <= 0) return; rooInit(); }
   const asc = pow > 0 && (() => { const q = gmOff(B, (B.h + 180) % 360, B.L / 2 + .25 * MAN_K), b = bits(q); return b !== null && !(b & 1) && !basinHas(q); })(); if (asc) ROO.pow = 0;   // elica contro la riva: niente colonna sulla fondamenta
@@ -8636,11 +9362,12 @@ function rooTick(dt){
     ROO.ph += dt; if (!(ROO.pT > ROO.ph) || ROO.pT > ROO.ph + 1){ ROO.pT = ROO.ph + .09 + rn() * .13; ROO.pA = ROO.pB || .8; ROO.pB = rn() < .16 ? .25 + rn() * .2 : .7 + rn() * .55; ROO.p0 = ROO.ph; }
     const im = ROO.pA + (ROO.pB - ROO.pA) * scS(0, 1, (ROO.ph - ROO.p0) / Math.max(.01, ROO.pT - ROO.p0)), r = B.h * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), sx = -fz, sz = fx, v = Math.abs(B.v);
     const st = gmOff(B, (B.h + 180) % 360, B.L / 2 + .25 * MAN_K), [ex, ez] = scLoc(st), up = Math.sqrt(2 * 9.8 * (.35 + 2.6 * Math.pow(pow, 1.2)) * MAN_K) * 1.04, back = 1.5 + v * .18, fuori = -ROO.om * v * .3;   // in curva piega verso l'esterno
+    try{ rooColpo(B, pow, up, back); }catch(e){}
     const cap = ROO.CAP[Q.l], vol = rooCade(up * .9, .05); ROO.tl = vol; ROO.acc += dt * cap / (vol + .75) * (.35 + .65 * pow) * im * im;
     let mx = 80; while (ROO.acc >= 1){ ROO.acc -= 1; if (!mx--) { ROO.acc = 0; break; } const j = rn() < .5, d = j ? .32 : 1.15, u = up * (.72 + .3 * im) * (j ? .86 + rn() * .16 : .42 + rn() * .62), b = back * (j ? .85 + rn() * .3 : .6 + rn() * .85) + v * .05, l = fuori * (.8 + rn() * .4) + (rn() - .5) * d * (1.1 + up * .13), q = rn() * dt;
       // partenza sparsa nel fotogramma: a tutta velocità la barca fa mezzo metro tra un fotogramma e l'altro
       rooNuova(ROO.g, cap, [ex - fx * v * q + sx * (rn() - .5) * .16, .05, ez - fz * v * q + sz * (rn() - .5) * .16], [-fx * b + sx * l, u, -fz * b + sz * l], rooCade(u, .05), [(j ? .085 + rn() * .07 : .035 + rn() * rn() * .085) * (.7 + .4 * pow), j ? 1 : 0, rn(), 0]); }
-    const cn = ROO.CAPN[Q.l]; if (cn && pow > .12){ ROO.accN += dt * cn / 2.9 * pow * im; while (ROO.accN >= 1){ ROO.accN -= 1; const k = .35 + rn() * .75, t = up / ROO.G * k, e = (1 - Math.exp(-ROO.K * t)) / ROO.K, h = .05 + (up + ROO.G / ROO.K) * e - ROO.G * t / ROO.K;   // nasce nella parte alta dell'arco e resta indietro
+    const cn = ROO.CAPN[Q.l]; if (cn && pow > .12){ ROO.accN += dt * cn / 2.9 * pow * im * (B.rosa ? .22 : 1); while (ROO.accN >= 1){ ROO.accN -= 1; const k = .35 + rn() * .75, t = up / ROO.G * k, e = (1 - Math.exp(-ROO.K * t)) / ROO.K, h = .05 + (up + ROO.G / ROO.K) * e - ROO.G * t / ROO.K;   // nasce nella parte alta dell'arco e resta indietro
       rooNuova(ROO.n, cn, [ex - fx * (v * t + back * e) + sx * (fuori * e + (rn() - .5) * .5), h * (.8 + rn() * .3), ez - fz * (v * t + back * e) + sz * (fuori * e + (rn() - .5) * .5)], [-fx * back * .35 + sx * (fuori * .4 + (rn() - .5) * .5), .5 * rn(), -fz * back * .35 + sz * (fuori * .4 + (rn() - .5) * .5)], 1.7 + rn() * 1.1, [(.5 + rn() * .6) * (.6 + .5 * pow), .2 + .14 * rn(), rn(), 0]); } } }
   const [x, z] = scLoc(S); for (const O of [ROO.g, ROO.n]){ const on = SC.t < O.die; if (O.mesh.visible && !on){ O.mesh.geometry.instanceCount = 0; O.i = 0; } O.mesh.visible = on; O.mesh.position.set(-x, 0, -z); }
 }
@@ -8672,7 +9399,7 @@ function waveEmit(dt, now){
   for (const B of NPC.boats) if (B.placed && !B.sink && waveMaker(B)) list.push(B);
   for (const B of boats) if (!B.sink && !B.gone && waveMaker(B) && Math.abs(B.v || 0) > .1) list.push(B);
   for (const B of ONG.boats) if (B.placed && waveMaker(B)) list.push(B);
-  for (const A of ALI.list) if (A.lat){ A.v = ALI.V; A.wk = 1; list.push(A); }
+  for (const A of ALI.list) if (A.lat){ if (!A.atv){ A.v = ALI.V; A.wk = 1; } list.push(A); }
   const k = gmM(S.lat);
   for (const B of list){ const v = Math.abs(B.v || 0), d = Math.hypot((B.lat - S.lat) * k.y, (B.lng - S.lng) * k.x);
     let W = WAVE.src.get(B); if (!W){ if (v < 1.5 || d > 600) continue; W = { pts: [], acc: 0 }; WAVE.src.set(B, W); }
@@ -8879,7 +9606,7 @@ function routeMeshBuild(){
 /* ---------- salvataggio: ogni 30 s e quando esci (posizione, barche spostate, a bordo, trim, destinazione) ---------- */
 let NOSAVE = false;
 function saveGame(){
-  if (!S.moored || NOSAVE || MIS.on || NOST) return;
+  if (!S.moored || NOSAVE || MIS.on || NOST || ESP.on) return;
   const sv = { t: Date.now(), lat: POS ? START.lat : S.lat, lng: POS ? START.lng : S.lng, fl: S.cl ? floorAt(S, S.fl) || 0 : S.fl, hdg: S.hdg, boat: S.boat && !S.boat.noSave ? boats.indexOf(S.boat) : -1,
     v: 4, boats: boats.filter(B => !B.hullId && !B.noSave).map(B => ({ lat: B.lat, lng: B.lng, h: B.h, trim: B.trim, fuel: B.fuel, tank: B.tank })), my: S.myBoat ?? -1, myKey: S.myKey || null, wp: S.wp || null };
   store.set("ln_gtv_save", sv); armSalva();
@@ -8912,7 +9639,7 @@ setInterval(() => { if (playing) saveGame(); }, 30000);
 addEventListener("pagehide", () => { try{ saveGame(); }catch(e){} });
 document.addEventListener("visibilitychange", () => { if (document.hidden) try{ saveGame(); }catch(e){} });
 
-if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { POS, POSG, posTerra, bits, bldFind, MEMO, MT, memStima, SNELLA, FACV, scene, MUS, MUSA, SOU, SOUV, HOT, hotDormi, VST, MSK, MSK_T, mskMetti, VES, vesMetti, vstApri, BICI, biciMake, biciPosa, limbs, negLoad, CINE, FILM, cineSiedi, servApri, CURE, CURA, curaUsa, ZAI, negTocca, X3, x3Spec, RIC, ricStart, ricOffesa, polUrto, polAffonda, polScende, scafoKg, bottino, lootMetti, takeLoot, pilotKill, isPol, ROAD, CAR_POSTI, CARS, AUTO, GARG, garOpen, garIn, carEnter, carExit, carUrta, carDrive, garR, PLAT, LOC, LOC_T, locOrdina, locSiedi, locAlzati, SOL, RAP, GIO, NEG, solTick, rapAllarme, gioApri, gioMetti, negEnter, VITA, gunScreenRay, TP, rapMira, bones: npcBone, get manM(){ return model; }, INT, intApri, CHC, Q, NEG_P, zonaTogli, shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
+if (/[?&]dbg=1/.test(location.search)) window.GTV_DBG = { STR, FON, fonZ, caseHide, BLO, cam, guarda, ALI, ATV, S, waterOk, PAL, OSP, ORM, NPC, ospSali, ospTrova, ospRuba, ospScendi, ospPosto, legaTocca, legaTrova, legaFai, PIERS, bigMap, openBig, POS, POSG, posTerra, bits, bldFind, MEMO, MT, memStima, SNELLA, FACV, scene, MUS, MUSA, SOU, SOUV, HOT, hotDormi, VST, MSK, MSK_T, mskMetti, VES, vesMetti, vstApri, BICI, biciMake, biciPosa, limbs, negLoad, CINE, FILM, cineSiedi, servApri, CURE, CURA, curaUsa, ZAI, negTocca, X3, x3Spec, RIC, ricStart, ricOffesa, polUrto, polAffonda, polScende, scafoKg, bottino, lootMetti, takeLoot, pilotKill, isPol, ROAD, CAR_POSTI, CARS, AUTO, GARG, garOpen, garIn, carEnter, carExit, carUrta, carDrive, garR, PLAT, LOC, LOC_T, locOrdina, locSiedi, locAlzati, SOL, RAP, GIO, NEG, solTick, rapAllarme, gioApri, gioMetti, negEnter, VITA, gunScreenRay, TP, rapMira, bones: npcBone, get manM(){ return model; }, INT, intApri, CHC, Q, NEG_P, zonaTogli, shopOpen, shopClose, SHOPS, BIA_SHOP, SELVA, squOpen, tabOpen, supRep, supCassa, bInfoOpen, pumpOpen, addSchei, INV, ARMI, armTake, armLiv, armSalva, armCarica, WLOOT, wlSpec, WL_FISSI, NEG, negEnter, negExit, negLocal, negWorld, negApri, PES, pesTocca, pesTick, wbApri, cmpEnter, cmpPut, wpnSet, SUP, supEnter, supExit, supTot, supPaga, supRep, supCassa, zaiOpen, ciboMangia, ciboV, ZAI, tabWorld, tabLocal, tabBlocked, YM, ymGo, passaTrova, casSalva, casSistema, casTutte, casLibera, casDentro, hullLaunch, casEnter, MOTO, npcBoatSpawn, belVe, belPosto, belOrm, casDock, AFF, inWater, waterOk, BEL, CASB, belGate, belComm, belDati, belPosa, belFuoriBarca, belDentro, belSali, belCan, belAffitta, belCompra, belMese, belBuco, casAffitta, casDisdici, casTick, bldFind, bldEdge, casOpen, casPut, casExit, casTipo, hullBoat, invSave, seatMan, casMese, magOpen, buyHull, ON, ONG, BUCO, VITA, WATER, BRI, SLABS, ponPasso, ponPas, ponLL, FP, WAKE, ROO, SC, LUCE, WAVE, scReset, QS, V3: THREE.Vector3, T3: THREE, copMake, TES, TESG, TESP, CHI, chiPut, chiEnter, chiExit, chiLocal, chiBlocked, scafi, copAttive, hitTarget, gunTrace, boatShot, pilotKill, pilotOf, NPCB: NPC, ALI, RIC, polDist, ricStart, ricEnd, boardToggle, addBoat, casC, casCompra, casMia, casMuroVicino, casDock, casPri, SHOP: () => SHOP_NEAR, SK, skSet, skNo, jump, PARK, mtPosto, CAS, CAS_L, CAS_S, CAS_PT, AFF, HOME, HOMEM, casW, casUV, casEnter, casExit, casOpen, casAffitta, casDisdici, casMese, casBlocked, casH, magOpen, engItem, SQS, squLocal, squLLp, squOpen, squBuy, squBits, INV, boats, TAB, tabFace, tabTick, ZAI, tabLocal, tabWorld, tabEnter, tabExit, tabOpen, tabBuy, tabBlocked, tabPut, PON, ponEnter, ponOpen, MIC, micLocal, micWorld, micEnter, micExit, micBlocked, micPut, croLeave, SIR, seatMan, LAVORO, COP_SPEC, copLivrea, npcSteal, sirSet, sirBoat, sirCede, VITA, rispondi, colpito, CMP, cmpLocal, cmpWorld, cmpEnter, cmpExit, cmpLift, cmpBlocked, cmpFloor, cmpPut, CHI, CHI_W, CHI_S, chiLocal, chiWorld, chiEnter, chiExit, chiBlocked, IMP, presa, dita, impugna, model: () => model, rig: () => rig, DU, DUG, bldReady, blockedAt, inWater, floorAt, duRound, duStato, BLD, SLABS, shoot, TM, hitTarget, gunTrace, vecMove, bldEdge, CASH, man, PER, PS, perMix, perTarget, perSpawn, perDrop, npcPunch, npcDamage, brSlabY, landOk, gmOff, aperto, renderer: () => renderer, targaOf, driveC, shopOpen, BIA_SHOP, TX, tapWorld, boatRect, bInfoOpen, INV, liftOf, eliOf, boatOpt, addSchei, PON, ponGo, ponLand, ponPos, ponDist, PARK, POLIZIA, npcBoatSpawn, DRV, GUN, drvLimb, tapAction, CARS, carEnter, carExit, WLOOT, wlTake, wlCell, SNIPE, wslot, BRX: () => BR, CRO, croTop, croLocal, croDown, croTick, ARMI, curW, owns, armTake, armModel, dmgNum, DNUM, RKT, gunTrace, dmgAt, SKY, skyStart, skyLand, CRO, ELI, YA, croLocal, croWorld, croDown, croLeave, croAt, yacSali, yacMetti, yacTalk, eliSali, eliGiu, eliTop, eliSotto, eliCam, boardToggle, floorAt, blockedAt, man, cam, step, fpSet, BIA, biaEnter, biaExit, biaLocal, biaWorld, biaBlocked, ALI, aliStart, gondModel, TAXI, taxiShore, RESC, rescStart, rescDest, rescPunch, rescSkip, MIS, misStart, misSetup, misTick, CASE, caseBuild, BLDL: () => BLD, npcDamage, FP, shoot, fpCam, gunScreenRay, gunTrace, GUN, HOUSE, houseEnter, houseExit, houseLocal, houseBlocked, buyHull, hullLaunch, INV, HOME, magOpen, buyEngine, sinkMine, hullKg, hullKgOf, boatKey, rebuildBoat, homeStart, PUMP, pumpList, pumpOpen, isDiesel, board: b => { boardNear = b; boardToggle(); }, RADIO, radioNext, radioLoad, addBoat, selvaTick, isPlaying: () => playing, SELVA, SELVA_ENG, SELVA_BOATS, selvaEnter, buyBoatAt, LOD, lodGeo, SHOPS, shopOpen, installEngine, myBoat, MERC, addSchei, TAXI, boatCrash, takeLoot, TM, NPC, npcPunch, takeGun, hurt, gmOff, bits, jump, S, boats, SND, BLD, SLABS, CRANE, bldScan, obstacle, tryGrab, floorAt, blockedAt, bldH, save: () => saveGame(), setDest: p => setDest(p), board: B => { boardNear = B; boardToggle(); } };
 function boatsTick(t){
   if (!boats.length) return;
   const k = gmM(S.lat);
@@ -8929,7 +9656,7 @@ function boatsTick(t){
   if (B && B.gond && model) try{ const H = limbs(); gondMani(B, { l: H.hL, r: H.hR }, true); }catch(e){}   // le mani sul remo (la destra si stacca per sparare)
   if (B && B.moto && model) try{ motoVivo(B, B.steer); motoPosa(B, limbs(), true); }catch(e){}
   if (S.car && S.car.bici && model) try{ biciPosa(S.car); }catch(e){ if (!BICI.er){ BICI.er = 1; console.warn("bici", e); } }
-  if (B && S.drv && model) drvArm(performance.now());
+  if ((B || OSP.B) && S.drv && model) drvArm(performance.now());
 }
 
 if (EMB){
@@ -9171,7 +9898,7 @@ function ptGuarda(){ const P = ON.pt; let o = null; for (const i of P.squadra){ 
 function ptTick(dt, now){ const P = ON.pt; if (!P.via) return; const g = P.giro(), t = P.adesso(), me = S.boat || S; if (!PTG.F || now - PTG.fT > 3000){ PTG.fT = now; PTG.F = P.forza(); }
   const fuori = !PTG.out && P.fuori(me); if (!PTG.out && !P.fine && !VITA.ko && g > 1 && !PON.trip){ PTG.int = g > 2 && P.raggio() < 150 && ptRiparo() ? PTG.int + dt : 0; if (PTG.int > 18 && !PTG.iA){ PTG.iA = 1; hint("La tempesta sta entrando: esci!", 4000); } if (PTG.int < 1) PTG.iA = 0;   // quando la zona è ormai piccola al chiuso si resta al massimo mezzo minuto
     if (fuori || PTG.int > 30){ VITA.hp -= P.dps(t) * dt; VITA.t = now; vitaShow(); if (VITA.hp <= 0){ VITA.hp = 0; PTG.da = 0; vitaKo(); } } }
-  const gp = g + "/" + (g === 3 ? P.passo() : 0); if (PTG.giro !== gp){ PTG.giro = gp; ptMuro(P.zona()); if (big && g === 3) ptMappa(); RLAST = null; } if (PTG.muro){ const O = PTG.muro.userData.O, k = gmM(S.lat); PTG.muro.position.set((O.lng - S.lng) * k.x, 0, -(O.lat - S.lat) * k.y); PTG.muro.visible = !TAB.in; }
+  const gp = g + "/" + (g === 3 ? P.passo() : 0); if (PTG.giro !== gp){ PTG.giro = gp; ptMuro(P.zona()); if (big && g === 3) ptMappa();  } if (PTG.muro){ const O = PTG.muro.userData.O, k = gmM(S.lat); PTG.muro.position.set((O.lng - S.lng) * k.x, 0, -(O.lat - S.lat) * k.y); PTG.muro.visible = !TAB.in; }
   if (PTG.out) ptGuarda(); if (!P.fine){ ptStrade(now); ptGente(dt, now); }
   if (now - PTG.tH > 250){ PTG.tH = now; const Z = P.zona(); P.schermo({ fuori, metri: fuori && Z.length ? P.bordo(Z, me).d : 0, compagni: [...P.squadra].map(i => { const v = P.veri.get(i), o = ON.P.get(i), q = o && (o.vis || o.qui); return { nm: v.nm, col: ptCol(i), vivo: v.vivo && !(o && o.ko), hp: o ? o.hp : 100, d: q ? distOf(S, q) : null }; }) }); }
   if (now - PTG.t > 1000){ const w = Math.min(3, (now - PTG.t) / 1000); PTG.t = now; if (!P.fine) ptPunti(w); ptCompare(now); P.controlla(); } }
@@ -9187,16 +9914,16 @@ const ptRete = { nave: ptNave, padrone: b => { const n = PTG.B.get(b); return n 
 const ONL_N = ANDR ? 5 : 8, ONL_COL = ["#ff3b30", "#0a84ff", "#ffd60a", "#30d158", "#bf5af2", "#ff9f0a", "#64d2ff", "#ff375f"];
 const onlGente = () => { if (!ONG.P.size) return []; const L = []; for (const G of ONG.P.values()) if (G.n && G.n.placed) L.push(G.n); return L; };
 const onlCol = id => { if (ON.pt.compagno(id)) return ptCol(id); let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ONL_COL[h % ONL_COL.length]; };
-const onlVia = () => !playing || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || (CRO.on && CRO.low) || SKY.on || ELI.on || S.pass || PON.trip || PTG.out;   // qui gli altri non ti vedono
+const onlVia = () => !playing || HOUSE.in || BIA.in || SHIP.in || PON.in || CHI.in || CMP.in || MIC.in || TAB.in || CAS.in || (CRO.on && CRO.low) || SKY.on || ELI.on || (S.pass && !OSP.B) || PON.trip || PTG.out;   // qui gli altri non ti vedono
 const onlNave = () => CRO.on && !CRO.low;
-function onlStato(){ if (onlVia()) return null; const nv = onlNave(), Mo = nv && ptMolo(), nl = Mo && croLocal(S), np = Mo && gmOff(gmOff(Mo, Mo.h, nl.x), Mo.h + 90, nl.z), ng = Mo ? Mo.h - CRO.h : 0; if (nv && !Mo) return null; const B = S.boat, C = S.car, i = S.gun ? DU_W.indexOf(curW()) : 7, now = performance.now();
+function onlStato(){ if (onlVia()) return null; const nv = onlNave(), Mo = nv && ptMolo(), nl = Mo && croLocal(S), np = Mo && gmOff(gmOff(Mo, Mo.h, nl.x), Mo.h + 90, nl.z), ng = Mo ? Mo.h - CRO.h : 0; if (nv && !Mo) return null; const B = S.boat || (OSP.B && !OSP.B.on ? OSP.B : null), C = S.car, i = S.gun ? DU_W.indexOf(curW()) : 7, now = performance.now();
   return [Math.round((np || S).lat * 1e7), Math.round((np || S).lng * 1e7), Math.round((B || (C && !C.bici) ? 0 : C ? C.z : feetZ()) * 100), Math.round(((B ? B.h : C ? C.h : S.hdg) + ng) * 10), Math.round((S.yaw + ng) * 10), Math.round((FP.on ? FP.aim : S.tpA ?? -2) * 10),
-    (np ? 4096 : 0) | (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0) | (B ? 32 : 0) | (C ? C.bici ? C.t === 11 ? 3072 : 1024 : 64 : 0) | (VITA.ko ? 128 : 0) | (SK.on ? 256 : 0) | (now < (ONG.prot || 0) ? 512 : 0),
+    (np ? 4096 : 0) | (OSP.B && OSP.B.on ? 8192 : 0) | (S.y > .05 && !S.cl ? 1 : 0) | (S.swim ? 2 : 0) | (S.cl ? 4 : 0) | (rig && rig.aiming ? 8 : 0) | (rig && rig.punchT < .5 ? 16 : 0) | (B ? 32 : 0) | (C ? C.bici ? C.t === 11 ? 3072 : 1024 : 64 : 0) | (VITA.ko ? 128 : 0) | (SK.on ? 256 : 0) | (now < (ONG.prot || 0) ? 512 : 0),
     i < 0 ? 7 : i, Math.round((B ? B.v : C ? C.v : S.v) * 10), ON.spari, Math.ceil(VITA.hp), ...(B ? [Math.round(((B.pitch || 0) + (B.wp || 0)) * 573), Math.round(((B.roll || 0) + (B.wr || 0)) * 573), Math.round((B.steer || 0) * 100), Math.round(B.trim || 0), Math.round(((B.lift || 0) + (B.wy || 0)) * 100), B.jpH || 0] : [])]; }
-function onlSpec(){ const B = S.boat; if (!B) return null; if (B.onSp !== B.spec || !B.onK){ B.onSp = B.spec; const s = Object.assign({}, B.spec || {}); if (B.gond) s.gond = true; B.onK = { k: Math.random() + "", d: null };
+function onlSpec(){ const B = S.boat || (OSP.B && !OSP.B.on ? OSP.B : null); if (!B) return null; if (B.onSp !== B.spec || !B.onK){ B.onSp = B.spec; const s = Object.assign({}, B.spec || {}); if (B.gond) s.gond = true; B.onK = { k: Math.random() + "", d: null };
     const d = {}; for (const q of ["name", "bbCat", "bbBrand", "model", "engType", "engBrand", "engModel", "liftType", "propType", "colorHull", "colorStripe", "colorDeck", "colorCop", "colorRub", "colorInt", "colorSport", "colorCasse", "colorBitte", "colorSeat", "colorCusc", "hp", "loa", "beam", "parts", "gond"]) if (s[q] !== undefined && s[q] !== null) d[q] = s[q]; B.onK.d = d; } return B.onK; }
 function onlFerito(d, come, o){ if (onlVia() || onlNave() || VITA.ko || performance.now() < (ONG.prot || 0)) return false;
-  if (come === 2){ const B = S.boat; if (!B || B.sink || B.croL) return false; if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = Math.max(0, B.hp - d); hurt(.12, "colpo"); if (B.hp > 0) return false;
+  if (come === 2){ const B = S.boat || (OSP.B && !OSP.B.on ? OSP.B : null); if (!B || B.sink || B.croL) return false; if (!(B.hp > 0)) B.hp = BOAT_HP; B.hp = Math.max(0, B.hp - d); hurt(.12, "colpo"); if (B.hp > 0) return false;
     B.sink = { t0: performance.now() }; B.v = B.thr = 0; hint(o.nm + " ha affondato la tua barca", 3200); if (B.hullId || INV.engs.some(e => e.on === boatKey(B))) setTimeout(() => { try{ sinkMine(B); }catch(e){} }, 2000); return false; }
   colpito(d); if (VITA.ko){ hint(come === 3 ? "Una squadra avversaria ti ha steso" : o.nm + " ti ha steso", 2600); ONG.koV = true; return true; } return false; }
 if (ON){ ON.collega({ dove: () => S, stato: onlStato, barca: onlSpec, ferito: onlFerito, ...ptRete, steso: nm => { ON.pt.uccisi++; ONG.stesi = (ONG.stesi || 0) + 1; hint("Hai steso " + nm, 3000); if (navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){} } });
@@ -9229,8 +9956,9 @@ function onlFrame(dt, now0){ if (!playing || !NPC.src) return; ON.tick(); const 
     N.lat = V.lat; N.lng = V.lng; const keep = DUG; DUG = G;
     if (B){ const H = B.helm, st = !H ? gondPosto(B) : H.type === "volante" && H.wheel ? new THREE.Vector3(H.hand.x - .5, H.floor + .36, H.wheel.z) : H.seat;
       X = { pose: H && H.type === "volante" ? "volante" : B.gond ? null : "manetta", metti: q => { ONV.set(st.x * BOAT_K, (st.y - .5) * BOAT_K, st.z * BOAT_K); B.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(B.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }
+    if (V.b & 8192){ let O = null, od = 9; for (const b of [S.boat, ...ONG.boats]) if (b && b.L){ const q = distOf(b, V); if (q < od){ od = q; O = b; } } if (O) X = { pose: "manetta", metti: q => { ONV.copy(ospPosto(O)).multiplyScalar(BOAT_K); O.g.updateMatrixWorld(true); O.g.localToWorld(ONV); q.root.position.copy(ONV); q.root.quaternion.copy(O.g.quaternion).multiply(ONQ.setFromAxisAngle(IMV_Y, Math.PI / 2)); q.lng = S.lng + ONV.x / k.x; q.lat = S.lat - ONV.z / k.y; } }; }   // ospite sulla barca di un compagno
     if (bk === 1) X = { pose: "manetta", metti: q => { q.root.position.set(e, V.h + (.97 + .09) * BK - BICI.hip, -n); q.root.rotation.set(0, Math.PI - V.d * Math.PI / 180, 0); } };
-    const Vd = inB || skate || bk >= 0 ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12; if (!bk) Vd.h += .175 * BK;
+    const Vd = inB || skate || bk >= 0 || V.b & 8192 ? Object.assign({}, V, { v: 0, b: V.b & ~1 }) : V; if (skate) Vd.h += .12; if (!bk) Vd.h += .175 * BK;
     try{ duDisegna(Vd, !!(V.b & 128), dt, now, X); }finally{ DUG = keep; }
     if (B){ if (!G.head) G.head = npcBone(N.body, /CC_Base_Head_?\d*$/); if (G.head){ G.head.getWorldPosition(ONV); N.y = ONV.y - FP.NPC_H * MAN_K * .9; } if (B.gond && G.limb) try{ B.ph = B.ph || 0; gondVivo(B, d, now / 1000); gondMani(B, { l: G.limb[0], r: G.limb[1] }, !(V.b & 8)); }catch(x){} if (B.moto && G.limb) try{ motoVivo(B, B.steer); motoPosa(B, { hL: G.limb[0], hR: G.limb[1], fL: G.limb[2], fR: G.limb[3] }, !(V.b & 8)); }catch(x){} if (B.eng && B.eng.userData.grip && X.pose === "manetta" && G.limb) try{ limbIK(G.limb[0], B.eng.localToWorld(B.eng.userData.grip.clone()), new THREE.Vector3(0, -1, 0), 1); }catch(x){} }
     if (inC || (inB && !B)) N.root.visible = false; if (inC){ N.placed = true; N.root.visible = false; }
@@ -9248,3 +9976,8 @@ function onlRadar(s, k, cy, sy){ ptRadar(s, k, cy, sy); for (const g of onlDove(
 function onlMappa(){ if (!radar) return; ptMappa(); ptDotMappa(); const viv = new Set(); for (const g of onlDove()){ viv.add(g.id); let m = ONG.mk.get(g.id); if (!m){ const el = document.createElement("div"); el.className = "onMk"; el.style.background = onlCol(g.id); el.appendChild(document.createElement("span")).textContent = g.nm; m = new maplibregl.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(radar); ONG.mk.set(g.id, m); } else m.setLngLat([g.lng, g.lat]); }
   for (const [id, m] of ONG.mk) if (!viv.has(id)){ m.remove(); ONG.mk.delete(id); } }
 if (window.GTV_DBG) Object.assign(GTV_DBG, { perD, ptMacchia, ptStrade, ptFilo, ptFuga, landOk, botOk, ptPunti, ptGente, ptCompare, ptLascia, saltoTick, jump, MIR, MIRINI, mirPrendi, mirGira, mirUpd, aimToggle, fpEsci, tpAimDir, mirPunto, gunTrace, gunScreenRay, TP, curW, wpnSet, wlCell, SK, skSet, polVel, scafoKg, scafoHp, cantTick, cantPunti, scafoDanno, PART, BTZ, muroRiva, boatDrive, boats, NPC, PTG, ptMetti, VITA, ONG, ptPosto, croLocal, croLeave, npcDamage, onlStato });
+if (window.GTV_DBG) Object.assign(GTV_DBG, { MON, monTick, monCell });
+if (window.GTV_DBG) Object.assign(GTV_DBG, { SHK, trema, affondaUrto, schianto, boatCrash, scafoKg, PER, perMax, NPC, monMare });
+if (window.GTV_DBG) Object.assign(GTV_DBG, { INC, siEsce, bldTop, bldEdge, blockedAt, vecMove, salta(){ S.vy = JUMP; S.grabT = performance.now() + 1100; }, RMP, rmpDi, rmpTick, SK, skSet, skJump, bldFind, bldTop, distOf, gmOff, SLABS, inW: p => inWater(p) });
+if (window.GTV_DBG) Object.assign(GTV_DBG, { ESP, espEntra, espEsci, bits, SOL, LOC });
+if (window.GTV_DBG) Object.assign(GTV_DBG, { RIP, CRO });
