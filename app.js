@@ -4990,7 +4990,7 @@ function makeSteps(R){
 // la volta dopo, per tutti, quel tragitto diventa una strada preferita.
 let REC = null, learnOn = store.get("ln_learn", true);
 function startRec(auto){
-  if (REC || (auto && !learnOn)) return;
+  if (REC || (auto && (!learnOn || (NAV && NAV.noRec)))) return;   // noRec: giro di lavoro (giro.js), non insegna le rotte del pubblico
   REC = { auto, pts: [] }; paintRec();
   if (!auto) toast("Registro il tragitto: quando arrivi tocca di nuovo ●");
 }
@@ -5040,7 +5040,7 @@ async function startNav(dest, opt){
   opt = opt || {};
   if (watchId === null){ askCompass(); startGps(); }
   const walk = opt.travel === "piedi";
-  NAV = { dest, R: null, idx: 0, spoken: "", lastCalc: 0, arrived: false, origin: opt.from || null, pending: !!opt.from, travel: walk ? "piedi" : "barca" };
+  NAV = { dest, R: null, idx: 0, spoken: "", lastCalc: 0, arrived: false, origin: opt.from || null, pending: !!opt.from, travel: walk ? "piedi" : "barca", noRec: !!opt.noRec };
   document.body.classList.add("nav"); setFollow(true); setTimeout(() => setFirstPerson(true), 300);   // navigazione = vista da dietro l'omino
   { const me = NAV; setTimeout(() => { if (NAV === me && !view3d && lastPos){ setFollow(true); setFirstPerson(true); } }, 1800); }   // se l'anteprima o un calcolo l'hanno tolta, si rimette
   $("#searchBox").classList.add("hidden"); $("#routeBox").classList.add("hidden"); $("#maneuver").classList.remove("hidden"); $("#navBar").classList.remove("hidden");

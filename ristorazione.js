@@ -4,7 +4,8 @@
    Quello che si scrive va prima in coda sul telefono (`ln_smr_coda`) e poi al server: senza rete non si perde niente. */
 (function(){
   const RUOLI = { admin: "Amministratore", segreteria: "Segreteria" };
-  const FUNZ = { quantita: ["Quantità clienti", "Da scrivere e aggiornare ogni giorno", '<path d="M8 4h8M9 2.8h6v3H9zM8 4.3H5.5v17h13v-17H16M8.5 11h7M8.5 15h7"/>', () => apriGiorno(oggi())] };
+  const FUNZ = { quantita: ["Quantità clienti", "Da scrivere e aggiornare ogni giorno", '<path d="M8 4h8M9 2.8h6v3H9zM8 4.3H5.5v17h13v-17H16M8.5 11h7M8.5 15h7"/>', () => apriGiorno(oggi())],
+    giro: ["Giro di oggi", "Le tappe del turno sulla mappa", '<path d="M3 15.5h18l-2.2 4.5H5.2zM12 15V4l6 7h-6"/>', () => GIRO.apri()] };
   const ERR = { credenziali: "Nome utente o PIN sbagliati.", troppi_tentativi: "Troppi tentativi: riprova tra 15 minuti.", senza_profilo: "Questo account non ha un profilo San Marco Ristorazione.",
     doppio: "Questo nome c'è già.", ultima: "Deve restare almeno una voce.", dati: "Dato non valido." };
   const I = { x: '<path d="M6 6l12 12M18 6L6 18"/>', su: '<path d="M15 5l-7 7 7 7"/>', giu: '<path d="M9 5l7 7-7 7"/>' };
@@ -82,6 +83,7 @@ body.night #smr{--f:#081420;--b:#0f2030;--k:#1a2f44;--t:#eaf2f7;--m:#93a9bb;--l:
   }
   function home(){
     pag = "home"; D = null; const m = telaio("San Marco Ristorazione", `${esc(S.nome)} · ${RUOLI[S.ruolo] || esc(S.ruolo)}`, null), F = (S.funzioni || []).filter(f => FUNZ[f]);
+    if (S.ruolo === "admin" && window.GIRO && !F.includes("giro")) F.unshift("giro");   // prova solo sul telefono dell'admin: quando passa al server va in smr_funzioni
     m.innerHTML = `<div style="padding-top:8px">${F.map(f => `<button class="fz" data-f="${f}">${ic(FUNZ[f][2])}<span><b>${FUNZ[f][0]}</b><small>${FUNZ[f][1]}</small></span></button>`).join("") || "<p>Per il tuo profilo non ci sono ancora funzioni.</p>"}
       <button class="go g" id="smE" style="margin-top:14px">Esci dall'account</button></div>`;
     m.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { haptic(); FUNZ[b.dataset.f][3](); });

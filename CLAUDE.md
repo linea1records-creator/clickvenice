@@ -1030,3 +1030,14 @@
 - 27 account copiati da LAGUNA NAV col loro PIN; tropss e lisaa uniti a quelli della beta, saldi sommati (tabella chiusa `importazione_account`: vecchio id → nuovo id).
 - LAGUNA NAV (`lzqedhmiwywrgeypivbt`) il 29/12/2026 è bloccato (`exceed_cached_egress_quota`). Mancano ancora qui le funzioni Edge treni, voli, foto, radio, notifiche, barche 3D; ci sono solo `carburanti` e `notizie`.
 - La sessione di Claude aperta su questo repo non può collegare anche `linea1records-creator/clickvenice` (stesso nome): per pubblicare su clickvenice.com serve una sessione aperta su quello, che copi tutti i file di qui tranne `CNAME`.
+
+## Giro di oggi (11.4; `giro.js` = `GIRO`; richiesta di Pietro del 29/12/2026)
+- ClickBusiness → San Marco Ristorazione → «Giro di oggi»: scelta del giro, tappe da togliere, turno, navigazione tappa per tappa. Per ora si vede solo col ruolo `admin` (aggiunto in `home()` di ristorazione.js) e **sta tutto sul telefono**: `ln_giro` = turno aperto, `ln_giri` = ultimi 60 turni. Quando passa al server: nome in `smr_funzioni`, tabelle `smr_*`, e via l'eccezione in `home()`.
+- `#giro` è un riquadro tra la mappa e la barra in basso (che non cambia); si vede solo su Mappe. Classe `giro` sul body: nasconde `#navBar` e `#ospBtn`.
+- Arrivo da solo entro 100 m col GPS (precisione entro 60 m) o a mano. Oltre 200 m per 20 s la tappa si chiude da sola, ma solo se i polybox di ogni cliente sono scritti; altrimenti resta aperta con un avviso.
+- File dei giri: `data` = giro di un giorno preciso (si vede solo quel giorno), `sett` = giro normale coi giorni della settimana (0 = domenica), `max` = ora massima di consegna, `chi` = chi lo fa. `periodo` {da, a} = giorni coperti dal programma: se un giorno non ha giri, non c'è servizio. Un programma nuovo di Pietro = file nuovo da caricare, niente modifiche al codice.
+- «Merce non pronta» ed «evento non finito» scusano il ritardo fino al rientro alla base (`base` nel file). Tappe `ind` = orario indicativo, non contano.
+- `startNav(..., { noRec: true })`: i tragitti di lavoro non si registrano in `tracks` e non entrano nelle rotte del pubblico.
+- Il repo è pubblico: giri, orari, clienti e coordinate delle tappe NON stanno nel codice. Pietro ha un file JSON e lo carica dall'app (`carica`, controllo `valido`, salvato in `ln_giro_dati`). Mai metterlo nel repo, né nomi di dipendenti, telefoni, prezzi o DDT.
+- Scritta nel repo di clickvenice.com: la beta deve copiare `giro.js`, `ristorazione.js`, `app.js`, `index.html`, `sw.js`, CLAUDE.md e le pagine generate prima della prossima pubblicazione, se no si perde.
+- Se cambia giro.js alzare il suo `?v=` in index.html e rilanciare pagine.py.
