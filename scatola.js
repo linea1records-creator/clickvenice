@@ -2,12 +2,10 @@
    Ogni 3 s scrive sul telefono (`ln_scatola`) com'era la situazione; se la pagina si chiude normalmente segna `fine`. Alla riapertura, se `fine` manca,
    manda al registro (`gtv_log`) una riga «chiusura improvvisa» con l'ultima situazione. Manda subito anche gli errori del codice e la scheda grafica persa.
    Il gioco aggiunge i suoi dati con `SCAT.gioco` (posizione del personaggio, mai quella vera della persona) e i passi con `SCAT.passo`. */
-/* Server: la beta (github.io) ha un Supabase suo, «Venice Game beta»; clickvenice.com resta su «LAGUNA NAV». Dipende dall'indirizzo, quindi i file si copiano così come sono.
-   La prima volta sul server nuovo si esce dall'account (lì gli account partono vuoti): barche, soldi e impostazioni restano sul telefono e risalgono da soli registrandosi. */
-window.CV_SB = location.hostname === "avicollipietro-coder.github.io"
-  ? { u: "https://ngeylkeyjaeykwgcfiog.supabase.co", k: "sb_publishable_3uy-rL-wtop_6pyQiWEmcA_yfM-IuQx", beta: 1 }
-  : { u: "https://lzqedhmiwywrgeypivbt.supabase.co", k: "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv" };
-if (window.CV_SB.beta) try{ if (localStorage.getItem("ln_server") !== "beta1"){ var p0 = localStorage.getItem("ln_profile"); if (p0) localStorage.setItem("ln_profile_vecchio", p0); ["ln_profile", "ln_sync_at", "ln_sync_who"].forEach(function(k){ localStorage.removeItem(k); }); localStorage.setItem("ln_server", "beta1"); } }catch(e){}
+/* Server: uno solo per beta e clickvenice.com, «Venice Game beta» (gli account di «LAGUNA NAV» sono stati copiati il 29/12/2026; LAGUNA NAV è bloccato per troppo traffico).
+   La prima volta sul server nuovo si esce dall'account e si rientra col proprio PIN: barche, soldi e impostazioni restano sul telefono. */
+window.CV_SB = { u: "https://ngeylkeyjaeykwgcfiog.supabase.co", k: "sb_publishable_3uy-rL-wtop_6pyQiWEmcA_yfM-IuQx" };
+try{ if (localStorage.getItem("ln_server") !== "beta1"){ var p0 = localStorage.getItem("ln_profile"); if (p0) localStorage.setItem("ln_profile_vecchio", p0); ["ln_profile", "ln_sync_at", "ln_sync_who"].forEach(function(k){ localStorage.removeItem(k); }); localStorage.setItem("ln_server", "beta1"); } }catch(e){}
 (function(){
   if (window.SCAT) return;
   var K = "ln_scatola", U = window.CV_SB.u + "/rest/v1/rpc/gtv_log_add", A = window.CV_SB.k;

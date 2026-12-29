@@ -32,7 +32,7 @@ const CONFIG = {
     COMMISSIONE_PCT: 10, COMMISSIONE_MIN: 1,   // costo del servizio: si aggiunge al prezzo del professionista e si paga come anticipo
     CONDIZIONI: "Il costo del servizio si paga in anticipo e blocca il professionista. Annullando almeno 24 ore prima viene restituito; dopo, o se il servizio non è possibile per cause del cliente, resta trattenuto. Il prezzo del professionista è una stima: te lo confermiamo prima del servizio e lo paghi direttamente a lui."
   },
-  // Supabase: «LAGUNA NAV» su clickvenice.com, «Venice Game beta» sulla beta (scelto in scatola.js dall'indirizzo)
+  // Supabase: «Venice Game beta», uno solo per beta e clickvenice.com (scatola.js)
   SUPABASE_URL: window.CV_SB.u,
   SUPABASE_KEY: window.CV_SB.k,
   // Zone controllate di ESEMPIO: posizioni e limiti da verificare con la cartina SiSa / ordinanze del Comune
@@ -14389,7 +14389,7 @@ function gtvStart(){
     try{ setFollow(false); }catch(e){}
     try{ if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; } }catch(e){}
     window.CV_GTV = { map };
-    import("./gtvenice.js?v=255").catch(() => toast("Non riesco a caricare The Venice Game: controlla la connessione"));
+    import("./gtvenice.js?v=256").catch(() => toast("Non riesco a caricare The Venice Game: controlla la connessione"));
   }, 250);
 }
 

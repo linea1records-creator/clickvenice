@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-<script src="scatola.js?v=2"></script>
+<script src="scatola.js?v=3"></script>
 <script src="memoria.js?v=1"></script>
 <script>/* GTVenice: menu del gioco subito, prima che si veda la mappa (solo /?modo=gtv senza br=1 né duello= né squadra=) */
 (function(){var q=location.search;if(!window.CV_PAGE&&/(^|[?&])modo=gtv(&|$)/.test(q)){var c=document.documentElement.classList;c.add("gtv");var n=null;try{n=JSON.parse(localStorage.getItem("ln_night"))}catch(e){}var o=(new Date).getHours();if(n==="on"||(n!=="off"&&(o<7||o>17)))c.add("gmN");if(!/[?&](br=1(&|$)|duello=|squadra=)/.test(q))c.add("gtvMenu");}})();</script>
@@ -840,7 +840,7 @@ html.gtvMenu #gtvMenu{display:grid;z-index:2147483000}
 <script src="ponti-grandi.js?v=2"></script>
 <script src="correzioni.js?v=1"></script>
 <script>window.CV_PAGE = "servizi";</script>
-<script src="app.js?v=11.2"></script>
+<script src="app.js?v=11.3"></script>
 <script src="ristorazione.js?v=1"></script>
 <script src="notte.js?v=11.2"></script>
 </body>

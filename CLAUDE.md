@@ -1024,3 +1024,9 @@
 - Si salva da solo: prima in `ln_smr_coda` sul telefono, poi `smr_salva`; senza rete riprova. Ogni 20 s legge le modifiche degli altri.
 - Tabelle chiuse, solo RPC `smr_*`. Stanno solo sul server della beta: lanciare `sql/ristorazione.sql` su LAGUNA NAV prima di portarle su clickvenice.com.
 - Se cambia ristorazione.js alzare il suo `?v=` in index.html e rilanciare pagine.py.
+
+## Un server solo per beta e clickvenice.com (11.3; `CV_SB` in scatola.js; richiesta di Pietro del 29/12/2026; vale al posto di quanto scritto in «Due server Supabase (8.81)» e dove si legge «crearle anche su LAGUNA NAV»)
+- Tutti usano «Venice Game beta» (`ngeylkeyjaeykwgcfiog`): una modifica al database vale subito anche per clickvenice.com, quindi mai provare lì cose che possono rompere.
+- 27 account copiati da LAGUNA NAV col loro PIN; tropss e lisaa uniti a quelli della beta, saldi sommati (tabella chiusa `importazione_account`: vecchio id → nuovo id).
+- LAGUNA NAV (`lzqedhmiwywrgeypivbt`) il 29/12/2026 è bloccato (`exceed_cached_egress_quota`). Mancano ancora qui le funzioni Edge treni, voli, foto, radio, notifiche, barche 3D; ci sono solo `carburanti` e `notizie`.
+- La sessione di Claude aperta su questo repo non può collegare anche `linea1records-creator/clickvenice` (stesso nome): per pubblicare su clickvenice.com serve una sessione aperta su quello, che copi tutti i file di qui tranne `CNAME`.

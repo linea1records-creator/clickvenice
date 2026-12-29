@@ -662,7 +662,7 @@ const SLOW = { n: "", ms: 0, t: 0 };
 /* Registro dei rallentamenti sul server (tabella gtv_log, RPC gtv_log_add): ogni chiamata > 40 ms, ogni lavoro lungo > 80 ms
    e ogni 10 s un riassunto con fps; spedito ogni 15 s e quando chiudi. Così si vedono tutti, non solo l'ultimo. */
 const LOG = { q: [], sess: window.SCAT ? window.SCAT.sess : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), depth: 0 };   // una sessione per partita
-const LOG_URL = ((window.CV_SB || {}).u || "https://lzqedhmiwywrgeypivbt.supabase.co") + "/rest/v1/rpc/gtv_log_add", LOG_KEY = (window.CV_SB || {}).k || "sb_publishable_7Uw0Kr2j-eutseOfbuIjCw_fUdPwzwv";
+const LOG_URL = ((window.CV_SB || {}).u || "https://ngeylkeyjaeykwgcfiog.supabase.co") + "/rest/v1/rpc/gtv_log_add", LOG_KEY = (window.CV_SB || {}).k || "sb_publishable_3uy-rL-wtop_6pyQiWEmcA_yfM-IuQx";
 function logRow(fn, ms, extra){ if (window.SCAT && !/^(riassunto|fotogramma|app:)/.test(fn)) window.SCAT.passo(fn); if (LOG.q.length > 400) return; LOG.q.push({ fn, ms: Math.round(ms), fps: S.fpsLast ?? null, info: { t: Math.round(performance.now() / 100) / 10, ...(POS ? { pos: 1 } : { lat: +S.lat.toFixed(5), lng: +S.lng.toFixed(5) }), v: Math.round((S.v || 0) * 3.6), ...(extra || {}) } }); }
 /* i programmi della scheda grafica (shader) si preparano durante il caricamento: su Android il primo disegno di ogni materiale nuovo costa 50-300 ms e dava scatti giocando */
 function warmUp(root){ try{ if (renderer && cam) renderer.compile(root || scene, cam, scene); }catch(e){ console.warn("preparazione", e); } }
